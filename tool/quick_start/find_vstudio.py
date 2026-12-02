@@ -109,13 +109,13 @@ def ProcessYearPath(yearVersion, yearPath):
 				# v140 Toolset
 				if os.path.isfile("C:\\Program Files (x86)\\Microsoft Visual Studio 14.0\\VC\\vcvarsall.bat"):
 					FoundVisualStudio += [ { "Name": "Visual Studio " + str(VSMajor[yearVersion]) + " " + yearVersion, "DisplayName": "Visual Studio " + yearVersion + " " + edition, "Path": editionPath, "Version": VSMajor[yearVersion], "Toolset": "v140", "HasMFC": os.path.isfile("C:\\Program Files (x86)\\Microsoft Visual Studio 14.0\\VC\\atlmfc\\include\\afx.h") } ]
-for yearVersion in os.listdir("C:\\Program Files (x86)\\Microsoft Visual Studio"):
+for yearVersion in (os.listdir("C:\\Program Files (x86)\\Microsoft Visual Studio") if os.path.isdir("C:\\Program Files (x86)\\Microsoft Visual Studio") else []):
 	if yearVersion.startswith("."):
 		continue
 	yearPath = os.path.join("C:\\Program Files (x86)\\Microsoft Visual Studio", yearVersion)
 	ProcessYearPath(yearVersion, yearPath)
 	del yearPath
-for yearVersion in os.listdir("C:\\Program Files\\Microsoft Visual Studio"):
+for yearVersion in (os.listdir("C:\\Program Files\\Microsoft Visual Studio") if os.path.isdir("C:\\Program Files\\Microsoft Visual Studio") else []):
 	if yearVersion.startswith("."):
 		continue
 	yearPath = os.path.join("C:\\Program Files\\Microsoft Visual Studio", yearVersion)
