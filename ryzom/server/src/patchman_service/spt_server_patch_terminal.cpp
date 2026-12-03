@@ -82,6 +82,14 @@ NLMISC::CVariable<string> DevWorkingDirectory("spt", "DevWorkingDirectory", "Dir
 NLMISC::CVariable<string> DevSleepCmd("spt", "DevSleepCmd", "Directory set as default directory in generated startup batch", "\"%RC_UTILS_DIR%\\nircmd.exe\" wait 1000", 0, true);
 NLMISC::CVariable<string> DevExePrefix("spt", "DevExePrefix", "Executable prefix used in development startup batch", "start ", 0, true);
 NLMISC::CVariable<string> DevExeSuffix("spt", "DevExeSuffix", "Executable suffix used in development startup batch", ".exe", 0, true);
+NLMISC::CVariable<string> DevAESDefaultConfig("spt", "DevAESDefaultConfig", "Base of the admin_executor_service.cfg written by depDevCfg", "../admin_install/patchman/admin_executor_service_default.dev.cfg", 0, true);
+
+// The separator in the relative paths of the generated service dashboard and AES configurations
+#ifdef NL_OS_WINDOWS
+static const char *s_DevDirSep = "\\";
+#else
+static const char *s_DevDirSep = "/";
+#endif
 
 static void addSPTMessage(const CSString& moduleName, const CSString& msgText)
 {
@@ -189,7 +197,7 @@ private:
 		NLMISC_COMMAND_HANDLER_ADD(CServerPatchTerminal, state, "Display the state of subset of connected modules", "[<module id wildcard> [[!]<varname wildcard> [[!]...]]]")
 		NLMISC_COMMAND_HANDLER_ADD(CServerPatchTerminal, uploadDepCfg, "Upload a given file as the new deployment config for the server park", "<file name>")
 		NLMISC_COMMAND_HANDLER_ADD(CServerPatchTerminal, on, "Execute a command line on given set of remote modules", "<module name spec>[';'<>[;...]] <cmdline>")
-		NLMISC_COMMAND_HANDLER_ADD(CServerPatchTerminal, depDevCfg, "Deploy the a set of configuration file for the local developer machine", "")
+		NLMISC_COMMAND_HANDLER_ADD(CServerPatchTerminal, depDevCfg, "Deploy the configuration files of one domain for the services of this machine", "[<server park file> [<domain name>]]")
 	NLMISC_COMMAND_HANDLER_TABLE_END
 
 	NLMISC_CLASS_COMMAND_DECL(dump);
@@ -753,8 +761,11 @@ NLMISC_CLASS_COMMAND_IMPL(CServerPatchTerminal, on)
 NLMISC_CLASS_COMMAND_IMPL(CServerPatchTerminal, depDevCfg)
 {
 	NLMISC::CSString fileName= "server_park_database.txt";
+	std::string domainName= "dev";
 	switch(args.size())
 	{
+		case 2:
+			domainName= args[1];
 		case 1:
 			fileName= args[0];
 		case 0:
@@ -836,21 +847,21 @@ NLMISC_CLASS_COMMAND_IMPL(CServerPatchTerminal, depDevCfg)
 	}
 
 	vector<CSString> appNames;
-	CDeploymentConfiguration::getInstance().getAppNames(IService::getInstance()->getHostName(), "dev", appNames);
+	CDeploymentConfiguration::getInstance().getAppNames(IService::getInstance()->getHostName(), domainName, appNames);
 
 	std::map<string, stringstream> batches;
 	std::map<string, stringstream> inis;
 
 	CSString adminExecutorConfig;
-	adminExecutorConfig.readFromFile("..\\admin_install\\patchman\\admin_executor_service_default.dev.cfg");
-	adminExecutorConfig+="\n\nShardName=\"dev\";\n";
+	adminExecutorConfig.readFromFile(DevAESDefaultConfig.get());
+	adminExecutorConfig+="\n\nShardName=\"" + domainName + "\";\n";
 	CSString aesRegisteredServices;
 	CSString aesAddRegisteredServices;
 
 	for (uint i=0; i<appNames.size(); ++i)
 	{
 		SAppDescription appDesc;
-		CDeploymentConfiguration::getInstance().getApp("dev", appNames[i], appDesc);
+		CDeploymentConfiguration::getInstance().getApp(domainName, appNames[i], appDesc);
 
 		if (appDesc.CmdLine.firstWord() == "none")
 		{
@@ -866,7 +877,7 @@ NLMISC_CLASS_COMMAND_IMPL(CServerPatchTerminal, depDevCfg)
 		// add an entry to the aes cfg file
 		{
 			CSString exePath = appDesc.CmdLine.firstWord().quote();
-			CSString runPath = NLMISC::CSString(".\\" + appDesc.AppName).quote();
+			CSString runPath = NLMISC::CSString("." + std::string(s_DevDirSep) + appDesc.AppName).quote();
 			CSString exeArgs = NLMISC::CSString(appDesc.CmdLine.tailFromFirstWord().strip()).quote();
 			CSString aesEntry = appDesc.AppName + " = { " + runPath + ", " + exePath + ", " + exeArgs + " };\n";
 			adminExecutorConfig << aesEntry;
@@ -944,10 +955,10 @@ NLMISC_CLASS_COMMAND_IMPL(CServerPatchTerminal, depDevCfg)
 		ini << "[" << appDesc.AppName << "]\n";
 		ini << "Title=" << appDesc.AppName << "\n";
 		ini << "ReadyPattern=^[^*].+Service Console\n";
-		ini << "WorkingDirectory=.\\" << appDesc.AppName << "\n";
+		ini << "WorkingDirectory=." << s_DevDirSep << appDesc.AppName << "\n";
 		ini << "LaunchCmd=" << launchCmd << "\n";
 		ini << "LaunchArgs=" << cmdLine << "\n";
-		ini << "LaunchCtrl=.\\" << appDesc.AppName << ".launch_ctrl,.\\" << appDesc.AppName << ".state,LAUNCH,RUNNING,STOP,STOPPED\n";
+		ini << "LaunchCtrl=." << s_DevDirSep << appDesc.AppName << ".launch_ctrl,." << s_DevDirSep << appDesc.AppName << ".state,LAUNCH,RUNNING,STOP,STOPPED\n";
 		ini << "Control=1\n"; // servdash_cli: NeL console over --ctrl, ignored by the Win32 servdash
 		if (priorityIt != priorityMap.end())
 			ini << "Priority=" << priorityIt->second << "\n";
@@ -977,6 +988,8 @@ NLMISC_CLASS_COMMAND_IMPL(CServerPatchTerminal, depDevCfg)
 		}
 	}
 
+#ifdef NL_OS_WINDOWS
+	// the start batches are Windows only, the service dashboard inis work everywhere
 	for (map<string, stringstream>::iterator it = batches.begin(), end = batches.end(); it != end; ++it)
 	{
 		fileName = DevConfigDirectory.get() + "/start_" + it->first + ".bat";
@@ -986,6 +999,7 @@ NLMISC_CLASS_COMMAND_IMPL(CServerPatchTerminal, depDevCfg)
 		fwrite(s.c_str(), s.size(), 1, fp);
 		fclose(fp);
 	}
+#endif
 
 	for (map<string, stringstream>::iterator it = inis.begin(), end = inis.end(); it != end; ++it)
 	{
@@ -1002,11 +1016,13 @@ NLMISC_CLASS_COMMAND_IMPL(CServerPatchTerminal, depDevCfg)
 	adminExecutorConfig << "\nStartCommands += \n{\n" << aesAddRegisteredServices << "\n};\n";
 
 	// local config
+#ifdef NL_OS_WINDOWS
 	adminExecutorConfig << "\nWindowStyle = \"WIN\";\n";
+#endif
 	adminExecutorConfig << "\nAESAliasName = \"aes_" + NLMISC::toLowerAscii(IService::getInstance()->getHostName()) + "\";\n";
 
 	// write the admin_executor_service.cfg file
-	adminExecutorConfig.writeToFileIfDifferent(DevConfigDirectory.get() + "\\admin_executor_service.cfg");
+	adminExecutorConfig.writeToFileIfDifferent(DevConfigDirectory.get() + "/admin_executor_service.cfg");
 
 	return true;
 }
