@@ -44,7 +44,7 @@
 	
 		</form>
 		<div class="alert alert-info">
-			{$register_message} <a href="?page=register">{$here}</a>.<br/> {$login_message} <a href="?page=login">{$here}</a>
+			{if $userRegistration == '0'|| $userRegistration == '2'}{$register_message} <a href="?page=register">{$here}</a>.<br/> {/if}{$login_message} <a href="?page=login">{$here}</a>
 		</div>
 
 	</div><!--/span-->

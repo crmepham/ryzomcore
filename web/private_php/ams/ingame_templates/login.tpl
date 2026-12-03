@@ -32,8 +32,10 @@
 			<strong><font color="red">{$login_error_message}</font></strong>
 		</p>
 		{/if}
+		{if $userRegistration == '0'|| $userRegistration == '1'}
 		<p>
 		<font color="green">{$login_register_message} <a href="{$ingame_webpath}?page=register">{$login_register_message_here}</a></font>!
 		</p>
+		{/if}
 		</td></tr>
 		</table>

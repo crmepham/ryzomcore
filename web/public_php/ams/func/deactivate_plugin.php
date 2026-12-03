@@ -16,7 +16,7 @@ function deactivate_plugin() {
         if ( isset( $_GET['id'] ) )
              {
             // id of plugin to deactivate
-            $id = filter_var( $_GET['id'], FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+            $id = (int) $_GET['id'];
              $db = new DBLayer( 'lib' );
              $result = $db -> update( "plugins", array( 'Status' => '0' ), "Id = $id" );
              if ( $result )

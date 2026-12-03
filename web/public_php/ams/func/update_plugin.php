@@ -15,7 +15,7 @@ function update_plugin() {
         if ( isset( $_GET['id'] ) )
              {
             // id of plugin to update
-            $id = filter_var( $_GET['id'], FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+            $id = (int) $_GET['id'];
              $db = new DBLayer( 'lib' );
              $sth = $db -> executeWithoutParams( "SELECT * FROM plugins INNER JOIN updates ON plugins.Id=updates.PluginId Where plugins.Id=$id" );
              $row = $sth -> fetch();

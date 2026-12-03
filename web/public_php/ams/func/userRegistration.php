@@ -13,8 +13,12 @@ function userRegistration()
         //if logged in
         if (WebUsers::isLoggedIn()) {
             
-            $dbl = new DBLayer("lib");
-            $dbl->update("settings", Array('Value' => $_POST['userRegistration']), "`Setting` = 'userRegistration'");
+            // admin-only (enforced in index.php); only the four known modes are accepted
+            $mode = isset($_POST['userRegistration']) ? (int)$_POST['userRegistration'] : -1;
+            if ($mode >= 0 && $mode <= 3) {
+                $dbl = new DBLayer("lib");
+                $dbl->update("settings", Array('Value' => $mode), "`Setting` = 'userRegistration'");
+            }
                         
             $result['target_id'] = $_GET['id'];
             global $SITEBASE;

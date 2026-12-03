@@ -9,6 +9,17 @@
 */
 function add_user(){
      global $INGAME_WEBPATH;
+
+     // enforce the admin's User Registration setting (0 = web + in-game, 1 = in-game only,
+     // 2 = web only, 3 = closed). Admins can always add users from the settings page.
+     $isAdmin = WebUsers::isLoggedIn() && isset($_SESSION['ticket_user'])
+          && Ticket_User::isAdmin(unserialize($_SESSION['ticket_user']));
+     if (!$isAdmin && !registration_open(Helpers::check_if_game_client())) {
+          // the register templates show no form when registration is closed
+          helpers :: loadtemplate( 'register', array('no_visible_elements' => 'TRUE', 'ingame_webpath' => $INGAME_WEBPATH));
+          throw new SystemExit();
+     }
+
      $params = Array('Username' =>  $_POST["Username"], 'Password' =>  $_POST["Password"], 'ConfirmPass' =>  $_POST["ConfirmPass"], 'Email' =>  $_POST["Email"]);
      $webUser = new WebUsers();
      
@@ -67,6 +78,14 @@ function add_user(){
           helpers :: loadtemplate( 'register', $result);
           throw new SystemExit();
      }
+}
+
+//true if the User Registration setting allows signing up from here (in-game client or web)
+function registration_open($ingame){
+     $dbl = new DBLayer("lib");
+     $row = $dbl->executeWithoutParams("SELECT Value FROM settings WHERE Setting = 'userRegistration'")->fetch();
+     $mode = $row ? (int)$row['Value'] : 3; // no setting row: treat as closed
+     return $mode == 0 || ($ingame ? $mode == 1 : $mode == 2);
 }
 
 //use the valid userdata to create the new user.

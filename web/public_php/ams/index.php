@@ -68,7 +68,8 @@ if ( ! isset( $_GET["page"] ) ) {
     } else {
 	// if the session exists load page with $_GET requests
     if ( isset( $_SESSION['user'] ) ) {
-        $page = $_GET["page"];
+        // page names are plain words only, never paths
+        $page = ( is_string( $_GET["page"] ) && preg_match( '/^[A-Za-z_]+$/', $_GET["page"] ) ) ? $_GET["page"] : 'error';
          } else {
         switch ( $_GET["page"] ) {
         case 'register':
@@ -97,14 +98,38 @@ if ( Helpers :: check_if_game_client() && ( $page == "register" ) ) {
      $return = add_user();
     }
 
+// only plain names that match a file in func/ may be run as actions (no paths)
+function ams_action_name( $name ) {
+    if ( is_string( $name ) && preg_match( '/^[A-Za-z_]+$/', $name ) && is_file( __DIR__ . '/func/' . $name . '.php' ) ) {
+        return $name;
+    }
+    return null;
+}
+
+// actions that change the site itself are for admins only
+$ADMIN_ONLY_ACTIONS = array( 'install_plugin', 'activate_plugin', 'deactivate_plugin', 'delete_plugin', 'update_plugin', 'userRegistration' );
+
+$action = null;
+if ( isset( $_POST["function"] ) ) {
+    $action = ams_action_name( $_POST["function"] );
+    } else if ( isset( $_GET["action"] ) ) {
+    $action = ams_action_name( $_GET["action"] );
+    }
+if ( ( isset( $_POST["function"] ) || isset( $_GET["action"] ) ) && $action === null ) {
+    header( "Location: index.php?page=error" );
+    throw new SystemExit();
+    }
+if ( $action !== null && in_array( $action, $ADMIN_ONLY_ACTIONS, true )
+     && !( WebUsers :: isLoggedIn() && isset( $_SESSION['ticket_user'] ) && Ticket_User :: isAdmin( unserialize( $_SESSION['ticket_user'] ) ) ) ) {
+    header( "Location: index.php?page=error" );
+    throw new SystemExit();
+    }
+
 // perform an action in case one is specified
 // else check if a php page is included in the inc folder, else just set page to the get param
-if ( isset( $_POST["function"] ) ) {
-    require( "func/" . $_POST["function"] . ".php" );
-     $return = $_POST["function"]();
-    } else if ( isset( $_GET["action"] ) ) {
-    require( "func/" . $_GET["action"] . ".php" );
-     $return = $_GET["action"]();
+if ( $action !== null ) {
+    require_once( "func/" . $action . ".php" );
+     $return = $action();
     } else {
     $filename = 'inc/' . $page . '.php';
      //check if this  is a file

@@ -15,7 +15,7 @@ function delete_plugin() {
         if ( isset( $_GET['id'] ) )
              {
             // id of plugin to delete after filtering
-            $id = filter_var( $_GET['id'], FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+            $id = (int) $_GET['id'];
 
              $db = new DBLayer( 'lib' );
              $sth = $db -> selectWithParameter( "FileName", "plugins", array( 'id' => $id ), "Id=:id" );
