@@ -220,6 +220,8 @@ void CProfilesDialog::addProfile()
 	profile.id = QString::number(nextId);
 	profile.server = server.id;
 	profile.language = config->getLanguage(); // locale
+	profile.desktopShortcut = !CConfigFile::isOfficialProduct();
+	profile.menuShortcut = !CConfigFile::isOfficialProduct();
 
 	profilesListView->setCurrentIndex(m_model->index(index, 0));
 	displayProfile(index);

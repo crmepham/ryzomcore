@@ -875,8 +875,10 @@ bool COperationDialog::createDefaultProfile()
 	profile.name = QString("Ryzom (%1)").arg(server.name);
 	profile.server = server.id;
 	profile.comments = "Default profile created by Ryzom Installer";
-	profile.desktopShortcut = false;
-	profile.menuShortcut = false;
+	// an installer of its own product puts the game on the desktop and in the start menu;
+	// the official one turns them on where an earlier Ryzom install had them (below)
+	profile.desktopShortcut = !CConfigFile::isOfficialProduct();
+	profile.menuShortcut = !CConfigFile::isOfficialProduct();
 	// default use locale
 	profile.language = config->getLanguage();
 
