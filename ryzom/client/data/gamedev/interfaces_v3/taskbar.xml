@@ -134,6 +134,48 @@
 	</group>
 </group>
 
+<!-- ******************************** -->
+<!-- * GAME MENU (Esc, nothing to close) * -->
+<!-- ******************************** -->
+<!-- opened by CInputHandlerManager when Esc is pressed and nothing else takes it; every button is of the same style -->
+
+<proc id="game_menu_close" >
+	<action handler="leave_modal" />
+</proc>
+
+<proc id="game_menu_config" >
+	<action handler="leave_modal" />
+	<action handler="show_hide" params="game_config" />
+</proc>
+
+<proc id="game_menu_keys" >
+	<action handler="leave_modal" />
+	<action handler="show_hide" params="keys" />
+</proc>
+
+<proc id="game_menu_reselect_char" >
+	<action handler="leave_modal" />
+	<action handler="reselect_character" />
+</proc>
+
+<!-- the quit confirmation keeps the logout timer and the server check -->
+<proc id="game_menu_quit" >
+	<action handler="leave_modal" />
+	<action handler="enter_modal" params="group=ui:interface:quit_dialog" />
+</proc>
+
+<group type="modal" id="game_menu" exit_click_out="false" mouse_pos="false" posref="MM MM" child_resize_w="true" child_resize_wmargin="32" child_resize_h="true" child_resize_hmargin="16" win_priority="%win_priority_highest"
+ options="skin_modal"
+>
+	<group id="buttons" child_resize_w="true" child_resize_h="true" posref="TM TM" x="0" y="-16" >
+		<ctrl style="quit_button" id="back" posref="TL TL" wmin="204" hardtext="uigmBackToGame" onclick_l="proc" params_l="game_menu_close" text_color_normal="255 255 255 255" />
+		<ctrl style="quit_button" id="config" posparent="back" posref="BL TL" y="-4" wmin="100" hardtext="uigmConfig" onclick_l="proc" params_l="game_menu_config" text_color_normal="255 255 255 255" />
+		<ctrl style="quit_button" id="keys" posparent="config" posref="TR TL" x="4" wmin="100" hardtext="uigmKeys" onclick_l="proc" params_l="game_menu_keys" text_color_normal="255 255 255 255" />
+		<ctrl style="quit_button" id="reselect_char" posparent="config" posref="BL TL" y="-4" wmin="204" hardtext="uigmCharacterSelection" onclick_l="proc" params_l="game_menu_reselect_char" text_color_normal="255 255 255 255" />
+		<ctrl style="quit_button" id="quit" posparent="reselect_char" posref="BL TL" y="-4" wmin="204" hardtext="uigmQuit" onclick_l="proc" params_l="game_menu_quit" text_color_normal="255 255 255 255" />
+	</group>
+</group>
+
 <!-- ****************** -->
 <!-- * SERVER STALLED * -->
 <!-- ****************** -->
