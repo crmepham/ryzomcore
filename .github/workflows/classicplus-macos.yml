@@ -1,6 +1,8 @@
 name: "Classic+ macOS client app"
 
 on:
+  push:
+    branches: [ "classicplus/macos-app" ]
   workflow_dispatch:
 
 env:
