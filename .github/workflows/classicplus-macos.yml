@@ -1,0 +1,162 @@
+name: "Classic+ macOS client app"
+
+on:
+  workflow_dispatch:
+
+env:
+  VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg,readwrite"
+  MACOSX_DEPLOYMENT_TARGET: 10.13
+  APP_NAME: "Ryzom Classic+"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
+      with:
+        cmakeVersion: 3.31.11
+
+    - uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11.6
+
+    - uses: actions/cache/restore@v6
+      with:
+        path: ${{ github.workspace }}/.vcpkg
+        key: vcpkg-macos-15-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-ports/**') }}
+        restore-keys: vcpkg-macos-15-
+
+    - name: Dependencies macOS
+      run: brew install autoconf autoconf-archive automake libtool
+
+    - name: Configure CMake
+      run: |
+        cmake --preset ci-macos-ryzom-client-vcpkg \
+          -DFINAL_VERSION=ON \
+          -DWITH_RYZOM_PATCH=ON \
+          -DWITH_STATIC=ON \
+          -DWITH_STATIC_DRIVERS=ON \
+          -DWITH_MSQUIC=ON \
+          -DWITH_LUA51=OFF \
+          -DWITH_LUA55=ON \
+          -DWITH_DRIVER_OPENGL=ON \
+          -DWITH_DRIVER_OPENGL3=OFF \
+          -DWITH_DRIVER_OPENAL=ON \
+          -DWITH_RYZOM_CLIENT=ON \
+          "-DRYZOM_CLIENT_CREATE_ACCOUNT_URL=https://ryzom.mepham.uk/account/?page=register" \
+          "-DRYZOM_CLIENT_EDIT_ACCOUNT_URL=https://ryzom.mepham.uk/account/?page=settings" \
+          "-DRYZOM_CLIENT_FORGET_PASSWORD_URL=https://ryzom.mepham.uk/account/" \
+          "-DRYZOM_CLIENT_PATCH_URL=https://ryzom.mepham.uk/patch/" \
+          "-DRYZOM_CLIENT_RELEASENOTES_URL=https://ryzom.mepham.uk/releasenotes/index.php" \
+          "-DRYZOM_CLIENT_RELEASENOTES_RING_URL=https://ryzom.mepham.uk/releasenotes_ring/index.php" \
+          "-DRYZOM_CLIENT_APP_NAME=prod" \
+          "-DRYZOM_CLIENT_APP_DIRECTORY=Ryzom Classic+" \
+          "-DRYZOM_CLIENT_BUNDLE_NAME=Ryzom Classic+" \
+          "-DRYZOM_CLIENT_BUNDLE_ID=uk.mepham.ryzom.classicplus"
+
+    - uses: actions/cache/save@v6
+      with:
+        path: ${{ github.workspace }}/.vcpkg
+        key: vcpkg-macos-15-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-ports/**') }}
+
+    - name: Build
+      run: cmake --build --preset ci-ryzom-client
+
+    - name: Install bundle
+      run: |
+        cmake --install build/ryzom-client --config Release --component client --prefix "$PWD/stage"
+        find stage -maxdepth 3 | sort
+
+    - name: Package
+      run: |
+        ls -la stage
+        tar -C stage -czf classicplus-macos-app.tar.gz "$APP_NAME.app"
+
+    - name: Verify bundle
+      run: |
+        set -u
+        fail=0
+        err() { echo "VERIFY FAIL: $*"; fail=1; }
+        mkdir verify
+        tar -C verify -xzf classicplus-macos-app.tar.gz
+        ls -A verify
+        app="$PWD/verify/$APP_NAME.app"
+        [ -d "$app" ] || { echo "no app bundle"; exit 1; }
+        echo "== bundle tree"
+        (cd verify && find . | sort)
+        exe="$app/Contents/MacOS/$APP_NAME"
+        [ -f "$exe" ] || { echo "no main executable"; exit 1; }
+
+        echo "== main executable"
+        file "$exe"
+        lipo -info "$exe"
+        file "$exe" | grep -q "Mach-O 64-bit executable arm64" || err "main executable is not arm64 Mach-O"
+        lipo -info "$exe" | grep -q "arm64" || err "lipo: no arm64"
+
+        echo "== otool -L main executable"
+        otool -L "$exe"
+
+        # every Mach-O in the bundle
+        while IFS= read -r -d '' f; do
+          if file "$f" | grep -q "Mach-O"; then
+            echo "== otool -L $f"
+            otool -L "$f"
+            while IFS= read -r dep; do
+              case "$dep" in
+                /usr/lib/*|/System/*) ;;
+                @executable_path/*|@loader_path/*|@rpath/*)
+                  rel="${dep#@executable_path/}"
+                  if [ "$rel" != "$dep" ]; then
+                    t="$app/Contents/MacOS/$rel"
+                  else
+                    rel="${dep#@loader_path/}"
+                    if [ "$rel" != "$dep" ]; then
+                      t="$(dirname "$f")/$rel"
+                    else
+                      rel="${dep#@rpath/}"
+                      t=""
+                      for rp in $(otool -l "$f" | awk '/LC_RPATH/{r=1} r&&/path /{print $2; r=0}'); do
+                        rp="${rp/@executable_path/$app/Contents/MacOS}"
+                        rp="${rp/@loader_path/$(dirname "$f")}"
+                        [ -e "$rp/$rel" ] && t="$rp/$rel" && break
+                      done
+                    fi
+                  fi
+                  [ -n "$t" ] && [ -e "$t" ] || err "$f: unresolved in bundle: $dep"
+                  ;;
+                *) err "$f: external dependency $dep" ;;
+              esac
+            done < <(otool -L "$f" | tail -n +2 | awk '{print $1}')
+          fi
+        done < <(find "$app" -type f -print0)
+
+        echo "== Info.plist"
+        plist="$app/Contents/Info.plist"
+        cat "$plist"
+        [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")" = "$APP_NAME" ] || err "CFBundleExecutable"
+        [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$plist")" = "$APP_NAME" ] || err "CFBundleName"
+        [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "uk.mepham.ryzom.classicplus" ] || err "CFBundleIdentifier"
+
+        [ -f "$app/Contents/Resources/client_default.cfg" ] || err "client_default.cfg missing"
+        [ -f "$app/Contents/Resources/ryzom.icns" ] || err "ryzom.icns missing"
+
+        strings "$exe" | grep -q "ryzom.mepham.uk" || err "no ryzom.mepham.uk in executable"
+        strings "$exe" | grep -q "Ryzom Classic+" || err "no 'Ryzom Classic+' in executable"
+
+        exit $fail
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: classicplus-macos-app
+        path: classicplus-macos-app.tar.gz
+        if-no-files-found: error
+
+    - uses: actions/upload-artifact@v7
+      if: ${{ failure() }}
+      with:
+        name: classicplus-macos-build-logs
+        path: build/**/*.log
