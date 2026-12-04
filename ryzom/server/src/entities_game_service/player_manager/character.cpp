@@ -3191,13 +3191,8 @@ void CCharacter::postLoadTreatment()
 		computeMiscBonus();
 	}
 
-	// Always enable XP Catalyaer for non-trial accounts
-	CPlayer * p = PlayerManager.getPlayer(PlayerManager.getPlayerId( getId() ));
-	if (!p->isTrialPlayer())
-	{
-		CBankAccessor_PLR::getCHARACTER_INFO().getRING_XP_CATALYSER().setLevel(_PropertyDatabase, 250);
-		CBankAccessor_PLR::getCHARACTER_INFO().getRING_XP_CATALYSER().setCount(_PropertyDatabase, 999);
-	}
+	// Non-trial accounts gain double XP (see the xpBonus in addXpToSkillInternal); it is the default rate,
+	// so it is not shown as a ring XP catalyser in the interface
 
 	{
 		H_AUTO(CItemServiceManager);
