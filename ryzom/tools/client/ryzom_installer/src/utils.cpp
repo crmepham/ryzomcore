@@ -638,16 +638,37 @@ QString getInstallerProductName()
 
 void applyInstallerProductName(QWidget *widget)
 {
-	const QString officialName("Ryzom Installer");
-	const QString name = getInstallerProductName();
+	const QString product = QApplication::applicationName();
 
-	if (name == officialName) return;
+	if (product == "Ryzom") return;
 
-	// translations keep the literal name, so what is replaced is the text already translated
-	if (widget->windowTitle().contains(officialName)) widget->setWindowTitle(widget->windowTitle().replace(officialName, name));
+	// The window title of each dialog is the installer's name, already translated ("Ryzom Installer",
+	// "Installateur de Ryzom", "Инсталлятор Ryzom", ...): its "Ryzom" becomes the product name, and the
+	// labels that repeat that translated name (the welcome text) get the same replacement.
+	const QString translatedName = widget->windowTitle();
 
+	if (!translatedName.contains("Ryzom")) return;
+
+	QString productName = translatedName;
+	productName.replace("Ryzom", product);
+	widget->setWindowTitle(productName);
+
+	// in a sentence the name can start with a small letter ("в инсталлятор Ryzom"): find it whatever its case
+	// and change only its "Ryzom", so the sentence keeps its own case
 	foreach(QLabel *label, widget->findChildren<QLabel*>())
 	{
-		if (label->text().contains(officialName)) label->setText(label->text().replace(officialName, name));
+		QString text = label->text();
+		bool changed = false;
+
+		for (int pos = text.indexOf(translatedName, 0, Qt::CaseInsensitive); pos >= 0; pos = text.indexOf(translatedName, pos, Qt::CaseInsensitive))
+		{
+			QString found = text.mid(pos, translatedName.size());
+			found.replace("Ryzom", product);
+			text.replace(pos, translatedName.size(), found);
+			pos += found.size();
+			changed = true;
+		}
+
+		if (changed) label->setText(text);
 	}
 }

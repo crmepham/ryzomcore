@@ -87,7 +87,7 @@ bool writeResourceWithTemplates(const QString &resource, const QString &path, co
 // name of this installer in the windows it shows: the application name (product name of the embedded ini) + " Installer"
 QString getInstallerProductName();
 
-// replaces the "Ryzom Installer" of the (translated) window title and labels of a dialog by getInstallerProductName()
+// puts the product name in place of "Ryzom" in the (translated) window title of a dialog, and in its labels that repeat that title
 void applyInstallerProductName(QWidget *widget);
 
 // a little helper class to unintialize COM after using it
