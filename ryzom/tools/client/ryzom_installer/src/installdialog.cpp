@@ -32,6 +32,7 @@ CInstallDialog::CInstallDialog():QDialog()
 	setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
 	setupUi(this);
+	applyInstallerProductName(this);
 
 	// update default destination
 	onDestinationDefaultButtonClicked();

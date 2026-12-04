@@ -630,3 +630,24 @@ CLogHelper::~CLogHelper()
 		delete LogDisplayer;
 	}
 }
+
+QString getInstallerProductName()
+{
+	return QApplication::applicationName() + " Installer";
+}
+
+void applyInstallerProductName(QWidget *widget)
+{
+	const QString officialName("Ryzom Installer");
+	const QString name = getInstallerProductName();
+
+	if (name == officialName) return;
+
+	// translations keep the literal name, so what is replaced is the text already translated
+	if (widget->windowTitle().contains(officialName)) widget->setWindowTitle(widget->windowTitle().replace(officialName, name));
+
+	foreach(QLabel *label, widget->findChildren<QLabel*>())
+	{
+		if (label->text().contains(officialName)) label->setText(label->text().replace(officialName, name));
+	}
+}

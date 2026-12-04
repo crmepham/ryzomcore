@@ -31,6 +31,7 @@ CMigrateDialog::CMigrateDialog():QDialog()
 	setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
 	setupUi(this);
+	applyInstallerProductName(this);
 
 	// if launched from current directory, it means we just patched files
 	m_currentDirectory = CConfigFile::getInstance()->getCurrentDirectory();

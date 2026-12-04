@@ -84,6 +84,12 @@ bool writeResource(const QString &resource, const QString &path);
 // write a resource in QRC to disk and replace all variables by specified values
 bool writeResourceWithTemplates(const QString &resource, const QString &path, const QMap<QString, QString> &strings);
 
+// name of this installer in the windows it shows: the application name (product name of the embedded ini) + " Installer"
+QString getInstallerProductName();
+
+// replaces the "Ryzom Installer" of the (translated) window title and labels of a dialog by getInstallerProductName()
+void applyInstallerProductName(QWidget *widget);
+
 // a little helper class to unintialize COM after using it
 class CCOMHelper
 {

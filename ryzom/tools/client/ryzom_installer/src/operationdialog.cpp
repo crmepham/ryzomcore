@@ -47,6 +47,7 @@ COperationDialog::COperationDialog(QWidget *parent):QDialog(parent), m_aborting(
 	m_operationStep(DisplayNoServerError), m_operationStepCounter(0)
 {
 	setupUi(this);
+	applyInstallerProductName(this);
 
 	setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 

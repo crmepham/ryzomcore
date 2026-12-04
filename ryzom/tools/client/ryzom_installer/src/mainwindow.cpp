@@ -22,6 +22,7 @@
 #include "uninstalldialog.h"
 #include "operationdialog.h"
 #include "configfile.h"
+#include "utils.h"
 #include "config.h"
 #include "profilesmodel.h"
 
@@ -32,6 +33,7 @@
 CMainWindow::CMainWindow():QMainWindow()
 {
 	setupUi(this);
+	applyInstallerProductName(this);
 
 	setWindowFlags(windowFlags() & ~Qt::WindowMaximizeButtonHint);
 
@@ -296,8 +298,8 @@ void CMainWindow::onAbout()
 	QString br("<br>");
 
 	QMessageBox::about(this,
-		tr("About %1").arg("Ryzom Installer"),
-		QString("Ryzom Installer %1").arg(QApplication::applicationVersion()) + br +
+		tr("About %1").arg(getInstallerProductName()),
+		QString("%1 %2").arg(getInstallerProductName()).arg(QApplication::applicationVersion()) + br +
 		tr("Program to install, download and manage Ryzom profiles.") +
 		br+br+
 		tr("Author: %1").arg("C&eacute;dric 'Kervala' OCHS") + br +

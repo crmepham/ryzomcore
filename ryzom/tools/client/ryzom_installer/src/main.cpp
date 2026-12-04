@@ -273,7 +273,7 @@ int main(int argc, char *argv[])
 	// don't need to load config file for version
 	if (parser.isSet(versionOption))
 	{
-		printf("Ryzom Installer %s (built on %s)\nCopyright (C) %s\n", Q2C(getInstallerVersion()), BUILD_DATE, COPYRIGHT);
+		printf("%s %s (built on %s)\nCopyright (C) %s\n", Q2C(getInstallerProductName()), Q2C(getInstallerVersion()), BUILD_DATE, COPYRIGHT);
 
 		return 0;
 	}

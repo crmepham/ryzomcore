@@ -31,6 +31,7 @@ CUninstallDialog::CUninstallDialog(QWidget *parent):QDialog(parent), m_installer
 	setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
 	setupUi(this);
+	applyInstallerProductName(this);
 
 	CConfigFile *config = CConfigFile::getInstance();
 
