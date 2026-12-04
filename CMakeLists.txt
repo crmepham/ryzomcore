@@ -115,7 +115,8 @@ SET(RYZOM_CLIENT_CREATE_ACCOUNT_URL     "https://core.ryzom.dev/account/?page=re
 SET(RYZOM_CLIENT_EDIT_ACCOUNT_URL       "https://core.ryzom.dev/account/?page=settings" CACHE STRING "Ryzom Client Edit Account URL")
 SET(RYZOM_CLIENT_FORGET_PASSWORD_URL    "https://core.ryzom.dev/account/" CACHE STRING "Ryzom Client Forget Password URL")
 SET(RYZOM_CLIENT_PATCH_URL              "https://cdn.ryzom.dev/core4/patch/" CACHE STRING "Ryzom Client Patch URL")
-SET(RYZOM_CLIENT_APP_NAME               "core4")
+SET(RYZOM_CLIENT_APP_DIRECTORY          "Ryzom" CACHE STRING "Ryzom Client per-user application directory name (under %APPDATA% on Windows)")
+SET(RYZOM_CLIENT_APP_NAME               "core4" CACHE STRING "Ryzom Client Application name (version file requested by the standalone patcher)")
 
 SET(RYZOM_CLIENT_RELEASENOTES_URL       "https://core4.ryzom.dev/releasenotes/index.php" CACHE STRING "Ryzom Client Release Notes URL")
 SET(RYZOM_CLIENT_RELEASENOTES_RING_URL  "https://core4.ryzom.dev/releasenotes_ring/index.php" CACHE STRING "Ryzom Client Release Notes URL")

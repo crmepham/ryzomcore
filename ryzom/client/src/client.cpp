@@ -55,6 +55,9 @@
 #include "main_loop.h"
 #include "release.h"
 #include "client_cfg.h"
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 #include "far_tp.h"
 #include "user_agent.h"
 #include "global.h"
@@ -267,7 +270,7 @@ int main(int argc, char **argv)
 
 	if (profileDirectoryReason)
 	{
-		std::string currentPath = CPath::getApplicationDirectory("Ryzom");
+		std::string currentPath = CPath::getApplicationDirectory(RYZOM_CLIENT_APP_DIRECTORY);
 
 		// create parent directory
 		if (!CFile::isExists(currentPath)) CFile::createDirectory(currentPath);

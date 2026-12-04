@@ -53,7 +53,7 @@ const char *s_DefaultConfigFileName = "client_default.cfg";
 /// The directory of the user where the client keeps its files when it does not run from the directory of the game
 std::string getUserRyzomPath()
 {
-	return CPath::standardizePath(CPath::getApplicationDirectory("Ryzom"));
+	return CPath::standardizePath(CPath::getApplicationDirectory(RYZOM_CLIENT_APP_DIRECTORY));
 }
 
 } /* anonymous namespace */
