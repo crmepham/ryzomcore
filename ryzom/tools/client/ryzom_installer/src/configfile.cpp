@@ -29,7 +29,7 @@ CConfigFile *CConfigFile::s_instance = NULL;
 
 CConfigFile::CConfigFile(QObject *parent):QObject(parent), m_version(-1),
 	m_defaultServerIndex(0), m_defaultProfileIndex(0), m_installerCopied(false), m_use64BitsClient(false),
-	m_shouldUninstallOldClient(true), m_ignoreFreeDiskSpaceChecks(false)
+	m_shouldUninstallOldClient(true), m_ignoreFreeDiskSpaceChecks(false), m_defaultProfileId("0")
 {
 	s_instance = this;
 
@@ -85,6 +85,7 @@ bool CConfigFile::load(const QString &filename)
 	m_srcDirectory = settings.value("source_directory").toString();
 	m_installationDirectory = settings.value("installation_directory").toString();
 	m_use64BitsClient = settings.value("use_64bits_client", true).toBool();
+	m_defaultProfileId = settings.value("default_profile_id", m_defaultProfileId).toString();
 	m_shouldUninstallOldClient = settings.value("should_uninstall_old_client", true).toBool();
 	m_ignoreFreeDiskSpaceChecks = settings.value("ignore_free_disk_space_checks", false).toBool();
 
@@ -180,6 +181,7 @@ bool CConfigFile::save() const
 	settings.setValue("source_directory", m_srcDirectory);
 	settings.setValue("installation_directory", m_installationDirectory);
 	settings.setValue("use_64bits_client", m_use64BitsClient);
+	settings.setValue("default_profile_id", m_defaultProfileId);
 	settings.setValue("should_uninstall_old_client", m_shouldUninstallOldClient);
 	settings.setValue("ignore_free_disk_space_checks", m_ignoreFreeDiskSpaceChecks);
 
@@ -354,8 +356,8 @@ QString CConfigFile::getMenuDirectory() const
 
 bool CConfigFile::has64bitsOS()
 {
-#ifdef Q_OS_WIN32
-	// 64 bits only supported under Vista and up
+#if defined(Q_OS_WIN32) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+	// 64 bits only supported under Vista and up (Qt 6 requires Windows 10)
 	if (QSysInfo::windowsVersion() < QSysInfo::WV_VISTA) return false;
 #endif
 
@@ -499,7 +501,7 @@ QString CConfigFile::expandVariables(const QString &str) const
 {
 	QString res = str;
 
-	res.replace("$TIMESTAMP", QString::number(QDateTime::currentDateTime().toTime_t()));
+	res.replace("$TIMESTAMP", QString::number(QDateTime::currentDateTime().toSecsSinceEpoch()));
 	res.replace("$LANG", m_language);
 	res.replace("$ARCH", getClientArch());
 	res.replace("$PRODUCT_NAME", m_productName);
@@ -507,6 +509,31 @@ QString CConfigFile::expandVariables(const QString &str) const
 	res.replace("$PRODUCT_ABOUT_URL", m_productAboutUrl);
 	res.replace("$PRODUCT_HELP_URL", m_productHelpUrl);
 	res.replace("$PRODUCT_COMMENTS", m_productComments);
+
+	return res;
+}
+
+QString CConfigFile::describe() const
+{
+	// a URL with credentials is only reported as such
+	struct { static QString url(const QString &str) { QUrl u(str); QString res = u.toString(QUrl::RemoveUserInfo); return u.userInfo().isEmpty() ? res:res + " (with credentials)"; } } f;
+
+	QString res;
+
+	res += QString("application: %1\nconfig version: %2\nconfig file: %3\n").arg(QApplication::applicationName()).arg(m_version).arg(m_configPath);
+	res += QString("product: %1 / %2 / %3 / %4\n").arg(m_productName, m_productPublisher, m_productAboutUrl, m_productHelpUrl);
+	res += QString("installation directory: %1\nprofile directory: %2\ndefault profile id: %3\nuninstall key: %4\n").arg(m_installationDirectory.isEmpty() ? getNewInstallationDirectory():m_installationDirectory, getProfileDirectory(), m_defaultProfileId, getUninstallRegistryKey());
+	res += QString("menu directory: %1\n").arg(getMenuDirectory());
+
+	for (int i = 0; i < m_servers.size(); ++i)
+	{
+		const CServer &server = m_servers[i];
+
+		res += QString("server %1: %2 (%3)\n").arg(i).arg(server.name, server.id);
+		res += QString("  data: %1 (%2 / %3 bytes)\n").arg(f.url(expandVariables(server.dataDownloadUrl))).arg(server.dataCompressedSize).arg(server.dataUncompressedSize);
+		res += QString("  client: %1\n").arg(f.url(expandVariables(server.clientDownloadUrl)));
+		res += QString("  files: %1, %2\n").arg(server.clientFilename, server.configurationFilename);
+	}
 
 	return res;
 }
@@ -535,15 +562,48 @@ QString CConfigFile::getParentDirectory()
 	return current.absolutePath();
 }
 
+QString CConfigFile::getEmbeddedProductName()
+{
+	QSettings settings(":/templates/ryzom_installer.ini", QSettings::IniFormat);
+
+	QString name = settings.value("product/name").toString();
+
+	return name.isEmpty() ? "Ryzom":name;
+}
+
+QString CConfigFile::getEmbeddedInstallerUpdateUrl()
+{
+	QSettings settings(":/templates/ryzom_installer.ini", QSettings::IniFormat);
+
+	return settings.value("common/installer_update_url").toString();
+}
+
+QString CConfigFile::getInstallerTempPrefix()
+{
+	if (isOfficialProduct()) return "ryzom_installer_";
+
+	return QApplication::applicationName().toLower().replace(QRegularExpression("[^a-z0-9]+"), "_") + "_installer_";
+}
+
+bool CConfigFile::isOfficialProduct()
+{
+	return QApplication::applicationName() == "Ryzom";
+}
+
+QString CConfigFile::getUninstallRegistryKey()
+{
+	return "HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + QApplication::applicationName();
+}
+
 QString CConfigFile::getNewInstallationLanguage()
 {
 #if defined(Q_OS_WIN)
-	// NSIS new official installer
+	// NSIS new official installer, a fork neither reads its settings nor installs in its directory
 	QSettings settings("HKEY_CURRENT_USER\\Software\\Winch Gate\\Ryzom", QSettings::NativeFormat);
 
 	QString key = "Language";
 
-	if (settings.contains(key))
+	if (isOfficialProduct() && settings.contains(key))
 	{
 		QString languageCode = settings.value(key).toString();
 
@@ -560,12 +620,12 @@ QString CConfigFile::getNewInstallationLanguage()
 QString CConfigFile::getNewInstallationDirectory()
 {
 #if defined(Q_OS_WIN)
-	// NSIS new official installer
+	// NSIS new official installer, a fork neither reads its settings nor installs in its directory
 	QSettings settings("HKEY_CURRENT_USER\\Software\\Winch Gate\\Ryzom", QSettings::NativeFormat);
 
 	QString key = "Ryzom Install Path";
 
-	if (settings.contains(key))
+	if (isOfficialProduct() && settings.contains(key))
 	{
 		return QDir::fromNativeSeparators(settings.value(key).toString());
 	}
@@ -801,10 +861,12 @@ QStringList CConfigFile::getInstallerRequiredFiles() const
 #ifdef Q_OS_WIN
 
 	// VC++ runtimes
-#if _MSC_VER == 1900
-	// VC++ 2015
+#if _MSC_VER >= 1900
+	// VC++ 2015 and later (2017, 2019, 2022 are binary compatible and share these names)
 	files << "msvcp140.dll";
-	files << "vcrunrime140.dll";
+	files << "vcruntime140.dll";
+	files << "vcruntime140_1.dll";
+	files << "msvcp140_1.dll";
 #elif _MSC_VER == 1800
 	// VC++ 2013
 	files << "msvcp120.dll";
@@ -824,6 +886,10 @@ QStringList CConfigFile::getInstallerRequiredFiles() const
 #else
 	// unsupported compiler
 #endif
+
+	// zlib and libpng, when they are not linked statically
+	files << "libz.dll";
+	files << "libpng16.dll";
 
 	// include current executable
 	files << QFileInfo(getInstallerCurrentFilePath()).fileName();
@@ -1001,12 +1067,12 @@ OperationStep CConfigFile::getInstallNextStep() const
 
 #ifdef Q_OS_WIN
 	// check that Add/Remove entry is created under Windows
-	QSettings settings("HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Ryzom", QSettings::NativeFormat);
+	QSettings settings(getUninstallRegistryKey(), QSettings::NativeFormat);
 
 	if (!settings.contains("InstallLocation")) return CreateAddRemoveEntry;
 #endif
 
-	if (m_shouldUninstallOldClient && !getSrcServerDirectory().isEmpty())
+	if (isOfficialProduct() && m_shouldUninstallOldClient && !getSrcServerDirectory().isEmpty())
 	{
 		// if old client must be uninstalled
 		if (!uninstallingOldClient() && QFile::exists(getSrcServerDirectory() + "/Uninstall.exe"))

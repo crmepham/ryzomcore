@@ -21,14 +21,17 @@
 #include "installdialog.h"
 #include "uninstalldialog.h"
 #include "operationdialog.h"
+#include "downloader.h"
+#include "installerupdater.h"
 #include "utils.h"
 
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
 
-#ifdef QT_STATICPLUGIN
+#if defined(QT_STATICPLUGIN) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 
+// Qt 6: the plugins are linked as CMake targets, which import them
 #include <QtPlugin>
 
 #if defined(Q_OS_WIN32)
@@ -80,6 +83,121 @@ bool copyInstallerFiles(const QStringList &files, const QString &destination)
 	return true;
 }
 
+// Version of this installer: RYZOM_VERSION, with its last number replaced by the build number when the installer is built with
+// RYZOM_INSTALLER_BUILD_NUMBER (CMake cache variable of the same name), so that each build of it has its own, growing, version
+static QString getInstallerVersion()
+{
+	QString version = RYZOM_VERSION;
+
+#ifdef RYZOM_INSTALLER_BUILD_NUMBER
+	version = version.section('.', 0, 2) + "." + QString::number(RYZOM_INSTALLER_BUILD_NUMBER);
+#endif
+
+	return version;
+}
+
+// what --check-update prints, without changing anything
+static int checkInstallerUpdate(const QString &updateUrl)
+{
+	printf("current version: %s\n", Q2C(QApplication::applicationVersion()));
+
+	if (updateUrl.isEmpty())
+	{
+		printf("update url: none\ndecision: no update (installer_update_url is empty)\n");
+		return 0;
+	}
+
+	printf("update url: %s%s\n", Q2C(QUrl(updateUrl).toString(QUrl::RemoveUserInfo)), QUrl(updateUrl).userInfo().isEmpty() ? "":" (with credentials)");
+
+	SInstallerUpdate update;
+	QString error;
+
+	if (!CInstallerUpdater::fetch(updateUrl, update, error))
+	{
+		printf("remote version: unknown (%s)\ndecision: no update (check failed)\n", Q2C(error));
+		return 1;
+	}
+
+	printf("remote version: %s\nremote archive: %s\n", Q2C(update.version), Q2C(update.url.toString(QUrl::RemoveUserInfo)));
+	printf("decision: %s\n", CInstallerUpdater::compareVersions(update.version, QApplication::applicationVersion()) > 0 ? "update available":"up to date");
+
+	return 0;
+}
+
+// Downloads with the same code and the same URLs (credentials included) as the installer, for --test-download
+class CTestDownloadListener : public IOperationProgressListener
+{
+public:
+	CTestDownloadListener(): failed(false), total(0) {}
+
+	virtual void operationPrepare() {}
+	virtual void operationInit(qint64 current, qint64 size) { total = size; Q_UNUSED(current); }
+	virtual void operationStart() {}
+	virtual void operationStop() { failed = true; printf("stopped\n"); QCoreApplication::exit(1); }
+	virtual void operationProgress(qint64, const QString &) {}
+	virtual void operationSuccess(qint64) {}
+	virtual void operationFail(const QString &error) { failed = true; printf("FAILED: %s\n", Q2C(error)); fflush(stdout); QCoreApplication::exit(1); }
+	virtual void operationContinue() {}
+	virtual bool operationShouldStop() { return false; }
+
+	bool failed;
+	qint64 total;
+};
+
+// what is "data" or "client" (HEAD only) or "cfg" (HEAD and download of the whole file)
+static int testDownload(const QString &what, CConfigFile &config)
+{
+	const CServer &server = config.getServer();
+
+	QString url;
+
+	if (what == "data") url = config.expandVariables(server.dataDownloadUrl);
+	else if (what == "client") url = config.expandVariables(server.clientDownloadUrl);
+	else if (what == "cfg") url = config.expandVariables(QSettings(":/templates/ryzom_installer.ini", QSettings::IniFormat).value("server_0/cfg_download_url").toString());
+
+	if (url.isEmpty())
+	{
+		printf("Unknown or empty download '%s' (data, client or cfg)\n", Q2C(what));
+		return 2;
+	}
+
+	QString file = QDir::tempPath() + "/ryzom_installer_test_download_" + what;
+	QFile::remove(file);
+
+	printf("%s: %s%s\n", Q2C(what), Q2C(QUrl(url).toString(QUrl::RemoveUserInfo)), QUrl(url).userInfo().isEmpty() ? "":" (with credentials)");
+	fflush(stdout);
+
+	CTestDownloadListener listener;
+	CDownloader downloader(NULL, &listener);
+
+	int result = 0;
+	const bool download = what == "cfg";
+
+	QObject::connect(&downloader, &CDownloader::downloadPrepared, [&]() {
+		printf("HEAD ok: size %lld bytes, resume %s\n", (long long)listener.total, downloader.supportsResume() ? "supported (Accept-Ranges bytes)":"not supported");
+		fflush(stdout);
+
+		if (download) downloader.getFile();
+		else QCoreApplication::exit(0);
+	});
+
+	QObject::connect(&downloader, &CDownloader::downloadDone, [&]() {
+		printf("GET ok: %lld bytes in %s\n", (long long)QFileInfo(file).size(), Q2C(file));
+		fflush(stdout);
+		QCoreApplication::exit(0);
+	});
+
+	downloader.prepareFile(url, file);
+
+	QTimer::singleShot(60000, []() { printf("TIMEOUT\n"); QCoreApplication::exit(3); });
+
+	result = QCoreApplication::exec();
+
+	if (download) QFile::remove(file);
+
+	return result;
+}
+
 int main(int argc, char *argv[])
 {
 #if defined(_MSC_VER) && defined(_DEBUG)
@@ -94,8 +212,10 @@ int main(int argc, char *argv[])
 
 	QApplication app(argc, argv);
 
-	QApplication::setApplicationName("Ryzom");
-	QApplication::setApplicationVersion(RYZOM_VERSION);
+	// the application name decides where Qt puts the installation, profiles and config of this installer, and the names of its shortcuts,
+	// so it is the product name of the embedded ryzom_installer.ini (a fork with its own name doesn't share any with the official Ryzom)
+	QApplication::setApplicationName(CConfigFile::getEmbeddedProductName());
+	QApplication::setApplicationVersion(getInstallerVersion());
 	QApplication::setWindowIcon(QIcon(":/icons/ryzom.ico"));
 
 	// remove first argument because it's not really an argument
@@ -135,13 +255,25 @@ int main(int argc, char *argv[])
 	QCommandLineOption installOption(QStringList() << "i" << "install", QApplication::tr("Install itself"));
 	parser.addOption(installOption);
 
+	QCommandLineOption printConfigOption("print-config", QApplication::tr("Print the loaded configuration (without credentials) and exit"));
+	parser.addOption(printConfigOption);
+
+	QCommandLineOption noUpdateOption("no-update", QApplication::tr("Don't look for a newer installer"));
+	parser.addOption(noUpdateOption);
+
+	QCommandLineOption checkUpdateOption("check-update", QApplication::tr("Print the current and the published installer versions and exit"));
+	parser.addOption(checkUpdateOption);
+
+	QCommandLineOption testDownloadOption("test-download", QApplication::tr("Download test: data and client only ask for the size, cfg downloads the file"), "data|client|cfg");
+	parser.addOption(testDownloadOption);
+
 	// process the actual command line arguments given by the user
 	parser.process(app);
 
 	// don't need to load config file for version
 	if (parser.isSet(versionOption))
 	{
-		printf("Ryzom Installer %s (built on %s)\nCopyright (C) %s\n", RYZOM_VERSION, BUILD_DATE, COPYRIGHT);
+		printf("Ryzom Installer %s (built on %s)\nCopyright (C) %s\n", Q2C(getInstallerVersion()), BUILD_DATE, COPYRIGHT);
 
 		return 0;
 	}
@@ -150,6 +282,23 @@ int main(int argc, char *argv[])
 	CConfigFile config;
 
 	bool res = config.load();
+
+	if (parser.isSet(printConfigOption))
+	{
+		printf("%s", Q2C(config.describe()));
+
+		return res ? 0 : 1;
+	}
+
+	if (parser.isSet(checkUpdateOption))
+	{
+		return checkInstallerUpdate(CConfigFile::getEmbeddedInstallerUpdateUrl());
+	}
+
+	if (parser.isSet(testDownloadOption))
+	{
+		return res ? testDownload(parser.value(testDownloadOption), config) : 1;
+	}
 
 	// init log
 	CLogHelper logHelper(config.getInstallationDirectory().isEmpty() ? config.getNewInstallationDirectory():config.getInstallationDirectory());
@@ -164,6 +313,31 @@ int main(int argc, char *argv[])
 		return 1;
 	}
 
+	// self-update: when a newer installer is published, run it instead of this one. It is then the more recent installer,
+	// so it copies itself over the installed one (CopyInstaller). Any problem and we carry on with this installer.
+	const QString updateUrl = CConfigFile::getEmbeddedInstallerUpdateUrl();
+
+	if (!updateUrl.isEmpty() && !parser.isSet(noUpdateOption) && !parser.isSet(uninstallOption))
+	{
+		QString newExecutable;
+
+		if (CInstallerUpdater::downloadNewerInstaller(updateUrl, newExecutable))
+		{
+			// the new one doesn't look for an update, whatever it finds there it can't loop
+			QStringList newArgs = args;
+			newArgs << "--no-update";
+
+			nlinfo("Launching the new installer %s", Q2C(newExecutable));
+
+			if (QProcess::startDetached(newExecutable, newArgs, QFileInfo(newExecutable).absolutePath())) return 0;
+
+			nlwarning("Unable to launch the new installer %s", Q2C(newExecutable));
+		}
+	}
+
+	// this launch has looked, the copies of this installer started below (in TEMP, the installed one) don't look again
+	if (!updateUrl.isEmpty() && !args.contains("--no-update")) args << "--no-update";
+
 #if defined(Q_OS_WIN) && !defined(_DEBUG)
 	// under Windows, Ryzom Installer should always be copied in TEMP directory
 	QString tempPath = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
@@ -176,8 +350,11 @@ int main(int argc, char *argv[])
 		// try to delete all temporary installers
 		QDir tempDir(tempPath);
 
+		// own prefix for a fork, so it never deletes the temporary copy of an official installer that is running
+		const QString tempPrefix = CConfigFile::getInstallerTempPrefix();
+
 		QStringList filter;
-		filter << "ryzom_installer_*";
+		filter << tempPrefix + "*";
 
 		QStringList dirs = tempDir.entryList(filter, QDir::Dirs);
 
@@ -191,7 +368,7 @@ int main(int argc, char *argv[])
 			nlinfo("Delete directory %s", Q2C(dir));
 		}
 
-		tempPath += QString("/ryzom_installer_%1").arg(QDateTime::currentMSecsSinceEpoch());
+		tempPath += QString("/%1%2").arg(tempPrefix).arg(QDateTime::currentMSecsSinceEpoch());
 
 		nlinfo("Creating directory %s", Q2C(tempPath));
 

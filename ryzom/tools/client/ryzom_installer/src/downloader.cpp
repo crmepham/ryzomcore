@@ -35,6 +35,9 @@ CDownloader::CDownloader(QObject *parent, IOperationProgressListener *listener):
 	m_timer = new QTimer(this);
 
 	connect(m_timer, SIGNAL(timeout()), this, SLOT(onTimeout()));
+
+	// fallback for servers that challenge with a 401 before accepting the credentials
+	connect(m_manager, SIGNAL(authenticationRequired(QNetworkReply*, QAuthenticator*)), SLOT(onAuthenticationRequired(QNetworkReply*, QAuthenticator*)));
 }
 
 CDownloader::~CDownloader()
@@ -67,6 +70,23 @@ bool CDownloader::prepareFile(const QString &url, const QString &fullPath)
 
 	m_fullPath = fullPath;
 	m_url = url;
+
+	// take the credentials out of the URL: m_url is logged and shown, the credentials are only sent to the host they were given for
+	m_authUser.clear();
+	m_authPassword.clear();
+	m_authHost.clear();
+
+	QUrl parsedUrl(url);
+
+	if (!parsedUrl.userInfo().isEmpty())
+	{
+		m_authUser = parsedUrl.userName(QUrl::FullyDecoded);
+		m_authPassword = parsedUrl.password(QUrl::FullyDecoded);
+		m_authHost = parsedUrl.host().toLower();
+
+		parsedUrl.setUserInfo(QString());
+		m_url = parsedUrl.toString();
+	}
 
 	// what was learnt about the previous file does not apply to this one
 	m_referer.clear();
@@ -208,6 +228,7 @@ void CDownloader::getFileHead()
 	}
 
 	QNetworkRequest request(m_url);
+	applyCredentials(request);
 	request.setHeader(QNetworkRequest::UserAgentHeader, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.8; rv:24.0) Gecko/20100101 Firefox/24.0");
 
 	if (m_supportsAcceptRanges)
@@ -258,6 +279,7 @@ void CDownloader::downloadFile()
 	m_getFailure.clear();
 
 	QNetworkRequest request(m_url);
+	applyCredentials(request);
 	request.setHeader(QNetworkRequest::UserAgentHeader, "Opera/9.80 (Windows NT 6.2; Win64; x64) Presto/2.12.388 Version/12.17");
 
 	if (supportsResume())
@@ -275,6 +297,24 @@ void CDownloader::downloadFile()
 	if (m_listener) m_listener->operationStart();
 
 	startTimer();
+}
+
+void CDownloader::applyCredentials(QNetworkRequest &request) const
+{
+	// sent with the first request and not after a 401, and never to another host than the one the credentials were given for (after a redirect)
+	if (m_authUser.isEmpty() || request.url().host().toLower() != m_authHost) return;
+
+	const QByteArray credentials = (m_authUser + ":" + m_authPassword).toUtf8().toBase64();
+
+	request.setRawHeader("Authorization", "Basic " + credentials);
+}
+
+void CDownloader::onAuthenticationRequired(QNetworkReply *reply, QAuthenticator *authenticator)
+{
+	if (m_authUser.isEmpty() || reply->url().host().toLower() != m_authHost) return;
+
+	authenticator->setUser(m_authUser);
+	authenticator->setPassword(m_authPassword);
 }
 
 bool CDownloader::checkDownloadedFile()
@@ -328,7 +368,7 @@ void CDownloader::onHeadFinished()
 	QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
 
 	int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-	QString url = reply->url().toString();
+	QString url = reply->url().toString(QUrl::RemoveUserInfo);
 
 	QString redirection = reply->header(QNetworkRequest::LocationHeader).toString();
 
@@ -483,7 +523,11 @@ void CDownloader::onHeadFinished()
 	// other status
 	else
 	{
-		if (m_listener) m_listener->operationFail(tr("Incorrect status code: %1").arg(status));
+		if (m_listener)
+		{
+			if (status == 401 || status == 403) m_listener->operationFail(tr("The download server refused access (HTTP status code %1)").arg(status));
+			else m_listener->operationFail(tr("Incorrect status code: %1").arg(status));
+		}
 		return;
 	}
 
@@ -513,7 +557,7 @@ void CDownloader::onDownloadFinished()
 	QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
 
 	int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-	QString url = reply->url().toString();
+	QString url = reply->url().toString(QUrl::RemoveUserInfo);
 	const bool noError = reply->error() == QNetworkReply::NoError;
 	const QVariant contentLength = reply->header(QNetworkRequest::ContentLengthHeader);
 
@@ -551,7 +595,7 @@ void CDownloader::onDownloadFinished()
 		if (m_sizeKnown ? (fileSize == m_size) : (noError && (status == 200)))
 		{
 			// the date tells a later run that a part file of this size is complete
-			if (!NLMISC::CFile::setFileModificationDate(m_fullPath.toUtf8().constData(), m_lastModified.toTime_t()))
+			if (!NLMISC::CFile::setFileModificationDate(m_fullPath.toUtf8().constData(), m_lastModified.toSecsSinceEpoch()))
 			{
 				nlwarning("Unable to set the date of %s to the one of the file on the server", Q2C(m_fullPath));
 			}

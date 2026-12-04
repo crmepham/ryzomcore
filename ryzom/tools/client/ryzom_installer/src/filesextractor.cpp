@@ -476,7 +476,7 @@ bool CFilesExtractor::extract7z()
 				QFileInfo currentFileInfo(destPath);
 
 				// skip file if same size and same modification date
-				if (currentFileInfo.lastModified().toTime_t() == modificationTime && currentFileInfo.size() == uncompressedSize)
+				if (currentFileInfo.lastModified().toSecsSinceEpoch() == modificationTime && currentFileInfo.size() == uncompressedSize)
 				{
 					// update progress
 					totalUncompressed += uncompressedSize;
@@ -514,6 +514,8 @@ bool CFilesExtractor::extract7z()
 				break;
 			}
 
+			// offset is where the file starts in the block of the solid archive, the bytes written are what counts
+			qint64 written = 0;
 			qint64 currentSizeToProcess = outSizeProcessed;
 			
 			do
@@ -524,15 +526,16 @@ bool CFilesExtractor::extract7z()
 				if (currentProcessedSize < 0) break;
 
 				offset += currentProcessedSize;
+				written += currentProcessedSize;
 				currentSizeToProcess -= currentProcessedSize;
 			}
 			while (currentSizeToProcess > 0);
 
-			if (offset != outSizeProcessed)
+			if (written != (qint64)outSizeProcessed)
 			{
-				nlwarning("Unable to write output file %s (%u bytes written but expecting %u bytes)", Q2C(destPath), (uint32)offset, (uint32)outSizeProcessed);
+				nlwarning("Unable to write output file %s (%u bytes written but expecting %u bytes)", Q2C(destPath), (uint32)written, (uint32)outSizeProcessed);
 
-				error = QApplication::tr("Unable to write output file %1 (%2 bytes written but expecting %3 bytes)").arg(destPath).arg(offset).arg(outSizeProcessed);
+				error = QApplication::tr("Unable to write output file %1 (%2 bytes written but expecting %3 bytes)").arg(destPath).arg(written).arg(outSizeProcessed);
 				res = SZ_ERROR_FAIL;
 				break;
 			}
@@ -694,7 +697,7 @@ bool CFilesExtractor::extractZip()
 			f.commit();
 
 			// set the right modification date
-			if (!NLMISC::CFile::setFileModificationDate(qToUtf8(absPath), fi.lastModified.toTime_t()))
+			if (!NLMISC::CFile::setFileModificationDate(qToUtf8(absPath), fi.lastModified.toSecsSinceEpoch()))
 			{
 				nlwarning("Unable to change date of %s", Q2C(absPath));
 			}

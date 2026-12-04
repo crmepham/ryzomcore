@@ -50,6 +50,11 @@
 #ifdef USE_QT5
 #include <QtWidgets/QtWidgets>
 #include <QtConcurrent/QtConcurrent>
+
+#if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
+// QRegExp is in Qt 5 compatibility module in Qt 6
+#include <QtCore5Compat/QRegExp>
+#endif
 #endif
 
 #include <string>

@@ -10,10 +10,15 @@ LIST(APPEND CLIENT_INSTALL_RCS ${CMAKE_CURRENT_BINARY_DIR}/translations.qrc)
 
 #  uncomment this line if you want to update original translations
 #  QT5_CREATE_TRANSLATION(CLIENT_INSTALL_Q ${CLIENT_INSTALL_UIS} ${SRC} ${CLIENT_INSTALL_TRANS} OPTIONS -I ${CMAKE_CURRENT_SOURCE_DIR})
-QT5_ADD_TRANSLATION(CLIENT_INSTALL_QM ${CLIENT_INSTALL_TRANS} ${CLIENT_INSTALL_BASE_TRANS})
-QT5_ADD_RESOURCES(CLIENT_INSTALL_RC_SRCS ${CLIENT_INSTALL_RCS})
-QT5_WRAP_CPP(CLIENT_INSTALL_MOC_SRC ${CLIENT_INSTALL_HDR})
-QT5_WRAP_UI(CLIENT_INSTALL_UI_HDRS ${CLIENT_INSTALL_UIS})
+# Qt 5 or Qt 6 (Qt 6 is needed for TLS in a static build: the static Qt 5 externals have no TLS backend)
+IF(TARGET Qt6::Core)
+  QT6_ADD_TRANSLATION(CLIENT_INSTALL_QM ${CLIENT_INSTALL_TRANS} ${CLIENT_INSTALL_BASE_TRANS})
+ELSE()
+  QT5_ADD_TRANSLATION(CLIENT_INSTALL_QM ${CLIENT_INSTALL_TRANS} ${CLIENT_INSTALL_BASE_TRANS})
+ENDIF()
+qt_add_resources(CLIENT_INSTALL_RC_SRCS ${CLIENT_INSTALL_RCS})
+qt_wrap_cpp(CLIENT_INSTALL_MOC_SRC ${CLIENT_INSTALL_HDR})
+qt_wrap_ui(CLIENT_INSTALL_UI_HDRS ${CLIENT_INSTALL_UIS})
 
 SOURCE_GROUP("Source" FILES ${SRC})
 SOURCE_GROUP("Resources" FILES ${CLIENT_INSTALL_RCS})
@@ -38,6 +43,16 @@ if(APPLE)
 ENDIF()
 
 ADD_EXECUTABLE(ryzom_installer_qt WIN32 MACOSX_BUNDLE ${SRC} ${CLIENT_INSTALL_MOC_SRC} ${CLIENT_INSTALL_UI_HDRS} ${CLIENT_INSTALL_RC_SRCS} ${CLIENT_INSTALL_TRANS} ${CLIENT_INSTALL_BASE_TRANS} ${CLIENT_INSTALL_QM})
+
+# Each build of the installer can have its own version (RYZOM_VERSION with the last number replaced), which the installer needs
+# to tell that a newer installer is published/installed. Empty: RYZOM_VERSION as it is.
+SET(RYZOM_INSTALLER_BUILD_NUMBER "" CACHE STRING "Last number of the version of this installer, it has to grow with every build that is published")
+IF(RYZOM_INSTALLER_BUILD_NUMBER)
+  SET_SOURCE_FILES_PROPERTIES(${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp PROPERTIES COMPILE_DEFINITIONS RYZOM_INSTALLER_BUILD_NUMBER=${RYZOM_INSTALLER_BUILD_NUMBER})
+ENDIF()
+
+# moc, uic and rcc are run by the QT5_* macros above, CMAKE_AUTOMOC/AUTOUIC/AUTORCC (FindHelpers.cmake) would run them a second time
+SET_TARGET_PROPERTIES(ryzom_installer_qt PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 
 TARGET_INCLUDE_DIRECTORIES(ryzom_installer_qt PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
 TARGET_INCLUDE_DIRECTORIES(ryzom_installer_qt PRIVATE ${CMAKE_SOURCE_DIR}/nel/3rdparty/seven_zip ${ZLIB_INCLUDE_DIR})
@@ -68,13 +83,32 @@ TARGET_LINK_LIBRARIES(ryzom_installer_qt
 )
 
 IF(WIN32)
-  FIND_PACKAGE(Qt5WinExtras)
   TARGET_LINK_LIBRARIES(ryzom_installer_qt
           PRIVATE
           NeL::misc
-          Qt::WinExtras
           ${WINSDK_LIBRARY_DIR}/Version.lib
   )
+  IF(NOT TARGET Qt6::Core)
+    FIND_PACKAGE(Qt5WinExtras)
+    TARGET_LINK_LIBRARIES(ryzom_installer_qt PRIVATE Qt::WinExtras)
+  ENDIF()
+ENDIF()
+
+IF(TARGET Qt6::Core)
+  FIND_PACKAGE(Qt6 REQUIRED COMPONENTS Core5Compat Concurrent)
+  TARGET_LINK_LIBRARIES(ryzom_installer_qt PRIVATE Qt6::Core5Compat Qt6::Concurrent)
+
+  IF(QT_STATIC)
+    # static Qt: the plugins are linked and imported here (Qt 6 generates the import code). Windows has no OpenSSL
+    # in the installer: https goes through the native TLS backend (schannel), without it QNetworkAccessManager can't do https
+    # NeL (nelmisc) links the external libpng and static Qt 6 brings its own copy: the same symbols twice,
+    # one of the two serves both (the linker takes the import library of libpng16.dll, which is shipped with the installer)
+    IF(MSVC)
+      TARGET_LINK_OPTIONS(ryzom_installer_qt PRIVATE /FORCE:MULTIPLE)
+    ENDIF()
+
+    TARGET_LINK_LIBRARIES(ryzom_installer_qt PRIVATE Qt6::QWindowsIntegrationPlugin Qt6::QICOPlugin Qt6::QSchannelBackendPlugin Qt6::QTlsBackendCertOnlyPlugin)
+  ENDIF()
 ENDIF()
 
 IF(WITH_PCH)

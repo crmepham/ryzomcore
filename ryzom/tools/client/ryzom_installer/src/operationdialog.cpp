@@ -151,7 +151,7 @@ void COperationDialog::processInstallNextStep()
 		break;
 
 		case ExtractDownloadedData:
-		QtConcurrent::run(this, &COperationDialog::extractDownloadedData);
+		QtConcurrent::run([this]() { extractDownloadedData(); });
 		break;
 
 		case DownloadClient:
@@ -159,27 +159,27 @@ void COperationDialog::processInstallNextStep()
 		break;
 
 		case ExtractDownloadedClient:
-		QtConcurrent::run(this, &COperationDialog::extractDownloadedClient);
+		QtConcurrent::run([this]() { extractDownloadedClient(); });
 		break;
 
 		case CopyDataFiles:
-		QtConcurrent::run(this, &COperationDialog::copyDataFiles);
+		QtConcurrent::run([this]() { copyDataFiles(); });
 		break;
 
 		case CopyProfileFiles:
-		QtConcurrent::run(this, &COperationDialog::copyProfileFiles);
+		QtConcurrent::run([this]() { copyProfileFiles(); });
 		break;
 
 		case CleanFiles:
-		QtConcurrent::run(this, &COperationDialog::cleanFiles);
+		QtConcurrent::run([this]() { cleanFiles(); });
 		break;
 
 		case ExtractBnpClient:
-		QtConcurrent::run(this, &COperationDialog::extractBnpClient);
+		QtConcurrent::run([this]() { extractBnpClient(); });
 		break;
 
 		case CopyInstaller:
-		QtConcurrent::run(this, &COperationDialog::copyInstaller);
+		QtConcurrent::run([this]() { copyInstaller(); });
 		break;
 
 		case UninstallOldClient:
@@ -288,14 +288,14 @@ void COperationDialog::processUpdateProfilesNextStep()
 	if (!m_removeComponents.profiles.isEmpty())
 	{
 		// delete profiles in another thread
-		QtConcurrent::run(this, &COperationDialog::deleteComponentsProfiles);
+		QtConcurrent::run([this]() { deleteComponentsProfiles(); });
 		return;
 	}
 
 	if (!m_addComponents.profiles.isEmpty())
 	{
 		// add profiles in another thread
-		QtConcurrent::run(this, &COperationDialog::addComponentsProfiles);
+		QtConcurrent::run([this]() { addComponentsProfiles(); });
 		return;
 	}
 
@@ -322,7 +322,7 @@ void COperationDialog::processUpdateProfilesNextStep()
 					m_currentServerId = server.id;
 
 					// uncompress it
-					QtConcurrent::run(this, &COperationDialog::extractDownloadedData);
+					QtConcurrent::run([this]() { extractDownloadedData(); });
 					return;
 				}
 
@@ -378,19 +378,19 @@ void COperationDialog::processUninstallNextStep()
 
 	if (!m_removeComponents.servers.isEmpty())
 	{
-		QtConcurrent::run(this, &COperationDialog::deleteComponentsServers);
+		QtConcurrent::run([this]() { deleteComponentsServers(); });
 	}
 	else if (!m_removeComponents.profiles.isEmpty())
 	{
-		QtConcurrent::run(this, &COperationDialog::deleteComponentsProfiles);
+		QtConcurrent::run([this]() { deleteComponentsProfiles(); });
 	}
 	else if (m_removeComponents.downloadedFiles)
 	{
-		QtConcurrent::run(this, &COperationDialog::deleteComponentsDownloadedFiles);
+		QtConcurrent::run([this]() { deleteComponentsDownloadedFiles(); });
 	}
 	else if (m_removeComponents.installer)
 	{
-		QtConcurrent::run(this, &COperationDialog::deleteComponentsInstaller);
+		QtConcurrent::run([this]() { deleteComponentsInstaller(); });
 	}
 	else
 	{
@@ -771,7 +771,7 @@ void COperationDialog::copyInstaller()
 		// create installer link in menu
 		QString executable = newInstallerFullPath;
 		QString shortcut = config->getInstallerMenuShortcutFullPath();
-		QString name = "Ryzom Installer";
+		QString name = QApplication::applicationName() + " Installer";
 		QString icon;
 
 #ifdef Q_OS_WIN32
@@ -871,7 +871,7 @@ bool COperationDialog::createDefaultProfile()
 
 	CProfile profile;
 
-	profile.id = "0";
+	profile.id = config->getDefaultProfileId();
 	profile.name = QString("Ryzom (%1)").arg(server.name);
 	profile.server = server.id;
 	profile.comments = "Default profile created by Ryzom Installer";
@@ -949,7 +949,7 @@ bool COperationDialog::createAddRemoveEntry()
 	if (!newInstallerFullPath.isEmpty() && QFile::exists(newInstallerFullPath))
 	{
 #ifdef Q_OS_WIN
-		QSettings settings("HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Ryzom", QSettings::NativeFormat);
+		QSettings settings(CConfigFile::getUninstallRegistryKey(), QSettings::NativeFormat);
 
 		QString nativeFullPath = QDir::toNativeSeparators(newInstallerFullPath);
 
@@ -989,7 +989,7 @@ bool COperationDialog::updateAddRemoveEntry()
 		QString newInstallerFilename = config->getInstallerFilename();
 
 #ifdef Q_OS_WIN
-		QSettings settings("HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Ryzom", QSettings::NativeFormat);
+		QSettings settings(CConfigFile::getUninstallRegistryKey(), QSettings::NativeFormat);
 
 		QString version = QApplication::applicationVersion();
 
@@ -1008,7 +1008,7 @@ bool COperationDialog::updateAddRemoveEntry()
 bool COperationDialog::deleteAddRemoveEntry()
 {
 #ifdef Q_OS_WIN
-	QSettings settings("HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Ryzom", QSettings::NativeFormat);
+	QSettings settings(CConfigFile::getUninstallRegistryKey(), QSettings::NativeFormat);
 	settings.remove("");
 #endif
 

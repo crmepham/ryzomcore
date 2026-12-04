@@ -60,6 +60,7 @@ private slots:
 	void onError(QNetworkReply::NetworkError error);
 	void onDownloadProgress(qint64 current, qint64 total);
 	void onDownloadRead();
+	void onAuthenticationRequired(QNetworkReply *reply, QAuthenticator *authenticator);
 
 protected:
 	IOperationProgressListener *m_listener;
@@ -75,6 +76,12 @@ protected:
 
 	bool checkDownloadedFile();
 	bool refusesToReplacePart();
+
+	// credentials found as user:password@ in the URL given to prepareFile, they are never kept in m_url, so they can't be logged or shown
+	void applyCredentials(QNetworkRequest &request) const;
+	QString m_authUser;
+	QString m_authPassword;
+	QString m_authHost;
 
 	QNetworkAccessManager *m_manager;
 	QTimer *m_timer;

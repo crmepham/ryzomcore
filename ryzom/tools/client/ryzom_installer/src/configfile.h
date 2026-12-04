@@ -97,6 +97,23 @@ public:
 	static QString getNewInstallationDirectory();
 	static QString getNewInstallationLanguage();
 
+	// Product name from the ryzom_installer.ini embedded in the executable, it is the application name
+	// (so the name of the directories, shortcuts and Add/Remove entry of this installer) and doesn't depend on any file on disk
+	static QString getEmbeddedProductName();
+
+	// true for the official Ryzom installer, which migrates from and uninstalls the other Ryzom installers it finds.
+	// A fork with its own product name must not touch the official ones.
+	static bool isOfficialProduct();
+
+	// [common] installer_update_url of the embedded ryzom_installer.ini: where the installer looks for a newer installer, empty for no update
+	static QString getEmbeddedInstallerUpdateUrl();
+
+	// start of the names of the directories in %TEMP% of this installer (own to a fork, so it doesn't touch the official ones)
+	static QString getInstallerTempPrefix();
+
+	// Add/Remove programs registry key of this installer (named after the application, "Ryzom" for the official one)
+	static QString getUninstallRegistryKey();
+
 	// status of installation
 	bool isRyzomInstalledIn(const QString &directory) const;
 	bool areRyzomDataInstalledIn(const QString &directory) const;
@@ -122,7 +139,12 @@ public:
 
 	QString getInstallerFilename() const { return m_installerFilename; }
 
+	QString getDefaultProfileId() const { return m_defaultProfileId; }
+
 	QString expandVariables(const QString &str) const;
+
+	// text of the loaded configuration for --print-config, URLs are shown without their user name and password
+	QString describe() const;
 
 	QString getClientArch() const;
 
@@ -171,6 +193,7 @@ private:
 
 	// product
 	QString m_productName;
+	QString m_defaultProfileId;
 	QString m_productPublisher;
 	QString m_productAboutUrl;
 	QString m_productUpdateUrl;
