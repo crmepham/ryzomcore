@@ -19,6 +19,8 @@
 
 #include "nel/misc/vector.h"
 
+#include <string>
+
 class CTeleporterListMsg;
 
 /**
@@ -27,7 +29,11 @@ class CTeleporterListMsg;
  */
 namespace CTeleporterAltars
 {
-	/// replace the known altars with the ones of a TELEPORTER:LIST message
+	/// sound played when a destination is acquired (a sound sheet name, altarAcquireSound changes it)
+	extern std::string AcquireSound;
+
+	/// replace the known altars with the ones of a TELEPORTER:LIST message; plays the acquisition sound
+	/// when the list has a destination the previous list of this character did not have
 	void update(const CTeleporterListMsg &msg);
 	/// forget everything (leaving the game): no altar is active until a list arrives
 	void clear();
