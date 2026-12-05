@@ -52,10 +52,6 @@ public:
 	/// the client chose a destination (TELEPORTER:GO)
 	void go(CCharacter & character, uint32 ticketSheetId);
 
-	/// true if the character is within 10 m of an altar it has acquired (the one it talks to, or any other);
-	/// checked when a teleport is asked for and again when its cast ends
-	bool isNearAcquiredAltar(CCharacter & character) const;
-
 	/// true if the character's current allegiance and fame satisfy the rule of the altar of this destination
 	/// (also true if the destination has no registered altar)
 	bool canUse(CCharacter & character, const NLMISC::CSheetId & ticket) const;

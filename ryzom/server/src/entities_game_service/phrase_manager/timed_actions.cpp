@@ -117,13 +117,6 @@ void CTPTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *actor)
 	if (form == NULL || form->Family != ITEMFAMILY::TELEPORT || !character->hasTeleporter(ticket))
 		return;
 
-	// still beside an altar it acquired: walking away while casting is no way to teleport from afar
-	if (!CTeleporterManager::getInstance().isNearAcquiredAltar(*character))
-	{
-		sendDynamicSystemMessage(character->getEntityRowId(), "TELEPORTER_UNKNOWN");
-		return;
-	}
-
 	// the allegiance or fame can have changed while casting
 	if (!CTeleporterManager::getInstance().canUse(*character, ticket))
 	{

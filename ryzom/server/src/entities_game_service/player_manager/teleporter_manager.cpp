@@ -38,9 +38,6 @@ using namespace std;
 using namespace NLMISC;
 using namespace NLNET;
 
-// a character can use a teleporter altar it has acquired from this far away (meters)
-static const double TeleporterAltarMaxDistance = 10.0;
-
 //-----------------------------------------------------------------------------
 CTeleporterManager & CTeleporterManager::getInstance()
 {
@@ -228,32 +225,6 @@ void CTeleporterManager::sendList(CCharacter & character, const CSheetId & curre
 }
 
 //-----------------------------------------------------------------------------
-bool CTeleporterManager::isNearAcquiredAltar(CCharacter & character) const
-{
-	// in a bot chat with an acquired altar, and still beside it: a bot chat kept open is no way to teleport from afar
-	CCreature * bot = CreatureManager.getCreature(character.getCurrentInterlocutor());
-	if (bot != NULL && bot->getAltarTicket() != CSheetId::Unknown && character.hasTeleporter(bot->getAltarTicket()) && canUse(character, bot->getAltarTicket()))
-	{
-		const double distance = PHRASE_UTILITIES::getDistance(character.getId(), bot->getId());
-		if (distance >= 0.0 && distance <= TeleporterAltarMaxDistance)
-			return true;
-	}
-
-	// or close to one
-	const set<CSheetId> & acquired = character.getAcquiredTeleporters();
-	for (set<CSheetId>::const_iterator it = acquired.begin(); it != acquired.end(); ++it)
-	{
-		map<CSheetId, CAltar>::const_iterator altar = _Altars.find(*it);
-		if (altar == _Altars.end() || !checkRestriction(character, altar->second))
-			continue;
-		const double distance = PHRASE_UTILITIES::getDistance(character.getId(), altar->second.Id);
-		if (distance >= 0.0 && distance <= TeleporterAltarMaxDistance)
-			return true;
-	}
-	return false;
-}
-
-//-----------------------------------------------------------------------------
 void CTeleporterManager::go(CCharacter & character, uint32 ticketSheetId)
 {
 	if (!character.getEnterFlag() || character.isDead())
@@ -262,9 +233,9 @@ void CTeleporterManager::go(CCharacter & character, uint32 ticketSheetId)
 	const TDataSetRow rowId = character.getEntityRowId();
 	const CSheetId ticket(ticketSheetId);
 
-	// a destination the character acquired, from an altar it acquired
+	// a destination the character acquired
 	const CStaticItem * form = getTeleportForm(ticket);
-	if (form == NULL || !character.hasTeleporter(ticket) || !isNearAcquiredAltar(character))
+	if (form == NULL || !character.hasTeleporter(ticket))
 	{
 		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_UNKNOWN");
 		return;
