@@ -97,10 +97,6 @@ void CTPTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *actor)
 {
 	BOMB_IF(!actor, "Actor is NULL", return);
 
-	CGameItemPtr item = getAndUnlockTP(actor);
-	if (item == NULL)
-		return;
-
 	// must be used by a player
 	CCharacter *character = dynamic_cast<CCharacter *> (actor);
 	if (!character)
@@ -109,13 +105,30 @@ void CTPTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *actor)
 		return;
 	}
 
-	if( CPVPManager2::getInstance()->isTPValid(character, item) )
-	{
-		const uint32 slot = character->getTpTicketSlot();
+	const CSheetId ticket = character->getTpPendingDest();
+	if (ticket == CSheetId::Unknown)
+		return;
+	clearTpFx(actor);
+	character->setTpPendingDest(CSheetId::Unknown);
 
-		character->useTeleport(*item->getStaticForm());
-		character->destroyItem(INVENTORIES::bag, slot, 1, true);
-		character->resetTpTicketSlot();
+	// the ticket sheet only gives the landing point and the price of the destination
+	const CStaticItem *form = CSheets::getForm(ticket);
+	if (form == NULL || form->Family != ITEMFAMILY::TELEPORT || !character->hasTeleporter(ticket))
+		return;
+
+	// the money can have been spent while casting
+	if (character->getMoney() < form->ItemPrice)
+	{
+		SM_STATIC_PARAMS_1(params, STRING_MANAGER::money);
+		params[0].Money = form->ItemPrice;
+		sendDynamicSystemMessage(character->getEntityRowId(), "TELEPORTER_NOT_ENOUGH_MONEY", params);
+		return;
+	}
+
+	if( CPVPManager2::getInstance()->isTPValid(character, form) )
+	{
+		character->spendMoney(form->ItemPrice);
+		character->useTeleport(*form);
 	}
 	else
 	{
@@ -144,61 +157,24 @@ void CTPTimedAction::stopAction(CTimedActionPhrase *phrase, CEntityBase *actor)
 		return;
 	}
 
-	getAndUnlockTP(actor);
-	character->resetTpTicketSlot();
+	clearTpFx(actor);
+	character->setTpPendingDest(CSheetId::Unknown);
 
 	// send message to player
 	CCharacter::sendDynamicSystemMessage( actor->getId(), "TELEPORT_CANCELED" );
 }
 
 //-----------------------------------------------
-CGameItemPtr CTPTimedAction::getAndUnlockTP(CEntityBase *actor)
+void CTPTimedAction::clearTpFx(CEntityBase *actor)
 {
-	if (!actor) return NULL;
-	
-	// must be used by a player
-	CCharacter *character = dynamic_cast<CCharacter *> (actor);
-	if (!character)
-	{
-		nlwarning("Error, cannot cast actor in CCharacter *, actor Id %s", actor->getId().toString().c_str());
-		return NULL;
-	}
-	
-	// get used TP ticket
-	uint32 ticketSlot = character->getTpTicketSlot();
-	if (ticketSlot == INVENTORIES::INVALID_INVENTORY_SLOT)
-	{
-		//nlwarning("Error, player %s, TpTicketSlot should be != INVALID_INVENTORY_SLOT", character->getId().toString().c_str());
-		return NULL;
-	}
-	
-	// get ticket item
-	CGameItemPtr item = character->getItem( INVENTORIES::bag, ticketSlot);
-	if ( item == NULL)
-	{
-		nlwarning("No item found in slot %d in bag for player %s !! BUG", ticketSlot, character->getId().toString().c_str());
-		return NULL;
-	}
-	// check item is a teleport item
-	if ( item->getStaticForm() == NULL || item->getStaticForm()->Family != ITEMFAMILY::TELEPORT)
-	{
-		nlwarning("Item found in slot %d in bag for player %s  is NOT a tp ticket!! BUG", ticketSlot, character->getId().toString().c_str());
-		return NULL;
-	}
-	
-	// unlock item, Tp player and destroy item
-	character->unLockItem(INVENTORIES::bag, ticketSlot,1);
-
 	// Remove fx
-	CMirrorPropValue<TYPE_VISUAL_FX> visualFx( TheDataset, character->getEntityRowId(), DSPropertyVISUAL_FX );
+	CMirrorPropValue<TYPE_VISUAL_FX> visualFx( TheDataset, actor->getEntityRowId() , DSPropertyVISUAL_FX );
 	CVisualFX fx;
 	fx.unpack(visualFx.getValue());
 	fx.Aura = MAGICFX::NoAura;
 	sint64 prop;
 	fx.pack(prop);
 	visualFx = (sint16)prop;
-
-	return item;
 }
 
 /*******************************************************************************/

@@ -2948,7 +2948,7 @@ void cbAnimalMount( NLNET::CMessage& msgin, const std::string &serviceName, NLNE
 						if( form->getProperties().mountable() )
 						{
 							// test player isn't using a TP
-							if (e->getTpTicketSlot() != -1)
+							if (e->isTeleporting())
 							{
 								PHRASE_UTILITIES::sendDynamicSystemMessage( e->getEntityRowId(), "MOUNT_CANT_WHILE_TP" );
 							}

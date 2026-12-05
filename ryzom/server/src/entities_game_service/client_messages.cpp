@@ -36,6 +36,7 @@
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
 #include "player_manager/character.h"
+#include "player_manager/teleporter_manager.h"
 #include "entity_manager/entity_callbacks.h"
 #include "phrase_manager/phrase_manager_callbacks.h"
 #include "zone_manager.h"
@@ -1815,8 +1816,16 @@ void cbClientBotChatStartTradeTp( NLNET::CMessage& msgin, const std::string &ser
 	}
 
 	// start a bot chat
-	if ( !user->startBotChat( BOTCHATTYPE::TradeTeleportFlag ) )
+	CCreature * bot = user->startBotChat( BOTCHATTYPE::TradeTeleportFlag );
+	if ( !bot )
 	{
+		return;
+	}
+
+	// a teleporter altar gives its teleporter and opens the teleport map instead of the ticket shop
+	if ( CTeleporterManager::getInstance().useAltar( *user, *bot ) )
+	{
+		user->setAfkState(false);
 		return;
 	}
 	user->startTradeItemSession(session);
@@ -3056,6 +3065,25 @@ void cbClientAskRespawn( NLNET::CMessage& msgin, const std::string & serviceName
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
+//		CLIENT:TELEPORTER:GO
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+void cbClientTeleporterGo( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	uint32		ticketSheetId;
+	msgin.serial(userId,ticketSheetId);
+
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( user && user->getEnterFlag() )
+	{
+		CTeleporterManager::getInstance().go( *user, ticketSheetId );
+		user->setAfkState(false);
+	}
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
 //		CLIENT:TARGET
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -3810,6 +3838,9 @@ TUnifiedCallbackItem CbClientArray[]=
 
 	// death management messages
 	{ "CLIENT:DEATH:ASK_RESPAWN",				cbClientAskRespawn },
+
+	// teleporter destination chosen on the teleport map
+	{ "CLIENT:TELEPORTER:GO",					cbClientTeleporterGo },
 
 	// set compass target
 	{ "CLIENT:TARGET:COMPASS_DYNAMIC",			cbClientCompassEnableDynamic },

@@ -477,6 +477,7 @@ static void prepareCharacterPositionForStore ( COfflineEntityState & state, cons
 	PROP(bool, _HairCuteDiscount )\
 \
 	PROP_SET(CSheetId,_BoughtPhrases)\
+	PROP_SET(CSheetId,_AcquiredTeleporters)\
 	PROP_SET(CSheetId,_KnownBricks)\
 	LPROP_VECT2(_FriendsList, CEntityId, VECT_LOGIC(_FriendsList), _FriendsList[i].EntityId,\
 		{\

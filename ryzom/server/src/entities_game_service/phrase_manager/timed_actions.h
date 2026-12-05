@@ -100,8 +100,8 @@ public:
 	virtual void stopBeforeExecution(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE { stopAction(phrase,actor); }
 
 private:
-	/// get and unlock TP item
-	CGameItemPtr getAndUnlockTP(CEntityBase *actor);
+	/// remove the teleport aura of the actor
+	void clearTpFx(CEntityBase *actor);
 };
 
 

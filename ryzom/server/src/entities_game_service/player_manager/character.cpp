@@ -606,6 +606,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 
 	_LastAppliedWeightMalus = 0;
 	_TpTicketSlot = INVENTORIES::INVALID_INVENTORY_SLOT;
+	_ConvertedTeleportTickets = 0;
 
 	// setup timer for tickUpdate() calling
 	_TickUpdateTimer.setRemaining( 1, new CCharacterTickUpdateTimerEvent( this ), CharacterTickUpdatePeriodGc );
@@ -1608,6 +1609,14 @@ void CCharacter::setEnterFlag( bool b )
 		_TickUpdateTimer.setRemaining( 1, new CCharacterTickUpdateTimerEvent( this ),16 );
 		_DeathPenaltyTimer.setRemaining(1, new CDeathPenaltiesTimerEvent( this ),16);
 		_BarUpdateTimer.setRemaining(1, new CCharacterBarUpdateTimerEvent( this ),1);
+
+		if (_ConvertedTeleportTickets != 0)
+		{
+			SM_STATIC_PARAMS_1(params, STRING_MANAGER::integer);
+			params[0].Int = (sint32)_ConvertedTeleportTickets;
+			sendDynamicSystemMessage(_EntityRowId, "TELEPORTER_TICKETS_CONVERTED", params);
+			_ConvertedTeleportTickets = 0;
+		}
 	}
 	else
 	{
@@ -1696,6 +1705,7 @@ void CCharacter::kill(TDataSetRow killerRowId)
 		unLockItem(INVENTORIES::bag, _TpTicketSlot,1);
 		resetTpTicketSlot();
 	}
+	_TpPendingDest = CSheetId::Unknown;
 
 	// Output Stats
 	string placeName = string("None");
@@ -3115,6 +3125,9 @@ void CCharacter::postLoadTreatment()
 		H_AUTO(LockTicketInInventory);
 		lockTicketInInventory();
 	}
+
+	// the teleport tickets of the character become acquired teleporters (told to the player once it is in the world)
+	convertTeleportTickets();
 
 	// if EId translator has been initialized by SU, check contact list
 	{
@@ -6943,7 +6956,7 @@ void CCharacter::sendAnimalCommand( uint8 petIndexCode, uint8 command )
 				DROP_IF( petCommandDistance( firstPetIndex ) == false, "Ignoring attempt to mount pet because distance check failed : "<<_Id.toString(), return );
 
 				// test player isn't using a TP
-				if (getTpTicketSlot() != INVENTORIES::INVALID_INVENTORY_SLOT)
+				if (isTeleporting())
 				{
 					PHRASE_UTILITIES::sendDynamicSystemMessage( _EntityRowId, "MOUNT_CANT_WHILE_TP" );
 				}

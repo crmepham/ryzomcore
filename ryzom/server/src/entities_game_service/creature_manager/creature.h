@@ -521,6 +521,9 @@ public:
 	inline sint32 getAltarFameRestriction() { return _TicketFameRestriction; }
 	inline sint32 getAltarFameValueRestriction() { return _TicketFameRestrictionValue; }
 
+	/// ticket sheet of the teleporter this altar gives access to (Unknown if it is not an altar of a single destination)
+	const NLMISC::CSheetId &getAltarTicket() const { return _AltarTicket; }
+
 	inline void clearAltarFameRestriction() { _TicketFameRestriction = CStaticFames::INVALID_FACTION_INDEX; }
 	inline void clearAltarFameRestrictionValue() { _TicketFameRestrictionValue = 250; }
 
@@ -673,6 +676,9 @@ private:
 	bool							_TicketForNeutral;
 	sint32							_TicketFameRestriction;
 	sint32							_TicketFameRestrictionValue;
+	/// teleport ticket the altar sells when it sells exactly one (the destination it gives), Unknown otherwise
+	NLMISC::CSheetId				_AltarTicket;
+	bool							_AltarOption;
 //	} _MissionIconFlags;
 
 	float							_MaxHitRangeForPC;

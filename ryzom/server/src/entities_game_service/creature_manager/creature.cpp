@@ -28,6 +28,7 @@
 #include "player_manager/player.h"
 #include "player_manager/character.h"
 #include "player_manager/character_encyclopedia.h"
+#include "player_manager/teleporter_manager.h"
 #include "egs_mirror.h"
 #include "egs_sheets/egs_sheets.h"
 #include "mission_manager/mission_manager.h"
@@ -147,6 +148,7 @@ CCreature::CCreature() : CEntityBase(true)
 
 	/// Altar selector
 	_TicketClanRestriction = PVP_CLAN::None;
+	_AltarOption = false;
 	_TicketForNeutral = false;
 	_TicketFameRestriction = CStaticFames::INVALID_FACTION_INDEX;
 	_TicketFameRestrictionValue = 0;
@@ -163,6 +165,8 @@ CCreature::CCreature() : CEntityBase(true)
 //-----------------------------------------------
 CCreature::~CCreature()
 {
+	CTeleporterManager::getInstance().unregisterAltar( _AltarTicket, _Id );
+
 	CR2GiveItem::getInstance().onUnspawn( getEntityRowId() );
 
 	removeAllSpells();
@@ -992,6 +996,13 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 	_TicketFameRestriction = CStaticFames::INVALID_FACTION_INDEX;
 	_TicketFameRestrictionValue = 0;
 
+	// an altar that was a teleporter before this description is not one any more
+	CTeleporterManager::getInstance().unregisterAltar( _AltarTicket, _Id );
+	_AltarTicket = CSheetId::Unknown;
+	_AltarOption = false;
+	uint nbTeleportSales = 0;
+	CSheetId teleportSale;
+
 	getMerchantPtr()->clearMerchantTradeList();
 	_SpecialTradeList.removeAllContent();
 
@@ -1153,6 +1164,11 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 						itemTrade->setLevel( 1 );
 						getMerchantPtr()->addExpliciteSellingItem( itemTrade );				
 						tpCategory = true;
+						if( itemForm->Family == ITEMFAMILY::TELEPORT )
+						{
+							++nbTeleportSales;
+							teleportSale = sale.getSheetId();
+						}
 					}
 					else if( itemForm->Family == ITEMFAMILY::AMMO || itemForm->Family == ITEMFAMILY::ARMOR || itemForm->Family == ITEMFAMILY::MELEE_WEAPON
 						|| itemForm->Family == ITEMFAMILY::RANGE_WEAPON || itemForm->Family == ITEMFAMILY::SHIELD || 
@@ -1480,6 +1496,7 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 		}
 		else if ( NLMISC::strlwr(result[0]) == "altar" )
 		{
+			_AltarOption = true;
 //			nlinfo("OPString: %s", optionalPropertiesString.c_str());
 			uint32 nbAltarParams = (uint32)result.size();
 			for( uint32 i = 1; i < nbAltarParams; ++i )
@@ -1526,6 +1543,13 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 		else
 			nlwarning("parseBotOption -> invalid command '%s' in bot %u", result[0].c_str(), _AIAlias );
 	}
+	// an altar that sells a single teleport ticket is the teleporter of that destination
+	if( _AltarOption && nbTeleportSales == 1 )
+	{
+		_AltarTicket = teleportSale;
+		CTeleporterManager::getInstance().registerAltar( _AltarTicket, _Id, _AIAlias, _EntityState.X, _EntityState.Y );
+	}
+
 	// if the bot has a special trade list, it can trade
 	if ( !_SpecialTradeList.empty() )
 		_BotChatProgram |= 1 << BOTCHATTYPE::TradeItemFlag;

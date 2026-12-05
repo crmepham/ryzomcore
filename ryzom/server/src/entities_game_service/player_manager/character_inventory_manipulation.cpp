@@ -3003,97 +3003,19 @@ void CCharacter::useItem(uint32 slot)
 
 	if ( form->Family  == ITEMFAMILY::TELEPORT )
 	{
-		if( CPVPManager2::getInstance()->isTPValid(this, item) && IsRingShard == false )
+		// a ticket gives its destination as an acquired teleporter, then it is used up
+		if ( CZoneManager::getInstance().getTpSpawnZoneIdByName( form->Destination ) == InvalidSpawnZoneId )
 		{
-			// teleport dont work in the same way if the user is dead or alive
-			if ( _IsDead )
-			{
-				PROGRESSIONPVP::CCharacterProgressionPVP::getInstance()->playerRespawn(this);
-				// apply respawn effects because user is dead
-				applyRespawnEffects();
-				// simply teleport the user
-				useTeleport( *form );
-
-				// destroy 1 tp ticket
-				_Inventory[INVENTORIES::bag]->removeItem(slot, 1);
-			}
-			else
-			{
-				// cannot use a second teleport when teleporting
-				if (_TpTicketSlot != INVENTORIES::INVALID_INVENTORY_SLOT)
-				{
-					// user is alive. Send System Messages
-					CCharacter::sendDynamicSystemMessage( _Id, "ALREADY_TELEPORTING" );
-					return;
-				}
-
-				// user is alive. Send System Messages
-				SM_STATIC_PARAMS_1( params, STRING_MANAGER::integer );
-				params[0].Int = DelayBeforeItemTP / 10;
-				CCharacter::sendDynamicSystemMessage( _Id, "TELEPORT_USED",params );
-				
-				//CTeleportEffect *effect = new CTeleportEffect( _EntityRowId, _EntityRowId, EFFECT_FAMILIES::Teleport, 0, DelayBeforeItemTP + CTickEventHandler::getGameCycle(), *form );
-				//addSabrinaEffect( effect );
-				_TpTicketSlot = slot;
-				lockItem( INVENTORIES::bag, slot, 1 );
-
-#ifdef RYZOM_FORGE
-				// add fx
-				CMirrorPropValue<TYPE_VISUAL_FX> visualFx( TheDataset, _EntityRowId, DSPropertyVISUAL_FX );
-				CVisualFX fx;
-				fx.unpack(visualFx.getValue());
-				if (allegeance.first != PVP_CLAN::None
-					&& allegeance.first != PVP_CLAN::Neutral
-					&& CFameInterface::getInstance().getFameIndexed(_Id, PVP_CLAN::getFactionIndex(allegeance.first)) >= 600000)
-				{
-					if (allegeance.first == PVP_CLAN::Kami)
-					{
-						fx.Aura = MAGICFX::TeleportKami;
-					}
-					else if (allegeance.first == PVP_CLAN::Karavan)
-					{
-						fx.Aura = MAGICFX::TeleportKara;
-					}
-					else
-					{
-						fx.Aura = MAGICFX::NoAura;
-					}
-				}
-				else
-				{
-					fx.Aura = MAGICFX::NoAura;
-				}
-				sint64 prop;
-				fx.pack(prop);
-				visualFx = (sint16)prop;
-#endif
-
-				// add tp phrase in manager
-				static CSheetId tpBrick("bapa01.sbrick");
-				vector<CSheetId> bricks;
-				bricks.push_back(tpBrick);
-				CPhraseManager::getInstance().executePhrase(_EntityRowId,_EntityRowId,bricks);
-			}
+			nlwarning("<TELEPORT>%s item '%s' has a bad Dest zone %s",_Id.toString().c_str(),form->SheetId.toString().c_str(),form->Destination.c_str() );
+			return;
 		}
-		else
-		{
-			if( _IsDead )
-			{
-				sendDynamicSystemMessage(_EntityRowId, "PVP_RESPAWN_FORBIDEN");
-			}
-			else if( getPvPRecentActionFlag() )
-			{
-				sendDynamicSystemMessage(_EntityRowId, "PVP_TP_FORBIDEN");
-			}
-			else if ( IsRingShard )
-			{
-				sendDynamicSystemMessage(_EntityRowId, "TP_FORBIDEN_IN_RING_INSTANCE");
-			}
-			else
-			{
-				sendDynamicSystemMessage(_EntityRowId, "PVP_TP_ENEMY_REGION_FORBIDEN");
-			}
-		}
+
+		SM_STATIC_PARAMS_1( params, STRING_MANAGER::item );
+		params[0].SheetId = form->SheetId;
+		const bool isNew = acquireTeleporter( form->SheetId );
+		CCharacter::sendDynamicSystemMessage( _Id, isNew ? "TELEPORTER_ACQUIRED" : "TELEPORTER_ALREADY_KNOWN", params );
+
+		destroyItem( INVENTORIES::bag, slot, 1, true );
 	}
 	else
 	{
