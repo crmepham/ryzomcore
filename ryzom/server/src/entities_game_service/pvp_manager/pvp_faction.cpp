@@ -142,15 +142,21 @@ PVP_RELATION::TPVPRelation CPVPFaction::getPVPRelation( CCharacter * actor, CEnt
 //----------------------------------------------------------------------------
 bool CPVPFaction::isTPValid( CCharacter* actor, CGameItemPtr TeleportTicket ) const
 {
+	return TeleportTicket != 0 && isTPValid( actor, TeleportTicket->getStaticForm() );
+}
+
+//----------------------------------------------------------------------------
+bool CPVPFaction::isTPValid( CCharacter* actor, const CStaticItem * TeleportForm ) const
+{
 	bool result = ! actor->getPvPRecentActionFlag();
-	if( TeleportTicket != 0 && TeleportTicket->getStaticForm() != 0 && result )
+	if( TeleportForm != 0 && result )
 	{
 		// if character have is not PvP faction flagged (Tag PvP off), only recent PvP action can forbid TP usage
 		if( actor->getPVPFlag() == false )
 			return true;
 
 		// check if war occurs between player character allegiances and region destination clan owner  
-		uint16 idx = CZoneManager::getInstance().getTpSpawnZoneIdByName( TeleportTicket->getStaticForm()->Destination );
+		uint16 idx = CZoneManager::getInstance().getTpSpawnZoneIdByName( TeleportForm->Destination );
 		const CTpSpawnZone * zone = CZoneManager::getInstance().getTpSpawnZone( idx );
 		if( zone != 0 )
 		{

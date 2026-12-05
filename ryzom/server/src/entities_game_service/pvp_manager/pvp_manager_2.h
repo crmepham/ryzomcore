@@ -30,6 +30,7 @@
 class CCharacter;
 class CEntityBase;
 class CGameItemPtr;
+class CStaticItem;
 class IPVPInterface;
 
 // Comparator for case-insensitive comparison in STL assos. containers
@@ -140,6 +141,8 @@ public:
 	bool canApplyAreaEffect(CCharacter * actor, CEntityBase * areaTarget, bool offensive, bool ignoreMainTarget) const;
 	/// return true if actor can use gived teleport point
 	bool isTPValid( CCharacter * actor, CGameItemPtr TeleportTicket ) const;
+	/// return true if actor can teleport to the destination of this teleport ticket form (and is not on a ring shard)
+	bool isTPValid( CCharacter * actor, const CStaticItem * TeleportForm ) const;
 	/// return true is respawn point is valid (use the same continent than character)
 	bool isRespawnValid( CCharacter * actor, CCharacterRespawnPoints::TRespawnPoint respawnPoint ) const;
 	/// final blower killer in pvp faction
