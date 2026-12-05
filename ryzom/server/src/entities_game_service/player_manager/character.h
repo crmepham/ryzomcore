@@ -2252,6 +2252,8 @@ public:
 	/// remove the teleport ticket of a destination (Unknown: every teleport ticket) from every inventory of the character,
 	/// and the destination from the ones still to give at login. Return the number of tickets removed.
 	uint32 removeTeleportTickets(const NLMISC::CSheetId & ticket);
+	/// remember that the character has owned this ticket (persistent). Return true the first time, when the client plays the acquisition tune.
+	bool markTeleportTicketSeen(const NLMISC::CSheetId & ticket) { return _TeleportTicketsSeen.insert(ticket).second; }
 	/// destination (ticket sheet) of the teleport being cast, Unknown if none
 	const NLMISC::CSheetId & getTpPendingDest() const { return _TpPendingDest; }
 	void setTpPendingDest(const NLMISC::CSheetId & ticket) { _TpPendingDest = ticket; }
@@ -3292,6 +3294,8 @@ private:
 	// teleporters acquired by the old system (persistent, read from old saves to be turned into tickets at login),
 	// the destination of the teleport being cast, and what the login migration of the tickets did
 	std::set<NLMISC::CSheetId>	_AcquiredTeleporters;
+	// the tickets the character has ever owned (persistent): the acquisition tune plays only for the first one
+	std::set<NLMISC::CSheetId>	_TeleportTicketsSeen;
 	NLMISC::CSheetId			_TpPendingDest;
 	uint32						_MigratedTicketsGiven;
 

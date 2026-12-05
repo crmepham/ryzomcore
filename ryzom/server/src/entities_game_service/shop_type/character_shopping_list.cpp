@@ -931,8 +931,14 @@ void CCharacterShoppingList::buyItem( uint16 itemNumber, uint32 quantity )
 	_Character->sendDynamicSystemMessage( _Character->getId(), "INVENTORY_BUY_ITEM", params);
 
 	// the destination of a first ticket just bought is active on the altars of the client
+	// (the tune only for the very first time the character gets this ticket, a re-bought one just lights its altar)
 	if( form->Family == ITEMFAMILY::TELEPORT && !ticketOwnedBefore )
-		CTeleporterManager::getInstance().sendList( *_Character, form->SheetId );
+	{
+		if( _Character->markTeleportTicketSeen( form->SheetId ) )
+			CTeleporterManager::getInstance().sendList( *_Character, form->SheetId );
+		else
+			CTeleporterManager::getInstance().sendList( *_Character );
+	}
 
 	//output stats
 	//Bsi.append( StatPath, NLMISC::toString("[AI] %s %s %d %d %d", _Character->getId().toString().c_str(), shop->ItemTrade->getSheetId().toString().c_str(), shop->ItemTrade->getQuality(), buyedQuantity, price * buyedQuantity) );

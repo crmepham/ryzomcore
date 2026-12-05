@@ -435,10 +435,17 @@ uint32 CCharacter::removeTeleportTickets(const CSheetId & ticket)
 		}
 	}
 
+	// forgotten for good: the next purchase plays the tune again
 	if (ticket == CSheetId::Unknown)
+	{
 		_AcquiredTeleporters.clear();
+		_TeleportTicketsSeen.clear();
+	}
 	else
+	{
 		_AcquiredTeleporters.erase(ticket);
+		_TeleportTicketsSeen.erase(ticket);
+	}
 
 	return nbRemoved;
 }
@@ -483,6 +490,22 @@ void CCharacter::migrateTeleportTickets()
 		nlinfo("<TELEPORT>%s ticket %s given for an acquired teleporter", _Id.toString().c_str(), it->toString().c_str());
 		_AcquiredTeleporters.erase(*it);
 		++_MigratedTicketsGiven;
+	}
+
+	// every ticket the character holds, and the destinations still to give, count as seen: no tune for them
+	for (set<CSheetId>::const_iterator it = _AcquiredTeleporters.begin(); it != _AcquiredTeleporters.end(); ++it)
+		_TeleportTicketsSeen.insert(*it);
+
+	vector<CInventoryPtr> inventories;
+	getTicketInventories(*this, inventories, true);
+	for (uint i = 0; i < inventories.size(); ++i)
+	{
+		for (uint slot = 0; slot < inventories[i]->getSlotCount(); ++slot)
+		{
+			CGameItemPtr item = inventories[i]->getItem(slot);
+			if (item != NULL && item->getStaticForm() != NULL && item->getStaticForm()->Family == ITEMFAMILY::TELEPORT)
+				_TeleportTicketsSeen.insert(item->getSheetId());
+		}
 	}
 }
 
