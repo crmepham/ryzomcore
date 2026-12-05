@@ -917,7 +917,7 @@ void CGroupMap::updateCoords()
 	//
 	CInterfaceGroup::updateCoords();
 	//
-	if (_MapMode == MapMode_Normal)
+	if (_MapMode == MapMode_Normal || _MapMode == MapMode_Teleporter)
 	{
 		//
 		float minU, minV, maxU, maxV;
@@ -2554,12 +2554,17 @@ void CGroupMap::createLMWidgets(const std::vector<CContLandMark> &lms)
 		if ((rCLM.Type != CContLandMark::Region) && (rCLM.Type != CContLandMark::Place) &&
 			(rCLM.Type != CContLandMark::Street))
 		{
-			if (rCLM.Type != CContLandMark::Stable)
+			// the teleporter map shows no landmark buttons: only its altars are to be clicked
+			if (_MapMode == MapMode_Teleporter) {}
+			else if (rCLM.Type != CContLandMark::Stable)
 				addLandMark(_ContinentLM, mapPos, ucstring::makeFromUtf8(ucsTmp), _ContinentLMOptions);
 			else
 				addLandMark(_ContinentLM, mapPos, CI18N::get("uiStable"), _ContinentLMOptions);
-			_ContinentLM.back()->Type = rCLM.Type;
-			_ContinentLM.back()->SearchMatch = searchMatch;
+			if (_MapMode != MapMode_Teleporter)
+			{
+				_ContinentLM.back()->Type = rCLM.Type;
+				_ContinentLM.back()->SearchMatch = searchMatch;
+			}
 		}
 		else // just add a text
 		{
@@ -2609,7 +2614,8 @@ void CGroupMap::createContinentLandMarks()
 	uint32 k;
 	_MatchedLandmarks.clear();
 
-	if (_MapMode != MapMode_Normal) return;
+	// the teleporter map has the place names and the click zones into the region maps, not the landmarks
+	if (_MapMode != MapMode_Normal && _MapMode != MapMode_Teleporter) return;
 	if (_CurMap == nullptr) return;
 
 	// Remove all
@@ -2631,8 +2637,8 @@ void CGroupMap::createContinentLandMarks()
 	{
 		// Continent Landmarks
 		createLMWidgets(_CurContinent->ContLandMarks);
-		// User Landmarks
-		for(k = 0; k < _CurContinent->UserLandMarks.size(); ++k)
+		// User Landmarks (not on the teleporter map)
+		for(k = 0; _MapMode != MapMode_Teleporter && k < _CurContinent->UserLandMarks.size(); ++k)
 		{
 			NLMISC::CVector2f mapPos;
 			worldToMap(mapPos, _CurContinent->UserLandMarks[k].Pos);
