@@ -16064,11 +16064,11 @@ TCharConnectionState CCharacter::isFriendCharVisualyOnline(const NLMISC::CEntity
 
 	if (CEntityIdTranslator::getInstance()->isEntityOnline(friendId))
 	{
-		if ( PlayerManager.hasBetterCSRGrade(friendId, _Id, true))
-		{
-			// better CSR grade return always 'offline' status
+		// Classic+: staff show online to their friends like everyone else, unless invisible (then only to a
+		// better grade)
+		CCharacter *invisibleChar = PlayerManager.getChar(friendId);
+		if (invisibleChar != NULL && invisibleChar->getInvisibility() && !PlayerManager.hasBetterCSRGrade(_Id, friendId, true))
 			return ccs_offline;
-		}
 
 		if ( PlayerManager.hasBetterCSRGrade(_Id, friendId, true))
 		{
@@ -16339,8 +16339,7 @@ void CCharacter::addPlayerToFriendList(const NLMISC::CEntityId &id)
 		}
 	}
 
-	if(haveAnyPrivilege() == false && PlayerManager.haveAnyPriv(id))
-		return; // a character without privilege can't add one with privilege.
+	// Classic+: a character without privilege can add a staff character as a friend
 
 	uint32 playerId = PlayerManager.getPlayerId(id);
 
@@ -17016,12 +17015,9 @@ void CCharacter::setContactOnlineStatus( const NLMISC::CEntityId &id, bool onlin
 		return;
 
 	// we not allow to have power character in any contact list of normal character
+	// a staff character stays in the friend list of a normal character (Classic+), but not in its ignore list
 	if(!haveAnyPrivilege() && PlayerManager.haveAnyPriv(id))
-	{
-		removePlayerFromFriendListByEntityId(id);
 		removePlayerFromIgnoreListByEntityId(id);
-		return;
-	}
 
 
 	TCharConnectionState onlineState;
@@ -17079,6 +17075,18 @@ void CCharacter::clearIgnoreList()
 //--------------------------------------------------------------
 //	CCharacter::online()
 //--------------------------------------------------------------
+void CCharacter::updateFriendsOnlineStatus()
+{
+	// tell the players who have this character as a friend its current status (after /invisible changed)
+	vector<CEntityId> friendOf(_IsFriendOf);
+	for (vector<CEntityId>::iterator it = friendOf.begin(); it != friendOf.end(); ++it)
+	{
+		CCharacter *character = PlayerManager.getActiveChar(PlayerManager.getPlayerId(*it));
+		if (character && character->getId().getShortId() == it->getShortId())
+			character->setContactOnlineStatus(_Id, true);
+	}
+}
+
 void CCharacter::online(bool onlineStatus)
 {
 	// send contact list init if goind online

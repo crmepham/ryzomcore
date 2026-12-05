@@ -4656,6 +4656,8 @@ ENTITY_VARIABLE(Invisible, "Invisibility of a player")
 		// the online list of the other players follows the invisibility
 		if ( c )
 			c->updateOnlineList(false);
+		if ( c )
+			c->updateFriendsOnlineStatus();
 
 		// Force unmounting (can't be invisible on a mount)
 		if ( c )

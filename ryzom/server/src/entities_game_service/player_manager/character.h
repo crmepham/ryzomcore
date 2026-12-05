@@ -2048,6 +2048,8 @@ public:
 		
 		/// player is going online or offline
 		void online(bool onlineStatus);
+	/// send this character's current online status to the players who have it as a friend (Classic+)
+	void updateFriendsOnlineStatus();
 
 		/** Classic+ online list: tell the other entered players (ONLINE_ADD / ONLINE_REMOVE) when this character
 		  * starts or stops being listed. Listed = entered the world, mainland shard, not invisible.
