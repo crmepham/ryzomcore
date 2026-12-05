@@ -34,6 +34,7 @@
 #include "nel/misc/big_file.h"
 #include "nel/misc/system_utils.h"
 #include "nel/misc/streamed_package_manager.h"
+#include "nel/misc/base64.h"
 
 #include "nel/net/tcp_sock.h"
 #include "nel/3d/u_driver.h"
@@ -134,6 +135,89 @@ vector<string>	R2PatchURLs;
 #define CTRL_EDITBOX_CREATEACCOUNT_PASSWORD			"ui:login:create_account:content:submit_gr:eb_password:eb"
 #define CTRL_EDITBOX_CREATEACCOUNT_CONFIRMPASSWORD	"ui:login:create_account:content:submit_gr:eb_confirm_password:eb"
 #define CTRL_EDITBOX_CREATEACCOUNT_EMAIL			"ui:login:create_account:content:submit_gr:eb_email:eb"
+
+// ***************************************************************************
+// "Remember password" (Windows only): the password is encrypted with DPAPI for the current user and stored
+// base64-encoded in the client config (SavedPasswordLogin = the login it belongs to, SavedPassword = the blob).
+#define CTRL_CHECKBOX_REMEMBER	"ui:login:checkpass:content:cb_remember_pwd"
+
+#ifdef NL_OS_WINDOWS
+#include <wincrypt.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "crypt32.lib")
+#endif
+
+static std::string readSavedConfigString(const char *name)
+{
+	NLMISC::CConfigFile::CVar *v = ClientCfg.ConfigFile.getVarPtr(name);
+	if (v == NULL || v->size() == 0) return std::string();
+	return v->asString(0);
+}
+
+static void eraseSavedPassword()
+{
+	if (readSavedConfigString("SavedPassword").empty() && readSavedConfigString("SavedPasswordLogin").empty())
+		return;
+	ClientCfg.writeString("SavedPasswordLogin", "", true);
+	ClientCfg.writeString("SavedPassword", "", true);
+}
+
+static void savePassword(const std::string &login, const std::string &password)
+{
+	if (login.empty() || password.empty()) { eraseSavedPassword(); return; }
+
+	DATA_BLOB in, out;
+	in.pbData = (BYTE *) password.data();
+	in.cbData = (DWORD) password.size();
+	out.pbData = NULL;
+	out.cbData = 0;
+	if (!CryptProtectData(&in, L"Ryzom", NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &out))
+	{
+		eraseSavedPassword();
+		return;
+	}
+	std::string blob((const char *) out.pbData, out.cbData);
+	LocalFree(out.pbData);
+	ClientCfg.writeString("SavedPasswordLogin", login, true);
+	ClientCfg.writeString("SavedPassword", NLMISC::base64::encode(blob), true);
+}
+
+// returns false if nothing usable is saved for this login (a saved password that cannot be decrypted is erased)
+static bool loadPassword(const std::string &login, std::string &password)
+{
+	std::string saved = readSavedConfigString("SavedPassword");
+	if (saved.empty() || login.empty() || readSavedConfigString("SavedPasswordLogin") != login)
+		return false;
+
+	std::string blob = NLMISC::base64::decode(saved);
+	DATA_BLOB in, out;
+	in.pbData = (BYTE *) blob.data();
+	in.cbData = (DWORD) blob.size();
+	out.pbData = NULL;
+	out.cbData = 0;
+	if (blob.empty() || !CryptUnprotectData(&in, NULL, NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &out))
+	{
+		eraseSavedPassword();
+		return false;
+	}
+	password.assign((const char *) out.pbData, out.cbData);
+	SecureZeroMemory(out.pbData, out.cbData);
+	LocalFree(out.pbData);
+	return true;
+}
+
+static bool isRememberPasswordTicked()
+{
+	CCtrlBaseButton *but = dynamic_cast<CCtrlBaseButton*>(CWidgetManager::getInstance()->getElementFromId(CTRL_CHECKBOX_REMEMBER));
+	return but != NULL && but->getPushed();
+}
+
+static void setRememberPasswordTicked(bool on)
+{
+	CCtrlBaseButton *but = dynamic_cast<CCtrlBaseButton*>(CWidgetManager::getInstance()->getElementFromId(CTRL_CHECKBOX_REMEMBER));
+	if (but) but->setPushed(on);
+}
+#endif // NL_OS_WINDOWS
 
 #define UI_VARIABLES_SCREEN_CHECKPASS		0
 #define UI_VARIABLES_SCREEN_SHARDDISP		1
@@ -844,12 +928,34 @@ void initLoginScreen()
 			pGEB->setInputString(l);
 		}
 		CAHManager::getInstance()->runActionHandler("set_keyboard_focus", nullptr, "target=" CTRL_EDITBOX_PASSWORD "|select_all=false");
+#ifdef NL_OS_WINDOWS
+		// a saved password only fills the box for the login it was saved for
+		string savedPassword;
+		if (loadPassword(l, savedPassword))
+		{
+			CGroupEditBox *pPwd = dynamic_cast<CGroupEditBox*>(CWidgetManager::getInstance()->getElementFromId(CTRL_EDITBOX_PASSWORD));
+			if (pPwd != nullptr)
+			{
+				pPwd->setInputString(savedPassword);
+				setRememberPasswordTicked(true);
+			}
+			savedPassword.assign(savedPassword.size(), '\0');
+		}
+#endif
 	}
 	else
 	{
 		CAHManager::getInstance()->runActionHandler("set_keyboard_focus", nullptr, "target=" CTRL_EDITBOX_LOGIN "|select_all=false");
 	}
 
+
+#ifndef NL_OS_WINDOWS
+	// "Remember password" is only supported on Windows (DPAPI)
+	CInterfaceElement *pRemember = CWidgetManager::getInstance()->getElementFromId(CTRL_CHECKBOX_REMEMBER);
+	if (pRemember != nullptr) pRemember->setActive(false);
+	pRemember = CWidgetManager::getInstance()->getElementFromId("ui:login:checkpass:content:txt_remember_pwd");
+	if (pRemember != nullptr) pRemember->setActive(false);
+#endif
 
 	CCtrlTextButton *pCB = dynamic_cast<CCtrlTextButton*>(CWidgetManager::getInstance()->getElementFromId(CTRL_BUTTON_CONNECT));
 	if (pCB != nullptr) pCB->setActive(false);
@@ -1339,11 +1445,24 @@ static bool tryLogin(bool vanishScreen)
 		// close the socket in case of error
 		HttpClient.disconnect();
 
+#ifdef NL_OS_WINDOWS
+		// a failed login (e.g. bad password) forgets the saved password
+		eraseSavedPassword();
+#endif
+
 		pIM->messageBoxWithHelp("Error : " + res, "ui:login");
 
 		LoginSM.pushEvent(CLoginStateMachine::ev_bad_login);
 		return false;
 	}
+
+#ifdef NL_OS_WINDOWS
+	// login accepted: remember the password if asked to, forget it otherwise
+	if (isRememberPasswordTicked())
+		savePassword(LoginLogin, LoginPassword);
+	else
+		eraseSavedPassword();
+#endif
 	return true;
 }
 

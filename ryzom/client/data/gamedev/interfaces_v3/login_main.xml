@@ -76,6 +76,13 @@
     prompt="" enter_loose_focus="true" multi_line="false" max_num_chars="60" color="135 243 28 255" />
     <endif />
 
+    <!-- Remember password (Windows only: hidden by the client elsewhere). Unticked unless a password was saved. -->
+    <ctrl type="button" id="cb_remember_pwd" button_type="toggle_button" pushed="false"
+     posref="BL TL" posparent="eb_password" x="4" y="-6" tx_normal="w_opacity_on.tga"
+     tx_pushed="w_slot_on.tga" tx_over="w_slot_on.tga" color="255 255 255 255" col_pushed="255 255 255 255"
+     col_over="255 255 255 0" onclick_l="" params_l="" tooltip="" />
+    <view type="text" id="txt_remember_pwd" posref="BR BL" posparent="cb_remember_pwd" hardtext="uiRememberPassword" fontsize="12" x="6" y="-2" color="208 212 182 255" />
+
     <if flags="ryzom_classic" />
     <ctrl type="button" button_type="push_button" id="but_log" posref="BR BR" x="-304" y="157"
 								tx_normal="log_over.tga" tx_over="log_over.tga" tx_pushed="log_over.tga"
@@ -83,7 +90,7 @@
 								onclick_l="on_login" render_layer="-1" />
     <view type="text" id="txt_log" posparent="but_log" posref="MM MM" hardtext="uiOnLogin" shadow="true" fontsize="16" y="0" color="208 212 182 255" />
     <else />
-    <ctrl style="log_std_but" id="but_log" posparent="eb_password" posref="TM TM" y="-32" onclick_l="on_login" hardtext="uiOnConnect" />
+    <ctrl style="log_std_but" id="but_log" posparent="eb_password" posref="TM TM" y="-60" onclick_l="on_login" hardtext="uiOnConnect" />
     <endif />
 
     <!-- Boxes Web Shortcuts
