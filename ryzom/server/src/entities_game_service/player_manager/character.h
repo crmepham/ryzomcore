@@ -2247,15 +2247,11 @@ public:
 	/// reset used TP ticket slot, necessary to allow user to use another ticket
 	void resetTpTicketSlot();
 
-	/// teleporters the character has acquired, identified by the sheet of the teleport ticket of their destination
-	const std::set<NLMISC::CSheetId> & getAcquiredTeleporters() const { return _AcquiredTeleporters; }
-	bool hasTeleporter(const NLMISC::CSheetId & ticket) const { return _AcquiredTeleporters.find(ticket) != _AcquiredTeleporters.end(); }
-	/// acquire a teleporter, return false if the character already had it
-	bool acquireTeleporter(const NLMISC::CSheetId & ticket) { return _AcquiredTeleporters.insert(ticket).second; }
-	/// forget an acquired teleporter, return false if the character did not have it
-	bool forgetTeleporter(const NLMISC::CSheetId & ticket) { return _AcquiredTeleporters.erase(ticket) != 0; }
-	/// forget every acquired teleporter
-	void forgetAllTeleporters() { _AcquiredTeleporters.clear(); }
+	/// true if the character owns the teleport ticket of this destination, in any of its inventories (bag, temporary, pack animals, apartments)
+	bool ownsTeleportTicket(const NLMISC::CSheetId & ticket) const;
+	/// remove the teleport ticket of a destination (Unknown: every teleport ticket) from every inventory of the character,
+	/// and the destination from the ones still to give at login. Return the number of tickets removed.
+	uint32 removeTeleportTickets(const NLMISC::CSheetId & ticket);
 	/// destination (ticket sheet) of the teleport being cast, Unknown if none
 	const NLMISC::CSheetId & getTpPendingDest() const { return _TpPendingDest; }
 	void setTpPendingDest(const NLMISC::CSheetId & ticket) { _TpPendingDest = ticket; }
@@ -2263,11 +2259,10 @@ public:
 	bool isTeleporting() const { return _TpPendingDest != NLMISC::CSheetId::Unknown; }
 	/// start the interruptible teleport cast to a destination (the caller checked everything)
 	void startTeleportCast(const NLMISC::CSheetId & ticket);
-	/// at login: acquire the destination of every teleport ticket in the bag, pack animals and apartments, and remove the ticket
-	void convertTeleportTickets();
-	/// number of tickets converted at login, told to the player once it is in the world
-	uint32 getConvertedTeleportTickets() const { return _ConvertedTeleportTickets; }
-	void resetConvertedTeleportTickets() { _ConvertedTeleportTickets = 0; }
+	/// at login: tickets for the destinations of the old acquired teleporters, then one ticket per destination (extras refunded)
+	void migrateTeleportTickets();
+	/// tell the player what migrateTeleportTickets() did (once it is in the world)
+	void sendTeleportMigrationReport();
 
 	/// set building exit zone
 	void setBuildingExitZone(uint16 zoneIdx);
@@ -3294,10 +3289,13 @@ private:
 //	sint16						_TpTicketSlot;
 	uint32						_TpTicketSlot;
 
-	// teleporters acquired (persistent), the destination of the teleport being cast, and the tickets converted at login
+	// teleporters acquired by the old system (persistent, read from old saves to be turned into tickets at login),
+	// the destination of the teleport being cast, and what the login migration of the tickets did
 	std::set<NLMISC::CSheetId>	_AcquiredTeleporters;
 	NLMISC::CSheetId			_TpPendingDest;
-	uint32						_ConvertedTeleportTickets;
+	uint32						_MigratedTicketsGiven;
+	uint32						_MigratedTicketsRefunded;
+	uint64						_MigratedTicketsRefund;
 
 	// is the player berserk
 	bool						_IsBerserk;

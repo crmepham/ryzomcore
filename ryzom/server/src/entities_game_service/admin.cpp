@@ -1436,7 +1436,7 @@ NLMISC_COMMAND(checkTargetSP," check target player skill points (if there is los
 
 
 //----------------------------------------------------------------------------
-NLMISC_COMMAND (forgetTeleporter, "Forget a teleporter destination the player acquired, or all of them", "<eid> <ticket sheet name (tp_kami_dyron)>|all")
+NLMISC_COMMAND (forgetTeleporter, "Remove a teleport ticket from the player (every inventory), or all of them", "<eid> <ticket sheet name (tp_kami_dyron)>|all")
 {
 	if (args.size() != 2) return false;
 	GET_CHARACTER
@@ -1444,8 +1444,8 @@ NLMISC_COMMAND (forgetTeleporter, "Forget a teleporter destination the player ac
 	string name = args[1];
 	if (toLower(name) == "all")
 	{
-		log.displayNL("%u teleporter destination(s) forgotten", (uint32)c->getAcquiredTeleporters().size());
-		c->forgetAllTeleporters();
+		const uint32 nbRemoved = c->removeTeleportTickets(CSheetId::Unknown);
+		log.displayNL("%u teleport ticket(s) removed", nbRemoved);
 	}
 	else
 	{
@@ -1457,15 +1457,21 @@ NLMISC_COMMAND (forgetTeleporter, "Forget a teleporter destination the player ac
 			log.displayNL("'%s' is not a sheet: give the ticket sheet of the destination, such as tp_kami_dyron, or all", name.c_str());
 			return true;
 		}
-		if (!c->forgetTeleporter(sheet))
+		const CStaticItem * form = CSheets::getForm(sheet);
+		if (form == NULL || form->Family != ITEMFAMILY::TELEPORT)
 		{
-			log.displayNL("'%s' is not an acquired teleporter destination", name.c_str());
+			log.displayNL("'%s' is not a teleport ticket", name.c_str());
 			return true;
 		}
-		log.displayNL("'%s' forgotten", name.c_str());
+		if (c->removeTeleportTickets(sheet) == 0)
+		{
+			log.displayNL("the character has no '%s' ticket", name.c_str());
+			return true;
+		}
+		log.displayNL("'%s' removed", name.c_str());
 	}
 
-	// the map and the altars of its client follow at once
+	// the altars of its client follow at once
 	CTeleporterManager::getInstance().sendKnown(*c);
 	return true;
 }

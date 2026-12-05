@@ -33,6 +33,7 @@
 #include "dynamic_items.h"
 
 #include "player_manager/player_manager.h"
+#include "player_manager/teleporter_manager.h"
 #include "player_manager/player.h"
 #include "shop_type/items_for_sale.h"
 #include "shop_type/shop_type_manager.h"
@@ -728,6 +729,18 @@ void CCharacterShoppingList::buyItem( uint16 itemNumber, uint32 quantity )
 		shop = &_CurrentTradeListYours[ itemNumber - _CurrentTradeListNpc.size() - _CurrentTradeListPlayer.size() ];
 	}
 
+	// a teleport ticket is permanent: bought one at a time, and not again while the character owns it
+	const CStaticItem * ticketForm = CSheets::getForm( shop->ItemTrade->getSheetId() );
+	if( ticketForm != 0 && ticketForm->Family == ITEMFAMILY::TELEPORT )
+	{
+		quantity = 1;
+		if( _Character->ownsTeleportTicket( shop->ItemTrade->getSheetId() ) )
+		{
+			_Character->sendDynamicSystemMessage( _Character->getId(), "TELEPORTER_TICKET_ALREADY_OWNED" );
+			return;
+		}
+	}
+
 	uint32 dapperPrice = 0;
 	uint32 factionPrice = 0;
 
@@ -925,6 +938,10 @@ void CCharacterShoppingList::buyItem( uint16 itemNumber, uint32 quantity )
 	else
 		params[3].Int = 0;
 	_Character->sendDynamicSystemMessage( _Character->getId(), "INVENTORY_BUY_ITEM", params);
+
+	// the destination of a ticket just bought is active on the altars of the client
+	if( form->Family == ITEMFAMILY::TELEPORT )
+		CTeleporterManager::getInstance().sendList( *_Character, form->SheetId );
 
 	//output stats
 	//Bsi.append( StatPath, NLMISC::toString("[AI] %s %s %d %d %d", _Character->getId().toString().c_str(), shop->ItemTrade->getSheetId().toString().c_str(), shop->ItemTrade->getQuality(), buyedQuantity, price * buyedQuantity) );

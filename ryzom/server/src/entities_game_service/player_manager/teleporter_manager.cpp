@@ -29,6 +29,8 @@
 #include "game_share/fame.h"
 #include "game_share/visual_fx.h"
 #include "game_item_manager/player_inventory.h"
+#include "game_item_manager/game_item_manager.h"
+#include "progression/progression_pvp.h"
 #include "phrase_manager/phrase_manager.h"
 #include "phrase_manager/phrase_utilities_functions.h"
 #include "pvp_manager/pvp_manager_2.h"
@@ -144,37 +146,6 @@ bool CTeleporterManager::checkRestriction(CCharacter & character, const CAltar &
 }
 
 //-----------------------------------------------------------------------------
-bool CTeleporterManager::useAltar(CCharacter & character, CCreature & altar)
-{
-	const CSheetId ticket = altar.getAltarTicket();
-	const CStaticItem * form = getTeleportForm(ticket);
-	if (form == NULL)
-		return false;
-
-	CAltar rule;
-	rule.ClanRestriction = altar.getAltarClanRestriction();
-	rule.ForNeutral = altar.getAltarForNeutral();
-	rule.FameFaction = altar.getAltarFameRestriction();
-	rule.FameValue = altar.getAltarFameValueRestriction();
-	if (!checkRestriction(character, rule))
-	{
-		CCharacter::sendDynamicSystemMessage(character.getEntityRowId(), "TELEPORTER_FAME_TOO_LOW");
-		character.endBotChat();
-		return true;
-	}
-
-	if (character.acquireTeleporter(ticket))
-	{
-		SM_STATIC_PARAMS_1(params, STRING_MANAGER::item);
-		params[0].SheetId = ticket;
-		CCharacter::sendDynamicSystemMessage(character.getEntityRowId(), "TELEPORTER_ACQUIRED", params);
-	}
-
-	sendList(character, ticket);
-	return true;
-}
-
-//-----------------------------------------------------------------------------
 bool CTeleporterManager::canUse(CCharacter & character, const CSheetId & ticket) const
 {
 	map<CSheetId, CAltar>::const_iterator it = _Altars.find(ticket);
@@ -195,8 +166,20 @@ void CTeleporterManager::sendList(CCharacter & character, const CSheetId & curre
 	CTeleporterListMsg msg;
 	msg.CurrentTicket = currentTicket.asInt();
 
-	const set<CSheetId> & acquired = character.getAcquiredTeleporters();
-	for (set<CSheetId>::const_iterator it = acquired.begin(); it != acquired.end(); ++it)
+	// the destinations whose ticket is in the bag
+	set<CSheetId> owned;
+	CInventoryPtr bag = character.getInventory(INVENTORIES::bag);
+	if (bag != NULL)
+	{
+		for (uint slot = 0; slot < bag->getSlotCount(); ++slot)
+		{
+			CGameItemPtr item = bag->getItem(slot);
+			if (item != NULL && item->getStaticForm() != NULL && item->getStaticForm()->Family == ITEMFAMILY::TELEPORT)
+				owned.insert(item->getSheetId());
+		}
+	}
+
+	for (set<CSheetId>::const_iterator it = owned.begin(); it != owned.end(); ++it)
 	{
 		const CStaticItem * form = getTeleportForm(*it);
 		if (form == NULL || !canUse(character, *it))
@@ -227,55 +210,68 @@ void CTeleporterManager::sendList(CCharacter & character, const CSheetId & curre
 //-----------------------------------------------------------------------------
 void CTeleporterManager::go(CCharacter & character, uint32 ticketSheetId)
 {
-	if (!character.getEnterFlag() || character.isDead())
-		return;
+	// the teleport map is gone: a teleport goes through the ticket, which is used from the bag
+	nlwarning("<CTeleporterManager::go> %s asked a teleport to %s through TELEPORTER:GO, refused",
+		character.getId().toString().c_str(), CSheetId(ticketSheetId).toString().c_str());
+}
 
+//-----------------------------------------------------------------------------
+void CTeleporterManager::useTicket(CCharacter & character, const CStaticItem & form)
+{
 	const TDataSetRow rowId = character.getEntityRowId();
-	const CSheetId ticket(ticketSheetId);
+	const CSheetId ticket = form.SheetId;
 
-	// a destination the character acquired
-	const CStaticItem * form = getTeleportForm(ticket);
-	if (form == NULL || !character.hasTeleporter(ticket))
-	{
-		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_UNKNOWN");
-		return;
-	}
-
-	// the allegiance or fame of the character can have changed since it acquired the destination
+	// the allegiance or fame of the character can have changed since it bought the ticket
 	if (!canUse(character, ticket))
 	{
 		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_FAME_TOO_LOW");
 		return;
 	}
 
-	// cannot use a second teleport when teleporting
-	if (character.isTeleporting() || character.getTpTicketSlot() != INVENTORIES::INVALID_INVENTORY_SLOT)
+	if (CPVPManager2::getInstance()->isTPValid(&character, &form) && IsRingShard == false)
 	{
-		CCharacter::sendDynamicSystemMessage(rowId, "ALREADY_TELEPORTING");
-		return;
-	}
+		// a use costs the price of the ticket
+		if (character.getMoney() < form.ItemPrice)
+		{
+			SM_STATIC_PARAMS_1(params, STRING_MANAGER::money);
+			params[0].Money = form.ItemPrice;
+			CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_NOT_ENOUGH_MONEY", params);
+			return;
+		}
 
-	if (character.getMoney() < form->ItemPrice)
-	{
-		SM_STATIC_PARAMS_1(params, STRING_MANAGER::money);
-		params[0].Money = form->ItemPrice;
-		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_NOT_ENOUGH_MONEY", params);
-		return;
-	}
+		// teleport does not work in the same way if the user is dead or alive
+		if (character.isDead())
+		{
+			PROGRESSIONPVP::CCharacterProgressionPVP::getInstance()->playerRespawn(&character);
+			// apply respawn effects because user is dead
+			character.applyRespawnEffects();
+			// simply teleport the user
+			character.spendMoney(form.ItemPrice);
+			character.useTeleport(form);
+		}
+		else
+		{
+			// cannot use a second teleport when teleporting
+			if (character.isTeleporting())
+			{
+				CCharacter::sendDynamicSystemMessage(rowId, "ALREADY_TELEPORTING");
+				return;
+			}
 
-	if (!CPVPManager2::getInstance()->isTPValid(&character, form))
+			character.startTeleportCast(ticket);
+		}
+	}
+	else
 	{
-		if (IsRingShard)
-			CCharacter::sendDynamicSystemMessage(rowId, "TP_FORBIDEN_IN_RING_INSTANCE");
+		if (character.isDead())
+			CCharacter::sendDynamicSystemMessage(rowId, "PVP_RESPAWN_FORBIDEN");
 		else if (character.getPvPRecentActionFlag())
 			CCharacter::sendDynamicSystemMessage(rowId, "PVP_TP_FORBIDEN");
+		else if (IsRingShard)
+			CCharacter::sendDynamicSystemMessage(rowId, "TP_FORBIDEN_IN_RING_INSTANCE");
 		else
 			CCharacter::sendDynamicSystemMessage(rowId, "PVP_TP_ENEMY_REGION_FORBIDEN");
-		return;
 	}
-
-	character.endBotChat();
-	character.startTeleportCast(ticket);
 }
 
 //-----------------------------------------------------------------------------
@@ -327,46 +323,218 @@ void CCharacter::startTeleportCast(const CSheetId & ticket)
 }
 
 //-----------------------------------------------------------------------------
-// acquire the destinations of the teleport tickets of an inventory and remove them, return the number of tickets
-static uint32 convertTicketsOf(CCharacter & character, CInventoryPtr inventory)
+// the inventories a teleport ticket can be in: the bag, the temporary inventory, the pack animals and the apartments
+static void getTicketInventories(CCharacter & character, vector<CInventoryPtr> & inventories, bool withTemporary)
 {
-	if (inventory == NULL)
-		return 0;
+	CInventoryPtr bag = character.getInventory(INVENTORIES::bag);
+	if (bag != NULL)
+		inventories.push_back(bag);
 
-	uint32 nbTickets = 0;
-	for (uint slot = 0; slot < inventory->getSlotCount(); ++slot)
+	if (withTemporary)
 	{
-		CGameItemPtr item = inventory->getItem(slot);
-		if (item == NULL)
-			continue;
-
-		const CStaticItem * form = item->getStaticForm();
-		if (form == NULL || form->Family != ITEMFAMILY::TELEPORT)
-			continue;
-		// a ticket to a destination that does not exist (any more) stays what it is
-		if (CZoneManager::getInstance().getTpSpawnZoneIdByName(form->Destination) == InvalidSpawnZoneId)
-			continue;
-
-		character.acquireTeleporter(form->SheetId);
-		nbTickets += item->getStackSize();
-		inventory->deleteStackItem(slot);
+		CInventoryPtr temp = character.getInventory(INVENTORIES::temporary);
+		if (temp != NULL)
+			inventories.push_back(temp);
 	}
-	return nbTickets;
-}
-
-//-----------------------------------------------------------------------------
-void CCharacter::convertTeleportTickets()
-{
-	uint32 nbTickets = convertTicketsOf(*this, _Inventory[INVENTORIES::bag]);
 
 	for (uint i = INVENTORIES::pet_animal; i < INVENTORIES::max_pet_animal; ++i)
-		nbTickets += convertTicketsOf(*this, _Inventory[i]);
+	{
+		CInventoryPtr pet = character.getInventory(INVENTORIES::TInventory(i));
+		if (pet != NULL)
+			inventories.push_back(pet);
+	}
 
 	// every apartment has its own storage
 	vector<CInventoryPtr> roomInventories;
-	getRoomInterface().getAllInventories(roomInventories);
+	character.getRoomInterface().getAllInventories(roomInventories);
 	for (uint i = 0; i < roomInventories.size(); ++i)
-		nbTickets += convertTicketsOf(*this, roomInventories[i]);
+	{
+		if (roomInventories[i] != NULL)
+			inventories.push_back(roomInventories[i]);
+	}
+}
 
-	_ConvertedTeleportTickets += nbTickets;
+//-----------------------------------------------------------------------------
+bool CCharacter::ownsTeleportTicket(const CSheetId & ticket) const
+{
+	vector<CInventoryPtr> inventories;
+	getTicketInventories(const_cast<CCharacter &>(*this), inventories, true);
+
+	for (uint i = 0; i < inventories.size(); ++i)
+	{
+		for (uint slot = 0; slot < inventories[i]->getSlotCount(); ++slot)
+		{
+			CGameItemPtr item = inventories[i]->getItem(slot);
+			if (item != NULL && item->getSheetId() == ticket)
+				return true;
+		}
+	}
+	return false;
+}
+
+//-----------------------------------------------------------------------------
+uint32 CCharacter::removeTeleportTickets(const CSheetId & ticket)
+{
+	vector<CInventoryPtr> inventories;
+	getTicketInventories(*this, inventories, true);
+
+	uint32 nbRemoved = 0;
+	for (uint i = 0; i < inventories.size(); ++i)
+	{
+		for (uint slot = 0; slot < inventories[i]->getSlotCount(); ++slot)
+		{
+			CGameItemPtr item = inventories[i]->getItem(slot);
+			if (item == NULL || item->getStaticForm() == NULL || item->getStaticForm()->Family != ITEMFAMILY::TELEPORT)
+				continue;
+			if (ticket != CSheetId::Unknown && item->getSheetId() != ticket)
+				continue;
+			nbRemoved += item->getStackSize();
+			inventories[i]->deleteStackItem(slot);
+		}
+	}
+
+	if (ticket == CSheetId::Unknown)
+		_AcquiredTeleporters.clear();
+	else
+		_AcquiredTeleporters.erase(ticket);
+
+	return nbRemoved;
+}
+
+//-----------------------------------------------------------------------------
+void CCharacter::migrateTeleportTickets()
+{
+	CInventoryPtr bag = getInventory(INVENTORIES::bag);
+	if (bag == NULL)
+		return;
+
+	// 1. a ticket for each destination of the old acquired teleporters, unless the character has one
+	set<CSheetId> toGive = _AcquiredTeleporters;
+	for (set<CSheetId>::const_iterator it = toGive.begin(); it != toGive.end(); ++it)
+	{
+		if (getTeleportForm(*it) == NULL)
+		{
+			nlwarning("<TELEPORT>%s acquired teleporter %s is not a destination any more, dropped", _Id.toString().c_str(), it->toString().c_str());
+			_AcquiredTeleporters.erase(*it);
+			continue;
+		}
+
+		if (ownsTeleportTicket(*it))
+		{
+			nlinfo("<TELEPORT>%s already has the ticket %s of an acquired teleporter", _Id.toString().c_str(), it->toString().c_str());
+			_AcquiredTeleporters.erase(*it);
+			continue;
+		}
+
+		CGameItemPtr item = GameItemManager.createItem(*it, 1, true, true);
+		if (item == NULL)
+			continue;
+		item->setStackSize(1);
+		if (bag->insertItem(item) != CInventoryBase::ior_ok)
+		{
+			// no room in the bag: the destination stays to be given at the next login
+			item.deleteItem();
+			nlwarning("<TELEPORT>%s no room in the bag for the ticket %s of an acquired teleporter, kept for the next login", _Id.toString().c_str(), it->toString().c_str());
+			continue;
+		}
+
+		nlinfo("<TELEPORT>%s ticket %s given for an acquired teleporter", _Id.toString().c_str(), it->toString().c_str());
+		_AcquiredTeleporters.erase(*it);
+		++_MigratedTicketsGiven;
+	}
+
+	// 2. one ticket per destination: the extras (stacks of several, or tickets in several places) are refunded
+	vector<CInventoryPtr> inventories;
+	getTicketInventories(*this, inventories, false);
+
+	typedef pair<uint, uint> TPlace; // index in inventories, slot
+	map<CSheetId, vector<TPlace> > places;
+	map<CSheetId, uint32> counts;
+	for (uint i = 0; i < inventories.size(); ++i)
+	{
+		for (uint slot = 0; slot < inventories[i]->getSlotCount(); ++slot)
+		{
+			CGameItemPtr item = inventories[i]->getItem(slot);
+			if (item == NULL || item->getStaticForm() == NULL || item->getStaticForm()->Family != ITEMFAMILY::TELEPORT)
+				continue;
+			places[item->getSheetId()].push_back(TPlace(i, slot));
+			counts[item->getSheetId()] += item->getStackSize();
+		}
+	}
+
+	for (map<CSheetId, uint32>::const_iterator it = counts.begin(); it != counts.end(); ++it)
+	{
+		if (it->second <= 1)
+			continue;
+
+		const CSheetId & ticket = it->first;
+		const CStaticItem * form = CSheets::getForm(ticket);
+		const vector<TPlace> & where = places[ticket];
+
+		// keep the one of the bag if there is one (the bag is the first inventory)
+		uint keep = 0;
+		for (uint k = 0; k < where.size(); ++k)
+		{
+			if (inventories[where[k].first] == bag)
+			{
+				keep = k;
+				break;
+			}
+		}
+
+		// remove the others, and all but one of the kept stack
+		for (uint k = 0; k < where.size(); ++k)
+		{
+			CInventoryPtr inventory = inventories[where[k].first];
+			if (k == keep)
+			{
+				CGameItemPtr item = inventory->getItem(where[k].second);
+				if (item != NULL && item->getStackSize() > 1)
+					inventory->deleteStackItem(where[k].second, item->getStackSize() - 1);
+			}
+			else
+			{
+				inventory->deleteStackItem(where[k].second);
+			}
+		}
+
+		// keep it in the bag if there is room
+		if (inventories[where[keep].first] != bag)
+		{
+			CInventoryBase::TInventoryOpResult res = CInventoryBase::moveItem(inventories[where[keep].first], where[keep].second, bag, INVENTORIES::INSERT_IN_FIRST_FREE_SLOT, 1);
+			if (res != CInventoryBase::ior_ok)
+				nlwarning("<TELEPORT>%s no room in the bag to bring the ticket %s back from another inventory", _Id.toString().c_str(), ticket.toString().c_str());
+		}
+
+		const uint32 nbExtra = it->second - 1;
+		const uint64 refund = (uint64)nbExtra * (form != NULL ? form->ItemPrice : 0);
+		if (refund != 0)
+			giveMoney(refund);
+		nlinfo("<TELEPORT>%s %u extra ticket(s) %s removed, %" NL_I64 "u dappers refunded", _Id.toString().c_str(), nbExtra, ticket.toString().c_str(), refund);
+
+		_MigratedTicketsRefunded += nbExtra;
+		_MigratedTicketsRefund += refund;
+	}
+}
+
+//-----------------------------------------------------------------------------
+void CCharacter::sendTeleportMigrationReport()
+{
+	if (_MigratedTicketsGiven != 0)
+	{
+		SM_STATIC_PARAMS_1(params, STRING_MANAGER::integer);
+		params[0].Int = (sint32)_MigratedTicketsGiven;
+		sendDynamicSystemMessage(_EntityRowId, "TELEPORTER_TICKETS_GIVEN", params);
+		_MigratedTicketsGiven = 0;
+	}
+
+	if (_MigratedTicketsRefunded != 0)
+	{
+		SM_STATIC_PARAMS_2(params, STRING_MANAGER::integer, STRING_MANAGER::money);
+		params[0].Int = (sint32)_MigratedTicketsRefunded;
+		params[1].Money = _MigratedTicketsRefund;
+		sendDynamicSystemMessage(_EntityRowId, "TELEPORTER_TICKETS_REFUNDED", params);
+		_MigratedTicketsRefunded = 0;
+		_MigratedTicketsRefund = 0;
+	}
 }

@@ -1816,16 +1816,8 @@ void cbClientBotChatStartTradeTp( NLNET::CMessage& msgin, const std::string &ser
 	}
 
 	// start a bot chat
-	CCreature * bot = user->startBotChat( BOTCHATTYPE::TradeTeleportFlag );
-	if ( !bot )
+	if ( !user->startBotChat( BOTCHATTYPE::TradeTeleportFlag ) )
 	{
-		return;
-	}
-
-	// a teleporter altar gives its teleporter and opens the teleport map instead of the ticket shop
-	if ( CTeleporterManager::getInstance().useAltar( *user, *bot ) )
-	{
-		user->setAfkState(false);
 		return;
 	}
 	user->startTradeItemSession(session);
@@ -3065,7 +3057,7 @@ void cbClientAskRespawn( NLNET::CMessage& msgin, const std::string & serviceName
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
-//		CLIENT:TELEPORTER:GO
+//		CLIENT:TELEPORTER:GO (no longer used: a teleport goes through the ticket)
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 void cbClientTeleporterGo( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )

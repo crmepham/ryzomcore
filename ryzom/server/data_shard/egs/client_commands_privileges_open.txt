@@ -24,7 +24,7 @@ clearGuildMessage			::			audit		// Clear the guild message of the day
 clearIgnoreList				::			audit		// Clear the ignore list of a player
 clearIsFriendOfList			::			audit		// Clear the "is friend of" list of a player
 createItemInBag				::			audit		// Create an item and put it in the player bag: <sheetId>|<sheetName> <quantity> <quality>
-forgetTeleporter			::			audit	// Forget a teleporter destination the player acquired, or all of them: <ticket sheet name (tp_kami_dyron)>|all
+forgetTeleporter			::			audit	// Remove a teleport ticket from the player (every inventory), or all of them: <ticket sheet name (tp_kami_dyron)>|all
 createItemInInv				::			audit		// Create an item and put it in the given player inventory: <invId> <sheetId>|<sheetName> <quantity> <quality>
 createItemInTmpInv			::			audit		// Create an item and put it in the player temp inventory: <sheetId>|<sheetName> <quantity> <quality>
 createNamedItemInBag		::			audit		// Create a named item and put it in the player bag: <item name> [<quantity>]

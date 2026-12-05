@@ -765,6 +765,14 @@ void CCharacter::destroyItem(INVENTORIES::TInventory invId, uint32 slot, uint32 
 	// output stats
 //	EGSPD::destroyItem(_Id, sheetId.toString(), quality, quantity);
 
+	// a destroyed teleport ticket leaves the list of the destinations of the client
+	if (sheetId != CSheetId::Unknown && getEnterFlag())
+	{
+		const CStaticItem * ticketForm = CSheets::getForm(sheetId);
+		if (ticketForm != NULL && ticketForm->Family == ITEMFAMILY::TELEPORT)
+			CTeleporterManager::getInstance().sendKnown(*this);
+	}
+
 	// refresh xp catalyser database value if needed
 	if( invId == INVENTORIES::bag )
 	{
@@ -856,6 +864,13 @@ void CCharacter::moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVE
 	// cannot move a pet animal ticket
 	if (srcForm->Family == ITEMFAMILY::PET_ANIMAL_TICKET)
 		return;
+
+	// a teleport ticket stays in the bag (it can come back to it from an apartment or a pack animal)
+	if (srcForm->Family == ITEMFAMILY::TELEPORT && dstInvId != INVENTORIES::bag)
+	{
+		sendDynamicSystemMessage(_EntityRowId, "NON_DROPABLE_ITEM");
+		return;
+	}
 
 	// worned items (except tools) are no longer 'movable'
 	if (srcItem->getItemWornState() == ITEM_WORN_STATE::Worned && (srcForm->Family != ITEMFAMILY::CRAFTING_TOOL && srcForm->Family != ITEMFAMILY::HARVEST_TOOL))
@@ -3004,21 +3019,14 @@ void CCharacter::useItem(uint32 slot)
 
 	if ( form->Family  == ITEMFAMILY::TELEPORT )
 	{
-		// a ticket gives its destination as an acquired teleporter, then it is used up
+		// a ticket is permanent: using it teleports the character (a cast, price spent at its end), it stays in the bag
 		if ( CZoneManager::getInstance().getTpSpawnZoneIdByName( form->Destination ) == InvalidSpawnZoneId )
 		{
 			nlwarning("<TELEPORT>%s item '%s' has a bad Dest zone %s",_Id.toString().c_str(),form->SheetId.toString().c_str(),form->Destination.c_str() );
 			return;
 		}
 
-		SM_STATIC_PARAMS_1( params, STRING_MANAGER::item );
-		params[0].SheetId = form->SheetId;
-		const bool isNew = acquireTeleporter( form->SheetId );
-		CCharacter::sendDynamicSystemMessage( _Id, isNew ? "TELEPORTER_ACQUIRED" : "TELEPORTER_ALREADY_KNOWN", params );
-		if ( isNew )
-			CTeleporterManager::getInstance().sendKnown( *this );
-
-		destroyItem( INVENTORIES::bag, slot, 1, true );
+		CTeleporterManager::getInstance().useTicket( *this, *form );
 	}
 	else
 	{

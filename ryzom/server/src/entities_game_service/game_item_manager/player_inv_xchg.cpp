@@ -85,6 +85,10 @@ bool CExchangeView::putItemInExchange(uint32 bagSlot, uint32 exchangeSlot, uint3
 	if (form == NULL)
 		return false;
 
+	// a teleport ticket is permanent: it cannot be exchanged
+	if (form->Family == ITEMFAMILY::TELEPORT)
+		return false;
+
 	// if it is an exchange between 2 players
 	// do not permit exchange of non dropable items, but pet animal ticket are NoDrop item but must ne exchangeable
 	if (!item->getMovable() && _InterlocutorView != NULL && form->Family != ITEMFAMILY::PET_ANIMAL_TICKET && (!form->DropOrSell || item->getUnMovable()))

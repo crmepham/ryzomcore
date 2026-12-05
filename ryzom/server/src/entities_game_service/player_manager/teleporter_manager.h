@@ -24,32 +24,38 @@
 
 class CCharacter;
 class CCreature;
+class CStaticItem;
 
 /**
- * Teleporters. A teleporter is the altar of a destination, identified by the sheet of the teleport ticket
- * the altar sells. A character acquires a teleporter by using its altar and can then teleport to every
- * teleporter it has acquired from any acquired altar.
+ * Teleporters. A destination is identified by the sheet of its teleport ticket. A character buys a ticket
+ * once at the altar of the destination (an altar sells it through its trade page) and keeps it for good:
+ * every use of the ticket teleports the character and costs the price of the ticket.
+ * The manager keeps the faction rule of each altar (the rule of its ticket) and tells the client which
+ * destinations the character owns (TELEPORTER:LIST).
  */
 class CTeleporterManager
 {
 public:
 	static CTeleporterManager & getInstance();
 
-	/// register the altar that gives access to a destination (called when the altar gets its bot description)
+	/// register the altar that sells the ticket of a destination (called when the altar gets its bot description)
 	/// (the faction rule of the altar is kept: clan restriction, optional "for neutral", optional fame faction and minimum)
 	void registerAltar(const NLMISC::CSheetId & ticket, const NLMISC::CEntityId & altarId, uint32 alias, sint32 x, sint32 y,
 		PVP_CLAN::TPVPClan clanRestriction, bool forNeutral, sint32 fameFaction, sint32 fameValue);
 	/// forget the altar of a destination (if it is this very altar)
 	void unregisterAltar(const NLMISC::CSheetId & ticket, const NLMISC::CEntityId & altarId);
 
-	/// the character uses an altar (START_TRADE_TELEPORT): acquire its teleporter and send the map.
-	/// Return false if the altar is not a teleporter (it keeps its ticket shop).
-	bool useAltar(CCharacter & character, CCreature & altar);
-
-	/// send just the acquired destinations (no map opened): lets the client know which altars are active
+	/// send the destinations whose ticket the character owns and may use (TELEPORTER:LIST).
+	/// currentTicket is the ticket just bought (the client plays the acquisition tune), Unknown otherwise.
+	void sendList(CCharacter & character, const NLMISC::CSheetId & currentTicket = NLMISC::CSheetId::Unknown) const;
+	/// same, without a current ticket
 	void sendKnown(CCharacter & character) const;
 
-	/// the client chose a destination (TELEPORTER:GO)
+	/// the character uses a teleport ticket of its bag: start the teleport cast (or teleport at once if it is dead).
+	/// The ticket is not consumed, the price is spent at the end of the cast.
+	void useTicket(CCharacter & character, const CStaticItem & form);
+
+	/// TELEPORTER:GO of an old client: refused, a teleport goes through the ticket
 	void go(CCharacter & character, uint32 ticketSheetId);
 
 	/// true if the character's current allegiance and fame satisfy the rule of the altar of this destination
@@ -71,8 +77,6 @@ private:
 	/// the faction rule of an altar against the current allegiance and fame of a character
 	static bool checkRestriction(CCharacter & character, const CAltar & altar);
 
-	/// send TELEPORTER:LIST with all the acquired destinations
-	void sendList(CCharacter & character, const NLMISC::CSheetId & currentTicket) const;
 	/// position of a destination on the map (mm): its altar, else its landing zone
 	bool getDestinationPosition(const NLMISC::CSheetId & ticket, sint32 & x, sint32 & y) const;
 

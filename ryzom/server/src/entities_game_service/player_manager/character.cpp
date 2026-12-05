@@ -607,7 +607,9 @@ CCharacter::CCharacter():	CEntityBase(false),
 
 	_LastAppliedWeightMalus = 0;
 	_TpTicketSlot = INVENTORIES::INVALID_INVENTORY_SLOT;
-	_ConvertedTeleportTickets = 0;
+	_MigratedTicketsGiven = 0;
+	_MigratedTicketsRefunded = 0;
+	_MigratedTicketsRefund = 0;
 
 	// setup timer for tickUpdate() calling
 	_TickUpdateTimer.setRemaining( 1, new CCharacterTickUpdateTimerEvent( this ), CharacterTickUpdatePeriodGc );
@@ -1611,15 +1613,9 @@ void CCharacter::setEnterFlag( bool b )
 		_DeathPenaltyTimer.setRemaining(1, new CDeathPenaltiesTimerEvent( this ),16);
 		_BarUpdateTimer.setRemaining(1, new CCharacterBarUpdateTimerEvent( this ),1);
 
-		if (_ConvertedTeleportTickets != 0)
-		{
-			SM_STATIC_PARAMS_1(params, STRING_MANAGER::integer);
-			params[0].Int = (sint32)_ConvertedTeleportTickets;
-			sendDynamicSystemMessage(_EntityRowId, "TELEPORTER_TICKETS_CONVERTED", params);
-			_ConvertedTeleportTickets = 0;
-		}
+		sendTeleportMigrationReport();
 
-		// let the client know which teleporter altars are active for this character
+		// let the client know which teleporter altars are active for this character (the tickets it owns)
 		CTeleporterManager::getInstance().sendKnown(*this);
 	}
 	else
@@ -3130,8 +3126,8 @@ void CCharacter::postLoadTreatment()
 		lockTicketInInventory();
 	}
 
-	// the teleport tickets of the character become acquired teleporters (told to the player once it is in the world)
-	convertTeleportTickets();
+	// the old acquired teleporters become tickets, a ticket is owned once (told to the player once it is in the world)
+	migrateTeleportTickets();
 
 	// if EId translator has been initialized by SU, check contact list
 	{
@@ -10428,6 +10424,12 @@ void CCharacter::sellItem( INVENTORIES::TInventory inv, uint32 slot, uint32 quan
 		if ( !itemForm )
 		{
 			nlwarning("<CCharacter sellItem> character %s Invalid item sheet %s : the sheet is invalid",_Id.toString().c_str(),sheet.toString().c_str());
+			return;
+		}
+		// a teleport ticket is permanent: it cannot be sold
+		if ( itemForm->Family == ITEMFAMILY::TELEPORT )
+		{
+			sendDynamicSystemMessage(_EntityRowId, "NON_DROPABLE_ITEM");
 			return;
 		}
 		if ( !item->getMovable() && ( !itemForm->DropOrSell || item->getUnMovable() ) )

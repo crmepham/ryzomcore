@@ -112,9 +112,10 @@ void CTPTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *actor)
 	clearTpFx(actor);
 	character->setTpPendingDest(CSheetId::Unknown);
 
-	// the ticket sheet only gives the landing point and the price of the destination
+	// the ticket stays in the bag: it gives the landing point and the price of the destination
+	// (it can have been destroyed while casting)
 	const CStaticItem *form = CSheets::getForm(ticket);
-	if (form == NULL || form->Family != ITEMFAMILY::TELEPORT || !character->hasTeleporter(ticket))
+	if (form == NULL || form->Family != ITEMFAMILY::TELEPORT || !character->ownsTeleportTicket(ticket))
 		return;
 
 	// the allegiance or fame can have changed while casting
