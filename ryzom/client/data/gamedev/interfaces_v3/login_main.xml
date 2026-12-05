@@ -78,8 +78,8 @@
 
     <!-- Remember password (Windows only: hidden by the client elsewhere). Unticked unless a password was saved. -->
     <ctrl type="button" id="cb_remember_pwd" button_type="toggle_button" pushed="false"
-     posref="BL TL" posparent="eb_password" x="4" y="-6" tx_normal="w_opacity_on.tga"
-     tx_pushed="w_slot_on.tga" tx_over="w_slot_on.tga" color="255 255 255 255" col_pushed="255 255 255 255"
+     posref="BL TL" posparent="eb_password" x="4" y="-6" tx_normal="w_slot_on.tga"
+     tx_pushed="w_opacity_on.tga" tx_over="w_opacity_on.tga" color="255 255 255 255" col_pushed="255 255 255 255"
      col_over="255 255 255 0" onclick_l="" params_l="" tooltip="" />
     <view type="text" id="txt_remember_pwd" posref="BR BL" posparent="cb_remember_pwd" hardtext="uiRememberPassword" fontsize="12" x="6" y="-2" color="208 212 182 255" />
 
