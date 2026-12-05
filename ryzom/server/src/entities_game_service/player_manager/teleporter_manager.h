@@ -46,6 +46,10 @@ public:
 	/// the client chose a destination (TELEPORTER:GO)
 	void go(CCharacter & character, uint32 ticketSheetId);
 
+	/// true if the character is within 10 m of an altar it has acquired (the one it talks to, or any other);
+	/// checked when a teleport is asked for and again when its cast ends
+	bool isNearAcquiredAltar(CCharacter & character) const;
+
 private:
 	struct CAltar
 	{
@@ -58,8 +62,6 @@ private:
 	void sendList(CCharacter & character, const NLMISC::CSheetId & currentTicket) const;
 	/// position of a destination on the map (mm): its altar, else its landing zone
 	bool getDestinationPosition(const NLMISC::CSheetId & ticket, sint32 & x, sint32 & y) const;
-	/// true if the character is in a bot chat with, or within 10 m of, an altar it has acquired
-	bool isNearAcquiredAltar(CCharacter & character) const;
 
 	/// altars by the ticket sheet of their destination
 	std::map<NLMISC::CSheetId, CAltar> _Altars;

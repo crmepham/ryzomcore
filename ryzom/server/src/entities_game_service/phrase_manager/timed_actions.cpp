@@ -31,6 +31,7 @@
 #include "server_share/r2_vision.h"
 
 #include "egs_sheets/egs_sheets.h"
+#include "player_manager/teleporter_manager.h"
 //
 #include "nel/net/message.h"
 
@@ -115,6 +116,13 @@ void CTPTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *actor)
 	const CStaticItem *form = CSheets::getForm(ticket);
 	if (form == NULL || form->Family != ITEMFAMILY::TELEPORT || !character->hasTeleporter(ticket))
 		return;
+
+	// still beside an altar it acquired: walking away while casting is no way to teleport from afar
+	if (!CTeleporterManager::getInstance().isNearAcquiredAltar(*character))
+	{
+		sendDynamicSystemMessage(character->getEntityRowId(), "TELEPORTER_UNKNOWN");
+		return;
+	}
 
 	// the money can have been spent while casting
 	if (character->getMoney() < form->ItemPrice)

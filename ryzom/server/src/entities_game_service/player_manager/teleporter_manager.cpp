@@ -205,10 +205,14 @@ void CTeleporterManager::sendList(CCharacter & character, const CSheetId & curre
 //-----------------------------------------------------------------------------
 bool CTeleporterManager::isNearAcquiredAltar(CCharacter & character) const
 {
-	// in a bot chat with an acquired altar
+	// in a bot chat with an acquired altar, and still beside it: a bot chat kept open is no way to teleport from afar
 	CCreature * bot = CreatureManager.getCreature(character.getCurrentInterlocutor());
 	if (bot != NULL && bot->getAltarTicket() != CSheetId::Unknown && character.hasTeleporter(bot->getAltarTicket()))
-		return true;
+	{
+		const double distance = PHRASE_UTILITIES::getDistance(character.getId(), bot->getId());
+		if (distance >= 0.0 && distance <= TeleporterAltarMaxDistance)
+			return true;
+	}
 
 	// or close to one
 	const set<CSheetId> & acquired = character.getAcquiredTeleporters();
