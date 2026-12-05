@@ -19,11 +19,17 @@
 #define RY_PLAYER_ROOM_H
 
 #include "game_item_manager/game_item_manager.h"
+#include "game_share/continent.h"
+#include <map>
+#include <vector>
 
 
 class CBuildingPhysicalPlayer;
 /**
- * A player room interface
+ * A player room interface.
+ * A character can own one apartment per continent (biome). Each apartment has its own storage, but the
+ * client only knows one ROOM inventory: it is bound to the storage of the apartment the player is in
+ * (the "active" apartment).
  * \author Nicolas Brigand
  * \author Nevrax France
  * \date 2004
@@ -39,49 +45,59 @@ public:
 	/// dtor
 	~CPlayerRoomInterface();
 
-	/// persistence methods
+	/// persistence of the old single apartment format (read only now, apartments are saved by storeRoom())
 	void store(CPersistentDataRecord & pdr) const;
 	void apply(CPersistentDataRecord & pdr, CCharacter * owner);
 
-	/// clear player room
+	/// persistence of the apartments, one persistent struct per apartment
+	uint getRoomCount() const { return (uint)_Rooms.size(); }
+	void storeRoom(uint index, CPersistentDataRecord & pdr) const;
+	void applyRoom(CPersistentDataRecord & pdr, CCharacter * owner);
+
+	/// clear all the player rooms
 	void clear();
 
-	/// return the destination where the room physically is
-	const CBuildingPhysicalPlayer * getBuilding()
-	{
-		if (_Data == NULL)
-			return NULL;
-		return _Data->Building;
-	}
+	/// return the continent (biome) where a player building is, used as key of the apartments
+	static CONTINENT::TContinent getBuildingContinent(const CBuildingPhysicalPlayer * building);
 
-	/// set the destination where the room physically is
-	void setBuilding(CBuildingPhysicalPlayer  * building)
-	{
-		_Data->Building = building;
-	}
+	/// return the building of the apartment of the given continent (NULL if none)
+	const CBuildingPhysicalPlayer * getBuilding(CONTINENT::TContinent continent) const;
 
-	/// init the room. Should be called when a user buys it
+	/// return all the buildings where the player has an apartment
+	void getBuildings(std::vector<CBuildingPhysicalPlayer *> & buildings) const;
+
+	/// return true if the player has an apartment in this very building
+	bool hasBuilding(const CBuildingPhysicalPlayer * building) const;
+
+	/// set the building of the apartment of the continent of this building (keeps the storage of an existing apartment)
+	void setBuilding(CCharacter * owner, CBuildingPhysicalPlayer * building);
+
+	/// init the room. Should be called when a user buys it.
+	/// Replaces the apartment of the same continent (if any), keeps the apartments of the other continents
 	void init(CCharacter * owner, CBuildingPhysicalPlayer * building);
 
-	/// serial of the interface
-//	void serial(NLMISC::IStream & f, CCharacter * owner, uint16 playerVersion);
+	/// bind the client ROOM inventory to the storage of the apartment in this building (if the owner has one there)
+	void activateBuilding(const CBuildingPhysicalPlayer * building);
 
 	/// return true if char is allowed in the building
 	bool isAllowedInBuilding(const CCharacter * owner, const CCharacter * user);
 
-	/// return true if user can use inventory
-	bool canUseInventory(const CCharacter * owner, const CCharacter * user) const;
+	/// return true if user can use inventory (also selects the storage of the apartment the user is in)
+	bool canUseInventory(const CCharacter * owner, const CCharacter * user);
 
-	/// return the building inventory
+	/// return the active room inventory (the one of the apartment the player is in, or was last in)
 	CInventoryPtr getInventory() const
 	{
-		if (_Data == NULL)
+		if (_Active == NULL)
 			return NULL;
-		return _Data->Inventory;
+		return _Active->Inventory;
 	}
 
+	/// return the inventory of every apartment
+	void getAllInventories(std::vector<CInventoryPtr> & inventories) const;
+
 	/// return true if the player has a room
-	bool isValid() const { return _Data != NULL; }
+	bool isValid() const { return !_Rooms.empty(); }
 
 
 private:
@@ -100,9 +116,6 @@ private:
 		/// clear
 		void clear();
 
-		/// serial
-//		void serial(NLMISC::IStream & f, CCharacter * owner, uint16 playerVersion);
-
 	public:
 		/// the room inventory
 		CInventoryPtr Inventory;
@@ -111,7 +124,20 @@ private:
 		CBuildingPhysicalPlayer * Building;
 	};
 
-	CPlayerRoomData * _Data;
+	/// add an apartment (takes ownership of data); one whose continent already has an apartment is kept under a spare key
+	bool addRoom(CCharacter * owner, CPlayerRoomData * data);
+
+	/// bind the client view to the inventory of the given apartment and resend it to the client
+	void activate(CPlayerRoomData * data);
+
+	/// the apartments by continent
+	std::map<CONTINENT::TContinent, CPlayerRoomData *> _Rooms;
+
+	/// the apartment whose inventory is seen by the client (NULL if no apartment)
+	CPlayerRoomData * _Active;
+
+	/// the unique client view of the ROOM inventory
+	CInventoryViewPtr _View;
 };
 
 

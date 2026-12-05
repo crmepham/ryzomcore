@@ -633,11 +633,11 @@ void CBuildingManager::registerGuild( EGSPD::TGuildId guildId, TAIAlias alias )
 void CBuildingManager::registerPlayer( CCharacter * user )
 {
 	nlassert(user);
-	if ( user->getRoomInterface().getBuilding() )
-	{
-		CBuildingPhysicalPlayer * building = const_cast<CBuildingPhysicalPlayer *>( user->getRoomInterface().getBuilding() );
-		building->addPlayer( user->getId() );
-	}
+	// register the player in the buildings of all his apartments
+	vector<CBuildingPhysicalPlayer *> buildings;
+	user->getRoomInterface().getBuildings( buildings );
+	for ( uint i = 0; i < buildings.size(); i++ )
+		buildings[i]->addPlayer( user->getId() );
 }
 
 //----------------------------------------------------------------------------
@@ -1011,9 +1011,11 @@ void CBuildingManager::buildBuildingTradeList(const NLMISC::CEntityId & userId, 
 	{
 		bool canBuyBuilding = true;
 
-		if (user->getRoomInterface().getBuilding() != NULL)
+		// one apartment per continent: only an apartment in the same continent is replaced
+		const CBuildingPhysicalPlayer * ownedBuilding = user->getRoomInterface().getBuilding(CPlayerRoomInterface::getBuildingContinent(bot->getPlayerBuilding()));
+		if (ownedBuilding != NULL)
 		{
-			if (user->getRoomInterface().getBuilding()->getAlias() == bot->getPlayerBuilding()->getAlias())
+			if (ownedBuilding->getAlias() == bot->getPlayerBuilding()->getAlias())
 				canBuyBuilding = false;
 			else
 				enableBuildingLossWarning = true;

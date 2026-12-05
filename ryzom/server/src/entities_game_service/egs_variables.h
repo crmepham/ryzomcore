@@ -188,6 +188,7 @@ extern NLMISC::CVariable<uint32>				ForageLocateDepositUpdateFrequency;
 extern NLMISC::CVariable<float>					RegenDivisor;
 extern NLMISC::CVariable<float>					RegenReposFactor;
 extern NLMISC::CVariable<float>					RegenOffset;
+extern NLMISC::CVariable<float>					RegenSitFactor;
 extern NLMISC::CVariable<uint16>				MaxCharacteristicValue;
 extern NLMISC::CVariable<float>					BotDamageFactor;
 extern NLMISC::CVariable<float>					HitChestStaLossFactor;

@@ -311,6 +311,7 @@ CVariable<uint32>			ForageLocateDepositUpdateFrequency("egs","ForageLocateDeposi
 CVariable<float>			RegenDivisor("egs","RegenDivisor", "Divisor used for compute regenerate per seconde in repos (divide characteristics per divisor)", 16.0f, 0, true, CPlayerService::updateRegen );
 CVariable<float>			RegenReposFactor("egs","RegenReposFactor", "Divisor used for compute regenerate per seconde in action (regen repos / factor)", 2.0f, 0, true, CPlayerService::updateRegen );
 CVariable<float>			RegenOffset("egs","RegenOffset", "Regen offset", 1.6f, 0, true, CPlayerService::updateRegen );
+CVariable<float>			RegenSitFactor("egs","RegenSitFactor", "Multiplier of the regenerate per second while sitting (the standing one is not changed)", 1.0f, 0, true, CPlayerService::updateRegen );
 
 // Max value for player's characteristics
 CVariable<uint16>			MaxCharacteristicValue("egs","MaxCharacteristicValue", "Max value for player's characteristics", 250, 0, true);

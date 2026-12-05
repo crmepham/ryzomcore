@@ -28,6 +28,7 @@
 #include "guild_manager/guild_manager.h"
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
+#include "player_manager/player_room.h"
 
 using namespace std;
 using namespace NLMISC;
@@ -177,6 +178,10 @@ void CRoomInstancePlayer::addUser( CCharacter* user, CCharacter* owner )
 	// open room inventory window
 	// TODO: Does a visiting user have access to the inventory? -Kaetemi
 	PlayerManager.sendImpulseToClient(user->getId(), "ITEM:OPEN_ROOM_INVENTORY");
+
+	// an owner entering one of his apartments sees the storage of this apartment in the room inventory
+	if (user == owner)
+		user->getRoomInterface().activateBuilding(dynamic_cast<CBuildingPhysicalPlayer *>(_Building));
 #ifdef RYZOM_FORGE_ROOM
 	if (owner)
 	{

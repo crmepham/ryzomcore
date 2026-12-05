@@ -2452,7 +2452,7 @@ void CCharacter::applyRegenAndClipCurrentValue()
 	{
 		if( _Mode().Mode == MBEHAV::SIT )
 		{
-			baseRegen = _PhysScores._PhysicalScores[ i ].BaseRegenerateRepos;
+			baseRegen = _PhysScores._PhysicalScores[ i ].BaseRegenerateRepos * RegenSitFactor.get();
 		}
 		else
 		{

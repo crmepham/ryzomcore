@@ -6461,8 +6461,7 @@ NLMISC_COMMAND (webExecCommand, "Execute a web command", "<user id> <web_app_url
 			CBuildingPhysicalPlayer * building = dynamic_cast<CBuildingPhysicalPlayer *>(CBuildingManager::getInstance()->getBuildingPhysicalsByName(command_args[2]));
 			if ( building )
 			{
-				c->getRoomInterface().setBuilding(building);
-				building->addPlayer(c->getId());
+				c->getRoomInterface().setBuilding(c, building);
 			}
 		}
 		else if (action == "get_access_room" && command_args.size () == 3)

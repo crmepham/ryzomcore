@@ -506,6 +506,7 @@ static void prepareCharacterPositionForStore ( COfflineEntityState & state, cons
 	STRUCT2(_Missions, _Missions->store(pdr), _Missions->apply(pdr))\
 	STRUCT2(_ItemsInShopStore, _ItemsInShopStore->store(pdr), _ItemsInShopStore->apply(pdr))\
 	STRUCT2(_PlayerRoom, _PlayerRoom->store(pdr), _PlayerRoom->apply(pdr,this))\
+	LSTRUCT_VECT(_PlayerRooms, ARRAY_LOGIC(_PlayerRoom->getRoomCount()), _PlayerRoom->storeRoom(i, pdr), _PlayerRoom->applyRoom(pdr,this))\
 	STRUCT2(EntityBase,	CEntityBase::store(pdr), CEntityBase::apply(pdr))\
 	STRUCT2(RespawnPoints,	_RespawnPoints->store(pdr), _RespawnPoints->apply(pdr))\
 	LPROP(float,_NextDeathPenaltyFactor,if(_NextDeathPenaltyFactor!=1.0f))\
@@ -1463,9 +1464,12 @@ private:
 			STOP( NLMISC::toString("<SPAWN_ZONE> %s lost the respawn point with index %hu", _Char.getId().toString().c_str(), _RegularRespawnPoints[i]) );\
 	}\
 	respawnPointNames.insert(respawnPointNames.end(), m_RespawnPointsNotLoaded.begin(), m_RespawnPointsNotLoaded.end());\
+	const CTpSpawnZone * lastZone = (m_LastRespawnPoint != InvalidSpawnZoneId) ? CZoneManager::getInstance().getTpSpawnZone(m_LastRespawnPoint) : NULL;\
+	string lastRespawnPointName = lastZone ? lastZone->getName() : string();\
 
 #define PERSISTENT_DATA\
 	FLAG0(CLEAR,clearRespawnPoints())\
+	PROP2(LastRespawnPoint, string, lastRespawnPointName, m_LastRespawnPoint = val.empty() ? InvalidSpawnZoneId : CZoneManager::getInstance().getTpSpawnZoneIdByName(val))\
 	LPROP_VECT2(RespawnPoints, string, VECT_LOGIC(respawnPointNames), respawnPointNames[i],\
 {\
 	TRespawnPoint respawnPoint = CZoneManager::getInstance().getTpSpawnZoneIdByName(val);\
