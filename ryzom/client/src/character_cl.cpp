@@ -3480,6 +3480,9 @@ static std::string AltarKaravanFxShape = "misc_telepodkaravan.ps";
 static float AltarKaravanFxZ = 0.f;
 // turn of the karavan altar particles around the vertical, in degrees, from the way the altar faces
 static float AltarKaravanFxRot = 0.f;
+// offset of the karavan altar particles in the altar's own frame, in metres (x across it, y along the way it faces)
+static float AltarKaravanFxX = 0.f;
+static float AltarKaravanFxY = 0.f;
 static uint AltarKaravanFxVersion = 1;
 
 static NLMISC::CRGBA scaleRGB(NLMISC::CRGBA c, float f)
@@ -3608,14 +3611,16 @@ void CCharacterCL::syncAltarFx(bool active)
 	}
 	if(!_AltarFx.empty())
 	{
-		_AltarFx.setPos(pos() + CVector(0.f, 0.f, AltarKaravanFxZ));
-		// facing as the altar does, turned by AltarKaravanFxRot
-		CQuat rot = CQuat::Identity;
+		// facing as the altar does, turned by AltarKaravanFxRot, and placed in the altar's own frame
+		CQuat altarRot = CQuat::Identity;
 		if(!_Instances.empty() && !_Instances[0].Current.empty())
-			rot = _Instances[0].Current.getRotQuat();
+			altarRot = _Instances[0].Current.getRotQuat();
 		else if(!_Instance.empty())
-			rot = _Instance.getRotQuat();
-		rot = rot * CQuat(CAngleAxis(CVector::K, AltarKaravanFxRot * (float)NLMISC::Pi / 180.f));
+			altarRot = _Instance.getRotQuat();
+		CMatrix altarFrame;
+		altarFrame.setRot(altarRot);
+		_AltarFx.setPos(pos() + altarFrame.mulVector(CVector(AltarKaravanFxX, AltarKaravanFxY, 0.f)) + CVector(0.f, 0.f, AltarKaravanFxZ));
+		CQuat rot = altarRot * CQuat(CAngleAxis(CVector::K, AltarKaravanFxRot * (float)NLMISC::Pi / 180.f));
 		_AltarFx.setTransformMode(NL3D::UTransformable::RotQuat);
 		_AltarFx.setRotQuat(rot);
 	}
@@ -10657,6 +10662,18 @@ NLMISC_COMMAND(altarKaravanFxRot, "set the turn (degrees around the vertical, fr
 	if (args.size() == 1)
 		fromString(args[0], AltarKaravanFxRot);
 	log.displayNL("karavan altar fx: '%s', height %g m, turned %g degrees", AltarKaravanFxShape.c_str(), AltarKaravanFxZ, AltarKaravanFxRot);
+	return true;
+}
+
+NLMISC_COMMAND(altarKaravanFxXY, "set the offset (metres, in the altar's own frame: x across it, y along the way it faces) of the karavan teleporter altar particles", "[<x> <y>]")
+{
+	if (args.size() != 0 && args.size() != 2) return false;
+	if (args.size() == 2)
+	{
+		fromString(args[0], AltarKaravanFxX);
+		fromString(args[1], AltarKaravanFxY);
+	}
+	log.displayNL("karavan altar fx: '%s', offset x %g y %g z %g m, turned %g degrees", AltarKaravanFxShape.c_str(), AltarKaravanFxX, AltarKaravanFxY, AltarKaravanFxZ, AltarKaravanFxRot);
 	return true;
 }
 
