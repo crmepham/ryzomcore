@@ -620,6 +620,8 @@
 </tree>
 <tree node="respawn_map">
 </tree>
+<tree node="teleporter_map">
+</tree>
 
 
 </interface_config>
