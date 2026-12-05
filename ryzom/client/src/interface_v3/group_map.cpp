@@ -1336,6 +1336,11 @@ void CGroupMap::checkCoords()
 		if (_TeleSelected >= 0 && _TeleSelected < (sint32)_RespawnLM.size())
 			_RespawnSelectedBitmap->setParentPos(_RespawnLM[_TeleSelected]);
 		_RespawnSelectedBitmap->setActive(_TeleSelected >= 0);
+		// the teleport button beside the map is greyed out until a destination is selected
+		CInterfaceGroup *buttonGroup = getParent();
+		CCtrlBaseButton *goButton = buttonGroup ? dynamic_cast<CCtrlBaseButton *>(buttonGroup->getCtrl("teleport")) : nullptr;
+		if (goButton)
+			goButton->setFrozen(_TeleSelected < 0);
 	}
 
 	// **** Animal Landmarks
