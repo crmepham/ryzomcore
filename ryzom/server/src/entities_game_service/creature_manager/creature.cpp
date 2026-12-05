@@ -1547,7 +1547,7 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 	if( _AltarOption && nbTeleportSales == 1 )
 	{
 		_AltarTicket = teleportSale;
-		CTeleporterManager::getInstance().registerAltar( _AltarTicket, _Id, _AIAlias, _EntityState.X, _EntityState.Y );
+		CTeleporterManager::getInstance().registerAltar( _AltarTicket, _Id, _AIAlias, _EntityState.X, _EntityState.Y, _TicketClanRestriction, _TicketForNeutral, _TicketFameRestriction, _TicketFameRestrictionValue );
 	}
 
 	// if the bot has a special trade list, it can trade

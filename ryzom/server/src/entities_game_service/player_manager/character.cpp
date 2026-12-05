@@ -19105,6 +19105,10 @@ bool CCharacter::setDeclaredCult(PVP_CLAN::TPVPClan newClan)
 			// update ring database
 			IShardUnifierEvent::getInstance()->onUpdateCharAllegiance(_Id, _DeclaredCult, _DeclaredCiv);
 
+			// the teleporter destinations follow the allegiance
+			if (getEnterFlag())
+				CTeleporterManager::getInstance().sendKnown(*this);
+
 			return true;
 		}
 		// Revert the change.
@@ -19167,6 +19171,10 @@ bool CCharacter::setDeclaredCiv(PVP_CLAN::TPVPClan newClan)
 
 			// update ring database
 			IShardUnifierEvent::getInstance()->onUpdateCharAllegiance(_Id, _DeclaredCult, _DeclaredCiv);
+
+			// the teleporter destinations follow the allegiance
+			if (getEnterFlag())
+				CTeleporterManager::getInstance().sendKnown(*this);
 
 			return true;
 		}

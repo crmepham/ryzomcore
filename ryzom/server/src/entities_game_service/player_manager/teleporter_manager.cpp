@@ -49,13 +49,18 @@ CTeleporterManager & CTeleporterManager::getInstance()
 }
 
 //-----------------------------------------------------------------------------
-void CTeleporterManager::registerAltar(const CSheetId & ticket, const CEntityId & altarId, uint32 alias, sint32 x, sint32 y)
+void CTeleporterManager::registerAltar(const CSheetId & ticket, const CEntityId & altarId, uint32 alias, sint32 x, sint32 y,
+	PVP_CLAN::TPVPClan clanRestriction, bool forNeutral, sint32 fameFaction, sint32 fameValue)
 {
 	CAltar altar;
 	altar.Id = altarId;
 	altar.Alias = alias;
 	altar.X = x;
 	altar.Y = y;
+	altar.ClanRestriction = clanRestriction;
+	altar.ForNeutral = forNeutral;
+	altar.FameFaction = fameFaction;
+	altar.FameValue = fameValue;
 	_Altars[ticket] = altar;
 }
 
@@ -117,25 +122,25 @@ bool CTeleporterManager::getDestinationPosition(const CSheetId & ticket, sint32 
 
 //-----------------------------------------------------------------------------
 // same rule as CCharacterShoppingList::checkAltarRestriction(), which gates buying a ticket at this altar
-static bool checkAltarRestriction(CCharacter & character, CCreature & altar)
+bool CTeleporterManager::checkRestriction(CCharacter & character, const CAltar & altar)
 {
-	PVP_CLAN::TPVPClan altarClanRestriction = altar.getAltarClanRestriction();
+	PVP_CLAN::TPVPClan altarClanRestriction = altar.ClanRestriction;
 	if (altarClanRestriction != PVP_CLAN::None)
 	{
 		pair<PVP_CLAN::TPVPClan, PVP_CLAN::TPVPClan> allegeance = character.getAllegiance();
 		if (allegeance.first != altarClanRestriction && allegeance.second != altarClanRestriction)
 		{
-			if (altar.getAltarForNeutral() == false)
+			if (altar.ForNeutral == false)
 				return false;
 			else if (allegeance.first != PVP_CLAN::Neutral)
 				return false;
 		}
 	}
 
-	uint32 altarFameRestriction = altar.getAltarFameRestriction();
+	uint32 altarFameRestriction = altar.FameFaction;
 	if (altarFameRestriction != CStaticFames::INVALID_FACTION_INDEX)
 	{
-		if (CFameInterface::getInstance().getFameIndexed(character.getId(), altarFameRestriction) < altar.getAltarFameValueRestriction())
+		if (CFameInterface::getInstance().getFameIndexed(character.getId(), altarFameRestriction) < altar.FameValue)
 			return false;
 	}
 	return true;
@@ -149,7 +154,12 @@ bool CTeleporterManager::useAltar(CCharacter & character, CCreature & altar)
 	if (form == NULL)
 		return false;
 
-	if (!checkAltarRestriction(character, altar))
+	CAltar rule;
+	rule.ClanRestriction = altar.getAltarClanRestriction();
+	rule.ForNeutral = altar.getAltarForNeutral();
+	rule.FameFaction = altar.getAltarFameRestriction();
+	rule.FameValue = altar.getAltarFameValueRestriction();
+	if (!checkRestriction(character, rule))
 	{
 		CCharacter::sendDynamicSystemMessage(character.getEntityRowId(), "TELEPORTER_FAME_TOO_LOW");
 		character.endBotChat();
@@ -168,6 +178,15 @@ bool CTeleporterManager::useAltar(CCharacter & character, CCreature & altar)
 }
 
 //-----------------------------------------------------------------------------
+bool CTeleporterManager::canUse(CCharacter & character, const CSheetId & ticket) const
+{
+	map<CSheetId, CAltar>::const_iterator it = _Altars.find(ticket);
+	if (it == _Altars.end())
+		return true;
+	return checkRestriction(character, it->second);
+}
+
+//-----------------------------------------------------------------------------
 void CTeleporterManager::sendKnown(CCharacter & character) const
 {
 	sendList(character, CSheetId::Unknown);
@@ -183,7 +202,7 @@ void CTeleporterManager::sendList(CCharacter & character, const CSheetId & curre
 	for (set<CSheetId>::const_iterator it = acquired.begin(); it != acquired.end(); ++it)
 	{
 		const CStaticItem * form = getTeleportForm(*it);
-		if (form == NULL)
+		if (form == NULL || !canUse(character, *it))
 			continue;
 
 		CTeleporterListMsg::SDestination destination;
@@ -213,7 +232,7 @@ bool CTeleporterManager::isNearAcquiredAltar(CCharacter & character) const
 {
 	// in a bot chat with an acquired altar, and still beside it: a bot chat kept open is no way to teleport from afar
 	CCreature * bot = CreatureManager.getCreature(character.getCurrentInterlocutor());
-	if (bot != NULL && bot->getAltarTicket() != CSheetId::Unknown && character.hasTeleporter(bot->getAltarTicket()))
+	if (bot != NULL && bot->getAltarTicket() != CSheetId::Unknown && character.hasTeleporter(bot->getAltarTicket()) && canUse(character, bot->getAltarTicket()))
 	{
 		const double distance = PHRASE_UTILITIES::getDistance(character.getId(), bot->getId());
 		if (distance >= 0.0 && distance <= TeleporterAltarMaxDistance)
@@ -225,7 +244,7 @@ bool CTeleporterManager::isNearAcquiredAltar(CCharacter & character) const
 	for (set<CSheetId>::const_iterator it = acquired.begin(); it != acquired.end(); ++it)
 	{
 		map<CSheetId, CAltar>::const_iterator altar = _Altars.find(*it);
-		if (altar == _Altars.end())
+		if (altar == _Altars.end() || !checkRestriction(character, altar->second))
 			continue;
 		const double distance = PHRASE_UTILITIES::getDistance(character.getId(), altar->second.Id);
 		if (distance >= 0.0 && distance <= TeleporterAltarMaxDistance)
@@ -248,6 +267,13 @@ void CTeleporterManager::go(CCharacter & character, uint32 ticketSheetId)
 	if (form == NULL || !character.hasTeleporter(ticket) || !isNearAcquiredAltar(character))
 	{
 		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_UNKNOWN");
+		return;
+	}
+
+	// the allegiance or fame of the character can have changed since it acquired the destination
+	if (!canUse(character, ticket))
+	{
+		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_FAME_TOO_LOW");
 		return;
 	}
 

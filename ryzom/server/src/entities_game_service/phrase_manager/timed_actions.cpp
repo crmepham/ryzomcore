@@ -124,6 +124,13 @@ void CTPTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *actor)
 		return;
 	}
 
+	// the allegiance or fame can have changed while casting
+	if (!CTeleporterManager::getInstance().canUse(*character, ticket))
+	{
+		sendDynamicSystemMessage(character->getEntityRowId(), "TELEPORTER_FAME_TOO_LOW");
+		return;
+	}
+
 	// the money can have been spent while casting
 	if (character->getMoney() < form->ItemPrice)
 	{

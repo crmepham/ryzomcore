@@ -19,6 +19,7 @@
 
 #include "nel/misc/sheet_id.h"
 #include "nel/misc/entity_id.h"
+#include "game_share/pvp_clan.h"
 #include <map>
 
 class CCharacter;
@@ -35,7 +36,9 @@ public:
 	static CTeleporterManager & getInstance();
 
 	/// register the altar that gives access to a destination (called when the altar gets its bot description)
-	void registerAltar(const NLMISC::CSheetId & ticket, const NLMISC::CEntityId & altarId, uint32 alias, sint32 x, sint32 y);
+	/// (the faction rule of the altar is kept: clan restriction, optional "for neutral", optional fame faction and minimum)
+	void registerAltar(const NLMISC::CSheetId & ticket, const NLMISC::CEntityId & altarId, uint32 alias, sint32 x, sint32 y,
+		PVP_CLAN::TPVPClan clanRestriction, bool forNeutral, sint32 fameFaction, sint32 fameValue);
 	/// forget the altar of a destination (if it is this very altar)
 	void unregisterAltar(const NLMISC::CSheetId & ticket, const NLMISC::CEntityId & altarId);
 
@@ -53,13 +56,24 @@ public:
 	/// checked when a teleport is asked for and again when its cast ends
 	bool isNearAcquiredAltar(CCharacter & character) const;
 
+	/// true if the character's current allegiance and fame satisfy the rule of the altar of this destination
+	/// (also true if the destination has no registered altar)
+	bool canUse(CCharacter & character, const NLMISC::CSheetId & ticket) const;
+
 private:
 	struct CAltar
 	{
 		NLMISC::CEntityId	Id;
 		uint32				Alias;
 		sint32				X, Y;
+		PVP_CLAN::TPVPClan	ClanRestriction;
+		bool				ForNeutral;
+		sint32				FameFaction;
+		sint32				FameValue;
 	};
+
+	/// the faction rule of an altar against the current allegiance and fame of a character
+	static bool checkRestriction(CCharacter & character, const CAltar & altar);
 
 	/// send TELEPORTER:LIST with all the acquired destinations
 	void sendList(CCharacter & character, const NLMISC::CSheetId & currentTicket) const;
