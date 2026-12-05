@@ -16060,60 +16060,12 @@ void CCharacter::addPlayerToIgnoreList(const ucstring &name)
 /// Compute the 'visual' online state of a friend character
 TCharConnectionState CCharacter::isFriendCharVisualyOnline(const NLMISC::CEntityId &friendId)
 {
+	// Classic+: everyone sees everyone online (no hiding for staff, invisibility, privacy setting or ignore list)
 	TCharConnectionState ret = ccs_offline;
-
 	if (CEntityIdTranslator::getInstance()->isEntityOnline(friendId))
-	{
-		// Classic+: staff show online to their friends like everyone else, unless invisible (then only to a
-		// better grade)
-		CCharacter *invisibleChar = PlayerManager.getChar(friendId);
-		if (invisibleChar != NULL && invisibleChar->getInvisibility() && !PlayerManager.hasBetterCSRGrade(_Id, friendId, true))
-			return ccs_offline;
-
-		if ( PlayerManager.hasBetterCSRGrade(_Id, friendId, true))
-		{
-			// better CSR grade return always 'online' status
-			return ccs_online;
-		}
-
-		if (haveAnyPrivilege())
-		{
-			// this character has some privs, so just show status.
-			return ccs_online;
-		}
-
 		ret = ccs_online;
-	}
 
-	// Handle friend preference setting
 	CCharacter *friendChar = PlayerManager.getChar(friendId);
-	if (friendChar != NULL)
-	{
-		TFriendVisibility friendMode = friendChar->getFriendVisibility();
-		switch (friendMode)
-		{
-			case VisibleToGuildOnly:
-				{
-					uint32 fgid = friendChar->getGuildId();
-					uint32 mgid = this->getGuildId();
-					bool inSameGuild = (mgid != 0) && (fgid == mgid);
-					if ( ! inSameGuild)
-					{
-						return ccs_offline;
-					}
-				}
-				break;
-			case VisibleToGuildAndFriends:
-				if (this->isIgnoredBy(friendId))
-				{
-					return ccs_offline;
-				}
-				break;
-			case VisibleToAll: // fallthrough
-			default:
-				break; // no-op
-		}
-	}
 
 	// Additional online check for ring shard :
 	//   - a contact is online only if it is in the same ring session
@@ -17178,7 +17130,7 @@ void CCharacter::updateOnlineList(bool leaving)
 	if (IsRingShard)
 		return;
 
-	const bool listed = _Enter && !_Invisibility && !leaving;
+	const bool listed = _Enter && !leaving; // invisible players are listed too (Classic+)
 	if (listed == _InOnlineList)
 		return;
 	_InOnlineList = listed;
