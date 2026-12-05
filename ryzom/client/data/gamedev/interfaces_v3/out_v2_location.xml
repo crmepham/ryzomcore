@@ -37,7 +37,7 @@
 	<action handler="set" params="dblink=UI:TEMP:LOCATIONBACKHOME|value=-2" />
 	<action handler="set" params="dblink=UI:TEMP:LOCATIONBACKHOME|value=-1" />
 
-	<action handler="proc" params="proc_choice_location|0"/>
+	<action handler="proc" params="proc_choice_location|1"/>
 
 
 	<action handler="set" cond="eq(@UI:TEMP:CHAR3D:PEOPLE,0)" params="target_property=ui:outgame:location:loc3d:land:name|value='nb_fyros.ig'" />
@@ -89,11 +89,11 @@
 
 
 <proc id="location_enable_buttons">
-	<action handler="set" params="target_property=ui:outgame:location:leftbuts:but0:active|value=1"/>
+	<!-- Classic+: only the middle village is open --><action handler="set" params="target_property=ui:outgame:location:leftbuts:but0:active|value=0"/>
 	<action handler="set" params="target_property=ui:outgame:location:leftbuts:but1:active|value=1"/>
-	<action handler="set" params="target_property=ui:outgame:location:leftbuts:but2:active|value=1"/>
-	<action handler="set" params="target_property=ui:outgame:location:leftbuts:but3:active|value=1"/>
-	<action handler="set" params="target_property=ui:outgame:location:leftbuts:but4:active|value=1"/>
+	<!-- Classic+: only the middle village is open --><action handler="set" params="target_property=ui:outgame:location:leftbuts:but2:active|value=0"/>
+	<!-- Classic+: only the middle village is open --><action handler="set" params="target_property=ui:outgame:location:leftbuts:but3:active|value=0"/>
+	<!-- Classic+: only the middle village is open --><action handler="set" params="target_property=ui:outgame:location:leftbuts:but4:active|value=0"/>
 	<!--
 	<action handler="set" params="target_property=ui:outgame:location:infos_but:active|value=1"/>
 	-->
@@ -106,7 +106,7 @@
 
 
 <proc id="proc_random_location" >
-	<action handler="set" params="dblink=UI:TEMP:LOCCLICKDEST|value=rand(0,4)" />
+	<action handler="set" params="dblink=UI:TEMP:LOCCLICKDEST|value=1" />
 	<action handler="proc" cond="eq(@UI:TEMP:LOCCLICKDEST,0)" params="proc_choice_location|0" />
 	<action handler="proc" cond="eq(@UI:TEMP:LOCCLICKDEST,1)" params="proc_choice_location|1" />
 	<action handler="proc" cond="eq(@UI:TEMP:LOCCLICKDEST,2)" params="proc_choice_location|2" />
@@ -784,7 +784,7 @@
 				onover="play_sound" params_over="name=specie_but_over"
 				onclick_l="proc" params_l="proc_choice_location|0" />
 
-		<ctrl style="menu_button" id="but1" posref="BL TL" posparent="but0" y="-3" hardtext="uiLocDest2Matis"
+		<ctrl style="menu_button" id="but1" posref="TL TL" x="3" y="-3" hardtext="uiLocDest2Matis"
 				onover="play_sound" params_over="name=specie_but_over"
 				onclick_l="proc" params_l="proc_choice_location|1" />
 
