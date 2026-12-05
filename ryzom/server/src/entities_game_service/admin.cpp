@@ -69,6 +69,7 @@
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
 #include "player_manager/character.h"
+#include "player_manager/teleporter_manager.h"
 #include "player_manager/character_encyclopedia.h"
 #include "player_manager/player_room.h"
 #include "creature_manager/creature_manager.h"
@@ -214,6 +215,7 @@ AdminCommandsInit[] =
 		"clearIgnoreList",					true,
 		"clearIsFriendOfList",				true,
 		"createItemInBag",					true,
+		"forgetTeleporter",					true,
 		"createItemInInv",					true,
 		"createItemInTmpInv",				true,
 		"createNamedItemInBag",				true,
@@ -1433,6 +1435,42 @@ NLMISC_COMMAND(checkTargetSP," check target player skill points (if there is los
 } // checkSP //
 
 
+//----------------------------------------------------------------------------
+NLMISC_COMMAND (forgetTeleporter, "Forget a teleporter destination the player acquired, or all of them", "<eid> <ticket sheet name (tp_kami_dyron)>|all")
+{
+	if (args.size() != 2) return false;
+	GET_CHARACTER
+
+	string name = args[1];
+	if (toLower(name) == "all")
+	{
+		log.displayNL("%u teleporter destination(s) forgotten", (uint32)c->getAcquiredTeleporters().size());
+		c->forgetAllTeleporters();
+	}
+	else
+	{
+		if (name.find(".") == string::npos)
+			name += ".sitem";
+		const CSheetId sheet(name);
+		if (sheet == CSheetId::Unknown)
+		{
+			log.displayNL("'%s' is not a sheet: give the ticket sheet of the destination, such as tp_kami_dyron, or all", name.c_str());
+			return true;
+		}
+		if (!c->forgetTeleporter(sheet))
+		{
+			log.displayNL("'%s' is not an acquired teleporter destination", name.c_str());
+			return true;
+		}
+		log.displayNL("'%s' forgotten", name.c_str());
+	}
+
+	// the map and the altars of its client follow at once
+	CTeleporterManager::getInstance().sendKnown(*c);
+	return true;
+}
+
+//----------------------------------------------------------------------------
 NLMISC_COMMAND (createItemInBag, "Create an item and put it in the player bag", "<eid> <sheetId>|<sheetName> <quantity> <quality> [force]")
 {
 	if (args.size() < 4 || args.size() > 5) return false;

@@ -2252,6 +2252,10 @@ public:
 	bool hasTeleporter(const NLMISC::CSheetId & ticket) const { return _AcquiredTeleporters.find(ticket) != _AcquiredTeleporters.end(); }
 	/// acquire a teleporter, return false if the character already had it
 	bool acquireTeleporter(const NLMISC::CSheetId & ticket) { return _AcquiredTeleporters.insert(ticket).second; }
+	/// forget an acquired teleporter, return false if the character did not have it
+	bool forgetTeleporter(const NLMISC::CSheetId & ticket) { return _AcquiredTeleporters.erase(ticket) != 0; }
+	/// forget every acquired teleporter
+	void forgetAllTeleporters() { _AcquiredTeleporters.clear(); }
 	/// destination (ticket sheet) of the teleport being cast, Unknown if none
 	const NLMISC::CSheetId & getTpPendingDest() const { return _TpPendingDest; }
 	void setTpPendingDest(const NLMISC::CSheetId & ticket) { _TpPendingDest = ticket; }
