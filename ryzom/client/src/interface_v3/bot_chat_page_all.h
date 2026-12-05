@@ -27,7 +27,6 @@ class CBotChatPageDynamicMission;
 class CBotChatPageMission;
 class CBotChatPageMissionEnd;
 class CBotChatPageRingSessions;
-class CBotChatPageTeleporter;
 
 /** container class that contains all bot chat pages
   */
@@ -42,7 +41,6 @@ public:
 	CBotChatPageMissionEnd		*MissionEnd;
 	CBotChatPageDynamicMission  *DynamicMission;
 	CBotChatPageRingSessions	*RingSessions;
-	CBotChatPageTeleporter		*Teleporter;
 public:
 	CBotChatPageAll();
 	~CBotChatPageAll();

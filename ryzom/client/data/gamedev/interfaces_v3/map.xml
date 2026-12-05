@@ -268,7 +268,10 @@
 			<ctrl type="button" id="lm_search_btn" button_type="push_button" posparent="center" posref="TR TL" y="0" x="4" tx_normal="w_help_1.tga" tx_pushed="W_button_16_over.tga" tx_over="W_button_16_over.tga"
 				onclick_l="proc" params_l="map_search_toggle" tooltip="uittMapSearch" />
 
-			<view type="text" id="time" x="12" y="0" posparent="lm_search_btn" posref="MR ML" color="255 255 255 255" fontsize="12" shadow="true" hardtext="" />
+			<!-- teleport to the teleporter destination selected on the map (frozen until one is) -->
+			<ctrl style="button_ok" id="teleport" posparent="lm_search_btn" x="8" posref="TR TL" onclick_l="teleporter_go" params_l="map=ui:interface:map:content:map_content:actual_map" hardtext="uiTeleporterGo"/>
+
+			<view type="text" id="time" x="12" y="0" posparent="teleport" posref="MR ML" color="255 255 255 255" fontsize="12" shadow="true" hardtext="" />
 			<view type="text" id="weather" x="8" y="-16" posref="TL TL" color="255 255 255 255" fontsize="12" shadow="true" hardtext="" />
 			<ctrl type="tooltip" id="weather_tt" posparent="weather" sizeref="wh" w="0" h="0" tooltip="" tooltip_parent="ctrl" tooltip_posref="BL TL" />
 			
@@ -349,6 +352,14 @@
 			 respawn_landmark_color_over="255 255 255 255"
 			 respawn_landmark_color_pushed="255 255 255 255"
 			 respawn_landmark_menu="ui:interface:land_mark_menu"
+
+			 teleporter_landmark_tex_normal="LM_respawn.tga"
+			 teleporter_landmark_tex_over="LM_respawn_over.tga"
+			 teleporter_landmark_tex_pushed="LM_respawn_pushed.tga"
+			 teleporter_landmark_color_normal="90 170 255 255"
+			 teleporter_landmark_color_over="255 255 255 255"
+			 teleporter_landmark_color_pushed="255 255 255 255"
+			 teleporter_selected="LM_respawn_over.tga"
 
 			 animal_landmark_tex_normal="mektoub_map.tga"
 			 animal_landmark_tex_over="mektoub_map_over.tga"
@@ -557,70 +568,11 @@
 		0)" />
 
 
-<!-- ******************************************************************** -->
-<!-- *							TELEPORTER MAP							* -->
-<!-- ******************************************************************** -->
-
-<!-- Opened by the bot chat page of a teleporter altar (TELEPORTER:LIST), closes with the bot chat -->
-<group id="teleporter_map" style="bot_chat_window" posref="BL TL" min_w="%map_min_size" max_w="16384" w="400" h="400" x="352" y="200" min_h="%map_min_size" max_h="16384"
- resizer="true" pop_max_h="16384" pop_min_h="%map_min_size" pop_max_w="16384" pop_min_w="%map_min_size"
- active="false"
- title="uiTeleporterMap"
->
-	<group id="header_closed" x="0" y="0" h="16" posref="TL TL" >
-	</group>
-
-	<group id="header_opened" x="0" y="0" h="16" w="256" posref="TL TL" >
-	</group>
-
-	<group id="content" x="0" y="0" w="0" h="0" posref="TL TL" >
-		<group id="map_content" posref="TL TL" sizeref="wh" w="0" h="-12" y="-12" >
-
-			<!-- back to the world map -->
-			<ctrl type="button" id="map_back" button_type="push_button" posref="TL TL" y="0"  x="4" tx_normal="w_back_map.tga" tx_pushed="W_button_16_over.tga" tx_over="W_button_16_over.tga"
-			onclick_l="map_back" params_l="map=ui:interface:teleporter_map:content:map_content:actual_map" tooltip="uittBack" />
-			<!-- zoom in -->
-			<ctrl type="button" id="zoom_in" button_type="push_button" posparent="map_back" posref="TR TL" y="0"  x="4" tx_normal="w_zoom_in.tga" tx_pushed="W_button_16_over.tga" tx_over="W_button_16_over.tga"
-			onclick_l="map_zoom_in" params_l="map=ui:interface:teleporter_map:content:map_content:actual_map" tooltip="uittZoomIn" />
-			<!-- zoom out -->
-			<ctrl type="button" id="zoom_out" button_type="push_button" posparent="zoom_in" posref="TR TL" y="0"  x="4" tx_normal="w_zoom_out.tga" tx_pushed="W_button_16_over.tga" tx_over="W_button_16_over.tga"
-			onclick_l="map_zoom_out" params_l="map=ui:interface:teleporter_map:content:map_content:actual_map" tooltip="uittZoomOut" />
-			<!-- center on player -->
-			<ctrl type="button" id="center" button_type="push_button" posparent="zoom_out" posref="TR TL" y="0"  x="4" tx_normal="w_center_map.tga" tx_pushed="W_button_16_over.tga" tx_over="W_button_16_over.tga"
-			 onclick_l="map_center" params_l="map=ui:interface:teleporter_map:content:map_content:actual_map" tooltip="uittCenter" />
-
-			<!-- teleport to the selected destination -->
-			<ctrl style="button_ok" id="teleport" posparent="center" x="16" posref="TR TL" onclick_l="teleporter_map_go" params_l="map=ui:interface:teleporter_map:content:map_content:actual_map" hardtext="uiTeleporterGo"/>
-
-			<instance template="box_widget" id="back" posref="TL TL" sizeref="wh" w="-2" h="-22" x="1" y="-22" render_layer="0" />
-
-			<group type="map" id="actual_map" sizeref="wh" w="-4" h="-4" posparent="back" posref="TL TL" x="2" y="-2" render_layer="1"
-
-			 map_mode="teleporter"
-			 respawn_selected="LM_respawn_over.tga"
-
-			 respawn_landmark_tex_normal="LM_respawn.tga"
-			 respawn_landmark_tex_over="LM_respawn_over.tga"
-			 respawn_landmark_tex_pushed="LM_respawn_pushed.tga"
-			 respawn_landmark_color_normal="255 255 255 255"
-			 respawn_landmark_color_over="255 255 255 255"
-			 respawn_landmark_color_pushed="255 255 255 255"
-
-			 player_pos_tex="player_pos.tga"
-
-			/>
-		</group>
-	</group>
-</group>
-
-
 <tree node="enter_landmark_name">
 </tree>
 <tree node="map">
 </tree>
 <tree node="respawn_map">
-</tree>
-<tree node="teleporter_map">
 </tree>
 
 

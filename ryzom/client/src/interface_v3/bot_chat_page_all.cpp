@@ -27,7 +27,6 @@
 #include "bot_chat_page_dynamic_mission.h"
 #include "bot_chat_page_mission_end.h"
 #include "bot_chat_page_ring_sessions.h"
-#include "bot_chat_page_teleporter.h"
 //
 #include "bot_chat_manager.h"
 #include "interface_manager.h"
@@ -47,7 +46,6 @@ CBotChatPageAll::CBotChatPageAll()
 	MissionEnd		= nullptr;
 	DynamicMission  = nullptr;
 	RingSessions	= nullptr;
-	Teleporter		= nullptr;
 }
 
 // *******************************************************************
@@ -61,7 +59,6 @@ CBotChatPageAll::~CBotChatPageAll()
 	delete MissionEnd;
 	delete DynamicMission;
 	delete RingSessions;
-	delete Teleporter;
 }
 
 // *******************************************************************
@@ -75,7 +72,6 @@ void CBotChatPageAll::init()
 	MissionEnd		= new CBotChatPageMissionEnd;
 	DynamicMission	= new CBotChatPageDynamicMission;
 	RingSessions	= new CBotChatPageRingSessions;
-	Teleporter		= new CBotChatPageTeleporter;
 	Trade->init();
 	PlayerGift->init();
 	ChooseMission->init();
@@ -84,7 +80,6 @@ void CBotChatPageAll::init()
 	MissionEnd->init();
 	DynamicMission->init();
 	RingSessions->init();
-	Teleporter->init();
 }
 
 // ***************************************************************************

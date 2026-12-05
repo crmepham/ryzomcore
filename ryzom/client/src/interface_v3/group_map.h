@@ -255,9 +255,9 @@ public:
 
 	bool isInDeathMode() { return _MapMode == MapMode_Death; }
 
-	// Server sent the teleporter destinations the player acquired (teleport map mode)
+	// Server sent the teleporter destinations the player acquired (normal map mode)
 	void setTeleporters(const CTeleporterListMsg &msg);
-	// Ticket of the destination selected on the teleport map, 0 if none
+	// Ticket of the destination selected on the map, 0 if none
 	uint32 getTeleporterSelected() const;
 
 	sint32 getRespawnSelected() const;
@@ -523,8 +523,7 @@ private:
 		{
 			MapMode_Normal = 0,
 			MapMode_Death,
-			MapMode_SpawnSquad,
-			MapMode_Teleporter
+			MapMode_SpawnSquad
 		};
 
 		TMapMode			_MapMode;
@@ -537,10 +536,12 @@ private:
 		// Positions are coming from server
 		std::vector<CRespawnPointsMsg::SRespawnPoint> _RespawnPos;
 		bool			_RespawnPosReseted;
-		// Teleport map: the destinations (their icons are the _RespawnLM, at the _RespawnPos)
+		// Normal map: the teleporter destinations the player acquired, with their icons (same order)
 		std::vector<CTeleporterListMsg::SDestination> _TeleDest;
-		uint32			_TeleCurrent; // ticket of the destination of the altar the player talks to
-		sint32			_TeleSelected; // index in _TeleDest, -1 if none
+		TLandMarkButtonVect	_TeleLM;
+		CLandMarkOptions	_TeleLMOptions;
+		uint32				_TeleSelected; // ticket of the selected destination, 0 if none
+		CViewBitmap			*_TeleSelectedBitmap;
 		CCtrlQuad			*_FrustumView; // frustum on map for R2 editor
 
 	// r2 islands
@@ -565,6 +566,8 @@ private:
 	void showSearchTarget(const std::string &name, const NLMISC::CVector2f &pos);
 	//
 	void removeLandMarks(TLandMarkButtonVect &lm);
+	// teleporter destination icons, selection mark and teleport button (normal map)
+	void updateTeleporters();
 	/// Remove the user landmark buttons; closes the landmark name dialog first, it may be renaming one of them
 	void removeUserLandMarks();
 	/** create landmarks from the continent (and remove previous ones)
