@@ -29,7 +29,7 @@ class CTeleporterListMsg;
  */
 namespace CTeleporterAltars
 {
-	/// sound played when a destination is acquired (a sound sheet name, altarAcquireSound changes it)
+	/// music jingle played when a destination is acquired (a music file, altarAcquireSound changes it)
 	extern std::string AcquireSound;
 
 	/// replace the known altars with the ones of a TELEPORTER:LIST message; plays the acquisition sound

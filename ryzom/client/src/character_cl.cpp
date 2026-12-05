@@ -3476,13 +3476,13 @@ ADD_METHOD(void CCharacterCL::setAnimLOD(bool changed))
 // Dormant teleporter altars are drawn at this fraction of their brightness
 static const float AltarDormantBrightness = 0.45f;
 // Karavan altar particles: shape and height above the altar (changed live by the commands), version bumped on change
-static std::string AltarKaravanFxShape = "misc_telepodkaravan.ps";
+static std::string AltarKaravanFxShape = "ge_mission_portail_karavan.ps";
 static float AltarKaravanFxZ = 0.f;
 // turn of the karavan altar particles around the vertical, in degrees, from the way the altar faces
-static float AltarKaravanFxRot = 0.f;
+static float AltarKaravanFxRot = 180.f;
 // offset of the karavan altar particles in the altar's own frame, in metres (x across it, y along the way it faces)
 static float AltarKaravanFxX = 0.f;
-static float AltarKaravanFxY = 0.f;
+static float AltarKaravanFxY = -4.f;
 static uint AltarKaravanFxVersion = 1;
 
 static NLMISC::CRGBA scaleRGB(NLMISC::CRGBA c, float f)

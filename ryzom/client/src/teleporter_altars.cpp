@@ -19,10 +19,8 @@
 
 #include "game_share/msg_client_server.h"
 #include "sound_manager.h"
-#include "user_entity.h"
 
 #include "nel/misc/command.h"
-#include "nel/misc/string_mapper.h"
 
 #include <set>
 #include <vector>
@@ -39,8 +37,8 @@ namespace CTeleporterAltars
 	static std::set<uint32> Tickets;
 	static bool Received = false;
 
-	// sound played when a destination is acquired (a sound sheet name)
-	std::string AcquireSound = "misc_levelup";
+	// jingle played when a destination is acquired: the music of a finished mission
+	std::string AcquireSound = "Quest End.ogg";
 
 	void update(const CTeleporterListMsg &msg)
 	{
@@ -57,8 +55,8 @@ namespace CTeleporterAltars
 		for (std::set<uint32>::const_iterator it = tickets.begin(); it != tickets.end(); ++it)
 			if (Tickets.find(*it) == Tickets.end())
 				acquired = true;
-		if (Received && acquired && SoundMngr != NULL && UserEntity != NULL && !AcquireSound.empty())
-			SoundMngr->spawnSource(NLMISC::CStringMapper::map(AcquireSound), UserEntity->pos());
+		if (Received && acquired && SoundMngr != NULL && !AcquireSound.empty())
+			SoundMngr->playEventMusic(AcquireSound, 0, false);
 
 		Tickets.swap(tickets);
 		Received = true;
@@ -84,13 +82,13 @@ namespace CTeleporterAltars
 	}
 }
 
-NLMISC_COMMAND(altarAcquireSound, "set the sound played when a teleporter destination is acquired, play it", "[<sound name>]")
+NLMISC_COMMAND(altarAcquireSound, "set the music jingle played when a teleporter destination is acquired, play it", "[<music file>]")
 {
 	if (args.size() > 1) return false;
 	if (args.size() == 1)
 		CTeleporterAltars::AcquireSound = args[0];
 	log.displayNL("teleporter acquisition sound: '%s'", CTeleporterAltars::AcquireSound.c_str());
-	if (SoundMngr != NULL && UserEntity != NULL && !CTeleporterAltars::AcquireSound.empty())
-		SoundMngr->spawnSource(NLMISC::CStringMapper::map(CTeleporterAltars::AcquireSound), UserEntity->pos());
+	if (SoundMngr != NULL && !CTeleporterAltars::AcquireSound.empty())
+		SoundMngr->playEventMusic(CTeleporterAltars::AcquireSound, 0, false);
 	return true;
 }
