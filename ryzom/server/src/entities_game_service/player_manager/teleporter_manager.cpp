@@ -168,6 +168,12 @@ bool CTeleporterManager::useAltar(CCharacter & character, CCreature & altar)
 }
 
 //-----------------------------------------------------------------------------
+void CTeleporterManager::sendKnown(CCharacter & character) const
+{
+	sendList(character, CSheetId::Unknown);
+}
+
+//-----------------------------------------------------------------------------
 void CTeleporterManager::sendList(CCharacter & character, const CSheetId & currentTicket) const
 {
 	CTeleporterListMsg msg;

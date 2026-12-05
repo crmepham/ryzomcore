@@ -78,6 +78,7 @@
 
 #include "game_share/visual_fx.h"
 #include "game_share/teleport_types.h"
+#include "player_manager/teleporter_manager.h"
 
 ///////////
 // USING //
@@ -3014,6 +3015,8 @@ void CCharacter::useItem(uint32 slot)
 		params[0].SheetId = form->SheetId;
 		const bool isNew = acquireTeleporter( form->SheetId );
 		CCharacter::sendDynamicSystemMessage( _Id, isNew ? "TELEPORTER_ACQUIRED" : "TELEPORTER_ALREADY_KNOWN", params );
+		if ( isNew )
+			CTeleporterManager::getInstance().sendKnown( *this );
 
 		destroyItem( INVENTORIES::bag, slot, 1, true );
 	}

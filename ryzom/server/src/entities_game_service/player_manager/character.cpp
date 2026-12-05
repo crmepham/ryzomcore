@@ -246,6 +246,7 @@ const string randomStrings = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWX
 
 #include "cdb_struct_banks.h"
 #include "cdb_group.h"
+#include "player_manager/teleporter_manager.h"
 
 /// get the Right Trail value
 uint8 getRightTrailValue(uint16 refValue)
@@ -1617,6 +1618,9 @@ void CCharacter::setEnterFlag( bool b )
 			sendDynamicSystemMessage(_EntityRowId, "TELEPORTER_TICKETS_CONVERTED", params);
 			_ConvertedTeleportTickets = 0;
 		}
+
+		// let the client know which teleporter altars are active for this character
+		CTeleporterManager::getInstance().sendKnown(*this);
 	}
 	else
 	{

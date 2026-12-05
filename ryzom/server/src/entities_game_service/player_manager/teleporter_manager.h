@@ -43,6 +43,9 @@ public:
 	/// Return false if the altar is not a teleporter (it keeps its ticket shop).
 	bool useAltar(CCharacter & character, CCreature & altar);
 
+	/// send just the acquired destinations (no map opened): lets the client know which altars are active
+	void sendKnown(CCharacter & character) const;
+
 	/// the client chose a destination (TELEPORTER:GO)
 	void go(CCharacter & character, uint32 ticketSheetId);
 
