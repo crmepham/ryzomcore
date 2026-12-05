@@ -61,8 +61,13 @@ public:
 	// unlock a thema so all tasks that belongs to this thema are shown and send a message to the client
 	void unlockThema(uint32 nAlbum, uint32 nThema, bool bSendMsg=true);
 
-	// send the whole encyclopedia to the client (just the opened or completed parts)
+	// send the whole encyclopedia to the client: every album and every thema, with for each thema its state
+	// (0 not available, 1 started, 2 completed, 3 available and not started, see CEncyMsgThema)
 	void sendEncycloToClient();
+
+	// called every tick of the character: once in a while (a few minutes), one album per tick, work out again which
+	// themas are available and send the themas whose state changed
+	void tickUpdate();
 
 	// The bot of the rite (bit 0 of riteTasks) or of tasks (bits 1 and up) of a thema (from 1) has its name, or has
 	// another name: the thema is sent again if the character has one of them in its encyclopedia, their titles made
@@ -84,6 +89,13 @@ private:
 	// the others say so themselves when they come)
 	void sendAlbumMessage(uint32 nAlbum, uint32 nThema, bool warnBotAway = true);
 	void makeThemaMessage(CEncyMsgThema &outThema, uint32 nAlbum, uint32 nThema, bool warnBotAway = true);
+
+	// State that the client has for a thema (nThema from 0): the state of the character if the thema is started or
+	// completed, else 3 if one of its rite or tasks can be taken now (prerequisits of its mission), else 0
+	uint8 computeThemaState(uint32 nAlbum, uint32 nThema);
+	// Work out again the states of the themas of an album and, when the client has the encyclopedia, send the ones
+	// whose state is not the one the client has (one UpdateThema message for each)
+	void refreshAlbumAvailability(uint32 nAlbum);
 	
 private:
 	
@@ -92,6 +104,10 @@ private:
 
 	// The client has the whole encyclopedia (sendEncycloToClient): botNameChanged sends nothing before
 	bool _SentToClient;
+
+	// Refresh of the available themas (not persistent): time (seconds) of the next one, and the album it goes on with
+	uint32 _NextRefreshTime;
+	uint32 _RefreshAlbum;
 
 	// State of tasks and rite is
 	// 0 - not displayed
@@ -124,6 +140,7 @@ private:
 		uint32 ThemaNameCache;			// Caches are used because the sendStringToClient method generate
 		uint32 RewardTextCache;			// a new id for each call, but the string we give it do not change.
 		uint32 RiteTaskNameCache[8];
+		uint8  SentState;				// State that the client has (0 to 3, see CEncyMsgThema), for the changes to send
 		
 		// --------------------
 		
@@ -133,6 +150,7 @@ private:
 			RiteTaskStatePacked = 0;
 			ThemaNameCache = 0;
 			RewardTextCache = 0;
+			SentState = 0;
 			for (uint32 i = 0; i < 8; ++i)
 				RiteTaskNameCache[i] = 0;
 		}

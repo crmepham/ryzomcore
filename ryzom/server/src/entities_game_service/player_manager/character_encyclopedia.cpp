@@ -43,7 +43,7 @@ NL_INSTANCE_COUNTER_IMPL(CCharacterEncyclopedia);
 // methods CCharacterEncyclopedia
 //-----------------------------------------------------------------------------
 
-CCharacterEncyclopedia::CCharacterEncyclopedia(CCharacter &c) : _Char(c), _SentToClient(false)
+CCharacterEncyclopedia::CCharacterEncyclopedia(CCharacter &c) : _Char(c), _SentToClient(false), _NextRefreshTime(0), _RefreshAlbum(0)
 {
 	init();
 }
@@ -133,6 +133,9 @@ void CCharacterEncyclopedia::updateTask(uint32 nAlbum, uint32 nThema, uint32 nTa
 		// Create update album message
 		sendAlbumMessage(nAlbum, nThema);
 
+		// the rite and the tasks that this one lets the character take: the other themas of the album are checked again
+		refreshAlbumAvailability(nAlbum);
+
 		// and send a message to the client
 		if (nNewState == 2)
 			CCharacter::sendDynamicSystemMessage(_Char.getEntityRowId(), "EGS_TASK_ENCYCLO_SUCCESS");
@@ -174,6 +177,7 @@ void CCharacterEncyclopedia::unlockThema(uint32 nAlbum, uint32 nThema, bool bSen
 	{
 		// Create update album message
 		sendAlbumMessage(nAlbum, nThema);
+		refreshAlbumAvailability(nAlbum);
 		
 		// and send a message to the client
 		CCharacter::sendDynamicSystemMessage(_Char.getEntityRowId(), "EGS_UNLOCK_ENCYCLO");
@@ -248,8 +252,9 @@ void CCharacterEncyclopedia::sendEncycloToClient()
 		const CStaticEncycloAlbum *pSAlb = rSE.getAlbum(nAlbum);
 		if (pSAlb == NULL) continue;
 
+		// every album, also the ones that the character has not opened yet
+		if (nAlbum >= _EncyCharAlbums.size()) break;
 		CEncyCharAlbum &rECAlb = _EncyCharAlbums[nAlbum];
-		if (rECAlb.AlbumState == 0) continue;
 		TVectorParamCheck vParams;
 
 		if (rECAlb.AlbumNameCache == 0)
@@ -265,7 +270,7 @@ void CCharacterEncyclopedia::sendEncycloToClient()
 		{
 			CEncyMsgThema t;
 			makeThemaMessage(t, nAlbum, nThema);
-			if (t.State != 0)
+			if (t.Name != 0)
 				albumOut.Themas.push_back(t);
 		}
 
@@ -274,6 +279,100 @@ void CCharacterEncyclopedia::sendEncycloToClient()
 
 	PlayerManager.sendImpulseToClient(_Char.getId(), "ENCYCLOPEDIA:INIT", msgToClient);
 	_SentToClient = true;
+
+	// the available themas are worked out again every 5 minutes; the characters are not all done at the same time
+	_RefreshAlbum = 0;
+	_NextRefreshTime = CTime::getSecondsSince1970() + 240 + (uint32)(_Char.getId().getShortId() % 120);
+}
+
+//-----------------------------------------------------------------------------
+
+uint8 CCharacterEncyclopedia::computeThemaState(uint32 nAlbum, uint32 nThema)
+{
+	CEncyCharThema &rECThm = _EncyCharAlbums[nAlbum].Themas[nThema];
+	if (rECThm.ThemaState == 2)
+		return 2;
+
+	// nThema is from 0 because this method is internally used
+	const CStaticEncycloThema *pSThm = CSheets::getEncyclopedia().getThema(nAlbum, nThema+1);
+	if (pSThm == NULL)
+		return 0;
+
+	// Classic+: a thema whose rite has no mission on the shard can not be completed: not available, also when started
+	if (getRiteTaskTemplate(*pSThm, 0) == NULL)
+		return 0;
+
+	// started: the state of the character. Only the others can be available.
+	if (rECThm.ThemaState == 1)
+		return 1;
+
+	// available: one of the rite and the tasks, that is not done, can be taken now. testPrerequisits with logOnFail and
+	// fillPrereqInfos off does not send anything to the client and does not change anything.
+	for (uint32 i = 0; i <= pSThm->Tasks.size() && i < 8; ++i)
+	{
+		if (rECThm.getTaskState((uint8)i) == 2)
+			continue;
+		const CMissionTemplate *pMT = getRiteTaskTemplate(*pSThm, i);
+		if (pMT == NULL)
+			continue;
+		// a mission that the character has running is one that it can do
+		const uint32 res = pMT->testPrerequisits(&_Char, false);
+		if (res == MISSION_DESC::PreReqSuccess || res == MISSION_DESC::PreReqFailRunning)
+			return 3;
+	}
+	return 0;
+}
+
+//-----------------------------------------------------------------------------
+
+void CCharacterEncyclopedia::refreshAlbumAvailability(uint32 nAlbum)
+{
+	// before that the client has the whole encyclopedia (sendEncycloToClient), it is sent with the right states
+	if (!_SentToClient || nAlbum >= _EncyCharAlbums.size())
+		return;
+
+	const CStaticEncyclo &rSE = CSheets::getEncyclopedia();
+	const CStaticEncycloAlbum *pSAlb = rSE.getAlbum(nAlbum);
+	if (pSAlb == NULL)
+		return;
+
+	for (uint32 nThema = 0; nThema < _EncyCharAlbums[nAlbum].Themas.size(); ++nThema)
+	{
+		if (computeThemaState(nAlbum, nThema) == _EncyCharAlbums[nAlbum].Themas[nThema].SentState)
+			continue;
+
+		CEncyclopediaUpdateMsg msgToClient;
+		msgToClient.Type = CEncyclopediaUpdateMsg::UpdateThema;
+		TVectorParamCheck vParams;
+		if (_EncyCharAlbums[nAlbum].AlbumNameCache == 0)
+			_EncyCharAlbums[nAlbum].AlbumNameCache = STRING_MANAGER::sendStringToClient(_Char.getEntityRowId(), pSAlb->Title, vParams);
+		msgToClient.AlbumName = _EncyCharAlbums[nAlbum].AlbumNameCache;
+		makeThemaMessage(msgToClient.Thema, nAlbum, nThema, false);
+		if (msgToClient.Thema.Name == 0)
+			continue;
+		PlayerManager.sendImpulseToClient(_Char.getId(), "ENCYCLOPEDIA:UPDATE", msgToClient);
+	}
+}
+
+//-----------------------------------------------------------------------------
+
+void CCharacterEncyclopedia::tickUpdate()
+{
+	if (!_SentToClient)
+		return;
+	const uint32 now = CTime::getSecondsSince1970();
+	if (now < _NextRefreshTime)
+		return;
+
+	// one album for each tick, to not make all the checks of the character in one
+	if (_RefreshAlbum >= _EncyCharAlbums.size())
+		_RefreshAlbum = 0;
+	refreshAlbumAvailability(_RefreshAlbum);
+	if (++_RefreshAlbum >= _EncyCharAlbums.size())
+	{
+		_RefreshAlbum = 0;
+		_NextRefreshTime = now + 300;
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -373,7 +472,6 @@ void CCharacterEncyclopedia::makeThemaMessage(CEncyMsgThema &t, uint32 nAlbum, u
 	if (pSThm == NULL) return;
 	
 	CEncyCharThema &rECThm = _EncyCharAlbums[nAlbum].Themas[nThema];
-	if (rECThm.ThemaState == 0) return;
 	
 	TVectorParamCheck vParams;
 
@@ -381,7 +479,9 @@ void CCharacterEncyclopedia::makeThemaMessage(CEncyMsgThema &t, uint32 nAlbum, u
 		rECThm.ThemaNameCache = STRING_MANAGER::sendStringToClient(	_Char.getEntityRowId(), 
 																	pSThm->Title, vParams);
 	t.Name = rECThm.ThemaNameCache;
-	t.State = rECThm.ThemaState;
+	// also a thema that the character has not started: not available (0) or available (3)
+	t.State = computeThemaState(nAlbum, nThema);
+	rECThm.SentState = t.State;
 	// If the thema is finished display associated stuff
 	if (t.State == 2)
 	{
@@ -397,7 +497,8 @@ void CCharacterEncyclopedia::makeThemaMessage(CEncyMsgThema &t, uint32 nAlbum, u
 	// For the moment update all tasks and rite
 	for (uint32 i = 0; i < t.NbTask; ++i)
 	{
-		if (rECThm.getTaskState((uint8)i) != 0)
+		// the names of all the rite and tasks of a thema that the character has not started too
+		if (rECThm.getTaskState((uint8)i) != 0 || rECThm.ThemaState == 0)
 		{
 			CMissionTemplate *pMT = getRiteTaskTemplate(*pSThm, i);
 			if (pMT == NULL) continue;
@@ -407,7 +508,7 @@ void CCharacterEncyclopedia::makeThemaMessage(CEncyMsgThema &t, uint32 nAlbum, u
 			TDataSetRow rGiver;
 			uint32 nNPCname;
 			const bool npcThere = getEncyclopediaNpc(*pMT, rGiver, nNPCname);
-			if (rGiver.isNull() && warnBotAway)
+			if (rGiver.isNull() && warnBotAway && rECThm.ThemaState != 0)
 			{
 				const string &missionName = i == 0 ? pSThm->Rite : pSThm->Tasks[i - 1];
 				nlwarning("ENCYCLOPEDIA: the bot %u of the mission '%s' is not there, character %s has no name of it until it is", pMT->EncycloNPC, missionName.c_str(), _Char.getId().toString().c_str());
@@ -436,14 +537,13 @@ bool CCharacterEncyclopedia::botNameChanged(uint32 nAlbum, uint32 nThema, uint8 
 		return false;
 	nThema = nThema - 1;
 	CEncyCharThema &rECThm = _EncyCharAlbums[nAlbum].Themas[nThema];
-	if (rECThm.ThemaState == 0)
-		return false;
 
-	// only for the rite and the tasks that the character has; their titles can have the name of the bot in them
+	// only for the rite and the tasks that the character has (all of a thema that it has not started: the client has
+	// their titles too); their titles can have the name of the bot in them
 	bool send = false;
 	for (uint8 i = 0; i < 8; ++i)
 	{
-		if ((riteTasks & (1 << i)) != 0 && rECThm.getTaskState(i) != 0)
+		if ((riteTasks & (1 << i)) != 0 && (rECThm.getTaskState(i) != 0 || rECThm.ThemaState == 0))
 		{
 			rECThm.RiteTaskNameCache[i] = 0;
 			send = true;

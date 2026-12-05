@@ -69,6 +69,39 @@ void CEncyclopediaManager::updateAllFrame()
 }
 
 // ***************************************************************************
+// Colors of the themas in the tree, by the state of the thema (see CEncyMsgThema)
+static CRGBA getThemaTreeColor(uint8 state)
+{
+	switch (state)
+	{
+		case 2: return CRGBA(238, 240, 205);	// completed: bright cream
+		case 1:									// started
+		case 3: return CRGBA(188, 198, 158);	// available, not started: soft sage
+		default: return CRGBA(128, 140, 112);	// not available yet: faded grey-green
+	}
+}
+
+// ***************************************************************************
+// Color of an album in the tree: light green when all its themas are completed, green when one is started, completed
+// or available, else dark green
+static CRGBA getAlbumTreeColor(const CEncyMsgAlbum &album)
+{
+	bool allCompleted = !album.Themas.empty();
+	bool anyActive = false;
+	for (uint32 i = 0; i < album.Themas.size(); ++i)
+	{
+		const uint8 state = album.Themas[i].State;
+		if (state != 2)
+			allCompleted = false;
+		if (state != 0)
+			anyActive = true;
+	}
+	if (allCompleted)
+		return getThemaTreeColor(2);
+	return anyActive ? getThemaTreeColor(1) : getThemaTreeColor(0);
+}
+
+// ***************************************************************************
 void CEncyclopediaManager::update(const CEncyclopediaUpdateMsg &msg)
 {
 	// Update local albums
@@ -118,6 +151,12 @@ void CEncyclopediaManager::update(const CEncyclopediaUpdateMsg &msg)
 		break;
 		case CEncyclopediaUpdateMsg::UpdateThema:
 			updateThema(msg.AlbumName, msg.Thema);
+
+			// the color of the thema, and of its album, in the tree
+			if (!isStringWaiting())
+				rebuildAlbumList();
+			else
+				_CheckAllFrame = true;
 		break;
 	}
 
@@ -171,7 +210,11 @@ void CEncyclopediaManager::updateAlbum(const CEncyMsgAlbum &a)
 void CEncyclopediaManager::updateThema(uint32 nAlbumName, const CEncyMsgThema &t)
 {
 	CEncyMsgAlbum *pA = getAlbum(nAlbumName);
-	nlassert(pA != NULL);
+	if (pA == nullptr)
+	{
+		nlwarning("encyclopedia: thema of an album that the client does not have");
+		return;
+	}
 	CEncyMsgThema *pT = pA->getThema(t.Name);
 	// Thema not found add it !
 	if (pT == nullptr)
@@ -182,17 +225,26 @@ void CEncyclopediaManager::updateThema(uint32 nAlbumName, const CEncyMsgThema &t
 
 		// If we are not initializing so we must open the encyclopedia on the new thema
 		if ( ! _Initializing )
-		{
-			_AlbumNameSelected = nAlbumName;
-			_ThemaNameSelected = t.Name;
-			CInterfaceManager *pIM = CInterfaceManager::getInstance();
-			CInterfaceElement *pContainer = dynamic_cast<CInterfaceElement*>(CWidgetManager::getInstance()->getElementFromId(CONT_ENCY));
-			if (pContainer != nullptr)
-				pContainer->setActive(true);
-		}
+			openOnThema(nAlbumName, t.Name);
+	}
+	// The server sends all the themas: the new one for the character is the one that was not started or completed
+	// (state 0 or 3) and is now (state 1 or 2)
+	else if (!_Initializing && (pT->State == 0 || pT->State == 3) && (t.State == 1 || t.State == 2))
+	{
+		openOnThema(nAlbumName, t.Name);
 	}
 	nlassert(pT != NULL);
 	*pT = t;
+}
+
+// ***************************************************************************
+void CEncyclopediaManager::openOnThema(uint32 nAlbumName, uint32 nThemaName)
+{
+	_AlbumNameSelected = nAlbumName;
+	_ThemaNameSelected = nThemaName;
+	CInterfaceElement *pContainer = dynamic_cast<CInterfaceElement*>(CWidgetManager::getInstance()->getElementFromId(CONT_ENCY));
+	if (pContainer != nullptr)
+		pContainer->setActive(true);
 }
 
 // ***************************************************************************
@@ -213,6 +265,16 @@ void CEncyclopediaManager::rebuildAlbumList()
 	CGroupTree *pTree = dynamic_cast<CGroupTree*>(CWidgetManager::getInstance()->getElementFromId(LIST_ENCY_ALBUM));
 	nlassert(pTree != NULL);
 
+	// The albums that are open stay open
+	set<string> openAlbums;
+	if (pTree->getRootNode() != nullptr)
+	{
+		const CGroupTree::SNode *pOldRoot = pTree->getRootNode();
+		for (uint32 i = 0; i < pOldRoot->Children.size(); ++i)
+			if (pOldRoot->Children[i]->Opened)
+				openAlbums.insert(pOldRoot->Children[i]->Id);
+	}
+
 	CGroupTree::SNode *pRoot = new CGroupTree::SNode;
 	string res;
 
@@ -223,8 +285,9 @@ void CEncyclopediaManager::rebuildAlbumList()
 		pAlb->Id = "a_" + toString(i);
 		pAlb->AHName = "ency_click_album";
 		pAlb->AHParams = toString(_Albums[i].Name);
-		if (_Albums[i].Name == _AlbumNameSelected)
+		if (_Albums[i].Name == _AlbumNameSelected || openAlbums.count(pAlb->Id) != 0)
 			pAlb->Opened = true;
+		pAlb->Color = getAlbumTreeColor(_Albums[i]);
 		if (pSMC->getDynString(_Albums[i].Name, res))
 			pAlb->Text = res;
 		else
@@ -237,6 +300,7 @@ void CEncyclopediaManager::rebuildAlbumList()
 			pThm->Id = "t_" + toString(i) + "_" + toString(j);
 			pThm->AHName = "ency_click_thema";
 			pThm->AHParams = toString(_Albums[i].Themas[j].Name);
+			pThm->Color = getThemaTreeColor(_Albums[i].Themas[j].State);
 			if (pSMC->getDynString(_Albums[i].Themas[j].Name, res))
 				pThm->Text = res;
 			else
