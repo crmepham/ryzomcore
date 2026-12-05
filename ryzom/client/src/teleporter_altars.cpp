@@ -50,12 +50,13 @@ namespace CTeleporterAltars
 			tickets.insert(msg.Destinations[i].Ticket);
 		}
 
-		// a destination this character did not have: it was just acquired (the first list, at login, plays nothing)
+		// a destination this character did not have, in the list of an altar (CurrentTicket): it was just acquired at
+		// that altar. The first list (login) and the lists without an altar (an old ticket used) play nothing
 		bool acquired = false;
 		for (std::set<uint32>::const_iterator it = tickets.begin(); it != tickets.end(); ++it)
 			if (Tickets.find(*it) == Tickets.end())
 				acquired = true;
-		if (Received && acquired && SoundMngr != NULL && !AcquireSound.empty())
+		if (Received && acquired && msg.CurrentTicket != 0 && SoundMngr != NULL && !AcquireSound.empty())
 			SoundMngr->playEventMusic(AcquireSound, 0, false);
 
 		Tickets.swap(tickets);

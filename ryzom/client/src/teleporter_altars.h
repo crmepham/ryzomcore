@@ -32,8 +32,8 @@ namespace CTeleporterAltars
 	/// music jingle played when a destination is acquired (a music file, altarAcquireSound changes it)
 	extern std::string AcquireSound;
 
-	/// replace the known altars with the ones of a TELEPORTER:LIST message; plays the acquisition sound
-	/// when the list has a destination the previous list of this character did not have
+	/// replace the known altars with the ones of a TELEPORTER:LIST message; plays the acquisition jingle
+	/// when the list of an altar has a destination the previous list of this character did not have
 	void update(const CTeleporterListMsg &msg);
 	/// forget everything (leaving the game): no altar is active until a list arrives
 	void clear();
