@@ -3622,8 +3622,9 @@ bool CCharacterCL::updateAltarDormancy()
 		}
 		else
 		{
-			// replay the idle animation from its start: it creates the particles
-			setAnim(CAnimationStateSheet::Idle);
+			// replay the idle animation from its start: it creates the particles (an altar without animation has none)
+			if(_CurrentState != nullptr)
+				setAnim(CAnimationStateSheet::Idle);
 		}
 	}
 	syncAltarDim(_AltarDormant);
@@ -6262,6 +6263,11 @@ void CCharacterCL::updateVisible (const TTime &currentTimeInMs, CEntityCL *targe
 		H_AUTO ( RZ_Client_Entity_CL_Update_Snap_To_Ground )
 		snapToGround();
 	}
+
+	// A teleporter altar is dimmed, and a karavan one has no particles, until the player has acquired it: done here
+	// because the karavan altar has no animation, so updateAnimationState() stops before its own check
+	if(_IsTeleporterAltar)
+		updateAltarDormancy();
 
 	// Apply the new entity position to the visual of the entity (apply x and z movement due to animation).
 	if(parent() == CLFECOMMON::INVALID_SLOT)
