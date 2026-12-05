@@ -2512,9 +2512,28 @@ static void	mailNotification(const std::string& to, const std::string& from)
 
 	// second, get char id that matches the name
 	CEntityId	charId = NLMISC::CEntityIdTranslator::getInstance()->getByEntity(ucCharname);
+	// Classic+: the web names the character without its shard ("final"), the translator knows it with it
+	// ("Final(classic+)"): the character whose name is this one followed by its shard
+	if (charId == CEntityId::Unknown)
+	{
+		const string prefix = toLower(to) + "(";
+		const NLMISC::CEntityIdTranslator::TEntityCont &entities = NLMISC::CEntityIdTranslator::getInstance()->getRegisteredEntities();
+		for (NLMISC::CEntityIdTranslator::TEntityCont::const_iterator it = entities.begin(); it != entities.end(); ++it)
+		{
+			const string name = toLower(it->second.EntityName.toUtf8());
+			if (name.compare(0, prefix.size(), prefix) == 0)
+			{
+				charId = it->first;
+				break;
+			}
+		}
+	}
 	// valid name?
 	if (charId == CEntityId::Unknown)
+	{
+		nlwarning("MAIL: no character named '%s', the mail notification is dropped", to.c_str());
 		return;
+	}
 
 	// get character (only if exists and is online)
 	CCharacter*	pChar = PlayerManager.getOnlineChar(charId);
