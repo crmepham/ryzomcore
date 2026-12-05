@@ -173,6 +173,7 @@ static void savePassword(const std::string &login, const std::string &password)
 	out.cbData = 0;
 	if (!CryptProtectData(&in, L"Ryzom", NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &out))
 	{
+		nlwarning("Remember password: CryptProtectData failed (%u)", (uint)GetLastError());
 		eraseSavedPassword();
 		return;
 	}
@@ -1460,6 +1461,7 @@ static bool tryLogin(bool vanishScreen)
 
 #ifdef NL_OS_WINDOWS
 	// login accepted: remember the password if asked to, forget it otherwise
+	nlinfo("Remember password: %s", isRememberPasswordTicked() ? "ticked, saving" : "not ticked, forgetting");
 	if (isRememberPasswordTicked())
 		savePassword(LoginLogin, LoginPassword);
 	else
