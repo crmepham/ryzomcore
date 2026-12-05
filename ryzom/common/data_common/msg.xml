@@ -204,6 +204,10 @@
     <leaf name="ASK_RESPAWN" sendto="EGS" format="u16" description="client wants to respawn somewhere (index of the respawn location wanted)" />
     <leaf name="RESPAWN" sendto="EGS" format="" description="server teleport the client to the respawn point choosen" />
   </branch>
+  <branch name="TELEPORTER">
+    <leaf name="LIST" format="" description="server sends the teleporter destinations the character has acquired (CTeleporterListMsg), to open the teleport map at the altar it talks to" />
+    <leaf name="GO" sendto="EGS" format="u32" description="client wants to teleport to an acquired destination (sheet id of its teleport ticket) from the altar it talks to" />
+  </branch>
   <branch name="ANIMALS">
     <leaf name="BEAST" sendto="EGS" format="u8 u8" description="client send a beast order(beast u8, order u8)" />
     <leaf name="MOUNT_ABORT" description="server refuse the client mount command" />
