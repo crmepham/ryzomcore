@@ -715,6 +715,10 @@ protected:
 
 	/// Pointer on the Sheet with basic parameters.
 	const CCharacterSheet						*_Sheet;
+	/// true if this entity is a teleporter altar
+	bool										_IsTeleporterAltar = false;
+	/// a teleporter altar the player has not acquired stands still, without particles
+	bool										_AltarDormant = false;
 
 protected:
 	// Adjust the Predicted Interval to fix some errors according to the distance.
@@ -886,6 +890,8 @@ protected:
 
 	///
 	void updateAnimationState();
+	/// teleporter altars only: true while the altar is not acquired (still, no particles); switches when it changes
+	bool updateAltarDormancy();
 	///
 	double computeMotion(const double &oldMovingTimeOffset, TAnimationType channel = MOVE) const;
 

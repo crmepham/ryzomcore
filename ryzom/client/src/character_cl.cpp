@@ -79,6 +79,7 @@
 #include "interface_v3/group_in_scene_bubble.h"
 #include "client_cfg.h"
 #include "user_entity.h"
+#include "teleporter_altars.h"
 #include "projectile_manager.h"
 #include "init_main_loop.h"
 #include "nel/misc/cdb_branch.h"
@@ -801,6 +802,13 @@ bool CCharacterCL::build(const CEntitySheet *sheet)	// virtual
 	{
 		pushDebugStr("This is not a character sheet -> entity not initialized.");
 		return false;
+	}
+
+	// A teleporter altar stands still, without particles, until the player has acquired it
+	{
+		const std::string sheetName = _SheetId.toString();
+		_IsTeleporterAltar = (sheetName == "kami_altar.creature" || sheetName == "karavan_altar.creature");
+		_AltarDormant = _IsTeleporterAltar;
 	}
 
 	// Type
@@ -3228,8 +3236,8 @@ KeyChosen:
 							}
 						}
 					}
-					// start standard anim fx
-					else
+					// start standard anim fx (a teleporter altar that is not acquired has none)
+					else if (!_AltarDormant)
 					{
 						CAttachedFX::CBuildInfo bi;
 						CAttachedFX::CTargeterInfo ti;
@@ -3458,6 +3466,33 @@ ADD_METHOD(void CCharacterCL::setAnimLOD(bool changed))
 
 
 //-----------------------------------------------
+// updateAltarDormancy :
+// A teleporter altar spins, with its particles, only once the player has acquired it.
+// Return true if the altar is dormant.
+//-----------------------------------------------
+bool CCharacterCL::updateAltarDormancy()
+{
+	const bool dormant = !CTeleporterAltars::isActive(pos());
+	if(dormant != _AltarDormant)
+	{
+		_AltarDormant = dormant;
+		if(dormant)
+		{
+			// remove its particles at once
+			_AttachedFXListForCurrentAnim.clear();
+			_AttachedFXListToRemove.clear();
+		}
+		else
+		{
+			// replay the idle animation from its start: it creates the particles
+			setAnim(CAnimationStateSheet::Idle);
+		}
+	}
+	return _AltarDormant;
+}
+
+
+//-----------------------------------------------
 // updateAnimationState :
 // \todo GUIGUI : precalculate distance to destination when receiving Stages.
 // \todo GUIGUI : improve, we are setting often 'idle' to recompute orientation at the end of animation instead of doing directly the right one.
@@ -3466,6 +3501,13 @@ ADD_METHOD(void CCharacterCL::updateAnimationState())
 	// If the current state is invalid -> return.
 	if(_CurrentState == nullptr)
 		return;
+
+	// A teleporter altar that is not acquired does not play its animation
+	if(_IsTeleporterAltar && updateAltarDormancy())
+	{
+		animOffset(MOVE, 0.0);
+		return;
+	}
 
 	// Get the Animation Length.
 	double animLength = EAM->getAnimationLength(animId(MOVE));
@@ -7133,7 +7175,7 @@ ADD_METHOD(void CCharacterCL::updateDisplay(CEntityCL *parent))
 	if(_PlayList)
 	{
 		// Reverse the animation if needed.
-		const double animOffsetMOV = _AnimReversed[MOVE]           ? EAM->getAnimationLength(animId(MOVE))           - animOffset(MOVE)          : animOffset(MOVE);
+		const double animOffsetMOV = _AltarDormant ? 0.0 : _AnimReversed[MOVE]           ? EAM->getAnimationLength(animId(MOVE))           - animOffset(MOVE)          : animOffset(MOVE);
 		const double animOffsetACT = _AnimReversed[ACTION]         ? EAM->getAnimationLength(animId(ACTION))         - animOffset(ACTION)        : animOffset(ACTION);
 		const double animOffsetBLE = _AnimReversed[MOVE_BLEND_OUT] ? EAM->getAnimationLength(animId(MOVE_BLEND_OUT)) - animOffset(MOVE_BLEND_OUT): animOffset(MOVE_BLEND_OUT);
 		// Update Speed Factor

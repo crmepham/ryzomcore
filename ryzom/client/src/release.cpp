@@ -50,6 +50,7 @@
 #include "actions.h"
 #include "ig_client.h"
 #include "entities.h"
+#include "teleporter_altars.h"
 #include "net_manager.h"
 #include "pacs_client.h"
 #include "world_database_manager.h"
@@ -270,6 +271,7 @@ void	releaseMainLoopReselect()
 	}
 
 	EntitiesMngr.release();
+	CTeleporterAltars::clear();
 
 	if (Driver)
 	{
@@ -416,6 +418,7 @@ void releaseMainLoop(bool closeConnection)
 
 	// Remove all entities.
 	EntitiesMngr.release();
+	CTeleporterAltars::clear();
 
 	// Reset Fx manager (must be done after EntitiesMngr.release())
 	FXMngr.reset();

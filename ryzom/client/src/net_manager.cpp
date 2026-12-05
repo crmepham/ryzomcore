@@ -47,6 +47,7 @@
 #include "net_manager.h"
 #include "client_cfg.h"
 #include "entities.h"
+#include "teleporter_altars.h"
 #include "client_chat_manager.h"
 #include "world_database_manager.h"
 #include "continent_manager.h"
@@ -3059,6 +3060,10 @@ void impulseTeleporterList(NLMISC::CBitMemStream &impulse)
 	CTeleporterListMsg msg;
 	impulse.serial(msg);
 	if (PermanentlyBanned) return;
+	// the acquired altars: the altars in sight start or stop spinning accordingly
+	CTeleporterAltars::update(msg);
+	// no current ticket: just the acquired altars, the map stays closed
+	if (msg.CurrentTicket == 0) return;
 	CGroupMap *pMap = dynamic_cast<CGroupMap*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:teleporter_map:content:map_content:actual_map"));
 	if (pMap == nullptr)
 	{
