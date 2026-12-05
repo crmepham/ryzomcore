@@ -62,6 +62,7 @@
 #include "nel/misc/uv.h"
 #include "nel/misc/i18n.h"
 #include "../r2/editor.h"
+#include "bot_chat_manager.h"
 //
 #include "game_share/scenario_entry_points.h"
 
@@ -458,6 +459,8 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 	_RespawnSelected = 0;
 	_RespawnPosReseted = false;
 	_RespawnSelectedBitmap = nullptr;
+	_TeleCurrent = 0;
+	_TeleSelected = -1;
 	//
 	_WorldToMapDeltaX = 0.f;
 	_WorldToMapDeltaY = 0.f;
@@ -589,6 +592,8 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 			_MapMode = MapMode_Death;
 		else if (sTmp == "spawn_squad")
 			_MapMode = MapMode_SpawnSquad;
+		else if (sTmp == "teleporter")
+			_MapMode = MapMode_Teleporter;
 	}
 
 	ptr = (char*) xmlGetProp( cur, (xmlChar*)"frustum_view_color" );
@@ -741,7 +746,7 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 	ptr = (char*) xmlGetProp( cur, (xmlChar*)"scale_max_r2" );
 	if (ptr) fromString((const char *) ptr, _ScaleMaxR2);
 	//
-	if ((_MapMode == MapMode_Death) || (_MapMode == MapMode_SpawnSquad))
+	if ((_MapMode == MapMode_Death) || (_MapMode == MapMode_SpawnSquad) || (_MapMode == MapMode_Teleporter))
 	{
 		string stmp = "w_answer_16_valid.tga";
 		ptr = (char*) xmlGetProp( cur, (xmlChar*)"respawn_selected" );
@@ -1247,7 +1252,19 @@ void CGroupMap::checkCoords()
 			_RespawnLM[i] = createLandMarkButton(_RespawnLMOptions);
 			_RespawnLM[i]->setId(this->getId() + ":rplm_" + NLMISC::toString(i));
 			_RespawnLM[i]->setParent(this);
-			if (_MapMode == MapMode_SpawnSquad)
+			if (_MapMode == MapMode_Teleporter)
+			{
+				// the tooltip is the name of the destination and its price (or "you are here" for the current altar)
+				if (i < _TeleDest.size())
+				{
+					const CTeleporterListMsg::SDestination &dest = _TeleDest[i];
+					const char *name = STRING_MANAGER::CStringManagerClient::getItemLocalizedName(CSheetId(dest.Ticket));
+					string line = NLMISC::CI18N::get(dest.Ticket == _TeleCurrent ? "uiTeleporterHere" : "uiTeleporterPrice");
+					strFindReplace(line, "%s", NLMISC::toString(dest.Price));
+					_RespawnLM[i]->setDefaultContextHelp(string(name ? name : "") + "\n" + line);
+				}
+			}
+			else if (_MapMode == MapMode_SpawnSquad)
 				_RespawnLM[i]->setDefaultContextHelp(NLMISC::CI18N::get("uiSquadSpawnPoint") + NLMISC::toString(" %u", i+1));
 			else
 			{
@@ -1288,6 +1305,37 @@ void CGroupMap::checkCoords()
 		}
 		if (!_RespawnLM.empty())
 			_RespawnSelectedBitmap->setParentPos(_RespawnLM[_RespawnSelected]);
+	}
+	if (_MapMode == MapMode_Teleporter)
+	{
+		// dappers of the player, to grey out the destinations it can't pay
+		CCDBNodeLeaf *moneyLeaf = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:MONEY", false);
+		sint64 dappers = moneyLeaf ? moneyLeaf->getValue64() : 0;
+		for (i = 0; i < _RespawnLM.size() && i < _TeleDest.size(); ++i)
+		{
+			CLandMarkButton *lm = _RespawnLM[i];
+			if (!lm) continue;
+			// a destination outside the map shown is on another map: hide its icon
+			if (lm->Pos.x < 0.f || lm->Pos.x > 1.f || lm->Pos.y < 0.f || lm->Pos.y > 1.f)
+				lm->setActive(false);
+			// the current altar in blue, the destinations too dear in grey
+			CRGBA normal = _RespawnLMOptions.ColorNormal;
+			CRGBA over = _RespawnLMOptions.ColorOver;
+			CRGBA pushed = _RespawnLMOptions.ColorPushed;
+			if (_TeleDest[i].Ticket == _TeleCurrent)
+				normal = over = pushed = CRGBA(90, 170, 255, 255);
+			else if ((sint64)_TeleDest[i].Price > dappers)
+				normal = over = pushed = CRGBA(110, 110, 110, 255);
+			lm->setColor(normal);
+			lm->setColorOver(over);
+			lm->setColorPushed(pushed);
+		}
+		// the mark of the selection follows its icon, and goes when that icon is not on this map
+		if (_TeleSelected >= 0 && _TeleSelected < (sint32)_RespawnLM.size() && !_RespawnLM[_TeleSelected]->getActive())
+			_TeleSelected = -1;
+		if (_TeleSelected >= 0 && _TeleSelected < (sint32)_RespawnLM.size())
+			_RespawnSelectedBitmap->setParentPos(_RespawnLM[_TeleSelected]);
+		_RespawnSelectedBitmap->setActive(_TeleSelected >= 0);
 	}
 
 	// **** Animal Landmarks
@@ -3081,6 +3129,19 @@ void CGroupMap::computeOffsets()
 void CGroupMap::targetLandmark(CCtrlButton *lm)
 {
 	if (!lm) return;
+	// teleport map: a click on a destination selects it (not the one of the current altar), no compass target
+	if (_MapMode == MapMode_Teleporter)
+	{
+		TLandMarkButtonVect::iterator tit = std::find(_RespawnLM.begin(), _RespawnLM.end(), lm);
+		if (tit != _RespawnLM.end())
+		{
+			uint idx = (uint)(tit - _RespawnLM.begin());
+			if (idx < _TeleDest.size() && _TeleDest[idx].Ticket != _TeleCurrent)
+				_TeleSelected = (sint32)idx;
+			invalidateCoords();
+			return;
+		}
+	}
 	// continent landmarks
 	CCompassTarget ct;
 	bool found = false;
@@ -3587,6 +3648,63 @@ void CGroupMap::setRespawnSelected(sint32 nSpawnPointIndex)
 	_RespawnPosReseted = false;
 }
 
+//=========================================================================================================
+void CGroupMap::setTeleporters(const CTeleporterListMsg &msg)
+{
+	if (_MapMode != MapMode_Teleporter) return;
+
+	// drop the icons of the previous list, checkCoords makes the ones of this list
+	for (uint i = 0; i < _RespawnLM.size(); ++i)
+		if (_RespawnLM[i])
+			delCtrl(_RespawnLM[i]);
+	_RespawnLM.clear();
+
+	_TeleDest = msg.Destinations;
+	_TeleCurrent = msg.CurrentTicket;
+	_TeleSelected = -1;
+	_RespawnPos.clear();
+	for (uint i = 0; i < _TeleDest.size(); ++i)
+		_RespawnPos.push_back(CRespawnPointsMsg::SRespawnPoint(_TeleDest[i].X, _TeleDest[i].Y));
+	invalidateCoords();
+
+	// open on the map of the current altar (or of the first destination): the biggest continent map holding it
+	CWorldSheet *pWS = dynamic_cast<CWorldSheet*>(SheetMngr.get(CSheetId("ryzom.world")));
+	if (pWS == nullptr || _RespawnPos.empty()) return;
+	uint start = 0;
+	for (uint i = 0; i < _TeleDest.size(); ++i)
+		if (_TeleDest[i].Ticket == _TeleCurrent)
+			start = i;
+	NLMISC::CVector2f startPos(_RespawnPos[start].x * 0.001f, _RespawnPos[start].y * 0.001f);
+	const SMap *bestMap = nullptr;
+	float bestArea = 0.f;
+	for (uint i = 0; i < pWS->Maps.size(); ++i)
+	{
+		const SMap &map = pWS->Maps[i];
+		if (map.ContinentName.empty()) continue;
+		float minX = std::min(map.MinX, map.MaxX);
+		float maxX = std::max(map.MinX, map.MaxX);
+		float minY = std::min(map.MinY, map.MaxY);
+		float maxY = std::max(map.MinY, map.MaxY);
+		if (startPos.x < minX || startPos.x > maxX || startPos.y < minY || startPos.y > maxY) continue;
+		float area = (maxX - minX) * (maxY - minY);
+		if (bestMap == nullptr || area > bestArea)
+		{
+			bestMap = &map;
+			bestArea = area;
+		}
+	}
+	if (bestMap != nullptr)
+		setMap(bestMap->Name);
+}
+
+//=========================================================================================================
+uint32 CGroupMap::getTeleporterSelected() const
+{
+	if (_MapMode != MapMode_Teleporter) return 0;
+	if (_TeleSelected < 0 || _TeleSelected >= (sint32)_TeleDest.size()) return 0;
+	return _TeleDest[_TeleSelected].Ticket;
+}
+
 
 //=========================================================================================================
 SMap *CGroupMap::getParentMap(SMap *map)
@@ -4062,6 +4180,33 @@ class CAHRespawnMapValid : public IActionHandler
 	}
 };
 REGISTER_ACTION_HANDLER(CAHRespawnMapValid, "respawn_map_valid");
+
+//=========================================================================================================
+// teleport to the destination selected on the teleport map, and end the bot chat with the altar
+class CAHTeleporterMapGo : public IActionHandler
+{
+	virtual void execute (CCtrlBase * /* pCaller */, const string &params) NL_OVERRIDE
+	{
+		std::string map = getParam(params, "map");
+		CGroupMap *gm = dynamic_cast<CGroupMap *>(CWidgetManager::getInstance()->getElementFromId(map));
+		if (!gm) return;
+		uint32 ticket = gm->getTeleporterSelected();
+		if (ticket == 0) return;
+
+		CBitMemStream out;
+		const string msgName = "TELEPORTER:GO";
+		if (!GenericMsgHeaderMngr.pushNameToStream(msgName, out))
+		{
+			nlwarning ("don't know message name %s", msgName.c_str());
+			return;
+		}
+		out.serial(ticket);
+		NetMngr.push(out);
+		// the window closes with the bot chat
+		CBotChatManager::getInstance()->endDialog();
+	}
+};
+REGISTER_ACTION_HANDLER(CAHTeleporterMapGo, "teleporter_map_go");
 
 
 //=========================================================================================================

@@ -66,6 +66,9 @@ public:
 	const char	*getBuildingLossWarning() const;
 	// set the page to diplay buy interface (no sell of player item is done)
 	void		 setBuyOnly(bool buyOnly) { _BuyOnly = buyOnly; }
+	// The window of the next begin() opens only when the server's trade list arrives (a teleporter altar may answer
+	// with its map instead, which replaces this page)
+	void		 setOpenWindowOnList() { _OpenWindowOnListNext = true; }
 	bool		 getBuyOnly() const { return _BuyOnly; }
 	// set the buy mean (must be called before 'begin' is called)
 	void		 setBuyMean(TBuyMean buyMean) { _BuyMean = buyMean; }
@@ -146,6 +149,8 @@ private:
 	// keep pointer on leaf for fame price factor
 	NLMISC::CCDBNodeLeaf *				_FamePriceFactorLeaf;
 	bool						_DownloadComplete;
+	bool						_OpenWindowOnListNext;
+	bool						_OpenWindowOnList;
 
 private:
 	// Update the trade modal window (where quantity is entered)

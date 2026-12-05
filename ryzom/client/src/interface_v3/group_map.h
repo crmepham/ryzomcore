@@ -34,6 +34,7 @@
 #include "nel/gui/view_text.h"
 #include "animal_position_state.h"
 #include "../continent.h"
+#include "game_share/msg_client_server.h"
 //
 
 
@@ -253,6 +254,11 @@ public:
 	void addRespawnPoints(const CRespawnPointsMsg &rpm);
 
 	bool isInDeathMode() { return _MapMode == MapMode_Death; }
+
+	// Server sent the teleporter destinations the player acquired (teleport map mode)
+	void setTeleporters(const CTeleporterListMsg &msg);
+	// Ticket of the destination selected on the teleport map, 0 if none
+	uint32 getTeleporterSelected() const;
 
 	sint32 getRespawnSelected() const;
 	void setRespawnSelected(sint32 nSpawnPointIndex);
@@ -517,7 +523,8 @@ private:
 		{
 			MapMode_Normal = 0,
 			MapMode_Death,
-			MapMode_SpawnSquad
+			MapMode_SpawnSquad,
+			MapMode_Teleporter
 		};
 
 		TMapMode			_MapMode;
@@ -530,6 +537,10 @@ private:
 		// Positions are coming from server
 		std::vector<CRespawnPointsMsg::SRespawnPoint> _RespawnPos;
 		bool			_RespawnPosReseted;
+		// Teleport map: the destinations (their icons are the _RespawnLM, at the _RespawnPos)
+		std::vector<CTeleporterListMsg::SDestination> _TeleDest;
+		uint32			_TeleCurrent; // ticket of the destination of the altar the player talks to
+		sint32			_TeleSelected; // index in _TeleDest, -1 if none
 		CCtrlQuad			*_FrustumView; // frustum on map for R2 editor
 
 	// r2 islands

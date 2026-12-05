@@ -60,6 +60,7 @@
 #include "interface_v3/people_interraction.h"
 #include "interface_v3/bot_chat_manager.h"
 #include "interface_v3/bot_chat_page_all.h"
+#include "interface_v3/bot_chat_page_teleporter.h"
 #include "nel/gui/view_text_id.h"
 #include "nel/gui/ctrl_text_button.h"
 #include "interface_v3/input_handler_manager.h"
@@ -3051,6 +3052,25 @@ void impulsePrereqInfoSet (NLMISC::CBitMemStream &impulse)
 }
 
 //-----------------------------------------------
+// impulseTeleporterList : the destinations of the teleporter altar, shown on the teleport map in place of the trade page
+//-----------------------------------------------
+void impulseTeleporterList(NLMISC::CBitMemStream &impulse)
+{
+	CTeleporterListMsg msg;
+	impulse.serial(msg);
+	if (PermanentlyBanned) return;
+	CGroupMap *pMap = dynamic_cast<CGroupMap*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:teleporter_map:content:map_content:actual_map"));
+	if (pMap == nullptr)
+	{
+		nlwarning("problem cannot find ui:interface:teleporter_map:content:map_content:actual_map");
+		return;
+	}
+	pMap->setTeleporters(msg);
+	// the bot chat page opens the window (and the server ending the chat closes it)
+	CBotChatManager::getInstance()->setCurrPage(BotChatPageAll->Teleporter);
+}
+
+//-----------------------------------------------
 //-----------------------------------------------
 void impulseDeathRespawnPoint (NLMISC::CBitMemStream &impulse)
 {
@@ -3771,6 +3791,7 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("ITEM:CLOSE_ROOM_INVENTORY", impulseItemCloseRoomInventory);
 
 	GenericMsgHeaderMngr.setCallback("DEATH:RESPAWN_POINT", impulseDeathRespawnPoint);
+	GenericMsgHeaderMngr.setCallback("TELEPORTER:LIST", impulseTeleporterList);
 	GenericMsgHeaderMngr.setCallback("DEATH:RESPAWN",		impulseDeathRespawn);
 
 	GenericMsgHeaderMngr.setCallback("DUEL:INVITATION",			impulseDuelInvitation);

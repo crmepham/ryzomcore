@@ -158,6 +158,8 @@ CBotChatPageTrade::CBotChatPageTrade()
 	_FamePriceFactorLeaf = nullptr;
 	_FilterBuyDlgMaxValue= 0;
 	_DownloadComplete = false;
+	_OpenWindowOnListNext = false;
+	_OpenWindowOnList = false;
 }
 
 // *******************************************************************************************
@@ -186,14 +188,11 @@ void	CBotChatPageTrade::invalidateCoords()
 void CBotChatPageTrade::begin()
 {
 	CBotChatPage::begin();
-	if (!_BuyOnly)
-	{
-		activateWindow(WIN_BOT_CHAT_PAGE_TRADE, true);
-	}
-	else
-	{
-		activateWindow(WIN_BOT_CHAT_PAGE_BUY, true);
-	}
+	_OpenWindowOnList = _OpenWindowOnListNext;
+	_OpenWindowOnListNext = false;
+	// (when the window waits for the list, updateTradeModal opens it)
+	if (!_OpenWindowOnList)
+		activateWindow(_BuyOnly ? WIN_BOT_CHAT_PAGE_BUY : WIN_BOT_CHAT_PAGE_TRADE, true);
 	CInterfaceManager *pIM = CInterfaceManager::getInstance();
 	NLGUI::CDBManager::getInstance()->getDbProp(BOT_CHAT_BASE_DB_PATH ":TRADE")->setValue32(0);
 
@@ -303,6 +302,7 @@ void CBotChatPageTrade::end()
 {
 	activateWindow(WIN_BOT_CHAT_PAGE_TRADE, false);
 	activateWindow(WIN_BOT_CHAT_PAGE_BUY, false);
+	_OpenWindowOnList = false;
 	endTradeModal();
 
 	// Important to avoid update of the remaining phrase in the DB.
@@ -554,6 +554,11 @@ void CBotChatPageTrade::updateTradeModal()
 	{
 		notifyDownloadComplete(true);
 		_DownloadComplete = _TradePagesObs.isDownloadComplete();
+		if (_OpenWindowOnList && _DownloadComplete)
+		{
+			_OpenWindowOnList = false;
+			activateWindow(_BuyOnly ? WIN_BOT_CHAT_PAGE_BUY : WIN_BOT_CHAT_PAGE_TRADE, true);
+		}
 	}
 
 	if(_CurrItemSheet)
