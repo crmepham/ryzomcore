@@ -125,18 +125,13 @@ void CTPTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *actor)
 		return;
 	}
 
-	// the money can have been spent while casting
-	if (character->getMoney() < form->ItemPrice)
-	{
-		SM_STATIC_PARAMS_1(params, STRING_MANAGER::money);
-		params[0].Money = form->ItemPrice;
-		sendDynamicSystemMessage(character->getEntityRowId(), "TELEPORTER_NOT_ENOUGH_MONEY", params);
+	// the tickets or the money can have changed while casting: with several tickets one is used up, the last costs its price
+	if (!CTeleporterManager::getInstance().canPayUse(*character, *form))
 		return;
-	}
 
 	if( CPVPManager2::getInstance()->isTPValid(character, form) )
 	{
-		character->spendMoney(form->ItemPrice);
+		CTeleporterManager::getInstance().payUse(*character, *form);
 		character->useTeleport(*form);
 	}
 	else

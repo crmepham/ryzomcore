@@ -2259,7 +2259,7 @@ public:
 	bool isTeleporting() const { return _TpPendingDest != NLMISC::CSheetId::Unknown; }
 	/// start the interruptible teleport cast to a destination (the caller checked everything)
 	void startTeleportCast(const NLMISC::CSheetId & ticket);
-	/// at login: tickets for the destinations of the old acquired teleporters, then one ticket per destination (extras refunded)
+	/// at login: a ticket in the bag for each destination of the old acquired teleporters that it does not own
 	void migrateTeleportTickets();
 	/// tell the player what migrateTeleportTickets() did (once it is in the world)
 	void sendTeleportMigrationReport();
@@ -3294,8 +3294,6 @@ private:
 	std::set<NLMISC::CSheetId>	_AcquiredTeleporters;
 	NLMISC::CSheetId			_TpPendingDest;
 	uint32						_MigratedTicketsGiven;
-	uint32						_MigratedTicketsRefunded;
-	uint64						_MigratedTicketsRefund;
 
 	// is the player berserk
 	bool						_IsBerserk;

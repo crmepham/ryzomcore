@@ -55,6 +55,13 @@ public:
 	/// The ticket is not consumed, the price is spent at the end of the cast.
 	void useTicket(CCharacter & character, const CStaticItem & form);
 
+	/// what a use of the ticket costs: with several tickets in the bag one is consumed and nothing is charged,
+	/// with the last one it stays and its price is charged.
+	/// Return false (with a message when the money is short) if the character cannot pay: no ticket in the bag, or the last one and too few dappers.
+	bool canPayUse(CCharacter & character, const CStaticItem & form) const;
+	/// pay a use of the ticket as canPayUse() decided just now (the count is looked at again: it can change while casting)
+	void payUse(CCharacter & character, const CStaticItem & form) const;
+
 	/// TELEPORTER:GO of an old client: refused, a teleport goes through the ticket
 	void go(CCharacter & character, uint32 ticketSheetId);
 

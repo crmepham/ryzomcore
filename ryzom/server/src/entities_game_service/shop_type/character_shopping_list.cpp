@@ -729,17 +729,8 @@ void CCharacterShoppingList::buyItem( uint16 itemNumber, uint32 quantity )
 		shop = &_CurrentTradeListYours[ itemNumber - _CurrentTradeListNpc.size() - _CurrentTradeListPlayer.size() ];
 	}
 
-	// a teleport ticket is permanent: bought one at a time, and not again while the character owns it
-	const CStaticItem * ticketForm = CSheets::getForm( shop->ItemTrade->getSheetId() );
-	if( ticketForm != 0 && ticketForm->Family == ITEMFAMILY::TELEPORT )
-	{
-		quantity = 1;
-		if( _Character->ownsTeleportTicket( shop->ItemTrade->getSheetId() ) )
-		{
-			_Character->sendDynamicSystemMessage( _Character->getId(), "TELEPORTER_TICKET_ALREADY_OWNED" );
-			return;
-		}
-	}
+	// does the character already own this ticket (the acquisition tune plays for the first one only)
+	const bool ticketOwnedBefore = _Character->ownsTeleportTicket( shop->ItemTrade->getSheetId() );
 
 	uint32 dapperPrice = 0;
 	uint32 factionPrice = 0;
@@ -939,8 +930,8 @@ void CCharacterShoppingList::buyItem( uint16 itemNumber, uint32 quantity )
 		params[3].Int = 0;
 	_Character->sendDynamicSystemMessage( _Character->getId(), "INVENTORY_BUY_ITEM", params);
 
-	// the destination of a ticket just bought is active on the altars of the client
-	if( form->Family == ITEMFAMILY::TELEPORT )
+	// the destination of a first ticket just bought is active on the altars of the client
+	if( form->Family == ITEMFAMILY::TELEPORT && !ticketOwnedBefore )
 		CTeleporterManager::getInstance().sendList( *_Character, form->SheetId );
 
 	//output stats

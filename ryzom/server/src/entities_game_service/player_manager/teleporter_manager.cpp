@@ -216,6 +216,53 @@ void CTeleporterManager::go(CCharacter & character, uint32 ticketSheetId)
 }
 
 //-----------------------------------------------------------------------------
+// number of tickets of a sheet in the bag (sum of the stack sizes); slot gets the first slot holding it
+static uint32 countBagTickets(CCharacter & character, const CSheetId & ticket, uint32 * slot = NULL)
+{
+	uint32 nb = 0;
+	CInventoryPtr bag = character.getInventory(INVENTORIES::bag);
+	if (bag == NULL)
+		return 0;
+	for (uint i = 0; i < bag->getSlotCount(); ++i)
+	{
+		CGameItemPtr item = bag->getItem(i);
+		if (item != NULL && item->getSheetId() == ticket)
+		{
+			if (nb == 0 && slot != NULL)
+				*slot = i;
+			nb += item->getStackSize();
+		}
+	}
+	return nb;
+}
+
+//-----------------------------------------------------------------------------
+bool CTeleporterManager::canPayUse(CCharacter & character, const CStaticItem & form) const
+{
+	const uint32 nb = countBagTickets(character, form.SheetId);
+	if (nb == 0)
+		return false;
+	if (nb > 1 || character.getMoney() >= form.ItemPrice)
+		return true;
+
+	SM_STATIC_PARAMS_1(params, STRING_MANAGER::money);
+	params[0].Money = form.ItemPrice;
+	CCharacter::sendDynamicSystemMessage(character.getEntityRowId(), "TELEPORTER_NOT_ENOUGH_MONEY", params);
+	return false;
+}
+
+//-----------------------------------------------------------------------------
+void CTeleporterManager::payUse(CCharacter & character, const CStaticItem & form) const
+{
+	uint32 slot = 0;
+	const uint32 nb = countBagTickets(character, form.SheetId, &slot);
+	if (nb > 1)
+		character.destroyItem(INVENTORIES::bag, slot, 1, true);
+	else
+		character.spendMoney(form.ItemPrice);
+}
+
+//-----------------------------------------------------------------------------
 void CTeleporterManager::useTicket(CCharacter & character, const CStaticItem & form)
 {
 	const TDataSetRow rowId = character.getEntityRowId();
@@ -230,14 +277,9 @@ void CTeleporterManager::useTicket(CCharacter & character, const CStaticItem & f
 
 	if (CPVPManager2::getInstance()->isTPValid(&character, &form) && IsRingShard == false)
 	{
-		// a use costs the price of the ticket
-		if (character.getMoney() < form.ItemPrice)
-		{
-			SM_STATIC_PARAMS_1(params, STRING_MANAGER::money);
-			params[0].Money = form.ItemPrice;
-			CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_NOT_ENOUGH_MONEY", params);
+		// a ticket of a stack is used up, the last one stays and costs its price
+		if (!canPayUse(character, form))
 			return;
-		}
 
 		// teleport does not work in the same way if the user is dead or alive
 		if (character.isDead())
@@ -246,7 +288,7 @@ void CTeleporterManager::useTicket(CCharacter & character, const CStaticItem & f
 			// apply respawn effects because user is dead
 			character.applyRespawnEffects();
 			// simply teleport the user
-			character.spendMoney(form.ItemPrice);
+			payUse(character, form);
 			character.useTeleport(form);
 		}
 		else
@@ -408,7 +450,7 @@ void CCharacter::migrateTeleportTickets()
 	if (bag == NULL)
 		return;
 
-	// 1. a ticket for each destination of the old acquired teleporters, unless the character has one
+	// a ticket for each destination of the old acquired teleporters, unless the character has one
 	set<CSheetId> toGive = _AcquiredTeleporters;
 	for (set<CSheetId>::const_iterator it = toGive.begin(); it != toGive.end(); ++it)
 	{
@@ -442,79 +484,6 @@ void CCharacter::migrateTeleportTickets()
 		_AcquiredTeleporters.erase(*it);
 		++_MigratedTicketsGiven;
 	}
-
-	// 2. one ticket per destination: the extras (stacks of several, or tickets in several places) are refunded
-	vector<CInventoryPtr> inventories;
-	getTicketInventories(*this, inventories, false);
-
-	typedef pair<uint, uint> TPlace; // index in inventories, slot
-	map<CSheetId, vector<TPlace> > places;
-	map<CSheetId, uint32> counts;
-	for (uint i = 0; i < inventories.size(); ++i)
-	{
-		for (uint slot = 0; slot < inventories[i]->getSlotCount(); ++slot)
-		{
-			CGameItemPtr item = inventories[i]->getItem(slot);
-			if (item == NULL || item->getStaticForm() == NULL || item->getStaticForm()->Family != ITEMFAMILY::TELEPORT)
-				continue;
-			places[item->getSheetId()].push_back(TPlace(i, slot));
-			counts[item->getSheetId()] += item->getStackSize();
-		}
-	}
-
-	for (map<CSheetId, uint32>::const_iterator it = counts.begin(); it != counts.end(); ++it)
-	{
-		if (it->second <= 1)
-			continue;
-
-		const CSheetId & ticket = it->first;
-		const CStaticItem * form = CSheets::getForm(ticket);
-		const vector<TPlace> & where = places[ticket];
-
-		// keep the one of the bag if there is one (the bag is the first inventory)
-		uint keep = 0;
-		for (uint k = 0; k < where.size(); ++k)
-		{
-			if (inventories[where[k].first] == bag)
-			{
-				keep = k;
-				break;
-			}
-		}
-
-		// remove the others, and all but one of the kept stack
-		for (uint k = 0; k < where.size(); ++k)
-		{
-			CInventoryPtr inventory = inventories[where[k].first];
-			if (k == keep)
-			{
-				CGameItemPtr item = inventory->getItem(where[k].second);
-				if (item != NULL && item->getStackSize() > 1)
-					inventory->deleteStackItem(where[k].second, item->getStackSize() - 1);
-			}
-			else
-			{
-				inventory->deleteStackItem(where[k].second);
-			}
-		}
-
-		// keep it in the bag if there is room
-		if (inventories[where[keep].first] != bag)
-		{
-			CInventoryBase::TInventoryOpResult res = CInventoryBase::moveItem(inventories[where[keep].first], where[keep].second, bag, INVENTORIES::INSERT_IN_FIRST_FREE_SLOT, 1);
-			if (res != CInventoryBase::ior_ok)
-				nlwarning("<TELEPORT>%s no room in the bag to bring the ticket %s back from another inventory", _Id.toString().c_str(), ticket.toString().c_str());
-		}
-
-		const uint32 nbExtra = it->second - 1;
-		const uint64 refund = (uint64)nbExtra * (form != NULL ? form->ItemPrice : 0);
-		if (refund != 0)
-			giveMoney(refund);
-		nlinfo("<TELEPORT>%s %u extra ticket(s) %s removed, %" NL_I64 "u dappers refunded", _Id.toString().c_str(), nbExtra, ticket.toString().c_str(), refund);
-
-		_MigratedTicketsRefunded += nbExtra;
-		_MigratedTicketsRefund += refund;
-	}
 }
 
 //-----------------------------------------------------------------------------
@@ -526,15 +495,5 @@ void CCharacter::sendTeleportMigrationReport()
 		params[0].Int = (sint32)_MigratedTicketsGiven;
 		sendDynamicSystemMessage(_EntityRowId, "TELEPORTER_TICKETS_GIVEN", params);
 		_MigratedTicketsGiven = 0;
-	}
-
-	if (_MigratedTicketsRefunded != 0)
-	{
-		SM_STATIC_PARAMS_2(params, STRING_MANAGER::integer, STRING_MANAGER::money);
-		params[0].Int = (sint32)_MigratedTicketsRefunded;
-		params[1].Money = _MigratedTicketsRefund;
-		sendDynamicSystemMessage(_EntityRowId, "TELEPORTER_TICKETS_REFUNDED", params);
-		_MigratedTicketsRefunded = 0;
-		_MigratedTicketsRefund = 0;
 	}
 }

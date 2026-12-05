@@ -608,8 +608,6 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_LastAppliedWeightMalus = 0;
 	_TpTicketSlot = INVENTORIES::INVALID_INVENTORY_SLOT;
 	_MigratedTicketsGiven = 0;
-	_MigratedTicketsRefunded = 0;
-	_MigratedTicketsRefund = 0;
 
 	// setup timer for tickUpdate() calling
 	_TickUpdateTimer.setRemaining( 1, new CCharacterTickUpdateTimerEvent( this ), CharacterTickUpdatePeriodGc );
