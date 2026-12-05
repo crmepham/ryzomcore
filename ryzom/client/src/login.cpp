@@ -1448,6 +1448,8 @@ static bool tryLogin(bool vanishScreen)
 #ifdef NL_OS_WINDOWS
 		// a failed login (e.g. bad password) forgets the saved password
 		eraseSavedPassword();
+		if (ClientCfg.SaveConfig)
+			ClientCfg.saveConfigFile();
 #endif
 
 		pIM->messageBoxWithHelp("Error : " + res, "ui:login");
@@ -1462,6 +1464,9 @@ static bool tryLogin(bool vanishScreen)
 		savePassword(LoginLogin, LoginPassword);
 	else
 		eraseSavedPassword();
+	// written now: the config file is otherwise only saved when a character is chosen
+	if (ClientCfg.SaveConfig)
+		ClientCfg.saveConfigFile();
 #endif
 	return true;
 }
