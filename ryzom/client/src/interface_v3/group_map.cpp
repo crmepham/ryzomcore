@@ -62,7 +62,6 @@
 #include "nel/misc/uv.h"
 #include "nel/misc/i18n.h"
 #include "../r2/editor.h"
-#include "bot_chat_manager.h"
 //
 #include "game_share/scenario_entry_points.h"
 
@@ -459,8 +458,6 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 	_RespawnSelected = 0;
 	_RespawnPosReseted = false;
 	_RespawnSelectedBitmap = nullptr;
-	_TeleSelected = 0;
-	_TeleSelectedBitmap = nullptr;
 	//
 	_WorldToMapDeltaX = 0.f;
 	_WorldToMapDeltaY = 0.f;
@@ -675,8 +672,6 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 		default: break;
 	}
 	loadLandmarkInfo(cur, "respawn", _RespawnLMOptions);
-	// teleporter destinations
-	loadLandmarkInfo(cur, "teleporter", _TeleLMOptions);
 	// animal landmark
 	loadLandmarkInfo(cur, "animal", _AnimalLMOptions);
 	// animal(in stable) landmark
@@ -764,21 +759,6 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 
 		//CCtrlBaseButton *pCB = dynamic_cast<CCtrlBaseButton*>(CWidgetManager::getInstance()->getElementFromId(_RespawnButton));
 		//if (pCB != NULL) pCB->setActive(false);
-	}
-	if (_MapMode == MapMode_Normal)
-	{
-		// mark of the selected teleporter destination
-		string selTex = "LM_respawn_over.tga";
-		ptr = (char*) xmlGetProp( cur, (xmlChar*)"teleporter_selected" );
-		if (ptr) selTex = (const char*)ptr;
-		_TeleSelectedBitmap = new CViewBitmap(CViewBase::TCtorParam());
-		_TeleSelectedBitmap->setId(getId()+":tpsel");
-		_TeleSelectedBitmap->setTexture(selTex);
-		_TeleSelectedBitmap->setParent(this);
-		_TeleSelectedBitmap->setParentPosRef(Hotspot_MM);
-		_TeleSelectedBitmap->setPosRef(Hotspot_MM);
-		_TeleSelectedBitmap->setActive(false);
-		addView(_TeleSelectedBitmap);
 	}
 	nlassert(!_FrustumView);
 	CViewBase::TCtorParam param;
@@ -976,7 +956,6 @@ void CGroupMap::updateCoords()
 	}
 	//
 	updateLandMarkList(_RespawnLM);
-	updateLandMarkList(_TeleLM);
 
 	// user decorations
 	for(TDecos::iterator it = _Decos.begin(); it != _Decos.end(); ++it)
@@ -1310,8 +1289,6 @@ void CGroupMap::checkCoords()
 		if (!_RespawnLM.empty())
 			_RespawnSelectedBitmap->setParentPos(_RespawnLM[_RespawnSelected]);
 	}
-	if (_MapMode == MapMode_Normal)
-		updateTeleporters();
 
 	// **** Animal Landmarks
 	// initialize DB if not done
@@ -3104,16 +3081,6 @@ void CGroupMap::computeOffsets()
 void CGroupMap::targetLandmark(CCtrlButton *lm)
 {
 	if (!lm) return;
-	// a click on a teleporter destination selects it, no compass target
-	TLandMarkButtonVect::iterator tit = std::find(_TeleLM.begin(), _TeleLM.end(), lm);
-	if (tit != _TeleLM.end())
-	{
-		uint idx = (uint)(tit - _TeleLM.begin());
-		if (idx < _TeleDest.size())
-			_TeleSelected = _TeleDest[idx].Ticket;
-		invalidateCoords();
-		return;
-	}
 	// continent landmarks
 	CCompassTarget ct;
 	bool found = false;
@@ -3620,91 +3587,6 @@ void CGroupMap::setRespawnSelected(sint32 nSpawnPointIndex)
 	_RespawnPosReseted = false;
 }
 
-//=========================================================================================================
-void CGroupMap::setTeleporters(const CTeleporterListMsg &msg)
-{
-	if (_MapMode != MapMode_Normal) return;
-
-	// drop the icons of the previous list, updateTeleporters makes the ones of this list
-	removeLandMarks(_TeleLM);
-	_TeleDest = msg.Destinations;
-
-	// the selection goes if its destination is not in the new list (allegiance changed...)
-	bool found = false;
-	for (uint i = 0; i < _TeleDest.size(); ++i)
-		if (_TeleDest[i].Ticket == _TeleSelected)
-			found = true;
-	if (!found)
-		_TeleSelected = 0;
-	invalidateCoords();
-}
-
-//=========================================================================================================
-void CGroupMap::updateTeleporters()
-{
-	// the destinations are shown on the maps of the world, not on the ones of a ring island
-	const bool show = !isIsland() && _CurMap != nullptr;
-
-	// dappers of the player, to grey out the destinations it can't pay
-	CCDBNodeLeaf *moneyLeaf = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:MONEY", false);
-	sint64 dappers = moneyLeaf ? moneyLeaf->getValue64() : 0;
-
-	_TeleLM.resize(_TeleDest.size(), nullptr);
-	CLandMarkButton *selectedLM = nullptr;
-	for (uint i = 0; i < _TeleDest.size(); ++i)
-	{
-		const CTeleporterListMsg::SDestination &dest = _TeleDest[i];
-		if (_TeleLM[i] == nullptr)
-		{
-			_TeleLM[i] = createLandMarkButton(_TeleLMOptions);
-			_TeleLM[i]->setId(this->getId() + ":tplm_" + NLMISC::toString(i));
-			_TeleLM[i]->setParent(this);
-			// the tooltip is the name of the destination and its price
-			const char *name = STRING_MANAGER::CStringManagerClient::getItemLocalizedName(CSheetId(dest.Ticket));
-			string line = NLMISC::CI18N::get("uiTeleporterPrice");
-			strFindReplace(line, "%s", NLMISC::toString(dest.Price));
-			_TeleLM[i]->setDefaultContextHelp(string(name ? name : "") + "\n" + line);
-			addCtrl(_TeleLM[i]);
-		}
-		CLandMarkButton *lm = _TeleLM[i];
-		updateLMPosFromDBPos(lm, dest.X, dest.Y);
-		// a destination outside the map shown is on another map: hide its icon
-		if (!show || lm->Pos.x < 0.f || lm->Pos.x > 1.f || lm->Pos.y < 0.f || lm->Pos.y > 1.f)
-			lm->setActive(false);
-		// the destinations too dear in grey
-		CRGBA normal = _TeleLMOptions.ColorNormal;
-		CRGBA over = _TeleLMOptions.ColorOver;
-		CRGBA pushed = _TeleLMOptions.ColorPushed;
-		if ((sint64)dest.Price > dappers)
-			normal = over = pushed = CRGBA(110, 110, 110, 255);
-		lm->setColor(normal);
-		lm->setColorOver(over);
-		lm->setColorPushed(pushed);
-		if (dest.Ticket == _TeleSelected)
-			selectedLM = lm;
-	}
-
-	// the mark of the selection follows its icon, and goes when that icon is not on this map
-	if (_TeleSelectedBitmap)
-	{
-		if (selectedLM && selectedLM->getActive())
-			_TeleSelectedBitmap->setParentPos(selectedLM);
-		_TeleSelectedBitmap->setActive(selectedLM && selectedLM->getActive());
-	}
-
-	// the teleport button beside the map is greyed out until a destination is selected
-	CInterfaceGroup *buttonGroup = getParent();
-	CCtrlBaseButton *goButton = buttonGroup ? dynamic_cast<CCtrlBaseButton *>(buttonGroup->getCtrl("teleport")) : nullptr;
-	if (goButton)
-		goButton->setFrozen(_TeleSelected == 0);
-}
-
-//=========================================================================================================
-uint32 CGroupMap::getTeleporterSelected() const
-{
-	return _TeleSelected;
-}
-
 
 //=========================================================================================================
 SMap *CGroupMap::getParentMap(SMap *map)
@@ -4180,31 +4062,6 @@ class CAHRespawnMapValid : public IActionHandler
 	}
 };
 REGISTER_ACTION_HANDLER(CAHRespawnMapValid, "respawn_map_valid");
-
-//=========================================================================================================
-// teleport to the destination selected on the world map
-class CAHTeleporterGo : public IActionHandler
-{
-	virtual void execute (CCtrlBase * /* pCaller */, const string &params) NL_OVERRIDE
-	{
-		std::string map = getParam(params, "map");
-		CGroupMap *gm = dynamic_cast<CGroupMap *>(CWidgetManager::getInstance()->getElementFromId(map));
-		if (!gm) return;
-		uint32 ticket = gm->getTeleporterSelected();
-		if (ticket == 0) return;
-
-		CBitMemStream out;
-		const string msgName = "TELEPORTER:GO";
-		if (!GenericMsgHeaderMngr.pushNameToStream(msgName, out))
-		{
-			nlwarning ("don't know message name %s", msgName.c_str());
-			return;
-		}
-		out.serial(ticket);
-		NetMngr.push(out);
-	}
-};
-REGISTER_ACTION_HANDLER(CAHTeleporterGo, "teleporter_go");
 
 
 //=========================================================================================================

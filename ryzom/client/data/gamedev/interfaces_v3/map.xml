@@ -268,10 +268,7 @@
 			<ctrl type="button" id="lm_search_btn" button_type="push_button" posparent="center" posref="TR TL" y="0" x="4" tx_normal="w_help_1.tga" tx_pushed="W_button_16_over.tga" tx_over="W_button_16_over.tga"
 				onclick_l="proc" params_l="map_search_toggle" tooltip="uittMapSearch" />
 
-			<!-- teleport to the teleporter destination selected on the map (frozen until one is) -->
-			<ctrl style="button_ok" id="teleport" posparent="lm_search_btn" x="8" posref="TR TL" onclick_l="teleporter_go" params_l="map=ui:interface:map:content:map_content:actual_map" hardtext="uiTeleporterGo"/>
-
-			<view type="text" id="time" x="12" y="0" posparent="teleport" posref="MR ML" color="255 255 255 255" fontsize="12" shadow="true" hardtext="" />
+			<view type="text" id="time" x="12" y="0" posparent="lm_search_btn" posref="MR ML" color="255 255 255 255" fontsize="12" shadow="true" hardtext="" />
 			<view type="text" id="weather" x="8" y="-16" posref="TL TL" color="255 255 255 255" fontsize="12" shadow="true" hardtext="" />
 			<ctrl type="tooltip" id="weather_tt" posparent="weather" sizeref="wh" w="0" h="0" tooltip="" tooltip_parent="ctrl" tooltip_posref="BL TL" />
 			
@@ -352,14 +349,6 @@
 			 respawn_landmark_color_over="255 255 255 255"
 			 respawn_landmark_color_pushed="255 255 255 255"
 			 respawn_landmark_menu="ui:interface:land_mark_menu"
-
-			 teleporter_landmark_tex_normal="LM_respawn.tga"
-			 teleporter_landmark_tex_over="LM_respawn_over.tga"
-			 teleporter_landmark_tex_pushed="LM_respawn_pushed.tga"
-			 teleporter_landmark_color_normal="90 170 255 255"
-			 teleporter_landmark_color_over="255 255 255 255"
-			 teleporter_landmark_color_pushed="255 255 255 255"
-			 teleporter_selected="LM_respawn_over.tga"
 
 			 animal_landmark_tex_normal="mektoub_map.tga"
 			 animal_landmark_tex_over="mektoub_map_over.tga"

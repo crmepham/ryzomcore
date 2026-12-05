@@ -314,12 +314,9 @@ public:
 	void execute (CCtrlBase * /* pCaller */, const std::string &/* sParams */) NL_OVERRIDE
 	{
 		sendBotChatStart("START_TRADE_TELEPORT");
-		// A teleporter altar answers with TELEPORTER:LIST, which opens the teleport map in place of this page.
-		// An altar that still sells tickets fills the trade list instead, and the window opens when it arrives.
 		BotChatPageAll->Trade->setBuyOnly(true);
 		BotChatPageAll->Trade->setBuyMean(CBotChatPageTrade::Money);
 		BotChatPageAll->Trade->setTitle(NLMISC::CI18N::get("uiBotChatTeleport"));
-		BotChatPageAll->Trade->setOpenWindowOnList();
 		CBotChatManager::getInstance()->setCurrPage(BotChatPageAll->Trade);
 		// Context help
 		contextHelp ("inventory");

@@ -3052,7 +3052,7 @@ void impulsePrereqInfoSet (NLMISC::CBitMemStream &impulse)
 }
 
 //-----------------------------------------------
-// impulseTeleporterList : the destinations the player acquired, shown on the world map
+// impulseTeleporterList : the destinations the player acquired (altar visuals)
 //-----------------------------------------------
 void impulseTeleporterList(NLMISC::CBitMemStream &impulse)
 {
@@ -3061,21 +3061,6 @@ void impulseTeleporterList(NLMISC::CBitMemStream &impulse)
 	if (PermanentlyBanned) return;
 	// the acquired altars: the altars in sight start or stop spinning accordingly
 	CTeleporterAltars::update(msg);
-	// the world map keeps the list, its window open or not
-	CGroupMap *pMap = dynamic_cast<CGroupMap*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:map:content:map_content:actual_map"));
-	if (pMap == nullptr)
-	{
-		nlwarning("problem cannot find ui:interface:map:content:map_content:actual_map");
-		return;
-	}
-	pMap->setTeleporters(msg);
-	// no current ticket: just the acquired altars, the map stays as it is
-	if (msg.CurrentTicket == 0) return;
-	// an altar was used: end its bot chat (the map is no bot chat page) and show the map with the destinations
-	CBotChatManager::getInstance()->endDialog();
-	CInterfaceGroup *pWin = dynamic_cast<CInterfaceGroup*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:map"));
-	if (pWin != nullptr)
-		pWin->setActive(true);
 }
 
 //-----------------------------------------------
