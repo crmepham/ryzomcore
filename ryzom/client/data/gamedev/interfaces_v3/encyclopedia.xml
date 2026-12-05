@@ -88,7 +88,7 @@
 		
 		<group id="sbtree" posref="TL TL" sizeref="w3h" x="0" w="-14" y="-4" h="-4" >
 
-			<group id="tree_list" type="tree" posref="TL TL" x="14" y="-4" col_over="255 255 255 48" col_select="255 255 255 80"
+			<group id="tree_list" type="tree" posref="TL TL" x="14" y="-4" col_over="0 0 0 60" col_select="0 0 0 120"
 				max_sizeparent="parent" max_sizeref="wh" max_w="-10" max_h="-4" >
 <!--				
 				<node id="album" 		name="uiEncyAlbum"		handler="proc" 	params="ency_album"	fontsize="11" y_decal="-1" >
