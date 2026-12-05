@@ -388,6 +388,8 @@ CCharacterCL::CCharacterCL()
 //-----------------------------------------------
 CCharacterCL::~CCharacterCL()
 {
+	releaseAltarFx();
+
 	// Delete the UTransform used to compute the Bone for the Name.
 	if(!_NameTransform.empty())
 	{
@@ -809,6 +811,7 @@ bool CCharacterCL::build(const CEntitySheet *sheet)	// virtual
 		const std::string sheetName = _SheetId.toString();
 		_IsTeleporterAltar = (sheetName == "kami_altar.creature" || sheetName == "karavan_altar.creature");
 		_AltarDormant = _IsTeleporterAltar;
+		_IsKaravanAltar = (sheetName == "karavan_altar.creature");
 	}
 
 	// Type
@@ -3470,6 +3473,141 @@ ADD_METHOD(void CCharacterCL::setAnimLOD(bool changed))
 // A teleporter altar spins, with its particles, only once the player has acquired it.
 // Return true if the altar is dormant.
 //-----------------------------------------------
+// Dormant teleporter altars are drawn at this fraction of their brightness
+static const float AltarDormantBrightness = 0.45f;
+// Karavan altar particles: shape and height above the altar (changed live by the commands), version bumped on change
+static std::string AltarKaravanFxShape = "misc_telepodkaravan.ps";
+static float AltarKaravanFxZ = 0.f;
+static uint AltarKaravanFxVersion = 1;
+
+static NLMISC::CRGBA scaleRGB(NLMISC::CRGBA c, float f)
+{
+	c.R = (uint8)(c.R * f);
+	c.G = (uint8)(c.G * f);
+	c.B = (uint8)(c.B * f);
+	return c;
+}
+
+void CCharacterCL::syncAltarDim(bool dim)
+{
+	// the instances the entity has now (a rebuilt one replaces a deleted one)
+	std::vector<NL3D::UInstance> insts;
+	for(uint i = 0; i < _Instances.size(); ++i)
+	{
+		if(!_Instances[i].Current.empty()) insts.push_back(_Instances[i].Current);
+		if(!_Instances[i].Loading.empty()) insts.push_back(_Instances[i].Loading);
+	}
+	if(!_Instance.empty()) insts.push_back(_Instance);
+
+	// forget the instances that are gone (deleted with their materials)
+	for(sint k = (sint)_AltarDimmed.size() - 1; k >= 0; --k)
+	{
+		bool found = false;
+		for(uint i = 0; i < insts.size(); ++i)
+			if(insts[i].getObjectPtr() == _AltarDimmed[k].Inst.getObjectPtr()) { found = true; break; }
+		if(!found)
+			_AltarDimmed.erase(_AltarDimmed.begin() + k);
+	}
+
+	for(uint i = 0; i < insts.size(); ++i)
+	{
+		NL3D::UInstance inst = insts[i];
+		sint dimmed = -1;
+		for(uint k = 0; k < _AltarDimmed.size(); ++k)
+			if(_AltarDimmed[k].Inst.getObjectPtr() == inst.getObjectPtr()) { dimmed = (sint)k; break; }
+
+		if(dim && dimmed < 0)
+		{
+			CAltarDimmed d;
+			d.Inst = inst;
+			const uint numMats = inst.getNumMaterials();
+			for(uint j = 0; j < numMats; ++j)
+			{
+				NL3D::UInstanceMaterial mat = inst.getMaterial(j);
+				d.Orig.push_back(mat.getDiffuse());
+				d.Orig.push_back(mat.getAmbient());
+				d.Orig.push_back(mat.getEmissive());
+				d.Orig.push_back(mat.getColor());
+				if(mat.isLighted())
+				{
+					CRGBA diffuse = scaleRGB(mat.getDiffuse(), AltarDormantBrightness);
+					diffuse.A = mat.getDiffuse().A;
+					mat.setDiffuse(diffuse);
+					mat.setAmbient(scaleRGB(mat.getAmbient(), AltarDormantBrightness));
+					mat.setEmissive(scaleRGB(mat.getEmissive(), AltarDormantBrightness));
+				}
+				else
+				{
+					CRGBA color = scaleRGB(mat.getColor(), AltarDormantBrightness);
+					color.A = mat.getColor().A;
+					mat.setColor(color);
+				}
+			}
+			_AltarDimmed.push_back(d);
+		}
+		else if(!dim && dimmed >= 0)
+		{
+			const CAltarDimmed &d = _AltarDimmed[dimmed];
+			const uint numMats = std::min(inst.getNumMaterials(), (uint)(d.Orig.size() / 4));
+			for(uint j = 0; j < numMats; ++j)
+			{
+				NL3D::UInstanceMaterial mat = inst.getMaterial(j);
+				if(mat.isLighted())
+				{
+					CRGBA diffuse = d.Orig[j * 4];
+					diffuse.A = mat.getDiffuse().A;	// keep any transparency set meanwhile
+					mat.setDiffuse(diffuse);
+					mat.setAmbient(d.Orig[j * 4 + 1]);
+					mat.setEmissive(d.Orig[j * 4 + 2]);
+				}
+				else
+				{
+					CRGBA color = d.Orig[j * 4 + 3];
+					color.A = mat.getColor().A;
+					mat.setColor(color);
+				}
+			}
+			_AltarDimmed.erase(_AltarDimmed.begin() + dimmed);
+		}
+	}
+}
+
+void CCharacterCL::releaseAltarFx()
+{
+	if(!_AltarFx.empty() && Scene)
+		Scene->deleteInstance(_AltarFx);
+	_AltarFx = nullptr;
+	_AltarFxVersion = 0;
+}
+
+void CCharacterCL::syncAltarFx(bool active)
+{
+	if(!active)
+	{
+		releaseAltarFx();
+		return;
+	}
+	// shape changed with the command: create it again
+	if(_AltarFxVersion != AltarKaravanFxVersion)
+		releaseAltarFx();
+	if(_AltarFx.empty() && _AltarFxVersion != AltarKaravanFxVersion && Scene && !AltarKaravanFxShape.empty())
+	{
+		NL3D::UInstance inst = Scene->createInstance(AltarKaravanFxShape);
+		_AltarFx.cast(inst);
+		if(_AltarFx.empty())
+		{
+			if(!inst.empty())
+				Scene->deleteInstance(inst);
+			nlwarning("Cannot create karavan altar fx '%s'", AltarKaravanFxShape.c_str());
+		}
+		else
+			_AltarFx.show();
+		_AltarFxVersion = AltarKaravanFxVersion;
+	}
+	if(!_AltarFx.empty())
+		_AltarFx.setPos(pos() + CVector(0.f, 0.f, AltarKaravanFxZ));
+}
+
 bool CCharacterCL::updateAltarDormancy()
 {
 	const bool dormant = !CTeleporterAltars::isActive(pos());
@@ -3488,6 +3626,9 @@ bool CCharacterCL::updateAltarDormancy()
 			setAnim(CAnimationStateSheet::Idle);
 		}
 	}
+	syncAltarDim(_AltarDormant);
+	if(_IsKaravanAltar)
+		syncAltarFx(!_AltarDormant);
 	return _AltarDormant;
 }
 
@@ -10478,3 +10619,24 @@ void CCharacterCL::setDead()	// virtual
 	_Primitive->setOcclusionMask(MaskColNone);
 }// setDead //
 
+// Karavan teleporter altar particles, to compare the candidates live
+NLMISC_COMMAND(altarKaravanFx, "set the particle system (.ps shape) of the acquired karavan teleporter altars", "[<ps shape name>]")
+{
+	if (args.size() > 1) return false;
+	if (args.size() == 1)
+	{
+		AltarKaravanFxShape = args[0];
+		++AltarKaravanFxVersion;
+	}
+	log.displayNL("karavan altar fx: '%s', height %g m", AltarKaravanFxShape.c_str(), AltarKaravanFxZ);
+	return true;
+}
+
+NLMISC_COMMAND(altarKaravanFxZ, "set the height (metres above the altar position) of the karavan teleporter altar particles", "[<metres>]")
+{
+	if (args.size() > 1) return false;
+	if (args.size() == 1)
+		fromString(args[0], AltarKaravanFxZ);
+	log.displayNL("karavan altar fx: '%s', height %g m", AltarKaravanFxShape.c_str(), AltarKaravanFxZ);
+	return true;
+}
