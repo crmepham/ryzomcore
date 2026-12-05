@@ -3478,6 +3478,8 @@ static const float AltarDormantBrightness = 0.45f;
 // Karavan altar particles: shape and height above the altar (changed live by the commands), version bumped on change
 static std::string AltarKaravanFxShape = "misc_telepodkaravan.ps";
 static float AltarKaravanFxZ = 0.f;
+// turn of the karavan altar particles around the vertical, in degrees, from the way the altar faces
+static float AltarKaravanFxRot = 0.f;
 static uint AltarKaravanFxVersion = 1;
 
 static NLMISC::CRGBA scaleRGB(NLMISC::CRGBA c, float f)
@@ -3605,7 +3607,18 @@ void CCharacterCL::syncAltarFx(bool active)
 		_AltarFxVersion = AltarKaravanFxVersion;
 	}
 	if(!_AltarFx.empty())
+	{
 		_AltarFx.setPos(pos() + CVector(0.f, 0.f, AltarKaravanFxZ));
+		// facing as the altar does, turned by AltarKaravanFxRot
+		CQuat rot = CQuat::Identity;
+		if(!_Instances.empty() && !_Instances[0].Current.empty())
+			rot = _Instances[0].Current.getRotQuat();
+		else if(!_Instance.empty())
+			rot = _Instance.getRotQuat();
+		rot = rot * CQuat(CAngleAxis(CVector::K, AltarKaravanFxRot * (float)NLMISC::Pi / 180.f));
+		_AltarFx.setTransformMode(NL3D::UTransformable::RotQuat);
+		_AltarFx.setRotQuat(rot);
+	}
 }
 
 bool CCharacterCL::updateAltarDormancy()
@@ -10635,6 +10648,15 @@ NLMISC_COMMAND(altarKaravanFx, "set the particle system (.ps shape) of the acqui
 		++AltarKaravanFxVersion;
 	}
 	log.displayNL("karavan altar fx: '%s', height %g m", AltarKaravanFxShape.c_str(), AltarKaravanFxZ);
+	return true;
+}
+
+NLMISC_COMMAND(altarKaravanFxRot, "set the turn (degrees around the vertical, from the way the altar faces) of the karavan teleporter altar particles", "[<degrees>]")
+{
+	if (args.size() > 1) return false;
+	if (args.size() == 1)
+		fromString(args[0], AltarKaravanFxRot);
+	log.displayNL("karavan altar fx: '%s', height %g m, turned %g degrees", AltarKaravanFxShape.c_str(), AltarKaravanFxZ, AltarKaravanFxRot);
 	return true;
 }
 
