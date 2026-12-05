@@ -1034,7 +1034,8 @@ void CClientChatManager::buildChatSentence(TDataSetIndex /* compressedSenderInde
 				result = cat + csr + CI18N::get("youShout") + ": " + finalMsg;
 			break;
 			default:
-				result = cat + csr + CI18N::get("youSay") + ": " + finalMsg;
+				// Classic+: no "You say", the name as for the others
+				result = cat + csr + senderName + ": " + finalMsg;
 			break;
 		}
 	}
@@ -1064,7 +1065,8 @@ void CClientChatManager::buildChatSentence(TDataSetIndex /* compressedSenderInde
 				result = cat + csr + senderName + " " + CI18N::get("heShout") + ": " + finalMsg;
 			break;
 			default:
-				result = cat + csr + senderName + " " + CI18N::get("heSays") + ": " + finalMsg;
+				// Classic+: no "says"
+				result = cat + csr + senderName + ": " + finalMsg;
 			break;
 		}
 	}
