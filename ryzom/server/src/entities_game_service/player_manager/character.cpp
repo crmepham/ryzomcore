@@ -80,6 +80,7 @@
 #include "player_manager/character.h"
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
+#include "player_manager/cult_registry.h"
 #include "creature_manager/creature_manager.h"
 #include "team_manager/team_manager.h"
 #include "phrase_manager/phrase_manager.h"
@@ -1037,6 +1038,10 @@ uint32 CCharacter::tickUpdate()
 
 	// save character if save delay is elapsed
 	saveCharacter();
+
+	// the themas of the encyclopedia that the character can start, now and then
+	if (_EncycloChar != NULL)
+		_EncycloChar->tickUpdate();
 
 	{
 		H_AUTO(CharacterLinkToMatrix);
@@ -14121,7 +14126,10 @@ bool CCharacter::haveAnyPrivilege() const
 //-----------------------------------------------
 void CCharacter::setCurrentRegion(uint16 region)
 {
+	const bool regionChanged = (_CurrentRegion != region);
 	_CurrentRegion = region;
+	if (regionChanged && _InOnlineList && !IsRingShard)
+		sendOnlineListAdd();
 	updateMagicProtectionAndResistance();
 }
 
@@ -15532,6 +15540,10 @@ void CCharacter::setFameValuePlayer(uint32 factionIndex, sint32 playerFame, sint
 //		_PropertyDatabase.setProp( toString("FAME:PLAYER%d:THRESHOLD", fameIndexInDatabase), sint64(float(fameMax)/FameAbsoluteMax*100) );
 		CBankAccessor_PLR::getFAME().getPLAYER(fameIndexInDatabase).setTHRESHOLD(_PropertyDatabase, checkedCast<sint8>(float(fameMax)/FameAbsoluteMax*100) );
 	}
+
+	// Classic+: cult registry, only the Kami and Karavan fames matter (just marks the registry dirty)
+	if (factionIndex == PVP_CLAN::getFactionIndex(PVP_CLAN::Kami) || factionIndex == PVP_CLAN::getFactionIndex(PVP_CLAN::Karavan))
+		CCultRegistry::getInstance().update(this);
 
 	bool canPvp = false;
 	for (uint8 fameIdx = 0; fameIdx < 7; fameIdx++)
@@ -17096,13 +17108,16 @@ void CCharacter::online(bool onlineStatus)
 		sendMessageViaMirror( "IOS", msgout );
 	}
 
+	// Classic+: cult registry, refresh the record when the character goes online
+	if (onlineStatus)
+		CCultRegistry::getInstance().update(this);
 
 } // online //
 
 //--------------------------------------------------------------
 // Classic+ online list: send one TEAM:ONLINE_* message to a character
 //--------------------------------------------------------------
-static void sendOnlineListMessage(const CEntityId &to, const char *msgName, const std::vector<ucstring> *names, const ucstring *name)
+static void sendOnlineListMessage(const CEntityId &to, const char *msgName, const std::vector<ucstring> *names, const ucstring *name, const std::vector<std::string> *regions = NULL, const std::string *region = NULL)
 {
 	CMessage msgout( "IMPULSION_ID" );
 	CEntityId id = to;
@@ -17114,11 +17129,47 @@ static void sendOnlineListMessage(const CEntityId &to, const char *msgName, cons
 		return;
 	}
 	if (names)
+	{
 		bms.serialCont(const_cast<std::vector<ucstring> &>(*names));
+		bms.serialCont(const_cast<std::vector<std::string> &>(*regions));
+	}
 	else
+	{
 		bms.serial(const_cast<ucstring &>(*name));
+		if (region)
+			bms.serial(const_cast<std::string &>(*region));
+	}
 	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
 	CUnifiedNetwork::getInstance()->send( NLNET::TServiceId(to.getDynamicId()), msgout );
+}
+
+//--------------------------------------------------------------
+//	CCharacter::getOnlineListRegion()
+//--------------------------------------------------------------
+std::string CCharacter::getOnlineListRegion() const
+{
+	// place name id of the current region, localized by the client (like the WHO region); "" if unknown
+	const CPlace *place = CZoneManager::getInstance().getPlaceFromId(_CurrentRegion);
+	return place ? place->getName() : std::string();
+}
+
+//--------------------------------------------------------------
+//	CCharacter::sendOnlineListAdd()
+//--------------------------------------------------------------
+void CCharacter::sendOnlineListAdd()
+{
+	// ONLINE_ADD is an upsert on the client: also used to refresh the region
+	const ucstring &myName = getName();
+	const std::string myRegion = getOnlineListRegion();
+	for (CPlayerManager::TMapPlayers::const_iterator it = PlayerManager.getPlayers().begin(); it != PlayerManager.getPlayers().end(); ++it)
+	{
+		if ((*it).second.Player == NULL)
+			continue;
+		CCharacter *other = (*it).second.Player->getActiveCharacter();
+		if (other == NULL || other == this || !other->getEnterFlag())
+			continue;
+		sendOnlineListMessage(other->getId(), "TEAM:ONLINE_ADD", NULL, &myName, NULL, &myRegion);
+	}
 }
 
 //--------------------------------------------------------------
@@ -17135,7 +17186,12 @@ void CCharacter::updateOnlineList(bool leaving)
 		return;
 	_InOnlineList = listed;
 
-	const char *msgName = listed ? "TEAM:ONLINE_ADD" : "TEAM:ONLINE_REMOVE";
+	if (listed)
+	{
+		sendOnlineListAdd();
+		return;
+	}
+
 	const ucstring &myName = getName();
 	for (CPlayerManager::TMapPlayers::const_iterator it = PlayerManager.getPlayers().begin(); it != PlayerManager.getPlayers().end(); ++it)
 	{
@@ -17144,7 +17200,7 @@ void CCharacter::updateOnlineList(bool leaving)
 		CCharacter *other = (*it).second.Player->getActiveCharacter();
 		if (other == NULL || other == this || !other->getEnterFlag())
 			continue;
-		sendOnlineListMessage(other->getId(), msgName, NULL, &myName);
+		sendOnlineListMessage(other->getId(), "TEAM:ONLINE_REMOVE", NULL, &myName);
 	}
 }
 
@@ -17157,6 +17213,7 @@ void CCharacter::sendOnlineListInit()
 		return;
 
 	std::vector<ucstring> names;
+	std::vector<std::string> regions;
 	for (CPlayerManager::TMapPlayers::const_iterator it = PlayerManager.getPlayers().begin(); it != PlayerManager.getPlayers().end(); ++it)
 	{
 		if ((*it).second.Player == NULL)
@@ -17165,8 +17222,9 @@ void CCharacter::sendOnlineListInit()
 		if (other == NULL || other == this || !other->_InOnlineList)
 			continue;
 		names.push_back(other->getName());
+		regions.push_back(other->getOnlineListRegion());
 	}
-	sendOnlineListMessage(_Id, "TEAM:ONLINE_INIT", &names, NULL);
+	sendOnlineListMessage(_Id, "TEAM:ONLINE_INIT", &names, NULL, &regions);
 }
 
 //--------------------------------------------------------------
@@ -19145,6 +19203,9 @@ bool CCharacter::setDeclaredCult(PVP_CLAN::TPVPClan newClan)
 			// the teleporter destinations follow the allegiance
 			if (getEnterFlag())
 				CTeleporterManager::getInstance().sendKnown(*this);
+
+			// Classic+: cult registry
+			CCultRegistry::getInstance().update(this, oldCult != newClan);
 
 			return true;
 		}

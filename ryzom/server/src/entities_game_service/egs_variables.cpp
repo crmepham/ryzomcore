@@ -515,6 +515,8 @@ CVariable<bool> AllowPVP("egs","AllowPVP", "AllowPVP", false ); // free PVP ever
 NLMISC::CVariable<uint32> BasePlayerRoomBulk("egs","BasePlayerRoomBulk", "Maximum bulk a player can have in his room", 500000, 0, true);
 NLMISC::CVariable<uint32> MaxPlayerBulk("egs","MaxPlayerBulk", "Maximum bulk a player can have on him", 100000, 0, true);
 NLMISC::CVariable<uint32> BaseMaxCarriedWeight("egs","BaseMaxCarriedWeight", "max weight in grammes a player can have on him if his strength is 0", 100000, 0, true);
+// Classic+: path of the JSON file written for the web pages. Empty = feature off (no file I/O at all).
+NLMISC::CVariable<std::string> CultRegistryFile("egs","CultRegistryFile", "Classic+: JSON file of the cult registry read by the web pages (empty = off)", string(""), 0, true);
 NLMISC::CVariable<std::string> MessageOfTheDay("egs","MessageOfTheDay", "Message of the day sended at new connected player", string(""), 0, true, broadcastMessageOfTheDay);
 
 NLMISC::CVariable<float> MaxDistanceGooDamage("egs","MaxDistanceGooDamage", "the maximum distance when character take damage from goo path", 100.0f, 0, true );

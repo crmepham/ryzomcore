@@ -704,6 +704,19 @@ void CPeopleList::updatePeopleMenu(uint index)
 }
 
 //==================================================================
+void CPeopleList::setNameSuffix(uint index, const std::string &suffix)
+{
+	if (index >= _Peoples.size())
+	{
+		nlwarning("bad index");
+		return;
+	}
+	// only the closed title (the one displayed in the list) changes, getName() reads the opened one
+	const std::string name = _Peoples[index].getName();
+	_Peoples[index].Container->setTitleClosed(suffix.empty() ? name : name + " (" + suffix + ")");
+}
+
+//==================================================================
 std::string CPeopleList::getName(uint index) const
 {
 	if (index >= _Peoples.size())

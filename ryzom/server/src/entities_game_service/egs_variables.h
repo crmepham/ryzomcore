@@ -53,6 +53,8 @@ extern NLMISC::CVariable<uint32>				FameMemoryInterpolation;
 extern NLMISC::CVariable<uint32>				FameTrendResetDelay;
 extern NLMISC::CVariable<std::string>			CreateCharacterStartSkillsValue;
 extern NLMISC::CVariable<std::string>			MessageOfTheDay;
+// Classic+: JSON file of the cult registry read by the web pages (empty = feature off)
+extern NLMISC::CVariable<std::string>			CultRegistryFile;
 
 extern NLMISC::CVariable<bool>					FightAreaEffectOn;
 extern NLMISC::CVariable<bool>					MagicAreaEffectOn;

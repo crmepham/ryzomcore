@@ -1307,7 +1307,15 @@ void CPeopleInterraction::initContactLists( const std::vector<uint32> &vFriendLi
 }
 
 //=================================================================================================================
-void CPeopleInterraction::initOnlineList(const std::vector<ucstring> &names)
+static std::string onlineRegionText(const std::string &region)
+{
+	if (region.empty())
+		return std::string();
+	return STRING_MANAGER::CStringManagerClient::getPlaceLocalizedName(region);
+}
+
+//=================================================================================================================
+void CPeopleInterraction::initOnlineList(const std::vector<ucstring> &names, const std::vector<std::string> &regions)
 {
 	// replaces the list of a previous connection
 	OnlineList.removeAllPeoples();
@@ -1318,20 +1326,34 @@ void CPeopleInterraction::initOnlineList(const std::vector<ucstring> &names)
 			continue;
 		sint index = OnlineList.addPeople(name);
 		if (index != -1)
+		{
 			OnlineList.setOnline(index, ccs_online);
+			if (i < regions.size())
+				OnlineList.setNameSuffix(index, onlineRegionText(regions[i]));
+		}
 	}
 	OnlineList.sortEx(CPeopleList::sort_name);
 }
 
 //=================================================================================================================
-void CPeopleInterraction::addOnlinePlayer(const std::string &nameIn)
+void CPeopleInterraction::addOnlinePlayer(const std::string &nameIn, const std::string &region)
 {
 	string name = CEntityCL::removeShardFromName(nameIn);
-	if (name.empty() || OnlineList.getIndexFromName(name) != -1)
+	if (name.empty())
 		return;
-	sint index = OnlineList.addPeople(name);
+	sint index = OnlineList.getIndexFromName(name);
 	if (index != -1)
+	{
+		// already listed: only the region changed
+		OnlineList.setNameSuffix(index, onlineRegionText(region));
+		return;
+	}
+	index = OnlineList.addPeople(name);
+	if (index != -1)
+	{
 		OnlineList.setOnline(index, ccs_online);
+		OnlineList.setNameSuffix(index, onlineRegionText(region));
+	}
 	OnlineList.sortEx(CPeopleList::sort_name);
 }
 

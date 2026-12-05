@@ -2060,6 +2060,12 @@ public:
 		/// send the online list (TEAM:ONLINE_INIT) to this character
 		void sendOnlineListInit();
 
+		/// place name id of the current region for the online list ("" if unknown)
+		std::string getOnlineListRegion() const;
+
+		/// send TEAM:ONLINE_ADD (name + current region) to the other entered players
+		void sendOnlineListAdd();
+
 		/// player last connection date (from SU, exactly like on mysql db)
 		void setLastConnectionDate(uint32 date) NL_OVERRIDE;
 

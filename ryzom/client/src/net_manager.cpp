@@ -1992,10 +1992,12 @@ void impulseTeamOnlineInit(NLMISC::CBitMemStream &impulse)
 {
 	vector<ucstring> names;
 	impulse.serialCont(names);
+	vector<string> regions; // place name id of each player's region, same length as names
+	impulse.serialCont(regions);
 
 	if (PermanentlyBanned) return;
 
-	PeopleInterraction.initOnlineList(names);
+	PeopleInterraction.initOnlineList(names, regions);
 }
 
 //-----------------------------------------------
@@ -2006,10 +2008,12 @@ void impulseTeamOnlineAdd(NLMISC::CBitMemStream &impulse)
 {
 	ucstring name;
 	impulse.serial(name);
+	string region; // place name id of the player's current region, "" if unknown
+	impulse.serial(region);
 
 	if (PermanentlyBanned) return;
 
-	PeopleInterraction.addOnlinePlayer(name.toUtf8());
+	PeopleInterraction.addOnlinePlayer(name.toUtf8(), region);
 }
 
 //-----------------------------------------------
