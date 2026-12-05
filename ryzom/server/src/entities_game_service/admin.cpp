@@ -4653,6 +4653,10 @@ ENTITY_VARIABLE(Invisible, "Invisibility of a player")
 		// Set visibility of character
 		e->setWhoSeesMe( val );
 
+		// the online list of the other players follows the invisibility
+		if ( c )
+			c->updateOnlineList(false);
+
 		// Force unmounting (can't be invisible on a mount)
 		if ( c )
 		{

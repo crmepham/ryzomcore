@@ -2049,6 +2049,15 @@ public:
 		/// player is going online or offline
 		void online(bool onlineStatus);
 
+		/** Classic+ online list: tell the other entered players (ONLINE_ADD / ONLINE_REMOVE) when this character
+		  * starts or stops being listed. Listed = entered the world, mainland shard, not invisible.
+		  * Call it again when the invisibility changes; leaving=true when the character goes out of the world.
+		  */
+		void updateOnlineList(bool leaving);
+
+		/// send the online list (TEAM:ONLINE_INIT) to this character
+		void sendOnlineListInit();
+
 		/// player last connection date (from SU, exactly like on mysql db)
 		void setLastConnectionDate(uint32 date) NL_OVERRIDE;
 
@@ -3142,6 +3151,9 @@ private:
 	
 	/// true if the player entered the game
 	bool								_Enter;
+
+	/// true while the other players have this character in their online list (see updateOnlineList)
+	bool								_InOnlineList;
 
 	/// initial ai instance for ring
 	uint32								_StartupInstance;

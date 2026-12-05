@@ -374,6 +374,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 
 	_SavedVersion = 0;
 	_Enter = false;
+	_InOnlineList = false;
 
 	_OldPosX	= 0;
 	_OldPosY	= 0;
@@ -17082,7 +17083,13 @@ void CCharacter::online(bool onlineStatus)
 {
 	// send contact list init if goind online
 	if (onlineStatus)
+	{
 		sendContactListInit();
+		sendOnlineListInit();
+	}
+
+	// tell the other players this character is now in the online list, or out of it
+	updateOnlineList(!onlineStatus);
 
 	// tell other players i'm now online or offline
 	// setContactOnlineStatus may change _IsFriendOf container, so we
@@ -17131,6 +17138,76 @@ void CCharacter::online(bool onlineStatus)
 
 
 } // online //
+
+//--------------------------------------------------------------
+// Classic+ online list: send one TEAM:ONLINE_* message to a character
+//--------------------------------------------------------------
+static void sendOnlineListMessage(const CEntityId &to, const char *msgName, const std::vector<ucstring> *names, const ucstring *name)
+{
+	CMessage msgout( "IMPULSION_ID" );
+	CEntityId id = to;
+	msgout.serial( id );
+	CBitMemStream bms;
+	if ( ! GenericMsgManager.pushNameToStream( msgName, bms) )
+	{
+		nlwarning("<sendOnlineListMessage> Msg name %s not found", msgName);
+		return;
+	}
+	if (names)
+		bms.serialCont(const_cast<std::vector<ucstring> &>(*names));
+	else
+		bms.serial(const_cast<ucstring &>(*name));
+	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
+	CUnifiedNetwork::getInstance()->send( NLNET::TServiceId(to.getDynamicId()), msgout );
+}
+
+//--------------------------------------------------------------
+//	CCharacter::updateOnlineList()
+//--------------------------------------------------------------
+void CCharacter::updateOnlineList(bool leaving)
+{
+	// the ring shard has its own EGS and sessions: the list is for the mainland only
+	if (IsRingShard)
+		return;
+
+	const bool listed = _Enter && !_Invisibility && !leaving;
+	if (listed == _InOnlineList)
+		return;
+	_InOnlineList = listed;
+
+	const char *msgName = listed ? "TEAM:ONLINE_ADD" : "TEAM:ONLINE_REMOVE";
+	const ucstring &myName = getName();
+	for (CPlayerManager::TMapPlayers::const_iterator it = PlayerManager.getPlayers().begin(); it != PlayerManager.getPlayers().end(); ++it)
+	{
+		if ((*it).second.Player == NULL)
+			continue;
+		CCharacter *other = (*it).second.Player->getActiveCharacter();
+		if (other == NULL || other == this || !other->getEnterFlag())
+			continue;
+		sendOnlineListMessage(other->getId(), msgName, NULL, &myName);
+	}
+}
+
+//--------------------------------------------------------------
+//	CCharacter::sendOnlineListInit()
+//--------------------------------------------------------------
+void CCharacter::sendOnlineListInit()
+{
+	if (IsRingShard)
+		return;
+
+	std::vector<ucstring> names;
+	for (CPlayerManager::TMapPlayers::const_iterator it = PlayerManager.getPlayers().begin(); it != PlayerManager.getPlayers().end(); ++it)
+	{
+		if ((*it).second.Player == NULL)
+			continue;
+		CCharacter *other = (*it).second.Player->getActiveCharacter();
+		if (other == NULL || other == this || !other->_InOnlineList)
+			continue;
+		names.push_back(other->getName());
+	}
+	sendOnlineListMessage(_Id, "TEAM:ONLINE_INIT", &names, NULL);
+}
 
 //--------------------------------------------------------------
 //	CCharacter::sendRemoveContactMessage()

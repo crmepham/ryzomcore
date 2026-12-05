@@ -1748,6 +1748,9 @@ void CPlayerManager::tickUpdate()
 						}
 					}
 
+					// this path does not go through CCharacter::onDisconnection: take the character out of the online lists
+					c->updateOnlineList(true);
+
 					// remove the char from its team
 					TeamManager.removeCharacter( charId );
 
@@ -2607,6 +2610,7 @@ NLMISC_COMMAND(setPriv,"set a privilege to a user using his user id, must be in 
 			{
 				c->setWhoSeesMe(uint64(0));
 				c->setInvisibility(true);
+				c->updateOnlineList(false);
 			}
 		}
 	}

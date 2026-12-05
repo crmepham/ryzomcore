@@ -342,6 +342,7 @@ void CPeopleInterraction::release()
 	TeamList.reset();
 	FriendList.reset();
 	IgnoreList.reset();
+	OnlineList.reset();
 
 	Region = nullptr;
 	Universe = nullptr;
@@ -436,6 +437,7 @@ void CPeopleInterraction::init()
 	createTeamList();
 	createFriendList();
 	createIgnoreList();
+	createOnlineList();
 
 	// main chat should be created after other windows, because it relies on them to receive its messages
 	createChatGroup();
@@ -605,6 +607,23 @@ void CPeopleInterraction::createIgnoreList()
 	//
 	IgnoreList.setPeopleMenu("ui:interface:ignore_list_menu");
 	IgnoreList.setMenu("ui:interface:sort_menu");
+}
+
+//===========================================================================================================
+void CPeopleInterraction::createOnlineList()
+{
+	// every player in the world, kept up to date by the server (read only: tell, invite, add to friends)
+	CPeopleListDesc peopleListDesc;
+	peopleListDesc.FatherContainer           = "ui:interface:contact_list";
+	peopleListDesc.PeopleListTitle           = "uiOnlinePlayers";
+	peopleListDesc.Id			             = "online_list";
+	peopleListDesc.BaseContainerTemplateName = "people_list_container_online";
+	peopleListDesc.ContactType               = CPeopleListDesc::Online;
+	peopleListDesc.Localize = true;
+	//
+	OnlineList.create(peopleListDesc);
+	//
+	OnlineList.setPeopleMenu("ui:interface:online_list_menu");
 }
 
 //===========================================================================================================
@@ -1036,6 +1055,7 @@ CPeopleList *CPeopleInterraction::getPeopleListFromContainerID(const std::string
 	if (TeamList.getContainerID() == id) return &TeamList;
 	else if (FriendList.getContainerID() == id) return &FriendList;
 	else if (IgnoreList.getContainerID() == id) return &IgnoreList;
+	else if (OnlineList.getContainerID() == id) return &OnlineList;
 	return nullptr;
 }
 
@@ -1284,6 +1304,43 @@ void CPeopleInterraction::initContactLists( const std::vector<uint32> &vFriendLi
 	for (uint i = 0; i < vIgnoreListName.size(); ++i)
 		addContactInList(contactIdPool++, vIgnoreListName[i].toUtf8(), ccs_offline, 1);
 	updateAllFreeTellerHeaders();
+}
+
+//=================================================================================================================
+void CPeopleInterraction::initOnlineList(const std::vector<ucstring> &names)
+{
+	// replaces the list of a previous connection
+	OnlineList.removeAllPeoples();
+	for (uint i = 0; i < names.size(); ++i)
+	{
+		string name = CEntityCL::removeShardFromName(names[i].toUtf8());
+		if (name.empty() || OnlineList.getIndexFromName(name) != -1)
+			continue;
+		sint index = OnlineList.addPeople(name);
+		if (index != -1)
+			OnlineList.setOnline(index, ccs_online);
+	}
+	OnlineList.sortEx(CPeopleList::sort_name);
+}
+
+//=================================================================================================================
+void CPeopleInterraction::addOnlinePlayer(const std::string &nameIn)
+{
+	string name = CEntityCL::removeShardFromName(nameIn);
+	if (name.empty() || OnlineList.getIndexFromName(name) != -1)
+		return;
+	sint index = OnlineList.addPeople(name);
+	if (index != -1)
+		OnlineList.setOnline(index, ccs_online);
+	OnlineList.sortEx(CPeopleList::sort_name);
+}
+
+//=================================================================================================================
+void CPeopleInterraction::removeOnlinePlayer(const std::string &nameIn)
+{
+	sint index = OnlineList.getIndexFromName(CEntityCL::removeShardFromName(nameIn));
+	if (index != -1)
+		OnlineList.removePeople(index);
 }
 
 //=================================================================================================================
@@ -2292,6 +2349,40 @@ public:
 };
 REGISTER_ACTION_HANDLER( CHandlerAddContact, "add_contact");
 
+
+//=================================================================================================================
+// Online list menu: invite the player to the team
+class CHandlerOnlineListInvite : public IActionHandler
+{
+public:
+	void execute (CCtrlBase * /* pCaller */, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		CPeopleList *list;
+		uint peopleIndex;
+		if (PeopleInterraction.getPeopleFromCurrentMenu(list, peopleIndex))
+		{
+			NLMISC::ICommand::execute("a teamInvite " + list->getName(peopleIndex), g_log);
+		}
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerOnlineListInvite, "online_list_invite");
+
+//=================================================================================================================
+// Online list menu: add the player to the friend list
+class CHandlerOnlineListAddFriend : public IActionHandler
+{
+public:
+	void execute (CCtrlBase * /* pCaller */, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		CPeopleList *list;
+		uint peopleIndex;
+		if (PeopleInterraction.getPeopleFromCurrentMenu(list, peopleIndex))
+		{
+			PeopleInterraction.askAddContact(list->getName(peopleIndex), &PeopleInterraction.FriendList);
+		}
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerOnlineListAddFriend, "online_list_add_friend");
 
 //=================================================================================================================
 class CHandlerMoveContact : public IActionHandler

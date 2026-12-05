@@ -1985,6 +1985,49 @@ void impulseTeamContactRemove(NLMISC::CBitMemStream &impulse)
 
 
 //-----------------------------------------------
+// impulseTeamOnlineInit
+// the whole online players list (Classic+): vector of names
+//-----------------------------------------------
+void impulseTeamOnlineInit(NLMISC::CBitMemStream &impulse)
+{
+	vector<ucstring> names;
+	impulse.serialCont(names);
+
+	if (PermanentlyBanned) return;
+
+	PeopleInterraction.initOnlineList(names);
+}
+
+//-----------------------------------------------
+// impulseTeamOnlineAdd
+// a player enters the online list
+//-----------------------------------------------
+void impulseTeamOnlineAdd(NLMISC::CBitMemStream &impulse)
+{
+	ucstring name;
+	impulse.serial(name);
+
+	if (PermanentlyBanned) return;
+
+	PeopleInterraction.addOnlinePlayer(name.toUtf8());
+}
+
+//-----------------------------------------------
+// impulseTeamOnlineRemove
+// a player leaves the online list
+//-----------------------------------------------
+void impulseTeamOnlineRemove(NLMISC::CBitMemStream &impulse)
+{
+	ucstring name;
+	impulse.serial(name);
+
+	if (PermanentlyBanned) return;
+
+	PeopleInterraction.removeOnlinePlayer(name.toUtf8());
+}
+
+
+//-----------------------------------------------
 // servers sets information of a guild member:
 //	u16 ( member index ) u32 (player name ), u8 ( player grade + last bit set if player online ).
 //-----------------------------------------------
@@ -3728,6 +3771,9 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("TEAM:CONTACT_CREATE",		impulseTeamContactCreate);
 	GenericMsgHeaderMngr.setCallback("TEAM:CONTACT_STATUS",		impulseTeamContactStatus);
 	GenericMsgHeaderMngr.setCallback("TEAM:CONTACT_REMOVE",		impulseTeamContactRemove);
+	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_INIT",		impulseTeamOnlineInit);
+	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_ADD",			impulseTeamOnlineAdd);
+	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_REMOVE",		impulseTeamOnlineRemove);
 
 	GenericMsgHeaderMngr.setCallback("EXCHANGE:INVITATION",		impulseExchangeInvitation);
 	GenericMsgHeaderMngr.setCallback("EXCHANGE:CLOSE_INVITATION", impulseExchangeCloseInvitation);

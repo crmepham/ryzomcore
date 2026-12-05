@@ -39,7 +39,7 @@
   */
 struct CPeopleListDesc
 {
-	enum TContactType { Team, Contact, Ignore, Unknown };
+	enum TContactType { Team, Contact, Ignore, Unknown, Online };
 	std::string     PeopleListTitle;    // title of the people list
 	TContactType ContactType;
 	std::string  FatherContainer;           // name of the father container

@@ -374,6 +374,7 @@ sint CPeopleList::addPeople(const string &name, uint teamMateIndex /*= 0*/)
 		case CPeopleListDesc::Team:	templateName = "mate_id"; break;
 		case CPeopleListDesc::Contact: templateName = "contact_id_friend"; break;
 		case CPeopleListDesc::Ignore: templateName = "contact_id_ignore"; break;
+		case CPeopleListDesc::Online: templateName = "contact_id_online"; break;
 		default:
 			nlwarning("<CPeopleList::addPeople> Unknown contact type");
 			return -1;

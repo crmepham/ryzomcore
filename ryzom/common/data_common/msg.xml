@@ -165,6 +165,10 @@
     <leaf name="CONTACT_CREATE" format="" description="the server create a contact" />
     <leaf name="CONTACT_STATUS" format="" description="the server give the status of a contact" />
     <leaf name="CONTACT_REMOVE" format="" description="the server removes a contact" />
+    <!-- Online players list (Classic+) -->
+    <leaf name="ONLINE_INIT" format="" description="the server gives the whole list of the online players (vector of ucstring names)" />
+    <leaf name="ONLINE_ADD" format="" description="the server adds a player to the online list (ucstring name)" />
+    <leaf name="ONLINE_REMOVE" format="" description="the server removes a player from the online list (ucstring name)" />
   </branch>
   <branch name="ITEM">
     <leaf name="DROP" sendto="EGS" format="u16 u16 u16" />
