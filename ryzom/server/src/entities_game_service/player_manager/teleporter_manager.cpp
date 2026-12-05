@@ -88,9 +88,20 @@ bool CTeleporterManager::getDestinationPosition(const CSheetId & ticket, sint32 
 	map<CSheetId, CAltar>::const_iterator it = _Altars.find(ticket);
 	if (it != _Altars.end())
 	{
-		x = it->second.X;
-		y = it->second.Y;
-		return true;
+		// where the altar stands now: its description can arrive before its position
+		CCreature * altar = CreatureManager.getCreature(it->second.Id);
+		if (altar != NULL && (altar->getState().X() != 0 || altar->getState().Y() != 0))
+		{
+			x = altar->getState().X();
+			y = altar->getState().Y();
+			return true;
+		}
+		if (it->second.X != 0 || it->second.Y != 0)
+		{
+			x = it->second.X;
+			y = it->second.Y;
+			return true;
+		}
 	}
 
 	// no altar for this destination: use its landing zone
