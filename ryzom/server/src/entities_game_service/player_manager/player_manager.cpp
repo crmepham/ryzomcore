@@ -2487,6 +2487,14 @@ void broadcastMessageOfTheDay(IVariable &var)
 
 
 //--------------------------------------------------------------
+//  Classic+: a line in the chat when a mail comes, the mail icon alone is easy to miss
+//--------------------------------------------------------------
+void sendNewMailChatLine(const NLMISC::CEntityId &charId)
+{
+	CCharacter::sendDynamicSystemMessage(charId, "CLASSICPLUS_NEW_MAIL");
+}
+
+//--------------------------------------------------------------
 //  Mail notification, called by mail validator when a player receives a mail
 //--------------------------------------------------------------
 static void	mailNotification(const std::string& to, const std::string& from)
@@ -2515,6 +2523,7 @@ static void	mailNotification(const std::string& to, const std::string& from)
 
 	// and send impulse to client...
 	PlayerManager.sendImpulseToClient(pChar->getId(), "CONNECTION:MAIL_AVAILABLE");
+	sendNewMailChatLine(pChar->getId());
 }
 
 
