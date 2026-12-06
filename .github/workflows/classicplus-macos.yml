@@ -73,6 +73,37 @@ jobs:
         cmake --install build/ryzom-client --config Release --component client --prefix "$PWD/stage"
         find stage -maxdepth 3 | sort
 
+    # Same changes as patchman terminal_classicplus/client/make_client_cfg.ps1 (the Windows client's cfg),
+    # made before signing so the bundle's signature covers the Classic+ cfg.
+    - name: Classic+ client_default.cfg
+      run: |
+        cfg="stage/$APP_NAME.app/Contents/Resources/client_default.cfg"
+        python3 - "$cfg" <<'PY'
+        import re, sys
+        p = sys.argv[1]
+        t = open(p, encoding="utf-8", newline="").read()
+        nl = "\r\n" if "\r\n" in t else "\n"
+        eol = r"[^\r\n]*"
+        t = t.replace("core.ryzom.dev", "ryzom.mepham.uk")
+        t = t.replace('Application = { "core4",', 'Application = { "prod",')
+        t = re.sub(r"(?m)^InstallStatsUrl\s*=" + eol, "// InstallStatsUrl: none on Classic+", t)
+        t = re.sub(r"(?m)^StreamedPackageHosts\s*=" + eol, "StreamedPackageHosts = { };", t)
+        t = re.sub(r"(?m)^DriverSound\s*=" + eol, 'DriverSound = "OpenAL";', t)
+        t = t.replace('PreDataPath = { "user", "patch", "data", "examples" };', 'PreDataPath = { "user", "patch", "sound_live", "data", "examples" };')
+        t = re.sub(r"(?m)^CameraDistMax\s*=" + eol, "CameraDistMax\t\t= 15.0;", t)
+        if not re.search(r"(?m)^PatchWanted\s*=", t):
+            t = re.sub(r"(?m)^(StartupVerify\s*=" + eol + ")", lambda m: m.group(1) + nl + "PatchWanted = 1; // the login answer carries the patch urls", t)
+        assert "sound_live" in t, "PreDataPath not changed"
+        assert "CameraDistMax\t\t= 15.0;" in t, "CameraDistMax not set"
+        assert 'DriverSound = "OpenAL"' in t, "DriverSound not set"
+        assert "ryzom.dev" not in t, "ryzom.dev left in cfg"
+        assert not re.search(r'://[^/\s"]*:[^/\s"]*@', t), "credentials in cfg"
+        open(p, "w", encoding="utf-8", newline="").write(t)
+        PY
+        grep -nE "^(StartupHost|Application|PreDataPath|DriverSound|PatchWanted|CameraDistMax)" "$cfg"
+        codesign --force --deep --sign - "stage/$APP_NAME.app"
+        codesign --verify --deep --strict --verbose=2 "stage/$APP_NAME.app"
+
     - name: Package
       run: |
         ls -la stage
@@ -145,6 +176,9 @@ jobs:
 
         [ -f "$app/Contents/Resources/client_default.cfg" ] || err "client_default.cfg missing"
         [ -f "$app/Contents/Resources/ryzom.icns" ] || err "ryzom.icns missing"
+        grep -q 'StartupHost = "https://ryzom.mepham.uk"' "$app/Contents/Resources/client_default.cfg" || err "cfg is not the Classic+ one"
+        grep -q 'sound_live' "$app/Contents/Resources/client_default.cfg" || err "cfg has no sound_live"
+        codesign --verify --deep --strict "$app" || err "signature does not verify"
 
         strings "$exe" | grep -q "ryzom.mepham.uk" || err "no ryzom.mepham.uk in executable"
         strings "$exe" | grep -q "Ryzom Classic+" || err "no 'Ryzom Classic+' in executable"
