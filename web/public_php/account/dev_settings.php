@@ -52,6 +52,16 @@ $allSettings = array(
 		'help' => 'Optional. Where the header brand links to: a same-site path (e.g. /) or an https:// address. Leave empty to keep the brand unlinked.',
 		'default' => '',
 	),
+	'client_windows_file' => array(
+		'label' => 'Windows Client File',
+		'help' => 'Optional. The absolute server path of the Windows installer (.zip or .exe) that the Clients page offers to signed-in accounts, e.g. /srv/classicplus-dl/download/RyzomClassicPlusInstaller.zip. The web server user must be able to read it. Leave empty to offer no Windows download.',
+		'default' => '',
+	),
+	'client_windows_label' => array(
+		'label' => 'Windows Client Name',
+		'help' => 'Optional. The title of the Windows card on the Clients page. Leave empty for Windows.',
+		'default' => '',
+	),
 );
 
 try {
@@ -99,6 +109,13 @@ try {
 						continue;
 					}
 					$val = implode(',', $parts);
+				} elseif ($key === 'client_windows_file') {
+					// an absolute path to an installer, no way up the tree
+					if ($val !== '' && (strlen($val) > 255 || strpos($val, '..') !== false || strpos($val, "\0") !== false
+						|| !preg_match('~^(/|[A-Za-z]:[\\\\/])~', $val) || !preg_match('/\.(zip|exe)$/i', $val))) {
+						$rejected[] = $key;
+						continue;
+					}
 				} elseif (strlen($val) > 255) {
 					$rejected[] = $key;
 					continue;
