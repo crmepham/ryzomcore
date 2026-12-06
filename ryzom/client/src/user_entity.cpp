@@ -1035,6 +1035,36 @@ double CUserEntity::speed() const	// virtual
 }// speed //
 
 //-----------------------------------------------
+// serverTickSpeedModifier :
+// How much to slow the user down because the server ticks slower than 100 ms.
+// The client's ms-per-tick estimate jumps with every late tick and every network hiccup, and slowing the
+// user by the raw value made the character speed up and slow down while running. Use an average over about
+// a second instead, and only slow down when the ticks stay more than 20% late: the server's speed check
+// (GPMS SecuritySpeedFactor, 1.5 on Classic+) tolerates the difference.
+//-----------------------------------------------
+static double serverTickSpeedModifier()
+{
+	static double smoothedMsPerTick = 100.0;
+	static NLMISC::TTime lastTime = 0;
+
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	double dt = lastTime ? (double)(now - lastTime) / 1000.0 : 0.0;
+	lastTime = now;
+	clamp(dt, 0.0, 1.0);
+
+	double msPerTick = (double)NetMngr.getMsPerTick();
+	if (msPerTick <= 0.0)
+		msPerTick = 100.0;
+	// exponential average with a time constant of 1 s
+	smoothedMsPerTick += (msPerTick - smoothedMsPerTick) * dt;
+
+	double modif = 120.0 / smoothedMsPerTick;
+	// don't increase speed
+	clamp(modif, 0.0, 1.0);
+	return modif;
+}
+
+//-----------------------------------------------
 // applyMotion :
 // Apply the motion to the entity.
 //-----------------------------------------------
@@ -1064,6 +1094,8 @@ void CUserEntity::applyMotion(CEntityCL *target)
 	// MS per TICK <=0 -> NO MOVE
 	if(NetMngr.getMsPerTick() <= 0)
 		return;
+	// update the average every frame, also while the user stands still
+	const double tickModif = serverTickSpeedModifier();
 	// Compute Speed Vector
 	NLMISC::CVectorD speed;
 	if(_MoveToSlot != CLFECOMMON::INVALID_SLOT)
@@ -1253,11 +1285,8 @@ void CUserEntity::applyMotion(CEntityCL *target)
 	// First Person View
 	if(UserControls.isInternalView())
 	{
-		// If the server is slow, the client move slower too (only needed in FPV).
-		double modif = (100.0f/(float)NetMngr.getMsPerTick());
-		// don't increase speed
-		clamp(modif, 0.0, 1.0);
-		speed *= modif;
+		// If the server is slow, the client move slower too.
+		speed *= tickModif;
 		// Move
 		_HasMoved = true;
 		_Primitive->move(speed, dynamicWI);
@@ -1267,9 +1296,7 @@ void CUserEntity::applyMotion(CEntityCL *target)
 	// Third Person View
 	else
 	{
-		double modif = (100.0f/(float)NetMngr.getMsPerTick());
-		clamp(modif, 0.0, 1.0);
-		speed *= modif;
+		speed *= tickModif;
 		speed += pos();
 		sint64 x = (sint64)((sint32)(speed.x * 1000.0));
 		sint64 y = (sint64)((sint32)(speed.y * 1000.0));
