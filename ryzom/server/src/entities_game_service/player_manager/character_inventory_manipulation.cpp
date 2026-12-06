@@ -180,6 +180,9 @@ void CCharacter::initInventoriesDb()
 	if (getRoomInterface().isValid())
 		getRoomInterface().getInventory()->forceViewUpdateOfInventory(true);
 
+	// the apartments and the one the ROOM inventory shows, the database can be written from now on
+	getRoomInterface().startDb(this);
+
 	for (uint p = INVENTORIES::pet_animal; p < INVENTORIES::max_pet_animal; ++p)
 	{
 		if (_Inventory[p] != NULL)
@@ -221,6 +224,26 @@ void CCharacter::releaseInventories()
 	for (uint i = 0; i < INVENTORIES::NUM_INVENTORY; ++i)
 		if (_Inventory[i] != NULL)
 			_Inventory[i]->clearInventory();
+}
+
+// ****************************************************************************
+void CCharacter::setRoomViewDb(const std::vector<uint8> &apartmentKeys, uint8 viewedKey, bool usable)
+{
+	CBankAccessor_PLR::TINVENTORY::TROOM_VIEW &view = CBankAccessor_PLR::getINVENTORY().getROOM_VIEW();
+	for (uint i = 0; i < 8; ++i)
+	{
+		const bool present = i < apartmentKeys.size();
+		view.getAPARTMENT().getArray(i).setPRESENT(_PropertyDatabase, present);
+		view.getAPARTMENT().getArray(i).setKEY(_PropertyDatabase, present ? apartmentKeys[i] : 0);
+	}
+	view.setVIEWED(_PropertyDatabase, viewedKey);
+	view.setUSABLE(_PropertyDatabase, usable);
+}
+
+// ****************************************************************************
+void CCharacter::setRoomNextPriceDb(uint64 price)
+{
+	CBankAccessor_PLR::getINVENTORY().getROOM_VIEW().setNEXT_PRICE(_PropertyDatabase, price);
 }
 
 // ****************************************************************************

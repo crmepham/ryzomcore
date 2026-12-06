@@ -34,6 +34,10 @@ NL_INSTANCE_COUNTER_IMPL(CPlayerRoomInterface);
 //----------------------------------------------------------------------------
 CPlayerRoomInterface::CPlayerRoomInterface()
 : _Active(NULL)
+, _Inside(NULL)
+, _Owner(NULL)
+, _DbReady(false)
+, _LastViewCycle(0)
 {
 }
 
@@ -41,6 +45,8 @@ CPlayerRoomInterface::CPlayerRoomInterface()
 CPlayerRoomInterface::~CPlayerRoomInterface()
 {
 	_Active = NULL;
+	_Inside = NULL;
+	_Owner = NULL;
 	while (!_Rooms.empty())
 	{
 		CPlayerRoomData * data = _Rooms.begin()->second;
@@ -71,6 +77,25 @@ CONTINENT::TContinent CPlayerRoomInterface::getBuildingContinent(const CBuilding
 	if (continent == NULL)
 		return CONTINENT::UNKNOWN;
 	return CONTINENT::TContinent(continent->getId());
+}
+
+// Classic+: price step of the apartments after the first one: the 2nd costs 1 step, the 3rd 2 steps, and so on
+NLMISC::CVariable<uint32> ApartmentExtraPriceStep("egs", "ApartmentExtraPriceStep", "Price in dappers of the 2nd apartment of a character; the 3rd costs twice this, the 4th three times... (the 1st costs the price of the sheet)", 10000000, 0, true);
+
+//----------------------------------------------------------------------------
+uint64 CPlayerRoomInterface::getPurchasePrice(const CBuildingPhysicalPlayer * building, uint64 basePrice) const
+{
+	const CONTINENT::TContinent continent = getBuildingContinent(building);
+
+	// replacing the apartment of this continent: not a new apartment
+	if (_Rooms.find(continent) != _Rooms.end())
+		return basePrice;
+
+	// apartments owned after the purchase
+	const uint64 count = (uint64)_Rooms.size() + 1;
+	if (count < 2)
+		return basePrice;
+	return (count - 1) * (uint64)ApartmentExtraPriceStep.get();
 }
 
 //----------------------------------------------------------------------------
@@ -171,10 +196,12 @@ bool CPlayerRoomInterface::addRoom(CCharacter * owner, CPlayerRoomData * data)
 	}
 
 	_Rooms[continent] = data;
+	_Owner = owner;
 
-	// the client sees the storage of one apartment, the first one until the player enters another one
+	// the client sees the storage of one apartment, the first one until the player enters or views another one
 	if (_Active == NULL)
 		activate(data);
+	updateDb();
 	return true;
 }
 
@@ -184,6 +211,11 @@ void CPlayerRoomInterface::activate(CPlayerRoomData * data)
 	if (data == _Active)
 		return;
 
+	// the client ROOM inventory holds the items of the apartment viewed until now, up to its last used slot; with no
+	// apartment viewed (login, or the viewed one was just replaced) what the client holds is unknown: rewrite all
+	const bool switching = (_Active != NULL && _Active->Inventory != NULL);
+	const uint32 previousEnd = switching ? _Active->Inventory->getUsedSlotEnd() : ~0u;
+
 	_Active = data;
 	if (_View == NULL || data == NULL)
 		return;
@@ -191,21 +223,97 @@ void CPlayerRoomInterface::activate(CPlayerRoomData * data)
 	// only the view of this inventory writes the client ROOM inventory, binding it unbinds the previous one
 	_View->bindToInventory(data->Inventory);
 
-	// the client slots may hold the items of another apartment, rewrite all of them (empty slots included)
-	data->Inventory->forceViewUpdateOfInventory(false);
+	// rewrite the slots used by either apartment (empty slots included, to clear the previous items); past both, the
+	// client slots are empty already. Rewriting all the 1000 slots made a switch take a second or two to reach the client.
+	data->Inventory->forceViewUpdateOfSlots(std::max(previousEnd, data->Inventory->getUsedSlotEnd()));
 }
 
 //----------------------------------------------------------------------------
-void CPlayerRoomInterface::activateBuilding(const CBuildingPhysicalPlayer * building)
+void CPlayerRoomInterface::enterBuilding(const CBuildingPhysicalPlayer * building)
 {
 	for (map<CONTINENT::TContinent, CPlayerRoomData *>::const_iterator it = _Rooms.begin(); it != _Rooms.end(); ++it)
 	{
 		if (it->second->Building == building)
 		{
+			_Inside = it->second;
 			activate(it->second);
+			updateDb();
 			return;
 		}
 	}
+}
+
+//----------------------------------------------------------------------------
+void CPlayerRoomInterface::leaveBuilding(const CBuildingPhysicalPlayer * building)
+{
+	if (_Inside == NULL || _Inside->Building != building)
+		return;
+
+	// the items stay in the ROOM inventory of the client, which can no longer use them
+	_Inside = NULL;
+	updateDb();
+}
+
+//----------------------------------------------------------------------------
+bool CPlayerRoomInterface::viewApartment(uint key)
+{
+	map<CONTINENT::TContinent, CPlayerRoomData *>::const_iterator it = _Rooms.find((CONTINENT::TContinent)key);
+	if (it == _Rooms.end())
+		return false;
+
+	// nothing to do (and nothing to resend) if the client already views it
+	if (it->second == _Active)
+		return true;
+
+	// switching rewrites the used slots of the client ROOM inventory, do not let a client ask for it every tick
+	const NLMISC::TGameCycle cycle = CTickEventHandler::getGameCycle();
+	if (_LastViewCycle != 0 && cycle - _LastViewCycle < 3)
+		return false;
+	_LastViewCycle = cycle;
+
+	activate(it->second);
+	updateDb();
+	return true;
+}
+
+//----------------------------------------------------------------------------
+void CPlayerRoomInterface::getApartmentKeys(std::vector<uint8> & keys) const
+{
+	for (map<CONTINENT::TContinent, CPlayerRoomData *>::const_iterator it = _Rooms.begin(); it != _Rooms.end(); ++it)
+		keys.push_back((uint8)it->first);
+}
+
+//----------------------------------------------------------------------------
+uint8 CPlayerRoomInterface::getViewedKey() const
+{
+	if (_Active != NULL)
+	{
+		for (map<CONTINENT::TContinent, CPlayerRoomData *>::const_iterator it = _Rooms.begin(); it != _Rooms.end(); ++it)
+		{
+			if (it->second == _Active)
+				return (uint8)it->first;
+		}
+	}
+	return (uint8)NoApartment;
+}
+
+//----------------------------------------------------------------------------
+void CPlayerRoomInterface::startDb(CCharacter * owner)
+{
+	_Owner = owner;
+	_DbReady = true;
+	updateDb();
+}
+
+//----------------------------------------------------------------------------
+void CPlayerRoomInterface::updateDb()
+{
+	if (!_DbReady || _Owner == NULL)
+		return;
+
+	std::vector<uint8> keys;
+	getApartmentKeys(keys);
+	_Owner->setRoomViewDb(keys, getViewedKey(), isViewedApartmentUsable());
 }
 
 //----------------------------------------------------------------------------
@@ -260,6 +368,8 @@ void CPlayerRoomInterface::init(CCharacter * owner, CBuildingPhysicalPlayer * bu
 			old->Building->onPlayerDeletion(owner->getId());
 
 		old->clear();
+		if (_Inside == old)
+			_Inside = NULL;
 		if (_Active == old)
 		{
 			if (_View != NULL)
@@ -339,11 +449,18 @@ bool CPlayerRoomInterface::canUseInventory(const CCharacter * owner, const CChar
 	if (room->getPlayer() != user->getId())
 		return false;
 
-	// the storage used is the one of the apartment the user is in
+	// the user must be inside one of his apartments...
 	const CBuildingPhysicalPlayer * building = dynamic_cast<const CBuildingPhysicalPlayer *>(room->getBuilding());
 	if (building == NULL || !hasBuilding(building))
 		return false;
-	activateBuilding(building);
+
+	// ...and it must be the one whose storage the client views: the client indexes the items by the slots of the viewed
+	// storage, so the apartment is never switched here (a user inside A while viewing B cannot touch either)
+	if (_Active == NULL || _Active->Building != building)
+	{
+		nldebug("<BUILDING> character %s is inside an apartment that is not the one he views, room inventory refused", user->getId().toString().c_str());
+		return false;
+	}
 
 	return true;
 }

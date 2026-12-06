@@ -440,6 +440,19 @@
         <leaf name="INFO_VERSION"         type="I8" />
       </branch>
     </branch>
+    <!-- Classic+: the apartments (one per continent) of the character. The ROOM inventory above shows the storage of one
+         of them: the one the character is in, or the one he chose to look at (ITEM:VIEW_ROOM). -->
+    <branch name="ROOM_VIEW">
+      <leaf name="VIEWED" type="I8" /> <!-- key of the apartment shown in ROOM (the continent), 255 if none -->
+      <leaf name="USABLE" type="I1" /> <!-- 1 if the character is inside the apartment shown in ROOM: its items can be moved and used -->
+      <leaf name="NEXT_PRICE" type="I64" /> <!-- price in dappers of the apartment sold by the building vendor the player talks to (tiered: depends on the apartments he owns), 0 if none -->
+      <branch name="APARTMENT">
+        <branch name="" count="8">
+          <leaf name="PRESENT" type="I1" />
+          <leaf name="KEY" type="I8" /> <!-- the continent of the apartment (TContinent), sent back in ITEM:VIEW_ROOM -->
+        </branch>
+      </branch>
+    </branch>
     <leaf name="MONEY"      type="I64" />
     <!-- Synchronisation COUNTER. Should be at END of an atomic branch!!! but still works fine without atomic -->
     <leaf name="COUNTER"    type="I4" />

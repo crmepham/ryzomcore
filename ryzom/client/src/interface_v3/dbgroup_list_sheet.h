@@ -201,6 +201,10 @@ protected:
 	NLMISC::CCDBNodeLeaf				*_AnimalStatus;
 	sint32						_CacheAnimalStatus;
 
+	// For the room only: all the items are grayed while this leaf is 0 (the player is not inside the apartment shown)
+	NLMISC::CCDBNodeLeaf				*_UsableStatus;
+	sint32						_CacheUsableStatus;
+
 	// For sectionnable purpose
 	std::vector<uint>			_SectionYItems;
 

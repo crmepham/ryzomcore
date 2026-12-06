@@ -36,6 +36,7 @@
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
 #include "player_manager/character.h"
+#include "player_manager/player_room.h"
 #include "player_manager/teleporter_manager.h"
 #include "entity_manager/entity_callbacks.h"
 #include "phrase_manager/phrase_manager_callbacks.h"
@@ -417,6 +418,10 @@ void cbClientItemLock(NLNET::CMessage &msgin, const std::string &serviceName, NL
 	// the client offers no lock in the guild inventory: the lock is the owner's, and guild items are the guild's
 	DROP_IF(inventory == INVENTORIES::guild, "Character " << eid.toString() << " tried to lock an item of the guild inventory", return);
 
+	// the lock of an item of the room can be changed only where its items can be used
+	if (inventory == INVENTORIES::player_room && !character->isInventoryWithinReach(inventory, "cbClientItemLock"))
+		return;
+
 	CInventoryPtr invent = character->getInventory(inventory);
 	DROP_IF(invent == NULL, "Character " << eid.toString() << " has no inventory " << (uint)inventory, return);
 	DROP_IF(slot >= invent->getSlotCount(), "Invalid slot specified", return);
@@ -424,6 +429,34 @@ void cbClientItemLock(NLNET::CMessage &msgin, const std::string &serviceName, NL
 	DROP_IF(item == NULL, "Item does not exist", return);
 
 	item->setLockedByOwner(lock);
+}
+
+// Classic+: the client wants the ROOM inventory to show one of its apartments (the key is the continent of the apartment).
+// Only the view changes: the items of an apartment can be used only by a character inside it, whatever it views.
+void cbClientItemViewRoom( CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientItemViewRoom);
+
+	CEntityId user;
+	uint8 key;
+	msgin.serial(user);
+	msgin.serial(key);
+
+	CCharacter *character = PlayerManager.getChar( user );
+	if (character == NULL)
+	{
+		nlwarning("<cbClientItemViewRoom> Invalid player Id %s", user.toString().c_str() );
+		return;
+	}
+	// check character is ready
+	if (!character->getEnterFlag())
+	{
+		nlwarning("<cbClientItemViewRoom> player Id %s not yet ready", user.toString().c_str() );
+		return;
+	}
+
+	if (!character->getRoomInterface().viewApartment(key))
+		nldebug("<cbClientItemViewRoom> player %s cannot view apartment %u now, ignored", user.toString().c_str(), (uint)key);
 }
 
 /// returns 0 on success, anything else is error:
@@ -3639,6 +3672,7 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:ITEM:STOP_USE_XP_CAT",		cbClientItemStopUseXpCat },
 	{ "CLIENT:ITEM:LOCK",                   cbClientItemLock },
 	{ "CLIENT:ITEM:WRITE",                  cbClientItemWrite },
+	{ "CLIENT:ITEM:VIEW_ROOM",              cbClientItemViewRoom },
 
 
 	{ "CLIENT:ITEM_INFO:GET",				cbClientItemInfos },

@@ -391,7 +391,7 @@ uint64 CBotChatPageTrade::getCurrItemPrice(bool mulByFame) const
 			if (pIS != nullptr)
 			{
 				if (pIS->Family == ITEMFAMILY::GUILD_OPTION)
-					return pIS->GuildOption.MoneyCost;
+					return getGuildOptionMoneyCost(pIS);
 			}
 		}
 		if ((_BuyMean == GuildMoneyGuildXP) || (_BuyMean == GuildMoney))

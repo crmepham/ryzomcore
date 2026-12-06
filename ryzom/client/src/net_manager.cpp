@@ -3029,6 +3029,10 @@ void updateInventoryFromStream (NLMISC::CBitMemStream &impulse, const CInventory
 					}
 				}
 			}
+
+			// the ROOM inventory shows one of the apartments: its snapshots must know when the server wrote the slots
+			if (invBranchStr == "INVENTORY:ROOM")
+				CInventoryManager::getInstance()->onRoomInventoryUpdated();
 		}
 
 		CInventoryManager::getInstance()->sortBag();
@@ -3053,6 +3057,8 @@ void impulseUpdateInventory (NLMISC::CBitMemStream &impulse)
 void impulseInitInventory (NLMISC::CBitMemStream &impulse)
 {
 	sint32 p = impulse.getPos();
+	// a new database: the snapshots of the apartments of the previous one are void
+	CInventoryManager::getInstance()->clearRoomViewCache();
 	impulseUpdateInventory( impulse );
 	IngameDbMngr.setInitPacketReceived();
 	nlinfo( "DB_INIT:INV done (%u bytes)", impulse.getPos()-p );

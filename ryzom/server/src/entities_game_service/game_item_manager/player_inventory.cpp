@@ -706,6 +706,32 @@ void CInventoryBase::forceViewUpdateOfSlot(uint32 slot)
 }
 
 // ****************************************************************************
+void CInventoryBase::forceViewUpdateOfSlots(uint32 slotEnd)
+{
+	const uint32 end = std::min(slotEnd, (uint32)_Items.size());
+	for (uint32 i = 0; i < end; ++i)
+	{
+		TViewCont::iterator first(_InventoryViews.begin()), last(_InventoryViews.end());
+		for ( ; first != last; ++first)
+		{
+			CInventoryViewPtr view = *first;
+			view->forceSlotUpdate(i);
+		}
+	}
+}
+
+// ****************************************************************************
+uint32 CInventoryBase::getUsedSlotEnd() const
+{
+	for (uint32 i = (uint32)_Items.size(); i > 0; --i)
+	{
+		if (_Items[i-1] != NULL)
+			return i;
+	}
+	return 0;
+}
+
+// ****************************************************************************
 void CInventoryBase::forceViewUpdateOfInventory(bool skipEmptySlots)
 {
 	for (uint i = 0; i < _Items.size(); i++)

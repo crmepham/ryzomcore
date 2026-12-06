@@ -50,6 +50,7 @@
 #include "game_share/slot_equipment.h"
 #include "game_share/entity_types.h"
 #include "game_share/animal_status.h"
+#include "game_share/continent.h"
 #include "game_share/outpost.h"
 
 #include "skill_manager.h"
@@ -813,6 +814,55 @@ static DECLARE_INTERFACE_USER_FCT(getAnimalInventoryStateText)
 	return true;
 }
 REGISTER_INTERFACE_USER_FCT("getAnimalInventoryStateText", getAnimalInventoryStateText)
+
+// ***************************************************************************
+// The name of an apartment of the room inventory tabs, from its key (SERVER:INVENTORY:ROOM_VIEW:APARTMENT:n:KEY, the continent)
+static DECLARE_INTERFACE_USER_FCT(getRoomApartmentText)
+{
+	if (args.size() != 1)
+	{
+		nlwarning("<getRoomApartmentText> Expecting 1 args.");
+		return false;
+	}
+
+	// an apartment is named after the biome of its continent
+	switch ((CONTINENT::TContinent)args[0].getInteger())
+	{
+	case CONTINENT::FYROS:
+	case CONTINENT::FYROS_ISLAND:
+	case CONTINENT::FYROS_NEWBIE:
+	case CONTINENT::R2_DESERT:
+		result.setString("uiRoomDesert");
+		break;
+	case CONTINENT::MATIS:
+	case CONTINENT::MATIS_ISLAND:
+	case CONTINENT::MATIS_NEWBIE:
+	case CONTINENT::R2_FOREST:
+		result.setString("uiRoomForest");
+		break;
+	case CONTINENT::TRYKER:
+	case CONTINENT::TRYKER_ISLAND:
+	case CONTINENT::TRYKER_NEWBIE:
+	case CONTINENT::R2_LAKES:
+		result.setString("uiRoomLakes");
+		break;
+	case CONTINENT::ZORAI:
+	case CONTINENT::ZORAI_ISLAND:
+	case CONTINENT::ZORAI_NEWBIE:
+	case CONTINENT::R2_JUNGLE:
+		result.setString("uiRoomJungle");
+		break;
+	case CONTINENT::R2_ROOTS:
+		result.setString("uiRoomRoots");
+		break;
+	default:
+		result.setString("uitabInvRoom");
+		break;
+	}
+
+	return true;
+}
+REGISTER_INTERFACE_USER_FCT("getRoomApartmentText", getRoomApartmentText)
 
 // ***************************************************************************
 static DECLARE_INTERFACE_USER_FCT(isAnimalStatusPresent)

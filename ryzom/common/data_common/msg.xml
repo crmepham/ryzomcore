@@ -193,6 +193,7 @@
     <leaf name="STOP_USE_XP_CAT" sendto="EGS" format="b" description="client wants to stop using xp catalyser" />
     <leaf name="LOCK" sendto="EGS" format="u8 u16 b" description="lock or unlock an item. inventory, slot, lock" />
     <leaf name="WRITE" sendto="EGS" format="u8 u16 s" description="write a crafter's message. inventory, slot, text" />
+    <leaf name="VIEW_ROOM" sendto="EGS" format="u8" description="Classic+: the client wants the ROOM inventory to show one of its apartments, whatever the place (apartment key = SERVER:INVENTORY:ROOM_VIEW:APARTMENT:n:KEY, the continent)" />
   </branch>
   <branch name="TP">
     <leaf name="RESPAWN" sendto="EGS" format="" description="teleport the player to his respawn point" />

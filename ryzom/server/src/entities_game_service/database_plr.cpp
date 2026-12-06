@@ -1366,6 +1366,10 @@ void CBankAccessor_PLR::TINVENTORY::init(ICDBStructNode *parent)
 	nlassert(node != NULL);
 	_ROOM.init(node);
 	
+	node  = parent->getNode( ICDBStructNode::CTextId("ROOM_VIEW"), false );
+	nlassert(node != NULL);
+	_ROOM_VIEW.init(node);
+	
 }
 
 
@@ -1689,6 +1693,79 @@ void CBankAccessor_PLR::TINVENTORY::TROOM::init(ICDBStructNode *parent)
 	node  = parent->getNode( ICDBStructNode::CTextId("MONEY"), false );
 	nlassert(node != NULL);
 	_MONEY = node;
+	
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TINVENTORY::TROOM_VIEW::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("VIEWED"), false );
+	nlassert(node != NULL);
+	_VIEWED = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("USABLE"), false );
+	nlassert(node != NULL);
+	_USABLE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("NEXT_PRICE"), false );
+	nlassert(node != NULL);
+	_NEXT_PRICE = node;
+	
+
+	// branch init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("APARTMENT"), false );
+	nlassert(node != NULL);
+	_APARTMENT.init(node);
+	
+}
+
+
+void CBankAccessor_PLR::TINVENTORY::TROOM_VIEW::TAPARTMENT::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+
+	// branch init
+	
+	for (uint i=0; i<8; ++i)
+	{
+		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
+		nlassert(node != NULL);
+		_Array[i].init(node, i);
+	}
+	
+}
+
+
+void CBankAccessor_PLR::TINVENTORY::TROOM_VIEW::TAPARTMENT::TArray::init(ICDBStructNode *parent, uint index)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("PRESENT"), false );
+	nlassert(node != NULL);
+	_PRESENT = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("KEY"), false );
+	nlassert(node != NULL);
+	_KEY = node;
 	
 
 	// branch init

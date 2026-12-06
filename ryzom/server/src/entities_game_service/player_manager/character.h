@@ -2205,6 +2205,12 @@ public:
 	/// return the player room of this user
 	CPlayerRoomInterface	&getRoomInterface();
 
+	/// write the apartments of the player (keys, as many as there are), the key of the one the ROOM inventory shows and
+	/// whether it can be used (the player is inside it) in the client database. Called by the room interface only.
+	void setRoomViewDb(const std::vector<uint8> &apartmentKeys, uint8 viewedKey, bool usable);
+	/// Classic+: tell the client the price of the apartment sold by the building vendor he talks to (0 if none)
+	void setRoomNextPriceDb(uint64 price);
+
 	EGSPD::CFameContainerPD &getPlayerFamesContainer();
 
 	bool checkCharacterStillValide( const char * msgError);

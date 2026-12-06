@@ -28,8 +28,10 @@ class CBuildingPhysicalPlayer;
 /**
  * A player room interface.
  * A character can own one apartment per continent (biome). Each apartment has its own storage, but the
- * client only knows one ROOM inventory: it is bound to the storage of the apartment the player is in
- * (the "active" apartment).
+ * client only knows one ROOM inventory: it is bound to the storage of one apartment (the "active" one, the
+ * one the client views). Entering an apartment makes it the active one, and the client can ask to view another
+ * one at any time (viewApartment()). The items of the active apartment can be moved or used only while the
+ * player is inside that very apartment (canUseInventory()).
  * \author Nicolas Brigand
  * \author Nevrax France
  * \date 2004
@@ -60,6 +62,12 @@ public:
 	/// return the continent (biome) where a player building is, used as key of the apartments
 	static CONTINENT::TContinent getBuildingContinent(const CBuildingPhysicalPlayer * building);
 
+	/// Classic+ tiered prices: the price in dappers of buying an apartment in this building. The first apartment costs
+	/// basePrice (the price of the sheet), the n-th one (n = apartments owned after the purchase, n >= 2) costs
+	/// (n-1) * ApartmentExtraPriceStep. Replacing the apartment of the continent of the building is not a new apartment:
+	/// it costs basePrice. Call it BEFORE init(), which changes the apartments.
+	uint64 getPurchasePrice(const CBuildingPhysicalPlayer * building, uint64 basePrice) const;
+
 	/// return the building of the apartment of the given continent (NULL if none)
 	const CBuildingPhysicalPlayer * getBuilding(CONTINENT::TContinent continent) const;
 
@@ -76,16 +84,41 @@ public:
 	/// Replaces the apartment of the same continent (if any), keeps the apartments of the other continents
 	void init(CCharacter * owner, CBuildingPhysicalPlayer * building);
 
-	/// bind the client ROOM inventory to the storage of the apartment in this building (if the owner has one there)
-	void activateBuilding(const CBuildingPhysicalPlayer * building);
+	/// the owner enters his apartment in this building: bind the client ROOM inventory to its storage (if the owner has
+	/// one there), and the items of the ROOM inventory can be used from now on
+	void enterBuilding(const CBuildingPhysicalPlayer * building);
+
+	/// the owner leaves his apartment in this building: its items stay visible in the ROOM inventory, but can no longer be used
+	void leaveBuilding(const CBuildingPhysicalPlayer * building);
+
+	/// the client wants to see the storage of the apartment of this key (the continent, see getApartmentKeys()), wherever
+	/// the player is. Return false if the player has no such apartment, or if the request is too frequent.
+	bool viewApartment(uint key);
+
+	/// the keys of the apartments of the player, as the client knows them
+	void getApartmentKeys(std::vector<uint8> & keys) const;
+
+	/// the key of the apartment the client views (NoApartment if none)
+	uint8 getViewedKey() const;
+
+	/// return true if the player is inside the apartment the client views (the items of the ROOM inventory are usable)
+	bool isViewedApartmentUsable() const { return _Active != NULL && _Active == _Inside; }
+
+	/// the database of the owner exists: the apartment databases can be written from now on, write them (also tells the
+	/// client that there is no apartment, if so)
+	void startDb(CCharacter * owner);
+
+	/// the key sent to the client when no apartment is viewed
+	enum { NoApartment = 255 };
 
 	/// return true if char is allowed in the building
 	bool isAllowedInBuilding(const CCharacter * owner, const CCharacter * user);
 
-	/// return true if user can use inventory (also selects the storage of the apartment the user is in)
+	/// return true if user can use the ROOM inventory: he is inside his own apartment, and the client views this
+	/// very apartment (the storage is never changed here: a player inside an apartment he does not view cannot touch it)
 	bool canUseInventory(const CCharacter * owner, const CCharacter * user);
 
-	/// return the active room inventory (the one of the apartment the player is in, or was last in)
+	/// return the active room inventory (the one the client views)
 	CInventoryPtr getInventory() const
 	{
 		if (_Active == NULL)
@@ -130,11 +163,26 @@ private:
 	/// bind the client view to the inventory of the given apartment and resend it to the client
 	void activate(CPlayerRoomData * data);
 
+	/// write the apartment list, the viewed apartment and its usability in the database of the client
+	void updateDb();
+
 	/// the apartments by continent
 	std::map<CONTINENT::TContinent, CPlayerRoomData *> _Rooms;
 
 	/// the apartment whose inventory is seen by the client (NULL if no apartment)
 	CPlayerRoomData * _Active;
+
+	/// the apartment the owner is inside (NULL if he is in none)
+	CPlayerRoomData * _Inside;
+
+	/// the owner of the apartments, whose database is written (set when an apartment is added)
+	CCharacter * _Owner;
+
+	/// true once the database of the owner exists
+	bool _DbReady;
+
+	/// the game cycle of the last change of the viewed apartment asked by the client
+	uint32 _LastViewCycle;
 
 	/// the unique client view of the ROOM inventory
 	CInventoryViewPtr _View;

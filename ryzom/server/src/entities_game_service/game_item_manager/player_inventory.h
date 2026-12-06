@@ -178,6 +178,12 @@ public:
 	/// \param skipEmptySlots if true empty slots are not updated
 	void forceViewUpdateOfInventory(bool skipEmptySlots = false);
 
+	/// Force an update of the slots [0, slotEnd) for all views associated to the inventory (empty slots included)
+	void forceViewUpdateOfSlots(uint32 slotEnd);
+
+	/// One past the last slot holding an item (0 when the inventory is empty)
+	uint32 getUsedSlotEnd() const;
+
 	//@{
 	//@name Test inventory operation
 	/// test if we can stack an item on an existing one

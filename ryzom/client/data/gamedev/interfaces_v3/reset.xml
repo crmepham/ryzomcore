@@ -267,7 +267,7 @@
 	<action handler="reset_variables" params="entry=UI:SAVE:CHAT:SHOW_ONLINE_OFFLINE_NOTIFICATIONS_CB" />
 
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:SORT_TYPE|value=0" />
-	<action handler="set" params="dblink=UI:SAVE:INV_BAG:ICON_LIST|value=0" />
+	<action handler="set" params="dblink=UI:SAVE:INV_BAG:ICON_LIST|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_TOOL|value=1" />
@@ -306,7 +306,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_TP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:SORT_TYPE|value=1" />
-	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:ICON_LIST|value=0" />
+	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:ICON_LIST|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_TOOL|value=1" />
@@ -314,7 +314,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_TP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:SORT_TYPE|value=1" />
-	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:ICON_LIST|value=0" />
+	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:ICON_LIST|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_TOOL|value=1" />

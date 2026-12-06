@@ -482,6 +482,11 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 	//
 	_LuaLoadMapEntered = false;
 	m_SearchTargetMap = nullptr;
+	m_AutoMap = nullptr;
+	m_AutoCandidate = nullptr;
+	m_AutoCandidateSince = 0;
+	m_AutoContinent = nullptr;
+	m_AutoSyncPending = true;
 }
 
 //============================================================================================================
@@ -2052,6 +2057,7 @@ void CGroupMap::setActive(bool active)
 	CInterfaceGroup::setActive(active);
 	if (visible)
 	{
+		m_AutoSyncPending = true; // opening the map shows the map the player is in, without delay
 		checkCoords();
 	}
 }
@@ -2907,6 +2913,88 @@ void CGroupMap::updatePlayerPos()
 					break;
 				}
 			}
+		}
+		if (_MapMode == MapMode_Normal && !_IsIsland)
+			followPlayerMap(pos);
+	}
+}
+
+//============================================================================================================
+// Switch between the maps of the continent (region map, city maps) as the player leaves or enters them.
+// The best map is the smallest map of the player's continent whose bounds contain the player. The window only
+// follows while it still shows the map chosen last (m_AutoMap): when the user browsed to another map, or a search
+// result opened one, it stays there until the window is reopened or the continent changes.
+void CGroupMap::followPlayerMap(const NLMISC::CVector &pos)
+{
+	if (_WorldSheet == nullptr) return;
+	CContinent *cont = ContinentMngr.cur();
+	if (cont == nullptr) return;
+
+	const float hysteresis = 2.f; // m a map is still kept outside its bounds
+	auto area = [](const SMap &m) { return fabsf(m.MaxX - m.MinX) * fabsf(m.MaxY - m.MinY); };
+	auto contains = [&](const SMap &m, float margin)
+	{
+		return pos.x >= std::min(m.MinX, m.MaxX) - margin && pos.x <= std::max(m.MinX, m.MaxX) + margin
+			&& pos.y >= std::min(m.MinY, m.MaxY) - margin && pos.y <= std::max(m.MinY, m.MaxY) + margin;
+	};
+
+	SMap *best = nullptr;
+	for (uint i = 0; i < _WorldSheet->Maps.size(); ++i)
+	{
+		SMap &m = _WorldSheet->Maps[i];
+		if (m.ContinentName.empty() || ContinentMngr.get(m.ContinentName) != cont) continue;
+		if (!contains(m, 0.f)) continue;
+		if (best == nullptr || area(m) < area(*best)) best = &m;
+	}
+	if (best == nullptr) return; // outside every map of the continent: keep the current one
+
+	// leaving a map: stay on it until the player is clearly outside
+	if (m_AutoMap != nullptr && m_AutoMap != best && m_AutoMap->ContinentName == best->ContinentName
+		&& area(*m_AutoMap) < area(*best) && contains(*m_AutoMap, hysteresis))
+		best = m_AutoMap;
+
+	bool follow = (m_AutoMap == nullptr) || (_CurMap == m_AutoMap) || (_CurMap == nullptr) || (cont != m_AutoContinent);
+	if (cont != m_AutoContinent)
+	{
+		m_AutoContinent = cont;
+		m_AutoSyncPending = true;
+	}
+
+	if (_CurMap == best)
+	{
+		m_AutoMap = best;
+		m_AutoCandidate = nullptr;
+		m_AutoSyncPending = false;
+		return;
+	}
+	if (!follow)
+	{
+		m_AutoCandidate = nullptr;
+		m_AutoSyncPending = false;
+		return;
+	}
+
+	// the new map must stay the best one for a moment, so walking along a border does not flicker
+	NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	if (m_AutoCandidate != best)
+	{
+		m_AutoCandidate = best;
+		m_AutoCandidateSince = now;
+	}
+	if (m_AutoSyncPending || now - m_AutoCandidateSince >= 500)
+	{
+		m_AutoSyncPending = false;
+		m_AutoCandidate = nullptr;
+		m_AutoMap = best;
+		// the zoom of the map left is kept, and the one the player had on the new map is put back (setMap fits it)
+		if (_CurMap != nullptr)
+			m_AutoMapScale[_CurMap->Name] = _UserScale;
+		setMap(best);
+		std::map<std::string, float>::const_iterator it = m_AutoMapScale.find(best->Name);
+		if (it != m_AutoMapScale.end())
+		{
+			setScale(it->second);
+			centerOnPlayer();
 		}
 	}
 }

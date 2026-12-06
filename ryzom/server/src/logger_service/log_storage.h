@@ -132,7 +132,15 @@ public:
 
 	static std::string getLogRoot()
 	{
-		return NLNET::IService::getInstance()->SaveFilesDirectory.toString()+"/logs";
+		// Several logger services can share one save directory (a shard unifier runs a master and a slave). Each one
+		// keeps its files in a folder of its own, named after its AES alias: the hourly pass deletes every minutely file
+		// of its folder, which in a shared folder were the other logger's too (lost logs, and the file the other one was
+		// writing at that moment, which made it throw and stop).
+		std::string root = NLNET::IService::getInstance()->SaveFilesDirectory.toString()+"/logs";
+		NLMISC::CConfigFile::CVar *alias = NLNET::IService::getInstance()->ConfigFile.getVarPtr("AESAliasName");
+		if (alias != NULL && !alias->asString().empty())
+			root += "/" + alias->asString();
+		return root;
 	}
 
 	const LGS::TLogDefinition &getLogDef(const std::string &logName)
