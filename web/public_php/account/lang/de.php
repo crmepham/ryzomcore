@@ -246,6 +246,8 @@ return array(
 	'settings.email_updated' => 'E-Mail-Adresse erfolgreich geändert.',
 	'settings.password_incorrect' => 'Das Passwort ist falsch.',
 	'settings.update_failed' => 'Die Änderung ist fehlgeschlagen. Bitte versuche es später erneut.',
+	'settings.language' => 'Sprache',
+	'settings.language_help' => 'Die Sprache dieser Seiten.',
 	'settings.change_password' => 'Passwort ändern',
 	'settings.current_password' => 'Aktuelles Passwort',
 	'settings.new_password' => 'Neues Passwort',

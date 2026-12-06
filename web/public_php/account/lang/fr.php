@@ -246,6 +246,8 @@ return array(
 	'settings.email_updated' => 'Adresse e-mail mise à jour.',
 	'settings.password_incorrect' => 'Le mot de passe est incorrect.',
 	'settings.update_failed' => 'La mise à jour a échoué. Veuillez réessayer plus tard.',
+	'settings.language' => 'Langue',
+	'settings.language_help' => 'La langue de ces pages.',
 	'settings.change_password' => 'Changer le mot de passe',
 	'settings.current_password' => 'Mot de passe actuel',
 	'settings.new_password' => 'Nouveau mot de passe',

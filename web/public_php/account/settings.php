@@ -154,6 +154,12 @@ ob_start();
 			</form>
 		</div>
 	</div>
+
+	<div class="card settings-language">
+		<h2><?php echo th('settings.language'); ?></h2>
+		<p style="color:#8899a6; font-size:0.85rem; margin-bottom:1rem;"><?php echo th('settings.language_help'); ?></p>
+		<?php echo accountLanguageSwitcher('settings'); ?>
+	</div>
 </div>
 <?php
 $content = ob_get_clean();

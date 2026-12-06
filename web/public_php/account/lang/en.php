@@ -260,6 +260,8 @@ return array(
 	'settings.email_updated' => 'Email updated successfully.',
 	'settings.password_incorrect' => 'Password is incorrect.',
 	'settings.update_failed' => 'Update failed. Please try again later.',
+	'settings.language' => 'Language',
+	'settings.language_help' => 'The language of these pages.',
 	'settings.change_password' => 'Change Password',
 	'settings.current_password' => 'Current Password',
 	'settings.new_password' => 'New Password',

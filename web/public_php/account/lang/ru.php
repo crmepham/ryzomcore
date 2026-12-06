@@ -247,6 +247,8 @@ return array(
 	'settings.email_updated' => 'Адрес эл. почты успешно изменён.',
 	'settings.password_incorrect' => 'Пароль неверен.',
 	'settings.update_failed' => 'Не удалось сохранить изменения. Повторите попытку позже.',
+	'settings.language' => 'Язык',
+	'settings.language_help' => 'Язык этих страниц.',
 	'settings.change_password' => 'Смена пароля',
 	'settings.current_password' => 'Текущий пароль',
 	'settings.new_password' => 'Новый пароль',

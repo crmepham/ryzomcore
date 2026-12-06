@@ -276,6 +276,7 @@ table tr:last-child td { border-bottom: none; }
 .langs a.active { color: #ecf0f1; background: #253545; }
 .langs-bar { display: flex; justify-content: flex-end; padding: 0.75rem 1.5rem 0; }
 .langs-bar .langs { margin: 0; }
+.settings-language .langs { margin: 0; }
 </style>
 <?php if ($themeCss !== ''): ?>
 <link rel="stylesheet" href="<?php echo h($themeCss); ?>">
@@ -291,7 +292,6 @@ table tr:last-child td { border-bottom: none; }
 	<span class="brand"><?php echo h($siteName); ?></span>
 <?php endif; ?>
 	<?php echo $navItems; ?>
-	<?php echo accountLanguageSwitcher($currentPage); ?>
 </nav>
 <?php else: ?>
 <div class="langs-bar"><?php echo accountLanguageSwitcher($currentPage); ?></div>

@@ -246,6 +246,8 @@ return array(
 	'settings.email_updated' => 'Correo electrónico actualizado correctamente.',
 	'settings.password_incorrect' => 'La contraseña es incorrecta.',
 	'settings.update_failed' => 'La actualización ha fallado. Inténtalo de nuevo más tarde.',
+	'settings.language' => 'Idioma',
+	'settings.language_help' => 'El idioma de estas páginas.',
 	'settings.change_password' => 'Cambiar contraseña',
 	'settings.current_password' => 'Contraseña actual',
 	'settings.new_password' => 'Nueva contraseña',
