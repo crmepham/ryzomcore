@@ -554,11 +554,16 @@ void COperationDialog::extractDownloadedData()
 	dest += "/Ryzom.app/Contents/Resources";
 #endif
 
+	QString archive = config->getInstallationDirectory() + "/" + server.dataDownloadFilename;
+
 	CFilesExtractor extractor(this);
-	extractor.setSourceFile(config->getInstallationDirectory() + "/" + server.dataDownloadFilename);
+	extractor.setSourceFile(archive);
 	extractor.setDestinationDirectory(dest);
 
 	if (!extractor.exec()) return;
+
+	// the data are installed, the archive is no longer needed (it is only kept while extracting, to resume it)
+	if (!QFile::remove(archive)) qWarning() << "Unable to delete" << archive;
 
 	emit operationDone();
 }
@@ -584,11 +589,16 @@ void COperationDialog::extractDownloadedClient()
 
 	QString destinationDirectory = server.getDirectory();
 
+	QString archive = config->getInstallationDirectory() + "/" + config->expandVariables(server.clientDownloadFilename);
+
 	CFilesExtractor extractor(this);
-	extractor.setSourceFile(config->getInstallationDirectory() + "/" + config->expandVariables(server.clientDownloadFilename));
+	extractor.setSourceFile(archive);
 	extractor.setDestinationDirectory(destinationDirectory);
 
 	if (!extractor.exec()) return;
+
+	// the client is installed, the archive is no longer needed
+	if (!QFile::remove(archive)) qWarning() << "Unable to delete" << archive;
 
 	launchUpgradeScript(destinationDirectory, server.clientFilename);
 
