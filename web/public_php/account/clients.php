@@ -9,7 +9,7 @@
 if (!defined('NEL_ACCOUNT_TOOL'))
 	exit;
 
-$pageTitle = 'Clients';
+$pageTitle = t('page.clients');
 
 /**
  * The installer path of the setting when it is usable as one, else ''.
@@ -34,14 +34,14 @@ function clientsInstallerPath($value)
  */
 function clientsFormatSize($bytes)
 {
-	$units = array('bytes', 'KB', 'MB', 'GB');
+	$units = array('bytes', 'kb', 'mb', 'gb');
 	$i = 0;
 	$size = (float)$bytes;
 	while ($size >= 1024 && $i < count($units) - 1) {
 		$size /= 1024;
 		++$i;
 	}
-	return ($i === 0 ? (string)(int)$size : number_format($size, 1)) . ' ' . $units[$i];
+	return ($i === 0 ? (string)(int)$size : number_format($size, 1, t('num.decimal'), t('num.thousands'))) . ' ' . t('size.' . $units[$i]);
 }
 
 /**
@@ -83,7 +83,7 @@ if ($windowsPath !== '') {
 	if (!$readable || $size === false) {
 		// the detail (with the path) is for the log, not the visitor
 		error_log('Account tool clients page: installer file is missing or unreadable: ' . $windowsPath);
-		$error = 'The Windows client is not available right now. Please try again later.';
+		$error = t('clients.unavailable');
 	} else {
 		$clients['windows'] = array(
 			'name' => $windowsLabel,
@@ -101,7 +101,7 @@ if (isset($_GET['download']) && $_GET['download'] === 'windows' && $_SERVER['REQ
 	$fh = @fopen($file, 'rb');
 	if ($fh === false) {
 		error_log('Account tool clients page: cannot open installer file: ' . $file);
-		$error = 'The Windows client is not available right now. Please try again later.';
+		$error = t('clients.unavailable');
 	} else {
 		// let the session go: a long download must not block other requests
 		session_write_close();
@@ -141,32 +141,32 @@ ob_start();
 		<div class="card client-card client-<?php echo h($key); ?>">
 			<h2><?php echo h($client['name']); ?></h2>
 			<p>
-				Installer: <?php echo h(clientsFormatSize($client['size'])); ?>
+				<?php echo th('clients.installer', array('size' => clientsFormatSize($client['size']))); ?>
 				<?php if ($client['mtime']): ?>
-					&middot; Updated: <?php echo h(date('j F Y', $client['mtime'])); ?>
+					&middot; <?php echo th('clients.updated', array('date' => accountLangDate($client['mtime']))); ?>
 				<?php endif; ?>
 			</p>
 			<?php if (isset($client['install']) || isset($client['download'])): ?>
 				<p>
 					<?php if (isset($client['install'])): ?>
-						Installed size: <?php echo h(clientsFormatSize($client['install'])); ?>
+						<?php echo th('clients.installed_size', array('size' => clientsFormatSize($client['install']))); ?>
 					<?php endif; ?>
 					<?php if (isset($client['install']) && isset($client['download'])): ?>&middot;<?php endif; ?>
 					<?php if (isset($client['download'])): ?>
-						Total download: <?php echo h(clientsFormatSize($client['download'])); ?>
+						<?php echo th('clients.total_download', array('size' => clientsFormatSize($client['download']))); ?>
 					<?php endif; ?>
 				</p>
 			<?php endif; ?>
 			<p style="font-size:0.85rem; color:#8899a6; margin:0.75rem 0 1rem;">
-				Run the installer after downloading it. It downloads the game data for you.
+				<?php echo th('clients.run_installer'); ?>
 			</p>
-			<a class="btn btn-primary" style="width:auto;" href="index.php?page=clients&amp;download=<?php echo h($key); ?>">Download</a>
+			<a class="btn btn-primary" style="width:auto;" href="index.php?page=clients&amp;download=<?php echo h($key); ?>"><?php echo th('clients.download'); ?></a>
 		</div>
 	<?php endforeach; ?>
 
 	<?php if (empty($clients) && !$error): ?>
 		<div class="card">
-			<p>No client downloads are available yet.</p>
+			<p><?php echo th('clients.none'); ?></p>
 		</div>
 	<?php endif; ?>
 </div>

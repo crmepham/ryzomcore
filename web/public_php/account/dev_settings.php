@@ -7,7 +7,7 @@
 if (!defined('NEL_ACCOUNT_TOOL'))
 	exit;
 
-$pageTitle = 'Settings (Dev)';
+$pageTitle = t('page.dev_settings');
 $uid = $_SESSION['account_uid'];
 
 $settings = array();

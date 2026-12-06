@@ -20,7 +20,7 @@
 if (!defined('NEL_ACCOUNT_TOOL'))
 	exit;
 
-$pageTitle = 'Admin';
+$pageTitle = t('page.admin');
 $uid = $_SESSION['account_uid'];
 $myPrivilege = isset($_SESSION['account_privilege']) ? $_SESSION['account_privilege'] : '';
 $myRank = highestPrivRank($myPrivilege);

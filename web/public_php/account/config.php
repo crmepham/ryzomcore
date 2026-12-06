@@ -888,7 +888,7 @@ function inviteCreate($db, $uid)
 	$stmt->execute(array(':hash' => hash('sha256', $token), ':uid' => (int)$uid, ':now' => $now,
 		':exp' => $now + inviteDaysSetting() * 86400, ':uid2' => (int)$uid, ':now2' => $now, ':lim' => $limit));
 	if ($stmt->rowCount() !== 1) {
-		return array('', 'You have no invites left.');
+		return array('', t('home.no_invites_left'));
 	}
 	return array($token, '');
 }
