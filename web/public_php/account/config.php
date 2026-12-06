@@ -793,4 +793,131 @@ function csrfValidate()
 	return hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']);
 }
 
+/*
+ * Player invite links (tables invite and invite_extra, nel_00010.sql).
+ *
+ * A slot of the inviter is taken by an invite that is used or still pending
+ * (not expired, not withdrawn). The limit is the invite_limit setting plus
+ * what staff granted the account in invite_extra. Only the sha256 of the
+ * token is stored. The user table is MyISAM, so an invite is claimed with one
+ * conditional UPDATE before the account is created and given back if the
+ * creation fails.
+ */
+
+function inviteLimitSetting()
+{
+	$v = getSetting('invite_limit', '3');
+	return ctype_digit((string)$v) ? min((int)$v, 1000) : 3;
+}
+
+function inviteDaysSetting()
+{
+	$v = getSetting('invite_days', '7');
+	return (ctype_digit((string)$v) && (int)$v >= 1) ? min((int)$v, 365) : 7;
+}
+
+function inviteLimitFor($db, $uid)
+{
+	$stmt = $db->prepare('SELECT extra FROM invite_extra WHERE uid = :uid');
+	$stmt->execute(array(':uid' => (int)$uid));
+	$extra = $stmt->fetchColumn();
+	return inviteLimitSetting() + ($extra === false ? 0 : (int)$extra);
+}
+
+function inviteSlotsUsed($db, $uid)
+{
+	$stmt = $db->prepare('SELECT COUNT(*) FROM invite WHERE inviter_uid = :uid
+		AND (used_by_uid IS NOT NULL OR (withdrawn_at IS NULL AND expires_at > :now))');
+	$stmt->execute(array(':uid' => (int)$uid, ':now' => time()));
+	return (int)$stmt->fetchColumn();
+}
+
+/** pending, used, expired or withdrawn */
+function inviteStatus($row)
+{
+	if ($row['used_by_uid'] !== null) return 'used';
+	if ($row['withdrawn_at'] !== null) return 'withdrawn';
+	if ((int)$row['expires_at'] <= time()) return 'expired';
+	return 'pending';
+}
+
+/**
+ * Make an invite for the account. Returns array(token, error): the raw token
+ * only exists here.
+ */
+function inviteCreate($db, $uid)
+{
+	$token = bin2hex(random_bytes(32));
+	$now = time();
+	$limit = inviteLimitFor($db, $uid);
+	// one statement: the count and the insert cannot be split by a second request
+	$stmt = $db->prepare('INSERT INTO invite (token_hash, inviter_uid, created_at, expires_at)
+		SELECT :hash, :uid, :now, :exp FROM DUAL WHERE
+		(SELECT COUNT(*) FROM invite WHERE inviter_uid = :uid2
+			AND (used_by_uid IS NOT NULL OR (withdrawn_at IS NULL AND expires_at > :now2))) < :lim');
+	$stmt->execute(array(':hash' => hash('sha256', $token), ':uid' => (int)$uid, ':now' => $now,
+		':exp' => $now + inviteDaysSetting() * 86400, ':uid2' => (int)$uid, ':now2' => $now, ':lim' => $limit));
+	if ($stmt->rowCount() !== 1) {
+		return array('', 'You have no invites left.');
+	}
+	return array($token, '');
+}
+
+/** The invite for a raw token, with the inviter's login, or null */
+function inviteFind($db, $token)
+{
+	if (!is_string($token) || !preg_match('/^[0-9a-f]{64}$/', $token)) return null;
+	$stmt = $db->prepare('SELECT i.*, u.Login AS inviter_login FROM invite i
+		JOIN user u ON u.UId = i.inviter_uid WHERE i.token_hash = :hash');
+	$stmt->execute(array(':hash' => hash('sha256', $token)));
+	$row = $stmt->fetch();
+	return ($row && inviteStatus($row) === 'pending') ? $row : null;
+}
+
+/** True when this request took the invite: one link, one account */
+function inviteClaim($db, $id)
+{
+	$stmt = $db->prepare('UPDATE invite SET used_by_uid = 0, used_at = :now WHERE id = :id
+		AND used_by_uid IS NULL AND withdrawn_at IS NULL AND expires_at > :now2');
+	$stmt->execute(array(':now' => time(), ':id' => (int)$id, ':now2' => time()));
+	return $stmt->rowCount() === 1;
+}
+
+function inviteRelease($db, $id)
+{
+	$stmt = $db->prepare('UPDATE invite SET used_by_uid = NULL, used_at = NULL WHERE id = :id AND used_by_uid = 0');
+	$stmt->execute(array(':id' => (int)$id));
+}
+
+function inviteFinish($db, $id, $uid)
+{
+	$stmt = $db->prepare('UPDATE invite SET used_by_uid = :uid WHERE id = :id AND used_by_uid = 0');
+	$stmt->execute(array(':uid' => (int)$uid, ':id' => (int)$id));
+}
+
+/** Withdraw a pending invite; $inviterUid limits it to one account's own. */
+function inviteWithdraw($db, $id, $inviterUid = null)
+{
+	$sql = 'UPDATE invite SET withdrawn_at = :now WHERE id = :id AND used_by_uid IS NULL AND withdrawn_at IS NULL AND expires_at > :now2';
+	$args = array(':now' => time(), ':id' => (int)$id, ':now2' => time());
+	if ($inviterUid !== null) {
+		$sql .= ' AND inviter_uid = :uid';
+		$args[':uid'] = (int)$inviterUid;
+	}
+	$stmt = $db->prepare($sql);
+	$stmt->execute($args);
+	return $stmt->rowCount() === 1;
+}
+
+/** https link to the register page of this tool for a raw token */
+function inviteLink($token)
+{
+	$host = isset($_SERVER['HTTP_HOST']) ? (string)$_SERVER['HTTP_HOST'] : '';
+	if (!preg_match('/^[A-Za-z0-9.\-]+(:[0-9]+)?$/', $host)) {
+		$host = isset($_SERVER['SERVER_NAME']) ? (string)$_SERVER['SERVER_NAME'] : 'localhost';
+	}
+	$dir = rtrim(str_replace('\\', '/',dirname(isset($_SERVER['SCRIPT_NAME']) ? $_SERVER['SCRIPT_NAME'] : '/account/index.php')), '/');
+	return 'https://' . $host . $dir . '/index.php?page=register&invite=' . $token;
+}
+
 /* end of file */

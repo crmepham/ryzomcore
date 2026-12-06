@@ -57,6 +57,50 @@ try {
 	$error = 'Could not load account information.';
 }
 
+// Invite links: create one, withdraw one of your own. POST + token only, and
+// not while an admin views the account as its owner.
+$invites = array();
+$inviteLimit = 0;
+$inviteUsed = 0;
+$newInviteLink = '';
+if (isset($_SESSION['invite_new_link'])) {
+	$newInviteLink = (string)$_SESSION['invite_new_link'];
+	unset($_SESSION['invite_new_link']);
+}
+try {
+	$db = getNelDatabase();
+	if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['create_invite']) || isset($_POST['withdraw_invite']))) {
+		if (isImpersonating()) {
+			$error = 'Invites cannot be changed while viewing as another user.';
+		} elseif (!csrfValidate()) {
+			$error = 'Invalid form submission. Please try again.';
+		} elseif (isset($_POST['create_invite'])) {
+			list($token, $inviteError) = inviteCreate($db, $uid);
+			if ($inviteError !== '') {
+				$error = $inviteError;
+			} else {
+				// shown once: only the hash is stored
+				$_SESSION['invite_new_link'] = inviteLink($token);
+				redirect('home');
+			}
+		} else {
+			$success = inviteWithdraw($db, isset($_POST['invite_id']) ? (int)$_POST['invite_id'] : 0, $uid)
+				? 'Invite withdrawn.' : '';
+			if ($success === '') {
+				$error = 'That invite cannot be withdrawn.';
+			}
+		}
+	}
+	$inviteLimit = inviteLimitFor($db, $uid);
+	$inviteUsed = inviteSlotsUsed($db, $uid);
+	$stmt = $db->prepare('SELECT i.id, i.created_at, i.expires_at, i.used_by_uid, i.used_at, i.withdrawn_at, u.Login AS used_login
+		FROM invite i LEFT JOIN user u ON u.UId = i.used_by_uid WHERE i.inviter_uid = :uid ORDER BY i.id DESC LIMIT 50');
+	$stmt->execute(array(':uid' => (int)$uid));
+	$invites = $stmt->fetchAll();
+} catch (PDOException $e) {
+	$error = 'Could not load invites.';
+}
+
 // Index shards by domain
 $shardsByDomain = array();
 foreach ($shards as $shard) {
@@ -81,6 +125,9 @@ ob_start();
 <div class="container">
 	<?php if ($error): ?>
 		<div class="alert alert-error"><?php echo h($error); ?></div>
+	<?php endif; ?>
+	<?php if ($success): ?>
+		<div class="alert alert-success"><?php echo h($success); ?></div>
 	<?php endif; ?>
 
 	<?php if ($userInfo): ?>
@@ -112,6 +159,59 @@ ob_start();
 				</div>
 			</div>
 		</div>
+	</div>
+	<?php endif; ?>
+
+	<?php if ($userInfo): ?>
+	<div class="card">
+		<h2>Invite a Friend</h2>
+		<p style="margin-bottom:0.75rem;">Invites left: <strong style="color:#ecf0f1;"><?php echo max(0, $inviteLimit - $inviteUsed); ?></strong> of <?php echo (int)$inviteLimit; ?></p>
+		<p style="color:#8899a6; font-size:0.85rem; margin-bottom:0.75rem;">
+			Send the link to a friend and they can create their own account. A link works once and stays valid for <?php echo (int)inviteDaysSetting(); ?> days;
+			a link that is used or still open takes one of your invites, one that expires or that you withdraw gives it back.
+		</p>
+		<?php if ($newInviteLink !== ''): ?>
+			<div class="form-group">
+				<label for="invite_link">Your new invite link (shown only now, copy it)</label>
+				<input type="text" id="invite_link" readonly value="<?php echo h($newInviteLink); ?>" onclick="this.select();" style="user-select:all;">
+			</div>
+		<?php endif; ?>
+		<?php if ($inviteLimit - $inviteUsed > 0): ?>
+		<form method="post" action="index.php?page=home" style="margin-bottom:1rem;">
+			<?php echo csrfField(); ?>
+			<button type="submit" name="create_invite" value="1" class="btn btn-secondary">Create invite link</button>
+		</form>
+		<?php endif; ?>
+		<?php if (!empty($invites)): ?>
+		<table>
+			<thead><tr><th>Created</th><th>Expires</th><th>Status</th><th></th></tr></thead>
+			<tbody>
+			<?php foreach ($invites as $inv):
+				$st = inviteStatus($inv); ?>
+				<tr>
+					<td><?php echo h(gmdate('Y-m-d H:i', (int)$inv['created_at'])); ?> UTC</td>
+					<td><?php echo h(gmdate('Y-m-d H:i', (int)$inv['expires_at'])); ?> UTC</td>
+					<td><?php
+						if ($st === 'used') {
+							echo 'used by ' . h($inv['used_login'] !== null ? $inv['used_login'] : '(signing up)');
+						} else {
+							echo h($st);
+						}
+					?></td>
+					<td>
+						<?php if ($st === 'pending'): ?>
+						<form method="post" action="index.php?page=home" style="display:inline;">
+							<?php echo csrfField(); ?>
+							<input type="hidden" name="invite_id" value="<?php echo (int)$inv['id']; ?>">
+							<button type="submit" name="withdraw_invite" value="1" class="btn btn-danger btn-sm">Withdraw</button>
+						</form>
+						<?php endif; ?>
+					</td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+		<?php endif; ?>
 	</div>
 	<?php endif; ?>
 

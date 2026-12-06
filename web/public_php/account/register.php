@@ -14,8 +14,30 @@ $pageTitle = 'Create Account';
 // shard is rarely what operators want.
 $registrationOpen = getSetting('registration_open', '0') !== '0';
 
-if (!$registrationOpen) {
-	$error = 'Account registration is closed on this server.';
+// A valid invite link (page=register&invite=TOKEN, carried through the form)
+// opens the form even when registration is closed. The account it makes is the
+// same as any other registration: nothing is taken from the inviter.
+$inviteToken = '';
+$invite = null;
+$requestedInvite = isset($_POST['invite']) ? $_POST['invite'] : (isset($_GET['invite']) ? $_GET['invite'] : '');
+if ($requestedInvite !== '') {
+	try {
+		$invite = inviteFind(getNelDatabase(), $requestedInvite);
+	} catch (PDOException $e) {
+		$invite = null;
+	}
+	if ($invite) {
+		$inviteToken = $requestedInvite;
+	} else {
+		$error = 'This invite link is not valid: it was used, withdrawn or has expired.';
+	}
+}
+$formOpen = $registrationOpen || $invite;
+
+if (!$formOpen) {
+	if ($error === '') {
+		$error = 'Account registration is closed on this server.';
+	}
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register_submit'])) {
 	if (!csrfValidate()) {
 		$error = 'Invalid form submission. Please try again.';
@@ -57,8 +79,25 @@ if (!$registrationOpen) {
 			} else {
 				// Refuses a taken username or email, else creates the user in
 				// the nel user table with its permissions
-				$created = accountCreate($db, $login, $email, $password, $confirm,
-					$defaultPriv, explode(',', $accessSetting));
+				// An invite is taken first, by one conditional update, so one
+				// link can never make two accounts; it is given back when the
+				// account is refused.
+				if ($invite && !inviteClaim($db, $invite['id'])) {
+					$created = array('error' => 'This invite link is not valid: it was used, withdrawn or has expired.', 'uid' => 0);
+					$invite = null;
+					$inviteToken = '';
+					$formOpen = $registrationOpen;
+				} else {
+					$created = accountCreate($db, $login, $email, $password, $confirm,
+						$defaultPriv, explode(',', $accessSetting));
+					if ($invite) {
+						if ($created['error'] !== '') {
+							inviteRelease($db, $invite['id']);
+						} else {
+							inviteFinish($db, $invite['id'], $created['uid']);
+						}
+					}
+				}
 			}
 			if ($created['error'] !== '') {
 				$error = $created['error'];
@@ -78,6 +117,9 @@ if (!$registrationOpen) {
 				redirect('home');
 			}
 		} catch (PDOException $e) {
+			if ($invite) {
+				try { inviteRelease(getNelDatabase(), $invite['id']); } catch (PDOException $e2) { }
+			}
 			$error = 'Registration failed. Please try again later.';
 		}
 	}
@@ -93,9 +135,13 @@ ob_start();
 		<?php if ($error): ?>
 			<div class="alert alert-error"><?php echo h($error); ?></div>
 		<?php endif; ?>
-		<?php if ($registrationOpen): ?>
+		<?php if ($formOpen): ?>
+		<?php if ($invite): ?>
+			<p class="subtitle">You were invited by <strong><?php echo h($invite['inviter_login']); ?></strong></p>
+		<?php endif; ?>
 		<form method="post" action="index.php?page=register">
 			<?php echo csrfField(); ?>
+			<?php if ($inviteToken !== ''): ?><input type="hidden" name="invite" value="<?php echo h($inviteToken); ?>"><?php endif; ?>
 			<div class="form-group">
 				<label for="login">Username</label>
 				<input type="text" id="login" name="login" required autofocus
