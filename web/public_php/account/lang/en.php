@@ -281,4 +281,9 @@ return array(
 	'clients.updated' => 'Installer last updated on {date}.',
 	'clients.download' => 'Download',
 	'clients.none' => 'No client downloads are available yet.',
+	'clients.welcome_title' => 'Welcome to {site}!',
+	'clients.welcome_intro' => 'Your account is ready. Three steps to start playing:',
+	'clients.welcome_step1' => 'Download the installer below.',
+	'clients.welcome_step2' => 'Run it: it downloads and installs the game by itself, with no other login.',
+	'clients.welcome_step3' => 'Start the game and sign in with the username and password you just chose.',
 );

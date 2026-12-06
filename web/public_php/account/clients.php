@@ -130,11 +130,27 @@ if (isset($_GET['download']) && $_GET['download'] === 'windows' && $_SERVER['REQ
 	}
 }
 
+// Set by the registration of a new account: the steps to start playing, shown once
+$welcome = !empty($_SESSION['account_welcome']);
+unset($_SESSION['account_welcome']);
+
 ob_start();
 ?>
 <div class="container">
 	<?php if ($error): ?>
 		<div class="alert alert-error"><?php echo h($error); ?></div>
+	<?php endif; ?>
+
+	<?php if ($welcome): ?>
+		<div class="card client-welcome">
+			<h2><?php echo th('clients.welcome_title', array('site' => accountSiteName())); ?></h2>
+			<p><?php echo th('clients.welcome_intro'); ?></p>
+			<ol style="margin:0.5rem 0 0 1.25rem; line-height:1.7;">
+				<li><?php echo th('clients.welcome_step1'); ?></li>
+				<li><?php echo th('clients.welcome_step2'); ?></li>
+				<li><?php echo th('clients.welcome_step3'); ?></li>
+			</ol>
+		</div>
 	<?php endif; ?>
 
 	<?php foreach ($clients as $key => $client): ?>

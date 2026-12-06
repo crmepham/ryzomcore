@@ -266,4 +266,9 @@ return array(
 	'clients.updated' => 'Instalador actualizado el {date}.',
 	'clients.download' => 'Descargar',
 	'clients.none' => 'Todavía no hay descargas de cliente disponibles.',
+	'clients.welcome_title' => '¡Bienvenido a {site}!',
+	'clients.welcome_intro' => 'Tu cuenta está lista. Tres pasos para empezar a jugar:',
+	'clients.welcome_step1' => 'Descarga el instalador aquí abajo.',
+	'clients.welcome_step2' => 'Ejecútalo: descarga e instala el juego por sí solo, sin ningún otro inicio de sesión.',
+	'clients.welcome_step3' => 'Inicia el juego y accede con el nombre de usuario y la contraseña que acabas de elegir.',
 );

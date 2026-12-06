@@ -266,4 +266,9 @@ return array(
 	'clients.updated' => 'Installer zuletzt aktualisiert am {date}.',
 	'clients.download' => 'Herunterladen',
 	'clients.none' => 'Es sind noch keine Client-Downloads verfügbar.',
+	'clients.welcome_title' => 'Willkommen bei {site}!',
+	'clients.welcome_intro' => 'Dein Konto ist bereit. Drei Schritte bis zum Spielen:',
+	'clients.welcome_step1' => 'Lade unten das Installationsprogramm herunter.',
+	'clients.welcome_step2' => 'Starte es: Es lädt das Spiel herunter und installiert es selbst, ohne weitere Anmeldung.',
+	'clients.welcome_step3' => 'Starte das Spiel und melde dich mit dem Benutzernamen und Passwort an, die du gerade gewählt hast.',
 );
