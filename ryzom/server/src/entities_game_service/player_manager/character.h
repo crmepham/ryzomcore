@@ -2048,6 +2048,23 @@ public:
 		
 		/// player is going online or offline
 		void online(bool onlineStatus);
+	/// send this character's current online status to the players who have it as a friend (Classic+)
+	void updateFriendsOnlineStatus();
+
+		/** Classic+ online list: tell the other entered players (ONLINE_ADD / ONLINE_REMOVE) when this character
+		  * starts or stops being listed. Listed = entered the world, mainland shard, not invisible.
+		  * Call it again when the invisibility changes; leaving=true when the character goes out of the world.
+		  */
+		void updateOnlineList(bool leaving);
+
+		/// send the online list (TEAM:ONLINE_INIT) to this character
+		void sendOnlineListInit();
+
+		/// place name id of the current region for the online list ("" if unknown)
+		std::string getOnlineListRegion() const;
+
+		/// send TEAM:ONLINE_ADD (name + current region) to the other entered players
+		void sendOnlineListAdd();
 
 		/// player last connection date (from SU, exactly like on mysql db)
 		void setLastConnectionDate(uint32 date) NL_OVERRIDE;
@@ -2188,6 +2205,12 @@ public:
 	/// return the player room of this user
 	CPlayerRoomInterface	&getRoomInterface();
 
+	/// write the apartments of the player (keys, as many as there are), the key of the one the ROOM inventory shows and
+	/// whether it can be used (the player is inside it) in the client database. Called by the room interface only.
+	void setRoomViewDb(const std::vector<uint8> &apartmentKeys, uint8 viewedKey, bool usable);
+	/// Classic+: tell the client the price of the apartment sold by the building vendor he talks to (0 if none)
+	void setRoomNextPriceDb(uint64 price);
+
 	EGSPD::CFameContainerPD &getPlayerFamesContainer();
 
 	bool checkCharacterStillValide( const char * msgError);
@@ -2246,6 +2269,23 @@ public:
 
 	/// reset used TP ticket slot, necessary to allow user to use another ticket
 	void resetTpTicketSlot();
+
+	/// true if the character owns the teleport ticket of this destination, in any of its inventories (bag, temporary, pack animals, apartments)
+	bool ownsTeleportTicket(const NLMISC::CSheetId & ticket) const;
+	/// remove the teleport ticket of a destination (Unknown: every teleport ticket) from every inventory of the character,
+	/// and the destination from the ones still to give at login. Return the number of tickets removed.
+	uint32 removeTeleportTickets(const NLMISC::CSheetId & ticket);
+	/// destination (ticket sheet) of the teleport being cast, Unknown if none
+	const NLMISC::CSheetId & getTpPendingDest() const { return _TpPendingDest; }
+	void setTpPendingDest(const NLMISC::CSheetId & ticket) { _TpPendingDest = ticket; }
+	/// true while a teleport is being cast
+	bool isTeleporting() const { return _TpPendingDest != NLMISC::CSheetId::Unknown; }
+	/// start the interruptible teleport cast to a destination (the caller checked everything)
+	void startTeleportCast(const NLMISC::CSheetId & ticket);
+	/// at login: a ticket in the bag for each destination of the old acquired teleporters that it does not own
+	void migrateTeleportTickets();
+	/// tell the player what migrateTeleportTickets() did (once it is in the world)
+	void sendTeleportMigrationReport();
 
 	/// set building exit zone
 	void setBuildingExitZone(uint16 zoneIdx);
@@ -3126,6 +3166,9 @@ private:
 	/// true if the player entered the game
 	bool								_Enter;
 
+	/// true while the other players have this character in their online list (see updateOnlineList)
+	bool								_InOnlineList;
+
 	/// initial ai instance for ring
 	uint32								_StartupInstance;
 
@@ -3271,6 +3314,12 @@ private:
 	// currently used TP ticket bag slot, INVALID_SLOT_INDEX = unused
 //	sint16						_TpTicketSlot;
 	uint32						_TpTicketSlot;
+
+	// teleporters acquired by the old system (persistent, read from old saves to be turned into tickets at login),
+	// the destination of the teleport being cast, and what the login migration of the tickets did
+	std::set<NLMISC::CSheetId>	_AcquiredTeleporters;
+	NLMISC::CSheetId			_TpPendingDest;
+	uint32						_MigratedTicketsGiven;
 
 	// is the player berserk
 	bool						_IsBerserk;

@@ -1906,6 +1906,9 @@ void CZoneManager::updateCharacterPosition( CCharacter * user )
 				{
 					user->getRespawnPoints().addRespawnPoint( places[i]->getRespawnPoints()[j] );
 				}
+				// Classic+: the respawn point of the place entered last is the one selected at death
+				if ( !places[i]->getRespawnPoints().empty() )
+					user->getRespawnPoints().setLastRespawnPoint( places[i]->getRespawnPoints().back() );
 
 				changed = true;
 

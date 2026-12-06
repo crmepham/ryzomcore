@@ -1635,6 +1635,9 @@ void CInterfaceManager::updateFrameEvents()
 		// Update guild handling (check if we have to rebuild)
 		CGuildManager::getInstance()->update();
 
+		// Room apartment tabs (confirmation of the switch asked by the user, cache of the apartments)
+		getInventory().updateRoomView();
+
 		// Update contact list with incoming server string ids
 		PeopleInterraction.updateWaitingContacts();
 

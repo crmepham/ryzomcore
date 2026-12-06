@@ -39,7 +39,7 @@
   */
 struct CPeopleListDesc
 {
-	enum TContactType { Team, Contact, Ignore, Unknown };
+	enum TContactType { Team, Contact, Ignore, Unknown, Online };
 	std::string     PeopleListTitle;    // title of the people list
 	TContactType ContactType;
 	std::string  FatherContainer;           // name of the father container
@@ -82,6 +82,8 @@ public:
 	uint getNumPeople() const { return (uint)_Peoples.size(); }
 	// Get name of a people
 	std::string getName(uint index) const;
+	// text shown after the name in the list row, "Name (text)" ; the name (getName) stays the plain one
+	void setNameSuffix(uint index, const std::string &suffix);
 	// Sort people alphabetically
 	void sort();
 

@@ -995,6 +995,14 @@ void cbCreateChar( CMessage& msgin, const std::string &serviceName, NLNET::TServ
 	}
 #endif
 
+	// Classic+: of the five start villages of each people, only the middle one is open (Borea, Sheng-wo, Kaemon, Barkdell)
+	if (createCharMsg.StartPoint < RYZOM_STARTING_POINT::starting_city)
+	{
+		const uint villages = RYZOM_STARTING_POINT::zorai_start - RYZOM_STARTING_POINT::matis_start;
+		const uint people = (uint)createCharMsg.StartPoint / villages;
+		createCharMsg.StartPoint = (RYZOM_STARTING_POINT::TStartPoint)(people * villages + 1);
+	}
+
 	// acceptable name if: first char is an upper case, all the name is lower case
 	for (uint i = 0; i < createCharMsg.Name.size(); i++)
 	{
@@ -2948,7 +2956,7 @@ void cbAnimalMount( NLNET::CMessage& msgin, const std::string &serviceName, NLNE
 						if( form->getProperties().mountable() )
 						{
 							// test player isn't using a TP
-							if (e->getTpTicketSlot() != -1)
+							if (e->isTeleporting())
 							{
 								PHRASE_UTILITIES::sendDynamicSystemMessage( e->getEntityRowId(), "MOUNT_CANT_WHILE_TP" );
 							}

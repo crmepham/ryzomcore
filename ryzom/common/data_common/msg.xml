@@ -165,6 +165,10 @@
     <leaf name="CONTACT_CREATE" format="" description="the server create a contact" />
     <leaf name="CONTACT_STATUS" format="" description="the server give the status of a contact" />
     <leaf name="CONTACT_REMOVE" format="" description="the server removes a contact" />
+    <!-- Online players list (Classic+) -->
+    <leaf name="ONLINE_INIT" format="" description="the server gives the whole list of the online players (vector of ucstring names, then vector of string region place name ids, same length)" />
+    <leaf name="ONLINE_ADD" format="" description="the server adds a player to the online list, or updates its region (ucstring name, string region place name id)" />
+    <leaf name="ONLINE_REMOVE" format="" description="the server removes a player from the online list (ucstring name)" />
   </branch>
   <branch name="ITEM">
     <leaf name="DROP" sendto="EGS" format="u16 u16 u16" />
@@ -189,6 +193,7 @@
     <leaf name="STOP_USE_XP_CAT" sendto="EGS" format="b" description="client wants to stop using xp catalyser" />
     <leaf name="LOCK" sendto="EGS" format="u8 u16 b" description="lock or unlock an item. inventory, slot, lock" />
     <leaf name="WRITE" sendto="EGS" format="u8 u16 s" description="write a crafter's message. inventory, slot, text" />
+    <leaf name="VIEW_ROOM" sendto="EGS" format="u8" description="Classic+: the client wants the ROOM inventory to show one of its apartments, whatever the place (apartment key = SERVER:INVENTORY:ROOM_VIEW:APARTMENT:n:KEY, the continent)" />
   </branch>
   <branch name="TP">
     <leaf name="RESPAWN" sendto="EGS" format="" description="teleport the player to his respawn point" />
@@ -203,6 +208,10 @@
     <leaf name="RESPAWN_POINT" sendto="EGS" format="" description="server set the respawn points with a bool to know if the client needs to reset all known points first" />
     <leaf name="ASK_RESPAWN" sendto="EGS" format="u16" description="client wants to respawn somewhere (index of the respawn location wanted)" />
     <leaf name="RESPAWN" sendto="EGS" format="" description="server teleport the client to the respawn point choosen" />
+  </branch>
+  <branch name="TELEPORTER">
+    <leaf name="LIST" format="" description="server sends the teleporter destinations the character has acquired (CTeleporterListMsg), to open the teleport map at the altar it talks to" />
+    <leaf name="GO" sendto="EGS" format="u32" description="client wants to teleport to an acquired destination (sheet id of its teleport ticket) from the altar it talks to" />
   </branch>
   <branch name="ANIMALS">
     <leaf name="BEAST" sendto="EGS" format="u8 u8" description="client send a beast order(beast u8, order u8)" />

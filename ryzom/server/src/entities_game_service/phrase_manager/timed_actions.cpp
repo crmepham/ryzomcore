@@ -31,6 +31,7 @@
 #include "server_share/r2_vision.h"
 
 #include "egs_sheets/egs_sheets.h"
+#include "player_manager/teleporter_manager.h"
 //
 #include "nel/net/message.h"
 
@@ -97,10 +98,6 @@ void CTPTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *actor)
 {
 	BOMB_IF(!actor, "Actor is NULL", return);
 
-	CGameItemPtr item = getAndUnlockTP(actor);
-	if (item == NULL)
-		return;
-
 	// must be used by a player
 	CCharacter *character = dynamic_cast<CCharacter *> (actor);
 	if (!character)
@@ -109,13 +106,33 @@ void CTPTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *actor)
 		return;
 	}
 
-	if( CPVPManager2::getInstance()->isTPValid(character, item) )
-	{
-		const uint32 slot = character->getTpTicketSlot();
+	const CSheetId ticket = character->getTpPendingDest();
+	if (ticket == CSheetId::Unknown)
+		return;
+	clearTpFx(actor);
+	character->setTpPendingDest(CSheetId::Unknown);
 
-		character->useTeleport(*item->getStaticForm());
-		character->destroyItem(INVENTORIES::bag, slot, 1, true);
-		character->resetTpTicketSlot();
+	// the ticket stays in the bag: it gives the landing point and the price of the destination
+	// (it can have been destroyed while casting)
+	const CStaticItem *form = CSheets::getForm(ticket);
+	if (form == NULL || form->Family != ITEMFAMILY::TELEPORT || !character->ownsTeleportTicket(ticket))
+		return;
+
+	// the allegiance or fame can have changed while casting
+	if (!CTeleporterManager::getInstance().canUse(*character, ticket))
+	{
+		sendDynamicSystemMessage(character->getEntityRowId(), "TELEPORTER_FAME_TOO_LOW");
+		return;
+	}
+
+	// the tickets or the money can have changed while casting: with several tickets one is used up, the last costs its price
+	if (!CTeleporterManager::getInstance().canPayUse(*character, *form))
+		return;
+
+	if( CPVPManager2::getInstance()->isTPValid(character, form) )
+	{
+		CTeleporterManager::getInstance().payUse(*character, *form);
+		character->useTeleport(*form);
 	}
 	else
 	{
@@ -144,61 +161,24 @@ void CTPTimedAction::stopAction(CTimedActionPhrase *phrase, CEntityBase *actor)
 		return;
 	}
 
-	getAndUnlockTP(actor);
-	character->resetTpTicketSlot();
+	clearTpFx(actor);
+	character->setTpPendingDest(CSheetId::Unknown);
 
 	// send message to player
 	CCharacter::sendDynamicSystemMessage( actor->getId(), "TELEPORT_CANCELED" );
 }
 
 //-----------------------------------------------
-CGameItemPtr CTPTimedAction::getAndUnlockTP(CEntityBase *actor)
+void CTPTimedAction::clearTpFx(CEntityBase *actor)
 {
-	if (!actor) return NULL;
-	
-	// must be used by a player
-	CCharacter *character = dynamic_cast<CCharacter *> (actor);
-	if (!character)
-	{
-		nlwarning("Error, cannot cast actor in CCharacter *, actor Id %s", actor->getId().toString().c_str());
-		return NULL;
-	}
-	
-	// get used TP ticket
-	uint32 ticketSlot = character->getTpTicketSlot();
-	if (ticketSlot == INVENTORIES::INVALID_INVENTORY_SLOT)
-	{
-		//nlwarning("Error, player %s, TpTicketSlot should be != INVALID_INVENTORY_SLOT", character->getId().toString().c_str());
-		return NULL;
-	}
-	
-	// get ticket item
-	CGameItemPtr item = character->getItem( INVENTORIES::bag, ticketSlot);
-	if ( item == NULL)
-	{
-		nlwarning("No item found in slot %d in bag for player %s !! BUG", ticketSlot, character->getId().toString().c_str());
-		return NULL;
-	}
-	// check item is a teleport item
-	if ( item->getStaticForm() == NULL || item->getStaticForm()->Family != ITEMFAMILY::TELEPORT)
-	{
-		nlwarning("Item found in slot %d in bag for player %s  is NOT a tp ticket!! BUG", ticketSlot, character->getId().toString().c_str());
-		return NULL;
-	}
-	
-	// unlock item, Tp player and destroy item
-	character->unLockItem(INVENTORIES::bag, ticketSlot,1);
-
 	// Remove fx
-	CMirrorPropValue<TYPE_VISUAL_FX> visualFx( TheDataset, character->getEntityRowId(), DSPropertyVISUAL_FX );
+	CMirrorPropValue<TYPE_VISUAL_FX> visualFx( TheDataset, actor->getEntityRowId() , DSPropertyVISUAL_FX );
 	CVisualFX fx;
 	fx.unpack(visualFx.getValue());
 	fx.Aura = MAGICFX::NoAura;
 	sint64 prop;
 	fx.pack(prop);
 	visualFx = (sint16)prop;
-
-	return item;
 }
 
 /*******************************************************************************/

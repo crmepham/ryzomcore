@@ -37,7 +37,7 @@ public:
 	uint32	Name;				// Server string
 	uint32	RewardText;			// Server string
 	uint32	RewardSheet;		// Sheet id (brick or phrase or item)
-	uint8	State : 2;			// 0 Inactive 1 Running 2 Finished
+	uint8	State : 2;			// 0 Not available yet 1 Started 2 Completed 3 Available, not started
 	uint8	NbTask : 4;			// Max 8 tasks Min 1 task (the rite=task[0])
 	uint32	TaskName[8];		// Task 0 is the rite
 	uint32	TaskNPCName[8];		// Task 0 is the rite

@@ -33,6 +33,7 @@
 #include "dynamic_items.h"
 
 #include "player_manager/player_manager.h"
+#include "player_manager/teleporter_manager.h"
 #include "player_manager/player.h"
 #include "shop_type/items_for_sale.h"
 #include "shop_type/shop_type_manager.h"
@@ -728,6 +729,9 @@ void CCharacterShoppingList::buyItem( uint16 itemNumber, uint32 quantity )
 		shop = &_CurrentTradeListYours[ itemNumber - _CurrentTradeListNpc.size() - _CurrentTradeListPlayer.size() ];
 	}
 
+	// does the character already own this ticket (the acquisition tune plays for the first one only)
+	const bool ticketOwnedBefore = _Character->ownsTeleportTicket( shop->ItemTrade->getSheetId() );
+
 	uint32 dapperPrice = 0;
 	uint32 factionPrice = 0;
 
@@ -925,6 +929,10 @@ void CCharacterShoppingList::buyItem( uint16 itemNumber, uint32 quantity )
 	else
 		params[3].Int = 0;
 	_Character->sendDynamicSystemMessage( _Character->getId(), "INVENTORY_BUY_ITEM", params);
+
+	// the destination of a first ticket just bought is active on the altars of the client
+	if( form->Family == ITEMFAMILY::TELEPORT && !ticketOwnedBefore )
+		CTeleporterManager::getInstance().sendList( *_Character, form->SheetId );
 
 	//output stats
 	//Bsi.append( StatPath, NLMISC::toString("[AI] %s %s %d %d %d", _Character->getId().toString().c_str(), shop->ItemTrade->getSheetId().toString().c_str(), shop->ItemTrade->getQuality(), buyedQuantity, price * buyedQuantity) );

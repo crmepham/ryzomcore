@@ -69,3 +69,11 @@ bool CPVPDuel::isTPValid( CCharacter* actor, CGameItemPtr TeleportTicket ) const
 	return true;
 }
 
+//----------------------------------------------------------------------------
+bool CPVPDuel::isTPValid( CCharacter* actor, const CStaticItem * TeleportForm ) const
+{
+	if( actor->getPvPRecentActionFlag() )
+		return false;
+	return true;
+}
+

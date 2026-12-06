@@ -1070,6 +1070,23 @@ bool CPVPManager2::isTPValid( CCharacter * actor, CGameItemPtr TeleportTicket ) 
 }
 
 //----------------------------------------------------------------------------
+bool CPVPManager2::isTPValid( CCharacter * actor, const CStaticItem * TeleportForm ) const
+{
+	if( IsRingShard )
+		return false;
+
+	uint i;
+	for( i=0; i<_PVPInterface.size(); ++i )
+	{
+		if( _PVPInterface[i]->isTPValid(actor, TeleportForm) == false )
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+//----------------------------------------------------------------------------
 bool CPVPManager2::isRespawnValid( CCharacter * actor, CCharacterRespawnPoints::TRespawnPoint respawnPoint ) const
 {
 	uint i;

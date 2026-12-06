@@ -2183,6 +2183,11 @@ bool CCombatPhrase::launch()
 					
 		latency = 30.0f;
 	}
+
+	// never let an attack run again in the same tick or every tick (a weapon without hit rate gave a latency of 0
+	// and froze the shard): one tick is the shortest latency, far below any normal weapon (tens of ticks)
+	if (latency < 1.0)
+		latency = 1.0;
 	
 	// set latency end date
 	// An action ends at the first tick at or after its latency end date, and the next one is launched in that

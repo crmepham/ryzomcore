@@ -1748,6 +1748,9 @@ void CPlayerManager::tickUpdate()
 						}
 					}
 
+					// this path does not go through CCharacter::onDisconnection: take the character out of the online lists
+					c->updateOnlineList(true);
+
 					// remove the char from its team
 					TeamManager.removeCharacter( charId );
 
@@ -2484,6 +2487,14 @@ void broadcastMessageOfTheDay(IVariable &var)
 
 
 //--------------------------------------------------------------
+//  Classic+: a line in the chat when a mail comes, the mail icon alone is easy to miss
+//--------------------------------------------------------------
+void sendNewMailChatLine(const NLMISC::CEntityId &charId)
+{
+	CCharacter::sendDynamicSystemMessage(charId, "CLASSICPLUS_NEW_MAIL");
+}
+
+//--------------------------------------------------------------
 //  Mail notification, called by mail validator when a player receives a mail
 //--------------------------------------------------------------
 static void	mailNotification(const std::string& to, const std::string& from)
@@ -2501,9 +2512,28 @@ static void	mailNotification(const std::string& to, const std::string& from)
 
 	// second, get char id that matches the name
 	CEntityId	charId = NLMISC::CEntityIdTranslator::getInstance()->getByEntity(ucCharname);
+	// Classic+: the web names the character without its shard ("final"), the translator knows it with it
+	// ("Final(classic+)"): the character whose name is this one followed by its shard
+	if (charId == CEntityId::Unknown)
+	{
+		const string prefix = toLower(to) + "(";
+		const NLMISC::CEntityIdTranslator::TEntityCont &entities = NLMISC::CEntityIdTranslator::getInstance()->getRegisteredEntities();
+		for (NLMISC::CEntityIdTranslator::TEntityCont::const_iterator it = entities.begin(); it != entities.end(); ++it)
+		{
+			const string name = toLower(it->second.EntityName.toUtf8());
+			if (name.compare(0, prefix.size(), prefix) == 0)
+			{
+				charId = it->first;
+				break;
+			}
+		}
+	}
 	// valid name?
 	if (charId == CEntityId::Unknown)
+	{
+		nlwarning("MAIL: no character named '%s', the mail notification is dropped", to.c_str());
 		return;
+	}
 
 	// get character (only if exists and is online)
 	CCharacter*	pChar = PlayerManager.getOnlineChar(charId);
@@ -2512,6 +2542,7 @@ static void	mailNotification(const std::string& to, const std::string& from)
 
 	// and send impulse to client...
 	PlayerManager.sendImpulseToClient(pChar->getId(), "CONNECTION:MAIL_AVAILABLE");
+	sendNewMailChatLine(pChar->getId());
 }
 
 
@@ -2607,6 +2638,7 @@ NLMISC_COMMAND(setPriv,"set a privilege to a user using his user id, must be in 
 			{
 				c->setWhoSeesMe(uint64(0));
 				c->setInvisibility(true);
+				c->updateOnlineList(false);
 			}
 		}
 	}

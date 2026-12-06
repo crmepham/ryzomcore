@@ -54,6 +54,10 @@ public:
 	/// add a regular respawn point
 	void addRespawnPoint(TRespawnPoint respawnPoint);
 
+	/// the respawn point of the place the player entered last: it comes first in the usable respawn points, so
+	/// it is the one selected when the player dies (the client selects the first after a reset)
+	void setLastRespawnPoint(TRespawnPoint respawnPoint);
+
 	/// add the default respawn point of the given continent
 	void addDefaultRespawnPoint(CONTINENT::TContinent continent);
 
@@ -158,6 +162,9 @@ private:
 
 	/// Ring adventure re-spawn point
 	CFarPosition	_RingRespawnPoint;
+
+	/// the respawn point of the place the player entered last (InvalidSpawnZoneId if none)
+	TRespawnPoint	m_LastRespawnPoint;
 };
 
 #endif // EGS_CHARACTER_RESPAWN_POINTS_H

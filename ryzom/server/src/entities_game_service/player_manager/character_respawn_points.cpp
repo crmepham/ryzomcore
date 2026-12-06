@@ -52,8 +52,21 @@ extern CGenericXmlMsgHeaderManager	GenericMsgManager;
 //-----------------------------------------------------------------------------
 
 //-----------------------------------------------------------------------------
-CCharacterRespawnPoints::CCharacterRespawnPoints(CCharacter &c) : _Char(c)
+CCharacterRespawnPoints::CCharacterRespawnPoints(CCharacter &c) : _Char(c), m_LastRespawnPoint(InvalidSpawnZoneId)
 {
+}
+
+//-----------------------------------------------------------------------------
+void CCharacterRespawnPoints::setLastRespawnPoint(TRespawnPoint respawnPoint)
+{
+	if (respawnPoint == m_LastRespawnPoint)
+		return;
+
+	m_LastRespawnPoint = respawnPoint;
+
+	// the order of the points changes: the client gets the whole list again (and selects its first point), the
+	// respawn the client asks for being an index in that list
+	resetUserDb();
 }
 
 //-----------------------------------------------------------------------------
@@ -286,6 +299,14 @@ void CCharacterRespawnPoints::getUsableRespawnPoints(CONTINENT::TContinent conti
 			respawnPoints.push_back(respawnPoint);
 		}
 	}
+
+	// the respawn point of the place entered last comes first
+	if (m_LastRespawnPoint != InvalidSpawnZoneId)
+	{
+		std::vector<TRespawnPoint>::iterator it = std::find(respawnPoints.begin(), respawnPoints.end(), m_LastRespawnPoint);
+		if (it != respawnPoints.end() && it != respawnPoints.begin())
+			std::rotate(respawnPoints.begin(), it, it + 1);
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -332,6 +353,7 @@ void CCharacterRespawnPoints::clearRespawnPoints()
 	_RegularRespawnPoints.clear();
 	m_RespawnPointsNotLoaded.clear();
 	_MissionRespawnPointsByContinent.clear();
+	m_LastRespawnPoint = InvalidSpawnZoneId;
 	resetUserDb();
 }
 

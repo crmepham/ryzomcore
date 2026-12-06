@@ -967,6 +967,12 @@ void CGuild::putItem( CCharacter * user, uint32 slot, uint32 quantity, uint16 se
 
 	// check if this type of item is legal in the guild inventory
 	CGameItemPtr item = srcItem;
+	// a teleport ticket is permanent: it never goes to the guild hall
+	if (item->getStaticForm() != NULL && item->getStaticForm()->Family == ITEMFAMILY::TELEPORT)
+	{
+		CCharacter::sendDynamicSystemMessage( user->getId(),"GUILD_ITEM_CANT_BE_PUT" );
+		return;
+	}
 	if (!item->getMovable() && (
 		!item->getStaticForm()->DropOrSell
 		|| item->getStaticForm()->Family == ITEMFAMILY::PET_ANIMAL_TICKET

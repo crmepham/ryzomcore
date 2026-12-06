@@ -60,6 +60,7 @@
 #include "egs_dynamic_sheet_manager.h"
 
 #include "player_manager/player_manager.h"
+#include "player_manager/cult_registry.h"
 #include "player_manager/player.h"
 #include "player_manager/character.h"
 #include "player_manager/db_string_updater.h"
@@ -124,6 +125,7 @@
 
 #include "pvp_manager/pvp_faction_reward_manager/pvp_faction_reward_manager.h"
 #include "player_manager/player_manager.h"
+#include "player_manager/cult_registry.h"
 #include "modules/r2_give_item.h"
 #include "modules/shard_unifier_client.h"
 
@@ -721,6 +723,9 @@ void CPlayerService::egsUpdate()
 	H_AUTO(egsUpdate)
 	if ( ! Mirror.mirrorIsReady() )
 		return;
+
+	// Classic+: cult registry, periodic write (loads the file on first call)
+	CCultRegistry::getInstance().tickUpdate();
 
 	// Init dynamic item in sell store
 	if (CDynamicItems::getInstance()->isInit() == false)
@@ -1912,6 +1917,9 @@ void CPlayerService::release()
 	// be answered when that service is taken down, is answered now, while the managers the answer reads are there.
 	if (!packingSheets && IShardUnifierEvent::getInstance() != NULL)
 		IShardUnifierEvent::getInstance()->refusePendingNameRequests();
+
+	// Classic+: cult registry, final write
+	if (!packingSheets) CCultRegistry::getInstance().flush();
 
 	if (!packingSheets) PlayerManager.saveAllPlayer(); // this can produce huge network messages and needs that the FlushSendingQueuesOnExit variable is on!
 	if (!packingSheets) CDynamicItems::getInstance()->saveAll(); // same

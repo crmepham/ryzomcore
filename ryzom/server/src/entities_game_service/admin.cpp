@@ -69,6 +69,7 @@
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
 #include "player_manager/character.h"
+#include "player_manager/teleporter_manager.h"
 #include "player_manager/character_encyclopedia.h"
 #include "player_manager/player_room.h"
 #include "creature_manager/creature_manager.h"
@@ -214,6 +215,7 @@ AdminCommandsInit[] =
 		"clearIgnoreList",					true,
 		"clearIsFriendOfList",				true,
 		"createItemInBag",					true,
+		"forgetTeleporter",					true,
 		"createItemInInv",					true,
 		"createItemInTmpInv",				true,
 		"createNamedItemInBag",				true,
@@ -1433,6 +1435,48 @@ NLMISC_COMMAND(checkTargetSP," check target player skill points (if there is los
 } // checkSP //
 
 
+//----------------------------------------------------------------------------
+NLMISC_COMMAND (forgetTeleporter, "Remove a teleport ticket from the player (every inventory), or all of them", "<eid> <ticket sheet name (tp_kami_dyron)>|all")
+{
+	if (args.size() != 2) return false;
+	GET_CHARACTER
+
+	string name = args[1];
+	if (toLower(name) == "all")
+	{
+		const uint32 nbRemoved = c->removeTeleportTickets(CSheetId::Unknown);
+		log.displayNL("%u teleport ticket(s) removed", nbRemoved);
+	}
+	else
+	{
+		if (name.find(".") == string::npos)
+			name += ".sitem";
+		const CSheetId sheet(name);
+		if (sheet == CSheetId::Unknown)
+		{
+			log.displayNL("'%s' is not a sheet: give the ticket sheet of the destination, such as tp_kami_dyron, or all", name.c_str());
+			return true;
+		}
+		const CStaticItem * form = CSheets::getForm(sheet);
+		if (form == NULL || form->Family != ITEMFAMILY::TELEPORT)
+		{
+			log.displayNL("'%s' is not a teleport ticket", name.c_str());
+			return true;
+		}
+		if (c->removeTeleportTickets(sheet) == 0)
+		{
+			log.displayNL("the character has no '%s' ticket", name.c_str());
+			return true;
+		}
+		log.displayNL("'%s' removed", name.c_str());
+	}
+
+	// the altars of its client follow at once
+	CTeleporterManager::getInstance().sendKnown(*c);
+	return true;
+}
+
+//----------------------------------------------------------------------------
 NLMISC_COMMAND (createItemInBag, "Create an item and put it in the player bag", "<eid> <sheetId>|<sheetName> <quantity> <quality> [force]")
 {
 	if (args.size() < 4 || args.size() > 5) return false;
@@ -4609,6 +4653,12 @@ ENTITY_VARIABLE(Invisible, "Invisibility of a player")
 		// Set visibility of character
 		e->setWhoSeesMe( val );
 
+		// the online list of the other players follows the invisibility
+		if ( c )
+			c->updateOnlineList(false);
+		if ( c )
+			c->updateFriendsOnlineStatus();
+
 		// Force unmounting (can't be invisible on a mount)
 		if ( c )
 		{
@@ -6461,8 +6511,7 @@ NLMISC_COMMAND (webExecCommand, "Execute a web command", "<user id> <web_app_url
 			CBuildingPhysicalPlayer * building = dynamic_cast<CBuildingPhysicalPlayer *>(CBuildingManager::getInstance()->getBuildingPhysicalsByName(command_args[2]));
 			if ( building )
 			{
-				c->getRoomInterface().setBuilding(building);
-				building->addPlayer(c->getId());
+				c->getRoomInterface().setBuilding(c, building);
 			}
 		}
 		else if (action == "get_access_room" && command_args.size () == 3)

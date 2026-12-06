@@ -49,6 +49,7 @@ public:
 	*/
 	/// return true if actor can use gived teleport point
 	bool isTPValid( CCharacter* actor, CGameItemPtr TeleportTicket ) const NL_OVERRIDE;
+	bool isTPValid( CCharacter* actor, const CStaticItem * TeleportForm ) const NL_OVERRIDE;
 	/// return true is respawn point is valid (use the same continent than character)
 	bool isRespawnValid( CCharacter* actor, CCharacterRespawnPoints::TRespawnPoint respawnPoint ) const NL_OVERRIDE;
 	/// final blower killer in pvp faction

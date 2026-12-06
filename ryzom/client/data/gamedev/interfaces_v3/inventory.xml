@@ -214,7 +214,7 @@
 	<group id="content" h="214" posref="TR TR">
 
 		<instance template="tinv_item_list" id="iil" inv_branch_nb="%max_room_invslot" y="-8" sizeref="wh" h="-8"
-				inv_branch="%room_inv_dbentry" inv_type="INV_ROOM" />
+				inv_branch="%room_inv_dbentry" inv_type="INV_ROOM" usable_status="UI:TEMP:ROOM_VIEW_USABLE" />
 	</group>
 
 </group>
@@ -276,7 +276,7 @@
 			<link expr="switch(@%pa_beast3:TYPE, 'uitabInvPAMount3', 'uitabInvPAMount3', 'uitabInvPAPacker3', 'uitabInvPADemon3')" target="tab5:hardtext" />
 
 			<link expr="and(%is_guild_present, not(@UI:SAVE:INVENTORY_GUILD_WANT_POPUP), @UI:TEMP:INVENTORY_GUILD_OPENED)" target="tab6:active" />
-			<link expr="and(not(@UI:VARIABLES:ISACTIVE:INV_ROOM), @UI:TEMP:INVENTORY_ROOM_OPENED)" target="tab7:active" />
+			<link expr="and(not(@UI:VARIABLES:ISACTIVE:INV_ROOM), not(eq(@SERVER:INVENTORY:ROOM_VIEW:VIEWED, 255)))" target="tab7:active" />
 		</group>
 
 		<view type="bitmap" id="sep" posparent="inv_select" posref="BR BL" sizeparent="parent" sizeref="w" w="0" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
@@ -321,8 +321,50 @@
 		<!-- room -->
 		<group id="room" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0">
 			<instance template="tinv_nbslots_bulk_weight" id="ibw" x="-4" inv_branch="%room_inv_dbentry" inv_bulk_max="%room_inv_bulk_max" />
-			<instance template="tinv_item_list" id="iil" inv_branch_nb="%max_room_invslot" y="-18" sizeref="wh" h="-16" inv_branch="%room_inv_dbentry" inv_type="INV_ROOM" />
+			<instance template="tinv_item_list" id="iil" inv_branch_nb="%max_room_invslot" y="-40" sizeref="wh" h="-38" inv_branch="%room_inv_dbentry" inv_type="INV_ROOM" usable_status="UI:TEMP:ROOM_VIEW_USABLE" />
 			<instance template="argent" id="money" posref="BL BL" x="4" y="0" value="%room_inv_money" />
+			<!-- one tab per apartment of the character (the server fills SERVER:INVENTORY:ROOM_VIEW:APARTMENT): the room shows the
+			     storage of the selected one, which can be used only while the character is inside this apartment -->
+			<ctrl style="new_element_header" id="apt0" posref="TL TL" x="4" y="-18" hardtext="uitabInvRoom" onclick_l="room_view_apartment" params_l="0" active="false" />
+			<view type="bitmap" id="apt_sel0" posparent="apt0" posref="BL TL" sizeparent="apt0" sizeref="w" w="0" h="2" scale="true" texture="blank.tga" global_color="true" active="false" />
+			<ctrl style="new_element_header" id="apt1" posparent="apt0" posref="MR ML" x="4" y="0" hardtext="uitabInvRoom" onclick_l="room_view_apartment" params_l="1" active="false" />
+			<view type="bitmap" id="apt_sel1" posparent="apt1" posref="BL TL" sizeparent="apt1" sizeref="w" w="0" h="2" scale="true" texture="blank.tga" global_color="true" active="false" />
+			<ctrl style="new_element_header" id="apt2" posparent="apt1" posref="MR ML" x="4" y="0" hardtext="uitabInvRoom" onclick_l="room_view_apartment" params_l="2" active="false" />
+			<view type="bitmap" id="apt_sel2" posparent="apt2" posref="BL TL" sizeparent="apt2" sizeref="w" w="0" h="2" scale="true" texture="blank.tga" global_color="true" active="false" />
+			<ctrl style="new_element_header" id="apt3" posparent="apt2" posref="MR ML" x="4" y="0" hardtext="uitabInvRoom" onclick_l="room_view_apartment" params_l="3" active="false" />
+			<view type="bitmap" id="apt_sel3" posparent="apt3" posref="BL TL" sizeparent="apt3" sizeref="w" w="0" h="2" scale="true" texture="blank.tga" global_color="true" active="false" />
+			<ctrl style="new_element_header" id="apt4" posparent="apt3" posref="MR ML" x="4" y="0" hardtext="uitabInvRoom" onclick_l="room_view_apartment" params_l="4" active="false" />
+			<view type="bitmap" id="apt_sel4" posparent="apt4" posref="BL TL" sizeparent="apt4" sizeref="w" w="0" h="2" scale="true" texture="blank.tga" global_color="true" active="false" />
+			<ctrl style="new_element_header" id="apt5" posparent="apt4" posref="MR ML" x="4" y="0" hardtext="uitabInvRoom" onclick_l="room_view_apartment" params_l="5" active="false" />
+			<view type="bitmap" id="apt_sel5" posparent="apt5" posref="BL TL" sizeparent="apt5" sizeref="w" w="0" h="2" scale="true" texture="blank.tga" global_color="true" active="false" />
+			<ctrl style="new_element_header" id="apt6" posparent="apt5" posref="MR ML" x="4" y="0" hardtext="uitabInvRoom" onclick_l="room_view_apartment" params_l="6" active="false" />
+			<view type="bitmap" id="apt_sel6" posparent="apt6" posref="BL TL" sizeparent="apt6" sizeref="w" w="0" h="2" scale="true" texture="blank.tga" global_color="true" active="false" />
+			<ctrl style="new_element_header" id="apt7" posparent="apt6" posref="MR ML" x="4" y="0" hardtext="uitabInvRoom" onclick_l="room_view_apartment" params_l="7" active="false" />
+			<view type="bitmap" id="apt_sel7" posparent="apt7" posref="BL TL" sizeparent="apt7" sizeref="w" w="0" h="2" scale="true" texture="blank.tga" global_color="true" active="false" />
+			<link expr="@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:0:PRESENT" target="apt0:active" />
+			<link expr="getRoomApartmentText(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:0:KEY)" target="apt0:hardtext" />
+			<link expr="and(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:0:PRESENT, eq(@UI:TEMP:ROOM_VIEW_SEL, @SERVER:INVENTORY:ROOM_VIEW:APARTMENT:0:KEY))" target="apt_sel0:active" />
+			<link expr="@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:1:PRESENT" target="apt1:active" />
+			<link expr="getRoomApartmentText(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:1:KEY)" target="apt1:hardtext" />
+			<link expr="and(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:1:PRESENT, eq(@UI:TEMP:ROOM_VIEW_SEL, @SERVER:INVENTORY:ROOM_VIEW:APARTMENT:1:KEY))" target="apt_sel1:active" />
+			<link expr="@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:2:PRESENT" target="apt2:active" />
+			<link expr="getRoomApartmentText(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:2:KEY)" target="apt2:hardtext" />
+			<link expr="and(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:2:PRESENT, eq(@UI:TEMP:ROOM_VIEW_SEL, @SERVER:INVENTORY:ROOM_VIEW:APARTMENT:2:KEY))" target="apt_sel2:active" />
+			<link expr="@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:3:PRESENT" target="apt3:active" />
+			<link expr="getRoomApartmentText(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:3:KEY)" target="apt3:hardtext" />
+			<link expr="and(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:3:PRESENT, eq(@UI:TEMP:ROOM_VIEW_SEL, @SERVER:INVENTORY:ROOM_VIEW:APARTMENT:3:KEY))" target="apt_sel3:active" />
+			<link expr="@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:4:PRESENT" target="apt4:active" />
+			<link expr="getRoomApartmentText(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:4:KEY)" target="apt4:hardtext" />
+			<link expr="and(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:4:PRESENT, eq(@UI:TEMP:ROOM_VIEW_SEL, @SERVER:INVENTORY:ROOM_VIEW:APARTMENT:4:KEY))" target="apt_sel4:active" />
+			<link expr="@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:5:PRESENT" target="apt5:active" />
+			<link expr="getRoomApartmentText(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:5:KEY)" target="apt5:hardtext" />
+			<link expr="and(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:5:PRESENT, eq(@UI:TEMP:ROOM_VIEW_SEL, @SERVER:INVENTORY:ROOM_VIEW:APARTMENT:5:KEY))" target="apt_sel5:active" />
+			<link expr="@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:6:PRESENT" target="apt6:active" />
+			<link expr="getRoomApartmentText(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:6:KEY)" target="apt6:hardtext" />
+			<link expr="and(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:6:PRESENT, eq(@UI:TEMP:ROOM_VIEW_SEL, @SERVER:INVENTORY:ROOM_VIEW:APARTMENT:6:KEY))" target="apt_sel6:active" />
+			<link expr="@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:7:PRESENT" target="apt7:active" />
+			<link expr="getRoomApartmentText(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:7:KEY)" target="apt7:hardtext" />
+			<link expr="and(@SERVER:INVENTORY:ROOM_VIEW:APARTMENT:7:PRESENT, eq(@UI:TEMP:ROOM_VIEW_SEL, @SERVER:INVENTORY:ROOM_VIEW:APARTMENT:7:KEY))" target="apt_sel7:active" />
 		</group>
 
 	</group>

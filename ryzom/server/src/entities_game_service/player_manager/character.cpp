@@ -80,6 +80,7 @@
 #include "player_manager/character.h"
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
+#include "player_manager/cult_registry.h"
 #include "creature_manager/creature_manager.h"
 #include "team_manager/team_manager.h"
 #include "phrase_manager/phrase_manager.h"
@@ -246,6 +247,7 @@ const string randomStrings = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWX
 
 #include "cdb_struct_banks.h"
 #include "cdb_group.h"
+#include "player_manager/teleporter_manager.h"
 
 /// get the Right Trail value
 uint8 getRightTrailValue(uint16 refValue)
@@ -373,6 +375,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 
 	_SavedVersion = 0;
 	_Enter = false;
+	_InOnlineList = false;
 
 	_OldPosX	= 0;
 	_OldPosY	= 0;
@@ -606,6 +609,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 
 	_LastAppliedWeightMalus = 0;
 	_TpTicketSlot = INVENTORIES::INVALID_INVENTORY_SLOT;
+	_MigratedTicketsGiven = 0;
 
 	// setup timer for tickUpdate() calling
 	_TickUpdateTimer.setRemaining( 1, new CCharacterTickUpdateTimerEvent( this ), CharacterTickUpdatePeriodGc );
@@ -1034,6 +1038,10 @@ uint32 CCharacter::tickUpdate()
 
 	// save character if save delay is elapsed
 	saveCharacter();
+
+	// the themas of the encyclopedia that the character can start, now and then
+	if (_EncycloChar != NULL)
+		_EncycloChar->tickUpdate();
 
 	{
 		H_AUTO(CharacterLinkToMatrix);
@@ -1608,6 +1616,11 @@ void CCharacter::setEnterFlag( bool b )
 		_TickUpdateTimer.setRemaining( 1, new CCharacterTickUpdateTimerEvent( this ),16 );
 		_DeathPenaltyTimer.setRemaining(1, new CDeathPenaltiesTimerEvent( this ),16);
 		_BarUpdateTimer.setRemaining(1, new CCharacterBarUpdateTimerEvent( this ),1);
+
+		sendTeleportMigrationReport();
+
+		// let the client know which teleporter altars are active for this character (the tickets it owns)
+		CTeleporterManager::getInstance().sendKnown(*this);
 	}
 	else
 	{
@@ -1696,6 +1709,7 @@ void CCharacter::kill(TDataSetRow killerRowId)
 		unLockItem(INVENTORIES::bag, _TpTicketSlot,1);
 		resetTpTicketSlot();
 	}
+	_TpPendingDest = CSheetId::Unknown;
 
 	// Output Stats
 	string placeName = string("None");
@@ -2452,7 +2466,7 @@ void CCharacter::applyRegenAndClipCurrentValue()
 	{
 		if( _Mode().Mode == MBEHAV::SIT )
 		{
-			baseRegen = _PhysScores._PhysicalScores[ i ].BaseRegenerateRepos;
+			baseRegen = _PhysScores._PhysicalScores[ i ].BaseRegenerateRepos * RegenSitFactor.get();
 		}
 		else
 		{
@@ -3115,6 +3129,9 @@ void CCharacter::postLoadTreatment()
 		H_AUTO(LockTicketInInventory);
 		lockTicketInInventory();
 	}
+
+	// the old acquired teleporters become tickets, a ticket is owned once (told to the player once it is in the world)
+	migrateTeleportTickets();
 
 	// if EId translator has been initialized by SU, check contact list
 	{
@@ -6943,7 +6960,7 @@ void CCharacter::sendAnimalCommand( uint8 petIndexCode, uint8 command )
 				DROP_IF( petCommandDistance( firstPetIndex ) == false, "Ignoring attempt to mount pet because distance check failed : "<<_Id.toString(), return );
 
 				// test player isn't using a TP
-				if (getTpTicketSlot() != INVENTORIES::INVALID_INVENTORY_SLOT)
+				if (isTeleporting())
 				{
 					PHRASE_UTILITIES::sendDynamicSystemMessage( _EntityRowId, "MOUNT_CANT_WHILE_TP" );
 				}
@@ -10411,6 +10428,12 @@ void CCharacter::sellItem( INVENTORIES::TInventory inv, uint32 slot, uint32 quan
 		if ( !itemForm )
 		{
 			nlwarning("<CCharacter sellItem> character %s Invalid item sheet %s : the sheet is invalid",_Id.toString().c_str(),sheet.toString().c_str());
+			return;
+		}
+		// a teleport ticket is permanent: it cannot be sold
+		if ( itemForm->Family == ITEMFAMILY::TELEPORT )
+		{
+			sendDynamicSystemMessage(_EntityRowId, "NON_DROPABLE_ITEM");
 			return;
 		}
 		if ( !item->getMovable() && ( !itemForm->DropOrSell || item->getUnMovable() ) )
@@ -14103,7 +14126,10 @@ bool CCharacter::haveAnyPrivilege() const
 //-----------------------------------------------
 void CCharacter::setCurrentRegion(uint16 region)
 {
+	const bool regionChanged = (_CurrentRegion != region);
 	_CurrentRegion = region;
+	if (regionChanged && _InOnlineList && !IsRingShard)
+		sendOnlineListAdd();
 	updateMagicProtectionAndResistance();
 }
 
@@ -15515,6 +15541,10 @@ void CCharacter::setFameValuePlayer(uint32 factionIndex, sint32 playerFame, sint
 		CBankAccessor_PLR::getFAME().getPLAYER(fameIndexInDatabase).setTHRESHOLD(_PropertyDatabase, checkedCast<sint8>(float(fameMax)/FameAbsoluteMax*100) );
 	}
 
+	// Classic+: cult registry, only the Kami and Karavan fames matter (just marks the registry dirty)
+	if (factionIndex == PVP_CLAN::getFactionIndex(PVP_CLAN::Kami) || factionIndex == PVP_CLAN::getFactionIndex(PVP_CLAN::Karavan))
+		CCultRegistry::getInstance().update(this);
+
 	bool canPvp = false;
 	for (uint8 fameIdx = 0; fameIdx < 7; fameIdx++)
 	{
@@ -16042,60 +16072,12 @@ void CCharacter::addPlayerToIgnoreList(const ucstring &name)
 /// Compute the 'visual' online state of a friend character
 TCharConnectionState CCharacter::isFriendCharVisualyOnline(const NLMISC::CEntityId &friendId)
 {
+	// Classic+: everyone sees everyone online (no hiding for staff, invisibility, privacy setting or ignore list)
 	TCharConnectionState ret = ccs_offline;
-
 	if (CEntityIdTranslator::getInstance()->isEntityOnline(friendId))
-	{
-		if ( PlayerManager.hasBetterCSRGrade(friendId, _Id, true))
-		{
-			// better CSR grade return always 'offline' status
-			return ccs_offline;
-		}
-
-		if ( PlayerManager.hasBetterCSRGrade(_Id, friendId, true))
-		{
-			// better CSR grade return always 'online' status
-			return ccs_online;
-		}
-
-		if (haveAnyPrivilege())
-		{
-			// this character has some privs, so just show status.
-			return ccs_online;
-		}
-
 		ret = ccs_online;
-	}
 
-	// Handle friend preference setting
 	CCharacter *friendChar = PlayerManager.getChar(friendId);
-	if (friendChar != NULL)
-	{
-		TFriendVisibility friendMode = friendChar->getFriendVisibility();
-		switch (friendMode)
-		{
-			case VisibleToGuildOnly:
-				{
-					uint32 fgid = friendChar->getGuildId();
-					uint32 mgid = this->getGuildId();
-					bool inSameGuild = (mgid != 0) && (fgid == mgid);
-					if ( ! inSameGuild)
-					{
-						return ccs_offline;
-					}
-				}
-				break;
-			case VisibleToGuildAndFriends:
-				if (this->isIgnoredBy(friendId))
-				{
-					return ccs_offline;
-				}
-				break;
-			case VisibleToAll: // fallthrough
-			default:
-				break; // no-op
-		}
-	}
 
 	// Additional online check for ring shard :
 	//   - a contact is online only if it is in the same ring session
@@ -16321,8 +16303,7 @@ void CCharacter::addPlayerToFriendList(const NLMISC::CEntityId &id)
 		}
 	}
 
-	if(haveAnyPrivilege() == false && PlayerManager.haveAnyPriv(id))
-		return; // a character without privilege can't add one with privilege.
+	// Classic+: a character without privilege can add a staff character as a friend
 
 	uint32 playerId = PlayerManager.getPlayerId(id);
 
@@ -16998,12 +16979,9 @@ void CCharacter::setContactOnlineStatus( const NLMISC::CEntityId &id, bool onlin
 		return;
 
 	// we not allow to have power character in any contact list of normal character
+	// a staff character stays in the friend list of a normal character (Classic+), but not in its ignore list
 	if(!haveAnyPrivilege() && PlayerManager.haveAnyPriv(id))
-	{
-		removePlayerFromFriendListByEntityId(id);
 		removePlayerFromIgnoreListByEntityId(id);
-		return;
-	}
 
 
 	TCharConnectionState onlineState;
@@ -17061,11 +17039,29 @@ void CCharacter::clearIgnoreList()
 //--------------------------------------------------------------
 //	CCharacter::online()
 //--------------------------------------------------------------
+void CCharacter::updateFriendsOnlineStatus()
+{
+	// tell the players who have this character as a friend its current status (after /invisible changed)
+	vector<CEntityId> friendOf(_IsFriendOf);
+	for (vector<CEntityId>::iterator it = friendOf.begin(); it != friendOf.end(); ++it)
+	{
+		CCharacter *character = PlayerManager.getActiveChar(PlayerManager.getPlayerId(*it));
+		if (character && character->getId().getShortId() == it->getShortId())
+			character->setContactOnlineStatus(_Id, true);
+	}
+}
+
 void CCharacter::online(bool onlineStatus)
 {
 	// send contact list init if goind online
 	if (onlineStatus)
+	{
 		sendContactListInit();
+		sendOnlineListInit();
+	}
+
+	// tell the other players this character is now in the online list, or out of it
+	updateOnlineList(!onlineStatus);
 
 	// tell other players i'm now online or offline
 	// setContactOnlineStatus may change _IsFriendOf container, so we
@@ -17112,8 +17108,124 @@ void CCharacter::online(bool onlineStatus)
 		sendMessageViaMirror( "IOS", msgout );
 	}
 
+	// Classic+: cult registry, refresh the record when the character goes online
+	if (onlineStatus)
+		CCultRegistry::getInstance().update(this);
 
 } // online //
+
+//--------------------------------------------------------------
+// Classic+ online list: send one TEAM:ONLINE_* message to a character
+//--------------------------------------------------------------
+static void sendOnlineListMessage(const CEntityId &to, const char *msgName, const std::vector<ucstring> *names, const ucstring *name, const std::vector<std::string> *regions = NULL, const std::string *region = NULL)
+{
+	CMessage msgout( "IMPULSION_ID" );
+	CEntityId id = to;
+	msgout.serial( id );
+	CBitMemStream bms;
+	if ( ! GenericMsgManager.pushNameToStream( msgName, bms) )
+	{
+		nlwarning("<sendOnlineListMessage> Msg name %s not found", msgName);
+		return;
+	}
+	if (names)
+	{
+		bms.serialCont(const_cast<std::vector<ucstring> &>(*names));
+		bms.serialCont(const_cast<std::vector<std::string> &>(*regions));
+	}
+	else
+	{
+		bms.serial(const_cast<ucstring &>(*name));
+		if (region)
+			bms.serial(const_cast<std::string &>(*region));
+	}
+	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
+	CUnifiedNetwork::getInstance()->send( NLNET::TServiceId(to.getDynamicId()), msgout );
+}
+
+//--------------------------------------------------------------
+//	CCharacter::getOnlineListRegion()
+//--------------------------------------------------------------
+std::string CCharacter::getOnlineListRegion() const
+{
+	// place name id of the current region, localized by the client (like the WHO region); "" if unknown
+	const CPlace *place = CZoneManager::getInstance().getPlaceFromId(_CurrentRegion);
+	return place ? place->getName() : std::string();
+}
+
+//--------------------------------------------------------------
+//	CCharacter::sendOnlineListAdd()
+//--------------------------------------------------------------
+void CCharacter::sendOnlineListAdd()
+{
+	// ONLINE_ADD is an upsert on the client: also used to refresh the region
+	const ucstring &myName = getName();
+	const std::string myRegion = getOnlineListRegion();
+	for (CPlayerManager::TMapPlayers::const_iterator it = PlayerManager.getPlayers().begin(); it != PlayerManager.getPlayers().end(); ++it)
+	{
+		if ((*it).second.Player == NULL)
+			continue;
+		CCharacter *other = (*it).second.Player->getActiveCharacter();
+		if (other == NULL || other == this || !other->getEnterFlag())
+			continue;
+		sendOnlineListMessage(other->getId(), "TEAM:ONLINE_ADD", NULL, &myName, NULL, &myRegion);
+	}
+}
+
+//--------------------------------------------------------------
+//	CCharacter::updateOnlineList()
+//--------------------------------------------------------------
+void CCharacter::updateOnlineList(bool leaving)
+{
+	// the ring shard has its own EGS and sessions: the list is for the mainland only
+	if (IsRingShard)
+		return;
+
+	const bool listed = _Enter && !leaving; // invisible players are listed too (Classic+)
+	if (listed == _InOnlineList)
+		return;
+	_InOnlineList = listed;
+
+	if (listed)
+	{
+		sendOnlineListAdd();
+		return;
+	}
+
+	const ucstring &myName = getName();
+	for (CPlayerManager::TMapPlayers::const_iterator it = PlayerManager.getPlayers().begin(); it != PlayerManager.getPlayers().end(); ++it)
+	{
+		if ((*it).second.Player == NULL)
+			continue;
+		CCharacter *other = (*it).second.Player->getActiveCharacter();
+		if (other == NULL || other == this || !other->getEnterFlag())
+			continue;
+		sendOnlineListMessage(other->getId(), "TEAM:ONLINE_REMOVE", NULL, &myName);
+	}
+}
+
+//--------------------------------------------------------------
+//	CCharacter::sendOnlineListInit()
+//--------------------------------------------------------------
+void CCharacter::sendOnlineListInit()
+{
+	if (IsRingShard)
+		return;
+
+	std::vector<ucstring> names;
+	std::vector<std::string> regions;
+	for (CPlayerManager::TMapPlayers::const_iterator it = PlayerManager.getPlayers().begin(); it != PlayerManager.getPlayers().end(); ++it)
+	{
+		if ((*it).second.Player == NULL)
+			continue;
+		CCharacter *other = (*it).second.Player->getActiveCharacter();
+		if (other == NULL || other == this || !other->_InOnlineList)
+			continue;
+		names.push_back(other->getName());
+		regions.push_back(other->getOnlineListRegion());
+	}
+	sendOnlineListMessage(_Id, "TEAM:ONLINE_INIT", &names, NULL, &regions);
+}
 
 //--------------------------------------------------------------
 //	CCharacter::sendRemoveContactMessage()
@@ -19088,6 +19200,13 @@ bool CCharacter::setDeclaredCult(PVP_CLAN::TPVPClan newClan)
 			// update ring database
 			IShardUnifierEvent::getInstance()->onUpdateCharAllegiance(_Id, _DeclaredCult, _DeclaredCiv);
 
+			// the teleporter destinations follow the allegiance
+			if (getEnterFlag())
+				CTeleporterManager::getInstance().sendKnown(*this);
+
+			// Classic+: cult registry
+			CCultRegistry::getInstance().update(this, oldCult != newClan);
+
 			return true;
 		}
 		// Revert the change.
@@ -19150,6 +19269,10 @@ bool CCharacter::setDeclaredCiv(PVP_CLAN::TPVPClan newClan)
 
 			// update ring database
 			IShardUnifierEvent::getInstance()->onUpdateCharAllegiance(_Id, _DeclaredCult, _DeclaredCiv);
+
+			// the teleporter destinations follow the allegiance
+			if (getEnterFlag())
+				CTeleporterManager::getInstance().sendKnown(*this);
 
 			return true;
 		}

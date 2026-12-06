@@ -142,6 +142,14 @@
                         <group id="content" x="0" y="0" h="0" posref="TL TL"></group>
                 </group>
         </template>
+        <!-- online players list: like the friend list without the add button -->
+        <template name="people_list_container_online" keep="true" active="true" movable="false" opened="true" id="system">
+                <group type="container" id="#id" w="252" active="#active" movable="#movable" opened="#opened" header_color="UI:SAVE:WIN:COLORS:COM" global_color="false" global_color_over="true">
+                        <group id="header_closed" x="0" y="0" h="16" posref="TL TL"></group>
+                        <group id="header_opened" x="0" y="0" h="16" posref="TL TL"></group>
+                        <group id="content" x="0" y="0" h="0" posref="TL TL"></group>
+                </group>
+        </template>
         <group type="modal" id="add_contact" exit_click_out="true" posref="MM MR" w="212" child_resize_h="true" child_resize_hmargin="14" options="skin_modal" on_active="set_keyboard_focus" on_active_params="target=ui:interface:add_contact:add_contact_eb:eb|select_all=false">
 
                 <view type="text" id="text" posref="TL TL" x="8" y="-8" color="255 255 255 255" global_color="false" fontsize="12" shadow="true" hardtext="uiPeopleAddContact" />
@@ -490,6 +498,14 @@
                         </group>
                 </group>
         </template>
+        <!-- a player of the online list -->
+        <template name="contact_id_online" keep="true" posparent="parent" w="256" h="64" title="">
+                <group type="container" id="#id" w="#w" posparent="#posparent" title="#title" openable="false" popable="false" header_color="UI:SAVE:WIN:COLORS:COM" global_color="false" global_color_over="true">
+                        <group id="header_closed" x="0" y="0" h="12" posref="TL TL" group_onclick_l="tell_contact">
+                                <view type="bitmap" id="online" posref="MR MR" x="-4" texture="w_online.tga" global_color="false" />
+                        </group>
+                </group>
+        </template>
         <!-- a contact of the friend list -->
         <template name="contact_id_friend" keep="true" posparent="parent" w="256" h="64" title="">
                 <group type="container" id="#id" w="#w" posparent="#posparent" title="#title" openable="false" popable="false" open_when_popup="true" pop_min_w="216" pop_min_h="96" pop_max_w="2000" pop_max_h="1600" header_color="UI:SAVE:WIN:COLORS:COM" global_color="false" global_color_over="true" lockable="true" movable_in_parent_list="true">
@@ -663,6 +679,13 @@
         <group type="menu" id="ignore_list_menu" extends="base_menu_with_color">
                 <action id="remove" name="uimRemove" handler="remove_contact" params="" />
                 <action id="move" name="uimMoveToFriendList" handler="move_contact" params="list=1" />
+                <separator />
+        </group>
+        <!-- menu of a player of the online list -->
+        <group type="menu" id="online_list_menu" extends="base_menu_with_color">
+                <action id="tell" name="uimTell" handler="menu_tell_contact" params="" />
+                <action id="invite" name="uimInvite" handler="online_list_invite" params="" />
+                <action id="add_friend" name="uimGcmAddToFriendList" handler="online_list_add_friend" params="" />
                 <separator />
         </group>
         <!-- menu for sorting -->
@@ -954,6 +977,7 @@
         <tree node="contact_list">
                 <!-- friend_list node created in code -->
                 <!-- ignore_list node created in code -->
+                <!-- online_list node created in code -->
         </tree>
         <!-- *************** -->
         <!-- * IGNORE LIST * -->

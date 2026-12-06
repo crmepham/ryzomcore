@@ -633,11 +633,11 @@ void CBuildingManager::registerGuild( EGSPD::TGuildId guildId, TAIAlias alias )
 void CBuildingManager::registerPlayer( CCharacter * user )
 {
 	nlassert(user);
-	if ( user->getRoomInterface().getBuilding() )
-	{
-		CBuildingPhysicalPlayer * building = const_cast<CBuildingPhysicalPlayer *>( user->getRoomInterface().getBuilding() );
-		building->addPlayer( user->getId() );
-	}
+	// register the player in the buildings of all his apartments
+	vector<CBuildingPhysicalPlayer *> buildings;
+	user->getRoomInterface().getBuildings( buildings );
+	for ( uint i = 0; i < buildings.size(); i++ )
+		buildings[i]->addPlayer( user->getId() );
 }
 
 //----------------------------------------------------------------------------
@@ -1011,13 +1011,20 @@ void CBuildingManager::buildBuildingTradeList(const NLMISC::CEntityId & userId, 
 	{
 		bool canBuyBuilding = true;
 
-		if (user->getRoomInterface().getBuilding() != NULL)
+		// one apartment per continent: only an apartment in the same continent is replaced
+		const CBuildingPhysicalPlayer * ownedBuilding = user->getRoomInterface().getBuilding(CPlayerRoomInterface::getBuildingContinent(bot->getPlayerBuilding()));
+		if (ownedBuilding != NULL)
 		{
-			if (user->getRoomInterface().getBuilding()->getAlias() == bot->getPlayerBuilding()->getAlias())
+			if (ownedBuilding->getAlias() == bot->getPlayerBuilding()->getAlias())
 				canBuyBuilding = false;
 			else
 				enableBuildingLossWarning = true;
 		}
+
+		// Classic+ tiered prices: the client shows this price instead of the one of the sheet
+		const CStaticItem * buildingForm = CSheets::getForm( _PlayerBuildingSheet );
+		if ( buildingForm != NULL && buildingForm->GuildOption != NULL )
+			user->setRoomNextPriceDb( user->getRoomInterface().getPurchasePrice( bot->getPlayerBuilding(), buildingForm->GuildOption->MoneyCost ) );
 
 		if (canBuyBuilding)
 		{
@@ -1122,17 +1129,28 @@ void CBuildingManager::buyBuildingOption(const NLMISC::CEntityId & userId, uint8
 	}
 	if ( form->GuildOption->Type == GUILD_OPTION::PlayerMainBuilding )
 	{
-		if ( user->getMoney() < form->GuildOption->MoneyCost )
-		{
-			nlwarning("<BUILDING> char %s, idx = %u, count = %u. sheet %s not enough money",userId.toString().c_str(),idx,phrases.size(),phrases[idx].SheetId.toString().c_str());
-			return;
-		}
 		if ( form->GuildOption->Type == GUILD_OPTION::PlayerMainBuilding )
 		{
 			CCreature * bot = CreatureManager.getCreature( user->getCurrentInterlocutor() );
 			if ( !bot )
 			{
 				nlwarning("<BUILDING> char %s no interlocutor",userId.toString().c_str());
+				return;
+			}
+			if ( !bot->getPlayerBuilding() )
+			{
+				nlwarning("<BUILDING> char %s, bot does not sell a player building",userId.toString().c_str());
+				return;
+			}
+
+			// Classic+ tiered prices, computed before init() changes the apartments
+			const uint64 price = user->getRoomInterface().getPurchasePrice( bot->getPlayerBuilding(), form->GuildOption->MoneyCost );
+			if ( user->getMoney() < price )
+			{
+				nlwarning("<BUILDING> char %s, idx = %u, count = %u. sheet %s not enough money (price %" NL_I64 "u)",userId.toString().c_str(),idx,phrases.size(),phrases[idx].SheetId.toString().c_str(),price);
+				SM_STATIC_PARAMS_1(moneyParams, STRING_MANAGER::money);
+				moneyParams[0].Money = price;
+				CCharacter::sendDynamicSystemMessage( user->getId(), "PLAYER_BUILDING_NOT_ENOUGH_MONEY", moneyParams);
 				return;
 			}
 			sint32 fame = CFameInterface::getInstance().getFameIndexed( user->getId(), bot->getForm()->getFaction());
@@ -1145,7 +1163,9 @@ void CBuildingManager::buyBuildingOption(const NLMISC::CEntityId & userId, uint8
 				return;
 			}
 			user->getRoomInterface().init( user, const_cast<CBuildingPhysicalPlayer*>(bot->getPlayerBuilding()) );
-			user->spendMoney( form->GuildOption->MoneyCost );
+			user->spendMoney( price );
+			// the price of the next purchase from this vendor
+			user->setRoomNextPriceDb( user->getRoomInterface().getPurchasePrice( bot->getPlayerBuilding(), form->GuildOption->MoneyCost ) );
 		}
 	}
 	else

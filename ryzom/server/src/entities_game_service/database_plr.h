@@ -4744,6 +4744,188 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 	
 	};
 		
+	class TROOM_VIEW
+	{
+	public:
+		
+	class TAPARTMENT
+	{
+	public:
+		
+	class TArray
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_PRESENT;
+		ICDBStructNode	*_KEY;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setPRESENT(CCDBSynchronised &dbGroup, bool value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _PRESENT, value, forceSending);
+		}
+
+		bool getPRESENT(const CCDBSynchronised &dbGroup)
+		{
+			bool value;
+			_getProp(dbGroup, _PRESENT, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getPRESENTCDBNode()
+		{
+			return _PRESENT;
+		}
+	
+		void setKEY(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _KEY, value, forceSending);
+		}
+
+		uint8 getKEY(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _KEY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getKEYCDBNode()
+		{
+			return _KEY;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		TArray _Array[8];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		TArray &getArray(uint32 index)
+		{
+			nlassert(index < 8);
+			return _Array[index];
+		}
+		
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_VIEWED;
+		ICDBStructNode	*_USABLE;
+		ICDBStructNode	*_NEXT_PRICE;
+		TAPARTMENT	_APARTMENT;
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setVIEWED(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _VIEWED, value, forceSending);
+		}
+
+		uint8 getVIEWED(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _VIEWED, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getVIEWEDCDBNode()
+		{
+			return _VIEWED;
+		}
+	
+		void setUSABLE(CCDBSynchronised &dbGroup, bool value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _USABLE, value, forceSending);
+		}
+
+		bool getUSABLE(const CCDBSynchronised &dbGroup)
+		{
+			bool value;
+			_getProp(dbGroup, _USABLE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getUSABLECDBNode()
+		{
+			return _USABLE;
+		}
+	
+		void setNEXT_PRICE(CCDBSynchronised &dbGroup, uint64 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _NEXT_PRICE, value, forceSending);
+		}
+
+		uint64 getNEXT_PRICE(const CCDBSynchronised &dbGroup)
+		{
+			uint64 value;
+			_getProp(dbGroup, _NEXT_PRICE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getNEXT_PRICECDBNode()
+		{
+			return _NEXT_PRICE;
+		}
+	TAPARTMENT &getAPARTMENT()
+		{
+			return _APARTMENT;
+		}
+		
+	};
+		
 
 	private:
 		ICDBStructNode	*_BranchNode;
@@ -4755,6 +4937,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		TTEMP	_TEMP;
 		TSHARE	_SHARE;
 		TROOM	_ROOM;
+		TROOM_VIEW	_ROOM_VIEW;
 		
 
 	public:
@@ -4828,6 +5011,10 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		TROOM &getROOM()
 		{
 			return _ROOM;
+		}
+		TROOM_VIEW &getROOM_VIEW()
+		{
+			return _ROOM_VIEW;
 		}
 		
 	};

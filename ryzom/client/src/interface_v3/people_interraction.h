@@ -134,6 +134,7 @@ public:
 	CPeopleList					TeamList;
 	CPeopleList					FriendList; // in contact_list
 	CPeopleList					IgnoreList; // in contact_list
+	CPeopleList					OnlineList; // in contact_list, every player in the world (server TEAM:ONLINE_*)
 	// Shortcut to chat windows	(also available in the chat window manager
 	CChatWindow					*Region;
 	CChatWindow					*Universe;
@@ -229,6 +230,11 @@ public:
 	void removeContactFromList(uint32 contactId, uint8 nList);
 	// server update the online status
 	void updateContactInList(uint32 contactId, TCharConnectionState online, uint nList);
+	// online players list (the whole list from the server, then one by one)
+	void initOnlineList(const std::vector<ucstring> &names, const std::vector<std::string> &regions);
+	// add the player, or only update its region when already in the list (region: place name id, "" if unknown)
+	void addOnlinePlayer(const std::string &name, const std::string &region);
+	void removeOnlinePlayer(const std::string &name);
 	// @}
 
 	// save info about user chats
@@ -267,6 +273,7 @@ private:
 	void createTeamList();
 	void createFriendList();
 	void createIgnoreList();
+	void createOnlineList();
 	//
 	void createSystemInfo();
 	void createAroundMeWindow();

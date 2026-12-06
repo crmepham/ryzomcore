@@ -21,6 +21,8 @@
 
 
 #include "stdpch.h"
+#include <algorithm>
+#include <iterator>
 #include "nel/misc/cdb_leaf.h"
 #include "nel/misc/cdb_branch.h"
 #include "inventory_manager.h"
@@ -298,6 +300,7 @@ CInventoryManager::CInventoryManager()
 {
 	Money = nullptr;
 	ServerMoney = nullptr;
+	clearRoomViewCache();
 	uint i;
 	for (i = 0; i < MAX_HANDINV_ENTRIES; ++i)
 	{
@@ -469,6 +472,10 @@ void CInventoryManager::setServerMoney(uint64 value)
 // *************************************************************************************************
 void CInventoryManager::init()
 {
+	// the DB leaves are the ones of this connection
+	_RoomLeaves.clear();
+	clearRoomViewCache();
+
 	CInterfaceManager *im = CInterfaceManager::getInstance();
 	// LOCAL DB
 	initItemArray(LOCAL_INVENTORY ":BAG", Bag, MAX_BAGINV_ENTRIES);
@@ -2690,6 +2697,13 @@ class CHandlerInvCanDrag : public IActionHandler
 			return;
 		}
 
+		// If the item comes from the room and the player is not inside the apartment it shows -> cannot move
+		if (strnicmp(pCSSrc->getSheet().c_str(), "LOCAL:INVENTORY:ROOM:", 21) == 0)
+		{
+			pCSSrc->setTempCanDrag(getInventory().isInventoryAvailable(INVENTORIES::player_room));
+			return;
+		}
+
 		// If the item comes from an animal list which is not available -> cannot move
 		if (strnicmp(pCSSrc->getSheet().c_str(), "LOCAL:INVENTORY:PACK_ANIMAL", 27) == 0)
 		{
@@ -2931,6 +2945,14 @@ class CHandlerInvCanDropTo : public IActionHandler
 						bCanDrop = false;
 			}
 
+			// WE CANT DND in the room when the player is not inside the apartment it shows
+			if (((pListDstIcon != nullptr) && (pListDstIcon->getInvType() == CInventoryManager::InvRoom)) ||
+				((pListDstText != nullptr) && (pListDstText->getInvType() == CInventoryManager::InvRoom)))
+			{
+				if (!pInv->isInventoryAvailable(INVENTORIES::player_room))
+					bCanDrop = false;
+			}
+
 			// WE CANT DND when packer/mount is too far
 			if (pListDstIcon != nullptr)
 			{
@@ -3094,7 +3116,8 @@ class CHandlerInvDropTo : public IActionHandler
 					else if (((pListDstText != nullptr) && (pListDstText->getInvType() == CInventoryManager::InvRoom)) ||
 							 ((pListDstIcon != nullptr) && (pListDstIcon->getInvType() == CInventoryManager::InvRoom)))
 					{
-						CAHManager::getInstance()->runActionHandler("proc", pCSSrc, "move_to_room");
+						if (getInventory().isInventoryAvailable(INVENTORIES::player_room))
+							CAHManager::getInstance()->runActionHandler("proc", pCSSrc, "move_to_room");
 					}
 				}
 			}
@@ -3205,6 +3228,29 @@ class CHandlerLockInvItem : public IActionHandler
 	}
 };
 REGISTER_ACTION_HANDLER( CHandlerLockInvItem, "lock_inv_item" );
+
+// ***************************************************************************
+// Ask the server to show an apartment in the room inventory (a tab of the room). The parameter is the index of the
+// apartment in SERVER:INVENTORY:ROOM_VIEW:APARTMENT. Allowed anywhere, the server only changes the view. The inventory
+// manager shows the apartment at once when it has already seen it (see CInventoryManager::viewRoomApartment).
+class CHandlerRoomViewApartment : public IActionHandler
+{
+	void execute (CCtrlBase * /* pCaller */, const std::string &sParams) NL_OVERRIDE
+	{
+		uint index = 0;
+		fromString(sParams, index);
+		if (index >= 8)
+			return;
+
+		CCDBNodeLeaf *present = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:INVENTORY:ROOM_VIEW:APARTMENT:%u:PRESENT", index), false);
+		CCDBNodeLeaf *key = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:INVENTORY:ROOM_VIEW:APARTMENT:%u:KEY", index), false);
+		if (present == nullptr || key == nullptr || present->getValue32() == 0)
+			return;
+
+		getInventory().viewRoomApartment((uint8)key->getValue32());
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerRoomViewApartment, "room_view_apartment" );
 
 // ***************************************************************************
 // Inventory Temporary
@@ -3776,7 +3822,8 @@ bool				CInventoryManager::isInventoryPresent(INVENTORIES::TInventory invId)
 	}
 	else if (invId == INVENTORIES::player_room)
 	{
-		return (NLGUI::CDBManager::getInstance()->getDbProp("UI:TEMP:INVENTORY_ROOM_OPENED", true)->getValue8() != 0);
+		// the room is present (its items can be seen) as soon as the player has an apartment, wherever he is
+		return isRoomViewed();
 	}
 	// other inventories (Bag...) are always present
 	else
@@ -3804,11 +3851,402 @@ bool				CInventoryManager::isInventoryAvailable(INVENTORIES::TInventory invId)
 	}
 	else if (invId == INVENTORIES::player_room)
 	{
-		return (NLGUI::CDBManager::getInstance()->getDbProp("UI:TEMP:INVENTORY_ROOM_OPENED", true)->getValue8() != 0);
+		// the room is available (its items can be moved or used) only inside the apartment which storage it shows,
+		// once the server confirmed the apartment the user asked for
+		return isRoomUsable();
 	}
 	// other inventories (Bag...) are always available
 	else
 		return true;
+}
+
+// ***************************************************************************
+// Room apartment tabs: client cache of the slots of each apartment already seen
+// ***************************************************************************
+
+// Leaves of a room slot that are saved, in the order of the snapshots. INFO_VERSION is left out on purpose: the server
+// only adds 1 to it, to tell the client that the item info of the slot changed, and the item info requests count on it.
+static const char *RoomLeafNames[] =
+{
+	"SHEET", "QUALITY", "QUANTITY", "USER_COLOR", "CHARAC_BUFFS", "LOCKED", "ACCESS", "WEIGHT", "NAMEID", "ENCHANT",
+	"RM_CLASS_TYPE", "RM_FABER_STAT_TYPE", "PREREQUISIT_VALID", "WORNED"
+};
+
+// the client gives up a switch the server did not confirm after this time, and asks once more after RETRY
+static const NLMISC::TTime RoomSwitchTimeoutMs = 3000;
+static const NLMISC::TTime RoomSwitchRetryMs = 1000;
+// the slots are taken as complete when VIEWED did not change for SETTLE_VIEWED and no server update came for SETTLE_QUIET
+static const NLMISC::TTime RoomSettleViewedMs = 400;
+static const NLMISC::TTime RoomSettleQuietMs = 300;
+// the slots of an apartment not seen yet are not usable until the server updated them, or this time passed
+static const NLMISC::TTime RoomAwaitDataMs = 1500;
+
+// ***************************************************************************
+void CInventoryManager::buildRoomLeaves()
+{
+	nlctassert(sizeof(RoomLeafNames) / sizeof(RoomLeafNames[0]) == RoomNbLeaves);
+	if (!_RoomLeaves.empty())
+		return;
+
+	_RoomLeaves.assign(MAX_ROOMINV_ENTRIES * RoomNbLeaves, nullptr);
+	for (uint i = 0; i < MAX_ROOMINV_ENTRIES; ++i)
+	{
+		CCDBNodeBranch *slot = NLGUI::CDBManager::getInstance()->getDbBranch(SERVER_INVENTORY ":ROOM:" + toString(i));
+		if (slot == nullptr)
+			continue;
+		for (uint j = 0; j < RoomNbLeaves; ++j)
+			_RoomLeaves[i * RoomNbLeaves + j] = dynamic_cast<CCDBNodeLeaf *>(slot->find(std::string(RoomLeafNames[j])));
+	}
+}
+
+// ***************************************************************************
+void CInventoryManager::clearRoomViewCache()
+{
+	_RoomCache.clear();
+	_RoomRevert.clear();
+	_RoomRevertKey = RoomNoKey;
+	_RoomPendingKey = RoomNoKey;
+	_RoomNbRequested = 0;
+	_RoomPendingMs = 0;
+	_RoomNbSent = 0;
+	_RoomContentsKey = RoomNoKey;
+	_RoomContentsFromCache = false;
+	_RoomDirty = false;
+	_RoomLastViewed = RoomNoKey;
+	_RoomViewedChangedMs = 0;
+	_RoomLastUpdateMs = 0;
+	_RoomAwaitData = false;
+	_RoomAptKeys.clear();
+	_RoomAptKnown = false;
+	_RoomRestoreDone = false;
+}
+
+// ***************************************************************************
+void CInventoryManager::takeRoomSnapshot(TRoomSnapshot &dest)
+{
+	buildRoomLeaves();
+
+	// the slots up to the last one holding an item (SHEET is the first leaf of a slot)
+	uint end = 0;
+	for (uint i = MAX_ROOMINV_ENTRIES; i > 0; --i)
+	{
+		CCDBNodeLeaf *sheet = _RoomLeaves[(i - 1) * RoomNbLeaves];
+		if (sheet != nullptr && sheet->getValue64() != 0)
+		{
+			end = i;
+			break;
+		}
+	}
+
+	dest.assign(end * RoomNbLeaves, 0);
+	for (uint i = 0; i < dest.size(); ++i)
+	{
+		if (_RoomLeaves[i] != nullptr)
+			dest[i] = _RoomLeaves[i]->getValue64();
+	}
+}
+
+// ***************************************************************************
+void CInventoryManager::writeRoomSnapshot(const TRoomSnapshot &src)
+{
+	buildRoomLeaves();
+
+	// the slots to empty: the ones used now and not by the snapshot
+	TRoomSnapshot current;
+	takeRoomSnapshot(current);
+
+	// The values are written in the server leaves, which the local ones copy (CServerToLocalAutoCopy). Writing the local
+	// leaves would be undone by the next change of the server inventory. The server data, when it arrives, overwrites all
+	// the slots the snapshot or the previous apartment used (CPlayerRoomInterface::activate), whatever is written here.
+	const uint size = std::max(src.size(), current.size());
+	for (uint i = 0; i < size; ++i)
+	{
+		CCDBNodeLeaf *leaf = _RoomLeaves[i];
+		if (leaf != nullptr)
+			leaf->setValue64(i < src.size() ? src[i] : 0);
+	}
+}
+
+// ***************************************************************************
+bool CInventoryManager::isRoomSettled(NLMISC::TTime now) const
+{
+	// the server rewrites the slots as a stream of updates: complete when it has been quiet for a while after the change
+	// of the apartment, and some data came with this change (if none came, the slots may still be those of the previous one)
+	if (now - _RoomViewedChangedMs < RoomSettleViewedMs)
+		return false;
+	if (_RoomLastUpdateMs != 0 && now - _RoomLastUpdateMs < RoomSettleQuietMs)
+		return false;
+	if (_RoomContentsFromCache)
+		return true;
+	return _RoomLastUpdateMs != 0 && _RoomLastUpdateMs + RoomAwaitDataMs >= _RoomViewedChangedMs;
+}
+
+// ***************************************************************************
+bool CInventoryManager::isRoomUsable() const
+{
+	if (_RoomPendingKey != RoomNoKey || _RoomAwaitData)
+		return false;
+	CCDBNodeLeaf *viewed = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:ROOM_VIEW:VIEWED", false);
+	CCDBNodeLeaf *usable = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:ROOM_VIEW:USABLE", false);
+	return viewed != nullptr && viewed->getValue32() != RoomNoKey && usable != nullptr && usable->getValue8() != 0;
+}
+
+// ***************************************************************************
+void CInventoryManager::sendRoomViewRequest(uint8 key)
+{
+	CBitMemStream out;
+	if (GenericMsgHeaderMngr.pushNameToStream("ITEM:VIEW_ROOM", out))
+	{
+		out.serial(key);
+		NetMngr.push(out);
+	}
+	else
+		nlwarning("<CInventoryManager::sendRoomViewRequest> unknown message name : 'ITEM:VIEW_ROOM'");
+}
+
+// ***************************************************************************
+void CInventoryManager::onRoomInventoryUpdated()
+{
+	// a server update of the slots (applied by updateInventoryFromStream): the slots are no longer what a snapshot gave
+	_RoomLastUpdateMs = std::max<NLMISC::TTime>(NLMISC::CTime::getLocalTime(), 1);
+	_RoomDirty = true;
+	_RoomContentsFromCache = false;
+	_RoomAwaitData = false;
+}
+
+// ***************************************************************************
+void CInventoryManager::viewRoomApartment(uint8 key)
+{
+	CCDBNodeLeaf *viewedLeaf = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:ROOM_VIEW:VIEWED", false);
+	if (viewedLeaf == nullptr)
+		return;
+
+	// the state of the room as of now (snapshot of the slots the server finished sending, confirmation)
+	updateRoomView();
+
+	const uint8 viewed = (uint8)viewedLeaf->getValue32();
+	const bool pending = (_RoomPendingKey != RoomNoKey);
+	if (key == (pending ? _RoomPendingKey : viewed))
+		return;
+
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+
+	if (!pending)
+	{
+		// Leaving the apartment the slots hold: updateRoomView() has kept its snapshot up to date when it could. If the slots
+		// are not complete or still changing, no snapshot is taken now (it could mix two apartments), but the previous one
+		// is kept: at worst it is a little old, and the server data that comes with the next view of it puts that right.
+		// (Dropping it made every quick switch wait for the server.)
+		_RoomDirty = false;
+
+		// what the slots show now, to put it back if the server never switches
+		takeRoomSnapshot(_RoomRevert);
+		_RoomRevertKey = (_RoomContentsKey == viewed) ? viewed : (uint8)RoomNoKey;
+		_RoomNbRequested = 0;
+	}
+
+	// show the snapshot of the apartment at once, if any. Otherwise the slots stay as they are until the server data
+	// arrives (they are not usable, and the tab shows the apartment asked).
+	std::map<uint8, TRoomSnapshot>::const_iterator it = _RoomCache.find(key);
+	if (it != _RoomCache.end())
+	{
+		writeRoomSnapshot(it->second);
+		_RoomContentsKey = key;
+		_RoomContentsFromCache = true;
+		_RoomAwaitData = false;
+	}
+	else
+	{
+		_RoomContentsKey = RoomNoKey;
+		_RoomContentsFromCache = false;
+	}
+	_RoomDirty = false;
+
+	_RoomPendingKey = key;
+	_RoomPendingMs = now;
+	_RoomNbSent = 1;
+	if (_RoomNbRequested < RoomNbApartments)
+		_RoomRequested[_RoomNbRequested++] = key;
+	sendRoomViewRequest(key);
+
+	updateRoomView();
+}
+
+// ***************************************************************************
+void CInventoryManager::updateRoomView()
+{
+	CCDBNodeLeaf *viewedLeaf = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:ROOM_VIEW:VIEWED", false);
+	if (viewedLeaf == nullptr)
+		return;
+
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	const uint8 viewed = (uint8)viewedLeaf->getValue32();
+
+	// The apartments of the character: a snapshot is dropped when its apartment appears or disappears. (Replacing an
+	// apartment by another of the same key changes nothing here.)
+	{
+		std::set<uint8> keys;
+		for (uint i = 0; i < RoomNbApartments; ++i)
+		{
+			CCDBNodeLeaf *present = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:INVENTORY:ROOM_VIEW:APARTMENT:%u:PRESENT", i), false);
+			CCDBNodeLeaf *key = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:INVENTORY:ROOM_VIEW:APARTMENT:%u:KEY", i), false);
+			if (present != nullptr && key != nullptr && present->getValue32() != 0)
+				keys.insert((uint8)key->getValue32());
+		}
+		if (!_RoomAptKnown || keys != _RoomAptKeys)
+		{
+			std::set<uint8> changed;
+			if (_RoomAptKnown)
+			{
+				std::set_symmetric_difference(keys.begin(), keys.end(), _RoomAptKeys.begin(), _RoomAptKeys.end(), std::inserter(changed, changed.begin()));
+			}
+			for (std::set<uint8>::const_iterator it = changed.begin(); it != changed.end(); ++it)
+			{
+				_RoomCache.erase(*it);
+				if (_RoomContentsKey == *it)
+				{
+					_RoomContentsKey = RoomNoKey;
+					_RoomDirty = false;
+				}
+				if (_RoomRevertKey == *it)
+					_RoomRevertKey = RoomNoKey;
+			}
+			_RoomAptKeys.swap(keys);
+			_RoomAptKnown = true;
+		}
+	}
+
+	// The apartment the server shows changed
+	if (viewed != _RoomLastViewed)
+	{
+		_RoomLastViewed = viewed;
+		_RoomViewedChangedMs = now;
+
+		bool asked = false;
+		for (uint i = 0; i < _RoomNbRequested; ++i)
+			asked = asked || _RoomRequested[i] == viewed;
+
+		if (_RoomPendingKey != RoomNoKey && viewed == _RoomPendingKey)
+		{
+			// confirmed. The slots hold the snapshot shown at the click, if any, and the server data is coming.
+			_RoomPendingKey = RoomNoKey;
+			_RoomNbRequested = 0;
+			if (_RoomContentsKey != viewed)
+			{
+				_RoomContentsKey = viewed;
+				_RoomContentsFromCache = false;
+				_RoomDirty = true;
+				_RoomAwaitData = true;
+			}
+		}
+		else if (_RoomPendingKey != RoomNoKey && asked)
+		{
+			// an apartment asked earlier in this series of clicks: the one asked last is still to come
+		}
+		else
+		{
+			// the server changed the apartment by itself (the player entered an apartment, login...), its data is coming.
+			// The slots held the previous apartment: its last complete snapshot is kept (the next view of it corrects it).
+			_RoomPendingKey = RoomNoKey;
+			_RoomNbRequested = 0;
+			_RoomContentsKey = viewed;
+			_RoomContentsFromCache = false;
+			_RoomDirty = true;
+			_RoomAwaitData = true;
+		}
+	}
+
+	if (_RoomPendingKey != RoomNoKey)
+	{
+		const NLMISC::TTime elapsed = now - _RoomPendingMs;
+		if (elapsed >= RoomSwitchTimeoutMs)
+		{
+			// The server did not follow (a switch too soon after the previous one is refused without answer). Show again what
+			// the server views.
+			std::map<uint8, TRoomSnapshot>::const_iterator it = _RoomCache.find(viewed);
+			if (it != _RoomCache.end())
+			{
+				writeRoomSnapshot(it->second);
+				_RoomContentsKey = viewed;
+				_RoomContentsFromCache = true;
+				_RoomDirty = false;
+			}
+			else if (_RoomRevertKey == viewed && viewed != RoomNoKey)
+			{
+				writeRoomSnapshot(_RoomRevert);
+				_RoomContentsKey = viewed;
+				_RoomContentsFromCache = true;
+				_RoomDirty = true;
+			}
+			else
+			{
+				_RoomContentsKey = RoomNoKey;
+				_RoomContentsFromCache = false;
+				_RoomDirty = false;
+			}
+			_RoomPendingKey = RoomNoKey;
+			_RoomNbRequested = 0;
+			_RoomAwaitData = false;
+		}
+		else if (elapsed >= RoomSwitchRetryMs && _RoomNbSent < 2)
+		{
+			++_RoomNbSent;
+			sendRoomViewRequest(_RoomPendingKey);
+		}
+	}
+
+	// the data of a new apartment is slow: stop waiting for it after a while (empty apartment, no update at all)
+	if (_RoomAwaitData && now - _RoomViewedChangedMs >= RoomAwaitDataMs)
+		_RoomAwaitData = false;
+
+	// The apartment shown is the one of the last visit: remembered in a saved leaf of the character. Once per connection, when
+	// the first VIEWED has settled, ask the remembered apartment back, unless the player is inside the one the server chose
+	// (entering an apartment wins). The leaf is only written after that, so the value the server chose at login never
+	// replaces the remembered one, and the request is not repeated (a refusal is covered by the retry of the switch).
+	CCDBNodeLeaf *lastLeaf = NLGUI::CDBManager::getInstance()->getDbProp("UI:SAVE:ROOM_VIEW_LAST", false);
+	if (lastLeaf != nullptr && _RoomPendingKey == RoomNoKey && viewed != RoomNoKey && _RoomAptKnown && !_RoomAptKeys.empty())
+	{
+		if (!_RoomRestoreDone)
+		{
+			if (now - _RoomViewedChangedMs >= 500)
+			{
+				_RoomRestoreDone = true;
+				CCDBNodeLeaf *usable = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:ROOM_VIEW:USABLE", false);
+				const sint32 last = lastLeaf->getValue32();
+				if ((usable == nullptr || usable->getValue8() == 0) && last != viewed && last >= 0 && last < RoomNoKey &&
+					_RoomAptKeys.count((uint8)last) != 0)
+				{
+					viewRoomApartment((uint8)last);
+					return;
+				}
+			}
+		}
+		else if (lastLeaf->getValue32() != viewed && _RoomAptKeys.count(viewed) != 0)
+		{
+			// a confirmed view (click or server): this is the one to come back to
+			lastLeaf->setValue32(viewed);
+		}
+	}
+
+	// keep the snapshot of the apartment shown up to date, once its slots are complete
+	if (_RoomPendingKey == RoomNoKey && _RoomDirty && _RoomContentsKey != RoomNoKey && _RoomContentsKey == viewed &&
+		viewed != RoomNoKey && isRoomSettled(now))
+	{
+		takeRoomSnapshot(_RoomCache[viewed]);
+		_RoomDirty = false;
+	}
+
+	// the leaves the tabs and the room list read: the apartment to show as selected, and whether the room is usable
+	NLGUI::CDBManager::getInstance()->getDbProp("UI:TEMP:ROOM_VIEW_SEL")->setValue32(_RoomPendingKey != RoomNoKey ? _RoomPendingKey : viewed);
+	NLGUI::CDBManager::getInstance()->getDbProp("UI:TEMP:ROOM_VIEW_USABLE")->setValue32(isRoomUsable() ? 1 : 0);
+}
+
+// ***************************************************************************
+bool				CInventoryManager::isRoomViewed()
+{
+	// the server gives the key of the apartment the room shows, none (255) if the player has no apartment
+	CCDBNodeLeaf *node = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:ROOM_VIEW:VIEWED", false);
+	return node != nullptr && node->getValue32() != 255;
 }
 
 // ***************************************************************************
@@ -3937,8 +4375,8 @@ const CItemImage *CInventoryManager::getServerItem(uint slotId) const
 	}
 	else if (inv == INVENTORIES::player_room)
 	{
-		// player is in their room
-		if (getInventory().isInventoryAvailable(INVENTORIES::player_room))
+		// the player has an apartment, its items can be seen (not used) wherever he is
+		if (getInventory().isInventoryPresent(INVENTORIES::player_room))
 		{
 			CCDBNodeBranch *itemBranch = NLGUI::CDBManager::getInstance()->getDbBranch(SERVER_INVENTORY ":ROOM:" + toString(index));
 			if (itemBranch)
@@ -4001,6 +4439,22 @@ CInventoryManager::TInvType CInventoryManager::invTypeFromString(const string &s
 	if (sTmp == "inv_guild")	return InvGuild;
 	if (sTmp == "inv_room")		return InvRoom;
 	return InvUnknown;
+}
+
+// ***************************************************************************
+uint64 getGuildOptionMoneyCost(const CItemSheet *sheet)
+{
+	if (sheet == NULL)
+		return 0;
+
+	static const NLMISC::CSheetId playerBuildingSheet("player_building.sitem");
+	if (sheet->Id == playerBuildingSheet)
+	{
+		CCDBNodeLeaf *price = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:ROOM_VIEW:NEXT_PRICE", false);
+		if (price != NULL && price->getValue64() > 0)
+			return (uint64)price->getValue64();
+	}
+	return sheet->GuildOption.MoneyCost;
 }
 
 // ***************************************************************************

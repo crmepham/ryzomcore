@@ -374,6 +374,7 @@ sint CPeopleList::addPeople(const string &name, uint teamMateIndex /*= 0*/)
 		case CPeopleListDesc::Team:	templateName = "mate_id"; break;
 		case CPeopleListDesc::Contact: templateName = "contact_id_friend"; break;
 		case CPeopleListDesc::Ignore: templateName = "contact_id_ignore"; break;
+		case CPeopleListDesc::Online: templateName = "contact_id_online"; break;
 		default:
 			nlwarning("<CPeopleList::addPeople> Unknown contact type");
 			return -1;
@@ -700,6 +701,19 @@ void CPeopleList::updatePeopleMenu(uint index)
 		_Peoples[index].Container->getHeaderClosed()->setRightClickHandler("active_menu");
 		_Peoples[index].Container->getHeaderClosed()->setRightClickHandlerParams("menu=" + *peopleMenu);
 	}
+}
+
+//==================================================================
+void CPeopleList::setNameSuffix(uint index, const std::string &suffix)
+{
+	if (index >= _Peoples.size())
+	{
+		nlwarning("bad index");
+		return;
+	}
+	// only the closed title (the one displayed in the list) changes, getName() reads the opened one
+	const std::string name = _Peoples[index].getName();
+	_Peoples[index].Container->setTitleClosed(suffix.empty() ? name : name + " (" + suffix + ")");
 }
 
 //==================================================================

@@ -7,7 +7,7 @@
 if (!defined('NEL_ACCOUNT_TOOL'))
 	exit;
 
-$pageTitle = 'Settings (Dev)';
+$pageTitle = t('page.dev_settings');
 $uid = $_SESSION['account_uid'];
 
 $settings = array();
@@ -36,6 +36,31 @@ $allSettings = array(
 		'label' => 'Account Registration',
 		'help' => 'Set to 1 to let visitors create their own accounts, or 0 to close the registration page (the setup creates the administrator account at install; any other account is then written into the database, or created by the login script on first login when $ALLOW_UNKNOWN is set). Default is closed.',
 		'default' => '0',
+	),
+	'account_theme_css' => array(
+		'label' => 'Theme Stylesheet',
+		'help' => 'Optional. A same-site path to a CSS file that restyles these pages, e.g. /assets/account.css. Leave empty for the default look.',
+		'default' => '',
+	),
+	'account_site_name' => array(
+		'label' => 'Site Name',
+		'help' => 'Optional. The name in the page titles, the header and the sign-in pages, e.g. Classic+. Leave empty for Ryzom Core.',
+		'default' => '',
+	),
+	'account_site_url' => array(
+		'label' => 'Site Home',
+		'help' => 'Optional. Where the header brand links to: a same-site path (e.g. /) or an https:// address. Leave empty to keep the brand unlinked.',
+		'default' => '',
+	),
+	'client_windows_file' => array(
+		'label' => 'Windows Client File',
+		'help' => 'Optional. The absolute server path of the Windows installer (.zip or .exe) that the Clients page offers to signed-in accounts, e.g. /srv/classicplus-dl/download/RyzomClassicPlusInstaller.zip. The web server user must be able to read it. Leave empty to offer no Windows download.',
+		'default' => '',
+	),
+	'client_windows_label' => array(
+		'label' => 'Windows Client Name',
+		'help' => 'Optional. The title of the Windows card on the Clients page. Leave empty for Windows.',
+		'default' => '',
 	),
 );
 
@@ -84,6 +109,13 @@ try {
 						continue;
 					}
 					$val = implode(',', $parts);
+				} elseif ($key === 'client_windows_file') {
+					// an absolute path to an installer, no way up the tree
+					if ($val !== '' && (strlen($val) > 255 || strpos($val, '..') !== false || strpos($val, "\0") !== false
+						|| !preg_match('~^(/|[A-Za-z]:[\\\\/])~', $val) || !preg_match('/\.(zip|exe)$/i', $val))) {
+						$rejected[] = $key;
+						continue;
+					}
 				} elseif (strlen($val) > 255) {
 					$rejected[] = $key;
 					continue;

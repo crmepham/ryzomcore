@@ -55,6 +55,8 @@ private:
 	CEncyclopediaManager();
 	void updateAlbum(const CEncyMsgAlbum &a);
 	void updateThema(uint32 nAlbumName, const CEncyMsgThema &t);
+	// show the encyclopedia on a thema that is new for the character
+	void openOnThema(uint32 nAlbumName, uint32 nThemaName);
 
 	CEncyMsgAlbum *getAlbum(uint32 nName);
 

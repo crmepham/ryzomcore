@@ -47,6 +47,7 @@
 #include "net_manager.h"
 #include "client_cfg.h"
 #include "entities.h"
+#include "teleporter_altars.h"
 #include "client_chat_manager.h"
 #include "world_database_manager.h"
 #include "continent_manager.h"
@@ -1984,6 +1985,53 @@ void impulseTeamContactRemove(NLMISC::CBitMemStream &impulse)
 
 
 //-----------------------------------------------
+// impulseTeamOnlineInit
+// the whole online players list (Classic+): vector of names
+//-----------------------------------------------
+void impulseTeamOnlineInit(NLMISC::CBitMemStream &impulse)
+{
+	vector<ucstring> names;
+	impulse.serialCont(names);
+	vector<string> regions; // place name id of each player's region, same length as names
+	impulse.serialCont(regions);
+
+	if (PermanentlyBanned) return;
+
+	PeopleInterraction.initOnlineList(names, regions);
+}
+
+//-----------------------------------------------
+// impulseTeamOnlineAdd
+// a player enters the online list
+//-----------------------------------------------
+void impulseTeamOnlineAdd(NLMISC::CBitMemStream &impulse)
+{
+	ucstring name;
+	impulse.serial(name);
+	string region; // place name id of the player's current region, "" if unknown
+	impulse.serial(region);
+
+	if (PermanentlyBanned) return;
+
+	PeopleInterraction.addOnlinePlayer(name.toUtf8(), region);
+}
+
+//-----------------------------------------------
+// impulseTeamOnlineRemove
+// a player leaves the online list
+//-----------------------------------------------
+void impulseTeamOnlineRemove(NLMISC::CBitMemStream &impulse)
+{
+	ucstring name;
+	impulse.serial(name);
+
+	if (PermanentlyBanned) return;
+
+	PeopleInterraction.removeOnlinePlayer(name.toUtf8());
+}
+
+
+//-----------------------------------------------
 // servers sets information of a guild member:
 //	u16 ( member index ) u32 (player name ), u8 ( player grade + last bit set if player online ).
 //-----------------------------------------------
@@ -2981,6 +3029,10 @@ void updateInventoryFromStream (NLMISC::CBitMemStream &impulse, const CInventory
 					}
 				}
 			}
+
+			// the ROOM inventory shows one of the apartments: its snapshots must know when the server wrote the slots
+			if (invBranchStr == "INVENTORY:ROOM")
+				CInventoryManager::getInstance()->onRoomInventoryUpdated();
 		}
 
 		CInventoryManager::getInstance()->sortBag();
@@ -3005,6 +3057,8 @@ void impulseUpdateInventory (NLMISC::CBitMemStream &impulse)
 void impulseInitInventory (NLMISC::CBitMemStream &impulse)
 {
 	sint32 p = impulse.getPos();
+	// a new database: the snapshots of the apartments of the previous one are void
+	CInventoryManager::getInstance()->clearRoomViewCache();
 	impulseUpdateInventory( impulse );
 	IngameDbMngr.setInitPacketReceived();
 	nlinfo( "DB_INIT:INV done (%u bytes)", impulse.getPos()-p );
@@ -3048,6 +3102,18 @@ void impulsePrereqInfoSet (NLMISC::CBitMemStream &impulse)
 
 	//write infos in interface
 	CBotChatManager::getInstance()->onReceiveMissionInfo(index, prereqInfos);
+}
+
+//-----------------------------------------------
+// impulseTeleporterList : the destinations the player acquired (altar visuals)
+//-----------------------------------------------
+void impulseTeleporterList(NLMISC::CBitMemStream &impulse)
+{
+	CTeleporterListMsg msg;
+	impulse.serial(msg);
+	if (PermanentlyBanned) return;
+	// the acquired altars: the altars in sight start or stop spinning accordingly
+	CTeleporterAltars::update(msg);
 }
 
 //-----------------------------------------------
@@ -3715,6 +3781,9 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("TEAM:CONTACT_CREATE",		impulseTeamContactCreate);
 	GenericMsgHeaderMngr.setCallback("TEAM:CONTACT_STATUS",		impulseTeamContactStatus);
 	GenericMsgHeaderMngr.setCallback("TEAM:CONTACT_REMOVE",		impulseTeamContactRemove);
+	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_INIT",		impulseTeamOnlineInit);
+	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_ADD",			impulseTeamOnlineAdd);
+	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_REMOVE",		impulseTeamOnlineRemove);
 
 	GenericMsgHeaderMngr.setCallback("EXCHANGE:INVITATION",		impulseExchangeInvitation);
 	GenericMsgHeaderMngr.setCallback("EXCHANGE:CLOSE_INVITATION", impulseExchangeCloseInvitation);
@@ -3771,6 +3840,7 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("ITEM:CLOSE_ROOM_INVENTORY", impulseItemCloseRoomInventory);
 
 	GenericMsgHeaderMngr.setCallback("DEATH:RESPAWN_POINT", impulseDeathRespawnPoint);
+	GenericMsgHeaderMngr.setCallback("TELEPORTER:LIST", impulseTeleporterList);
 	GenericMsgHeaderMngr.setCallback("DEATH:RESPAWN",		impulseDeathRespawn);
 
 	GenericMsgHeaderMngr.setCallback("DUEL:INVITATION",			impulseDuelInvitation);

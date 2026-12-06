@@ -32,6 +32,7 @@
 
 #include "player_manager/player.h"
 #include "player_manager/player_manager.h"
+#include "player_manager/cult_registry.h"
 #include "egs_mirror.h"
 #include "egs_sheets/egs_sheets.h"
 #include "zone_manager.h"
@@ -695,6 +696,8 @@ void CPlayer::deleteCharacter( uint32 index )
 	CBuildingManager::getInstance()->removePlayerBuilding( _Characters[ index ]->getId() );
 
 	CEntityId idDeleted = _Characters[ index ]->getId();
+	// Classic+: cult registry
+	CCultRegistry::getInstance().remove( idDeleted );
 	CEntityIdTranslator::getInstance()->unregisterEntity( idDeleted );
 	delete _Characters[ index ];
 	_Characters[ index ] = 0;

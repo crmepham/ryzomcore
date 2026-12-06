@@ -81,6 +81,7 @@
 <tree node="contact_list">
 	<!-- friend_list node created in code -->
 	<!-- ignore_list node created in code -->
+	<!-- online_list node created in code -->
 </tree>
 
 <!--<tree node="emote">

@@ -453,7 +453,7 @@ bool CMissionTemplate::build(const NLLIGO::IPrimitive* prim,CMissionGlobalParsin
 			else if ( script[0] == "not_proposed" )
 				Tags.NotProposed = true;
 			else if ( script[0] == "non_abandonnable" )
-				Tags.NonAbandonnable = true;
+				; // Classic+: every mission can be abandoned (the tag is ignored)
 			else if ( script[0] == "fail_if_inventory_is_full" )
 				Tags.FailIfInventoryIsFull = true;
 			else if ( script[0] == "hide_icon_on_giver_npc" )

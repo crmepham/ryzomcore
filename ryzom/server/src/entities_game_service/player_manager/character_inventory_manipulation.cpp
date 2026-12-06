@@ -78,6 +78,7 @@
 
 #include "game_share/visual_fx.h"
 #include "game_share/teleport_types.h"
+#include "player_manager/teleporter_manager.h"
 
 ///////////
 // USING //
@@ -179,6 +180,9 @@ void CCharacter::initInventoriesDb()
 	if (getRoomInterface().isValid())
 		getRoomInterface().getInventory()->forceViewUpdateOfInventory(true);
 
+	// the apartments and the one the ROOM inventory shows, the database can be written from now on
+	getRoomInterface().startDb(this);
+
 	for (uint p = INVENTORIES::pet_animal; p < INVENTORIES::max_pet_animal; ++p)
 	{
 		if (_Inventory[p] != NULL)
@@ -220,6 +224,26 @@ void CCharacter::releaseInventories()
 	for (uint i = 0; i < INVENTORIES::NUM_INVENTORY; ++i)
 		if (_Inventory[i] != NULL)
 			_Inventory[i]->clearInventory();
+}
+
+// ****************************************************************************
+void CCharacter::setRoomViewDb(const std::vector<uint8> &apartmentKeys, uint8 viewedKey, bool usable)
+{
+	CBankAccessor_PLR::TINVENTORY::TROOM_VIEW &view = CBankAccessor_PLR::getINVENTORY().getROOM_VIEW();
+	for (uint i = 0; i < 8; ++i)
+	{
+		const bool present = i < apartmentKeys.size();
+		view.getAPARTMENT().getArray(i).setPRESENT(_PropertyDatabase, present);
+		view.getAPARTMENT().getArray(i).setKEY(_PropertyDatabase, present ? apartmentKeys[i] : 0);
+	}
+	view.setVIEWED(_PropertyDatabase, viewedKey);
+	view.setUSABLE(_PropertyDatabase, usable);
+}
+
+// ****************************************************************************
+void CCharacter::setRoomNextPriceDb(uint64 price)
+{
+	CBankAccessor_PLR::getINVENTORY().getROOM_VIEW().setNEXT_PRICE(_PropertyDatabase, price);
 }
 
 // ****************************************************************************
@@ -764,6 +788,14 @@ void CCharacter::destroyItem(INVENTORIES::TInventory invId, uint32 slot, uint32 
 	// output stats
 //	EGSPD::destroyItem(_Id, sheetId.toString(), quality, quantity);
 
+	// a destroyed teleport ticket leaves the list of the destinations of the client
+	if (sheetId != CSheetId::Unknown && getEnterFlag())
+	{
+		const CStaticItem * ticketForm = CSheets::getForm(sheetId);
+		if (ticketForm != NULL && ticketForm->Family == ITEMFAMILY::TELEPORT)
+			CTeleporterManager::getInstance().sendKnown(*this);
+	}
+
 	// refresh xp catalyser database value if needed
 	if( invId == INVENTORIES::bag )
 	{
@@ -855,6 +887,13 @@ void CCharacter::moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVE
 	// cannot move a pet animal ticket
 	if (srcForm->Family == ITEMFAMILY::PET_ANIMAL_TICKET)
 		return;
+
+	// a teleport ticket stays in the bag (it can come back to it from an apartment or a pack animal)
+	if (srcForm->Family == ITEMFAMILY::TELEPORT && dstInvId != INVENTORIES::bag)
+	{
+		sendDynamicSystemMessage(_EntityRowId, "NON_DROPABLE_ITEM");
+		return;
+	}
 
 	// worned items (except tools) are no longer 'movable'
 	if (srcItem->getItemWornState() == ITEM_WORN_STATE::Worned && (srcForm->Family != ITEMFAMILY::CRAFTING_TOOL && srcForm->Family != ITEMFAMILY::HARVEST_TOOL))
@@ -3003,97 +3042,14 @@ void CCharacter::useItem(uint32 slot)
 
 	if ( form->Family  == ITEMFAMILY::TELEPORT )
 	{
-		if( CPVPManager2::getInstance()->isTPValid(this, item) && IsRingShard == false )
+		// a ticket is permanent: using it teleports the character (a cast, price spent at its end), it stays in the bag
+		if ( CZoneManager::getInstance().getTpSpawnZoneIdByName( form->Destination ) == InvalidSpawnZoneId )
 		{
-			// teleport dont work in the same way if the user is dead or alive
-			if ( _IsDead )
-			{
-				PROGRESSIONPVP::CCharacterProgressionPVP::getInstance()->playerRespawn(this);
-				// apply respawn effects because user is dead
-				applyRespawnEffects();
-				// simply teleport the user
-				useTeleport( *form );
-
-				// destroy 1 tp ticket
-				_Inventory[INVENTORIES::bag]->removeItem(slot, 1);
-			}
-			else
-			{
-				// cannot use a second teleport when teleporting
-				if (_TpTicketSlot != INVENTORIES::INVALID_INVENTORY_SLOT)
-				{
-					// user is alive. Send System Messages
-					CCharacter::sendDynamicSystemMessage( _Id, "ALREADY_TELEPORTING" );
-					return;
-				}
-
-				// user is alive. Send System Messages
-				SM_STATIC_PARAMS_1( params, STRING_MANAGER::integer );
-				params[0].Int = DelayBeforeItemTP / 10;
-				CCharacter::sendDynamicSystemMessage( _Id, "TELEPORT_USED",params );
-				
-				//CTeleportEffect *effect = new CTeleportEffect( _EntityRowId, _EntityRowId, EFFECT_FAMILIES::Teleport, 0, DelayBeforeItemTP + CTickEventHandler::getGameCycle(), *form );
-				//addSabrinaEffect( effect );
-				_TpTicketSlot = slot;
-				lockItem( INVENTORIES::bag, slot, 1 );
-
-#ifdef RYZOM_FORGE
-				// add fx
-				CMirrorPropValue<TYPE_VISUAL_FX> visualFx( TheDataset, _EntityRowId, DSPropertyVISUAL_FX );
-				CVisualFX fx;
-				fx.unpack(visualFx.getValue());
-				if (allegeance.first != PVP_CLAN::None
-					&& allegeance.first != PVP_CLAN::Neutral
-					&& CFameInterface::getInstance().getFameIndexed(_Id, PVP_CLAN::getFactionIndex(allegeance.first)) >= 600000)
-				{
-					if (allegeance.first == PVP_CLAN::Kami)
-					{
-						fx.Aura = MAGICFX::TeleportKami;
-					}
-					else if (allegeance.first == PVP_CLAN::Karavan)
-					{
-						fx.Aura = MAGICFX::TeleportKara;
-					}
-					else
-					{
-						fx.Aura = MAGICFX::NoAura;
-					}
-				}
-				else
-				{
-					fx.Aura = MAGICFX::NoAura;
-				}
-				sint64 prop;
-				fx.pack(prop);
-				visualFx = (sint16)prop;
-#endif
-
-				// add tp phrase in manager
-				static CSheetId tpBrick("bapa01.sbrick");
-				vector<CSheetId> bricks;
-				bricks.push_back(tpBrick);
-				CPhraseManager::getInstance().executePhrase(_EntityRowId,_EntityRowId,bricks);
-			}
+			nlwarning("<TELEPORT>%s item '%s' has a bad Dest zone %s",_Id.toString().c_str(),form->SheetId.toString().c_str(),form->Destination.c_str() );
+			return;
 		}
-		else
-		{
-			if( _IsDead )
-			{
-				sendDynamicSystemMessage(_EntityRowId, "PVP_RESPAWN_FORBIDEN");
-			}
-			else if( getPvPRecentActionFlag() )
-			{
-				sendDynamicSystemMessage(_EntityRowId, "PVP_TP_FORBIDEN");
-			}
-			else if ( IsRingShard )
-			{
-				sendDynamicSystemMessage(_EntityRowId, "TP_FORBIDEN_IN_RING_INSTANCE");
-			}
-			else
-			{
-				sendDynamicSystemMessage(_EntityRowId, "PVP_TP_ENEMY_REGION_FORBIDEN");
-			}
-		}
+
+		CTeleporterManager::getInstance().useTicket( *this, *form );
 	}
 	else
 	{

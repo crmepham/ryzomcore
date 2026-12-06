@@ -507,6 +507,15 @@ private:
 		SMap				*m_SearchTargetMap;
 		NLMISC::CVector2f	m_SearchTargetPos;
 		std::string			m_SearchTargetName;
+		// following the player between region and city maps: the map last chosen for the player's position (the
+		// map is only switched while it is still the one shown), the pending choice and when it was first seen
+		SMap				*m_AutoMap;
+		SMap				*m_AutoCandidate;
+		NLMISC::TTime		m_AutoCandidateSince;
+		CContinent			*m_AutoContinent; // continent of the last check: a change resets the map, so following resumes
+		bool				m_AutoSyncPending; // set when the window opens: switch at once, no delay
+		// the zoom of each map when the player walked off it, put back when walking onto it again
+		std::map<std::string, float> m_AutoMapScale;
 		// clang-format on
 
 	//////////////////////
@@ -595,6 +604,7 @@ private:
 	void computeOffsets();
 
 	void updatePlayerPos();
+	void followPlayerMap(const NLMISC::CVector &worldPos);
 	// clamp offsets & change window size if necessary
 	//void fitWindow();
 	//

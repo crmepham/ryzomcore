@@ -374,8 +374,10 @@ void CCharacterVersionAdapter::adaptToVersion6(CCharacter &character) const
 	for ( uint i = 0; i < size1; ++i )
 //		updateInventoryToVersion6 ( character._Inventory[i], INVENTORIES::EInventory (i), &character );
 		updateInventoryToVersion6 ( character._Inventory[i], INVENTORIES::TInventory (i), &character );
-	if ( character.getRoomInterface().isValid() && character.getRoomInterface().getInventory() != NULL )
-		updateInventoryToVersion6 ( character.getRoomInterface().getInventory(), INVENTORIES::player_room, &character );
+	vector<CInventoryPtr> roomInventories;
+	character.getRoomInterface().getAllInventories( roomInventories );
+	for ( uint i = 0; i < roomInventories.size(); ++i )
+		updateInventoryToVersion6 ( roomInventories[i], INVENTORIES::player_room, &character );
 
 }
 
@@ -982,7 +984,10 @@ void CCharacterVersionAdapter::adaptToVersion20(CCharacter &character) const
 	// player room
 	if( character._PlayerRoom )
 	{
-		setToolsToMaxHP( character._PlayerRoom->getInventory() );
+		vector<CInventoryPtr> roomInventories;
+		character._PlayerRoom->getAllInventories( roomInventories );
+		for ( uint i = 0; i < roomInventories.size(); ++i )
+			setToolsToMaxHP( roomInventories[i] );
 	}
 	
 }

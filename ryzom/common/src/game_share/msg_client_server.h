@@ -763,6 +763,49 @@ public:
 
 
 /**
+ * CTeleporterListMsg
+ * Message from server to client (TELEPORTER:LIST): the teleporter destinations the character has acquired,
+ * sent when it uses a teleporter altar. The client shows them on the teleport map; the one chosen goes back
+ * in TELEPORTER:GO as its Ticket.
+ */
+class CTeleporterListMsg
+{
+public:
+	struct SDestination
+	{
+		/// sheet id of the destination's teleport ticket (its landing point, name and price)
+		uint32 Ticket;
+		/// position of the destination's altar, in millimetres like the respawn points, for its icon on the map
+		sint32 X, Y;
+		/// dappers the teleport costs
+		uint32 Price;
+
+		SDestination() : Ticket(0), X(0), Y(0), Price(0) {}
+
+		void serial(NLMISC::IStream &f)
+		{
+			f.serial(Ticket);
+			f.serial(X);
+			f.serial(Y);
+			f.serial(Price);
+		}
+	};
+
+	/// the destination of the altar the character talks to, which the map shows as the current place
+	uint32 CurrentTicket;
+	std::vector<SDestination> Destinations;
+
+	CTeleporterListMsg() : CurrentTicket(0) {}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(CurrentTicket);
+		f.serialCont(Destinations);
+	}
+};
+
+
+/**
  * CFactionWarsMsg
  * Message from server to client indicating all faction wars.
  *

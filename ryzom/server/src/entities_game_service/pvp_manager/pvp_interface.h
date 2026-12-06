@@ -27,6 +27,7 @@
 class CEntityBase;
 class CCharacter;
 class CGameItemPtr;
+class CStaticItem;
 
 /**
  * pvp interface 
@@ -53,6 +54,8 @@ public:
 	*/
 	/// return true if actor can use gived teleport point
 	virtual bool isTPValid( CCharacter* actor, CGameItemPtr TeleportTicket ) const = 0;
+	/// return true if actor can teleport to the destination of this teleport ticket form
+	virtual bool isTPValid( CCharacter* actor, const CStaticItem * TeleportForm ) const = 0;
 	/// return true is respawn point is valid (use the same continent than character)
 	virtual bool isRespawnValid( CCharacter* actor, CCharacterRespawnPoints::TRespawnPoint respawnPoint ) const = 0;
 	/// final blower killer in pvp faction

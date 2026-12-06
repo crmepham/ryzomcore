@@ -347,7 +347,7 @@ void CDBGroupListSheetTrade::CSheetChildTrade::updateViewText(CDBGroupListSheetT
 				if (pIS && pIS->Family == ITEMFAMILY::GUILD_OPTION)
 				{
 					text+= "\n" + CI18N::get("uiBotChatSkillPointCost") + toString(pIS->GuildOption.XPCost);
-					text+= "\n" + CI18N::get("uiBotChatPrice") + NLMISC::formatThousands(toString(pIS->GuildOption.MoneyCost));
+					text+= "\n" + CI18N::get("uiBotChatPrice") + NLMISC::formatThousands(toString(getGuildOptionMoneyCost(pIS)));
 					guildOption= true;
 				}
 			}

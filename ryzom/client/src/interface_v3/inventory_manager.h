@@ -24,6 +24,9 @@
 #define RY_INVENTORY_MANAGER_H
 
 #include "nel/misc/cdb_leaf.h"
+#include <map>
+#include <set>
+#include <vector>
 #include "dbgroup_list_sheet_text.h"
 #include "dbgroup_list_sheet.h"
 #include "game_share/item_infos.h"
@@ -36,6 +39,12 @@ class CCDBNodeBranch;
 }
 class CDBCtrlSheet;
 class IItermInfoWaiter;
+class CItemSheet;
+
+/// Classic+ tiered apartment prices: the price in dappers of a guild option item of a building vendor. The apartment
+/// ("player_building.sitem") costs what the server sent in SERVER:INVENTORY:ROOM_VIEW:NEXT_PRICE (it depends on the
+/// apartments the player owns), any other option the price of its sheet.
+uint64 getGuildOptionMoneyCost(const CItemSheet *sheet);
 
 const uint MAX_TEMPINV_ENTRIES = INVENTORIES::NbTempInvSlots;
 const uint MAX_BAGINV_ENTRIES = INVENTORIES::NbBagSlots;
@@ -321,6 +330,24 @@ public:
 		bool				isInventoryPresent(INVENTORIES::TInventory invId);
 		// Is the inventory present and available for modification?
 		bool				isInventoryAvailable(INVENTORIES::TInventory invId);
+		// Does the player have an apartment, whose storage the room inventory shows (the items can be seen, even if
+		// isInventoryAvailable(INVENTORIES::player_room) is false because the player is not inside this apartment)
+		bool				isRoomViewed();
+
+	// Room apartment tabs. The server rebinds the ROOM inventory to the apartment asked (ITEM:VIEW_ROOM) and rewrites its
+	// slots, which takes a moment. The client keeps a snapshot of the slots of each apartment already seen, shows it at once
+	// on a click, and lets the server data overwrite it. Until the server confirms (SERVER:INVENTORY:ROOM_VIEW:VIEWED), the
+	// room is not usable (isInventoryAvailable) and the tab is shown as selected (UI:TEMP:ROOM_VIEW_SEL).
+		// the user clicks the tab of the apartment of this key (the continent)
+		void				viewRoomApartment(uint8 key);
+		// every frame: confirmation, timeout, snapshots, tab and usable leaves
+		void				updateRoomView();
+		// a server update (impulse) of the ROOM inventory has just been applied
+		void				onRoomInventoryUpdated();
+		// forget all the snapshots (new connection, far TP...)
+		void				clearRoomViewCache();
+		// a switch asked by the user is waiting for the server
+		bool				isRoomViewPending() const { return _RoomPendingKey != RoomNoKey; }
 		// Is the inventory empty or not present?
 		bool				isInventoryEmpty (INVENTORIES::TInventory invId);
 
@@ -411,6 +438,35 @@ private:
 		friend class CItemInfoTradeObs;
 		friend class CItemInfoSlotVersionObs;
 		friend class CItemSheetObs;
+
+	// Room apartment tabs: client cache
+		enum { RoomNoKey = 255, RoomNbLeaves = 14, RoomNbApartments = 8 };
+		typedef std::vector<sint64>			TRoomSnapshot;		// RoomNbLeaves values per slot, slots [0, used end)
+		std::map<uint8, TRoomSnapshot>		_RoomCache;
+		std::vector<NLMISC::CCDBNodeLeaf*>	_RoomLeaves;		// MAX_ROOMINV_ENTRIES * RoomNbLeaves server leaves (SHEET first)
+		uint8					_RoomPendingKey;		// switch asked and not yet confirmed, RoomNoKey if none
+		uint8					_RoomRequested[RoomNbApartments];	// keys asked since the switch began
+		uint					_RoomNbRequested;
+		NLMISC::TTime			_RoomPendingMs;		// time of the last request
+		uint					_RoomNbSent;			// requests sent for the pending switch
+		uint8					_RoomContentsKey;		// apartment the slots are believed to hold, RoomNoKey if unknown
+		bool					_RoomContentsFromCache;	// the slots were written from a snapshot, the server has not changed them since
+		bool					_RoomDirty;			// the slots changed since the snapshot of _RoomContentsKey
+		uint8					_RoomLastViewed;		// last VIEWED seen
+		NLMISC::TTime			_RoomViewedChangedMs;
+		NLMISC::TTime			_RoomLastUpdateMs;		// last server update of the ROOM inventory (0 if none)
+		bool					_RoomAwaitData;		// VIEWED changed and the slots have not been updated by the server yet: not usable
+		TRoomSnapshot			_RoomRevert;			// what the slots held when the switch began (to undo a refused switch)
+		uint8					_RoomRevertKey;
+		std::set<uint8>			_RoomAptKeys;			// keys of the apartments present, last seen
+		bool					_RoomAptKnown;
+		bool					_RoomRestoreDone;		// the apartment of the last visit has been asked back (once per connection)
+		void					buildRoomLeaves();
+		void					takeRoomSnapshot(TRoomSnapshot &dest);
+		void					writeRoomSnapshot(const TRoomSnapshot &src);
+		bool					isRoomSettled(NLMISC::TTime now) const;
+		void					sendRoomViewRequest(uint8 key);
+		bool					isRoomUsable() const;
 
 	// Equipment observer
 		class CDBEquipObs : public NLMISC::ICDBNode::IPropertyObserver

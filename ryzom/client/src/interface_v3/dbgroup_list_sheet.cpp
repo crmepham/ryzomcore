@@ -86,6 +86,8 @@ CDBGroupListSheet::CDBGroupListSheet(const TCtorParam &param)
 
 	_AnimalStatus = nullptr;
 	_CacheAnimalStatus= -1;
+	_UsableStatus = nullptr;
+	_CacheUsableStatus= -1;
 
 	_ListLeaveSpace= false;
 
@@ -231,6 +233,13 @@ bool CDBGroupListSheet::parse (xmlNodePtr cur, CInterfaceGroup *parentGroup)
 	if (prop)
 	{
 		_AnimalStatus= NLGUI::CDBManager::getInstance()->getDbProp((const char*)prop, false);
+	}
+
+	// For the items of the room only
+	prop = (char*) xmlGetProp( cur, (xmlChar*)"db_usable" );
+	if (prop)
+	{
+		_UsableStatus= NLGUI::CDBManager::getInstance()->getDbProp((const char*)prop, false);
 	}
 
 	// issue #78: dragable is not parsed by _CtrlInfo, need to do it here.
@@ -701,6 +710,18 @@ void CDBGroupListSheet::checkCoords ()
 		{
 			_CacheAnimalStatus= _AnimalStatus->getValue32();
 			bool	mustGrayAll= !ANIMAL_STATUS::isInventoryAvailable((ANIMAL_STATUS::EAnimalStatus)_CacheAnimalStatus);
+			for(uint j=0;j<getNbSheet();j++)
+				getSheet(j)->setItemBeastGrayed(mustGrayAll);
+		}
+	}
+
+	// Same for the room: gray all the items while the player is not inside the apartment shown
+	if(_UsableStatus)
+	{
+		if(_CacheUsableStatus != _UsableStatus->getValue32())
+		{
+			_CacheUsableStatus= _UsableStatus->getValue32();
+			bool	mustGrayAll= (_CacheUsableStatus == 0);
 			for(uint j=0;j<getNbSheet();j++)
 				getSheet(j)->setItemBeastGrayed(mustGrayAll);
 		}

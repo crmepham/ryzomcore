@@ -55,6 +55,10 @@ foreach (array($_GET, $_POST) as $input) {
 	}
 }
 
+// the language of this request (cookie, header and ?lang=xx), before any output
+require_once('lang.php');
+accountLanguageInit();
+
 session_start();
 
 require_once('config.php');
@@ -94,7 +98,7 @@ if ($logged_in && ($page === '' || $page === 'login' || $page === 'register')) {
 }
 
 // Route to the appropriate page
-$valid_pages = array('login', 'register', 'home', 'characters', 'sessions', 'settings', 'admin', 'dev_settings', 'logout');
+$valid_pages = array('login', 'register', 'home', 'characters', 'sessions', 'clients', 'settings', 'admin', 'dev_settings', 'logout');
 
 if (!in_array($page, $valid_pages)) {
 	$page = $logged_in ? 'home' : 'login';
@@ -133,7 +137,7 @@ if ($page === 'dev_settings' && !canEditSettings()) {
 // Process the page
 $error = '';
 $success = '';
-$pageTitle = 'Account';
+$pageTitle = t('page.account');
 $content = '';
 
 require_once($page . '.php');
@@ -146,45 +150,50 @@ renderLayout($pageTitle, $content, $page, $logged_in);
  */
 function renderLayout($title, $content, $currentPage, $loggedIn)
 {
+	// optional site theme: a stylesheet and the site home, both checked
+	$siteName = accountSiteName();
+	$themeCss = themePathSetting(getSetting('account_theme_css', ''), false, true);
+	$siteUrl = themePathSetting(getSetting('account_site_url', ''), true);
 	$navItems = '';
 	$impersonationBanner = '';
 	if ($loggedIn) {
 		$user = h($_SESSION['account_login']);
 		$pages = array(
-			'home' => 'Home',
-			'characters' => 'Characters',
-			'sessions' => 'Sessions',
-			'settings' => 'Settings',
+			'home' => t('nav.home'),
+			'characters' => t('nav.characters'),
+			'sessions' => t('nav.sessions'),
+			'clients' => t('nav.clients'),
+			'settings' => t('nav.settings'),
 		);
 		if (!isImpersonating()) {
 			if (isAdmin()) {
-				$pages['admin'] = 'Admin';
+				$pages['admin'] = t('nav.admin');
 			}
 			if (canEditSettings()) {
-				$pages['dev_settings'] = 'Dev';
+				$pages['dev_settings'] = t('nav.dev');
 			}
 		}
 		foreach ($pages as $key => $label) {
 			$active = ($currentPage === $key) ? ' class="active"' : '';
-			$navItems .= '<a href="index.php?page=' . $key . '"' . $active . '>' . $label . '</a>';
+			$navItems .= '<a href="index.php?page=' . $key . '"' . $active . '>' . h($label) . '</a>';
 		}
 		if (isImpersonating()) {
 			$adminLogin = h($_SESSION['impersonate_admin_login']);
-			$impersonationBanner = '<div class="impersonate-bar">Viewing as <strong>' . $user . '</strong> &mdash; Logged in as ' . $adminLogin . ' &mdash; <a href="index.php?stop_impersonate=1">Exit</a></div>';
-			$navItems .= '<a href="index.php?stop_impersonate=1" class="nav-right" style="color:#f5b7b1;">Exit View</a>';
+			$impersonationBanner = '<div class="impersonate-bar">' . thh('impersonate.viewing', array('user' => '<strong>' . $user . '</strong>')) . ' &mdash; ' . th('impersonate.logged_in', array('admin' => $_SESSION['impersonate_admin_login'])) . ' &mdash; <a href="index.php?stop_impersonate=1">' . th('impersonate.exit') . '</a></div>';
+			$navItems .= '<a href="index.php?stop_impersonate=1" class="nav-right" style="color:#f5b7b1;">' . th('nav.exit_view') . '</a>';
 			$navItems .= '<span class="nav-right nav-user">' . $user . '</span>';
 		} else {
-			$navItems .= '<a href="index.php?page=logout" class="nav-right">Sign Out</a>';
+			$navItems .= '<a href="index.php?page=logout" class="nav-right">' . th('nav.signout') . '</a>';
 			$navItems .= '<span class="nav-right nav-user">' . $user . '</span>';
 		}
 	}
 
 ?><!DOCTYPE html>
-<html lang="en">
+<html lang="<?php echo h(accountLang()); ?>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title><?php echo h($title); ?> - Ryzom Core</title>
+<title><?php echo h($title); ?> - <?php echo h($siteName); ?></title>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #0f1923; color: #c8d6e5; line-height: 1.6; min-height: 100vh; }
@@ -261,15 +270,31 @@ table tr:last-child td { border-bottom: none; }
 .impersonate-bar { background: #7d6608; color: #f9e79f; text-align: center; padding: 0.4rem 1rem; font-size: 0.85rem; }
 .impersonate-bar a { color: #fff; font-weight: 700; text-decoration: underline; }
 .impersonate-bar a:hover { color: #f5b7b1; }
+
+.langs { list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0 0 0 1rem; padding: 0; font-size: 0.8rem; }
+.langs a { display: inline-block; padding: 0.2rem 0.5rem; border-radius: 0.25rem; }
+.langs a.active { color: #ecf0f1; background: #253545; }
+.langs-bar { display: flex; justify-content: flex-end; padding: 0.75rem 1.5rem 0; }
+.langs-bar .langs { margin: 0; }
+.settings-language .langs { margin: 0; }
 </style>
+<?php if ($themeCss !== ''): ?>
+<link rel="stylesheet" href="<?php echo h($themeCss); ?>">
+<?php endif; ?>
 </head>
-<body>
+<body class="page-<?php echo h($currentPage); ?><?php echo $loggedIn ? ' signed-in' : ' signed-out'; ?>">
 <?php if ($loggedIn): ?>
 <?php echo $impersonationBanner; ?>
 <nav class="navbar">
-	<span class="brand">Ryzom Core</span>
+<?php if ($siteUrl !== ''): ?>
+	<a class="brand" href="<?php echo h($siteUrl); ?>"><?php echo h($siteName); ?></a>
+<?php else: ?>
+	<span class="brand"><?php echo h($siteName); ?></span>
+<?php endif; ?>
 	<?php echo $navItems; ?>
 </nav>
+<?php else: ?>
+<div class="langs-bar"><?php echo accountLanguageSwitcher($currentPage); ?></div>
 <?php endif; ?>
 <?php echo $content; ?>
 </body>

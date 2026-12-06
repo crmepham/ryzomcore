@@ -715,6 +715,23 @@ protected:
 
 	/// Pointer on the Sheet with basic parameters.
 	const CCharacterSheet						*_Sheet;
+	/// true if this entity is a teleporter altar
+	bool										_IsTeleporterAltar = false;
+	/// a teleporter altar the player has not acquired stands still, without particles
+	bool										_AltarDormant = false;
+	/// true if this entity is a karavan teleporter altar (a static mesh, the particles are created by the client)
+	bool										_IsKaravanAltar = false;
+	/// the instances of a dormant altar that are currently drawn darker, with their original material colours
+	struct CAltarDimmed
+	{
+		NL3D::UInstance					Inst;
+		std::vector<NLMISC::CRGBA>		Orig;	// per material: diffuse, ambient, emissive, color
+	};
+	std::vector<CAltarDimmed>					_AltarDimmed;
+	/// particles of an acquired karavan altar
+	NL3D::UParticleSystemInstance				_AltarFx;
+	/// version of the shape / offset settings _AltarFx was created with
+	uint										_AltarFxVersion = 0;
 
 protected:
 	// Adjust the Predicted Interval to fix some errors according to the distance.
@@ -886,6 +903,13 @@ protected:
 
 	///
 	void updateAnimationState();
+	/// teleporter altars only: true while the altar is not acquired (still, no particles); switches when it changes
+	bool updateAltarDormancy();
+	/// draw the instances darker (dormant) or normally (active), including instances (re)built later
+	void syncAltarDim(bool dim);
+	/// karavan altar: particles while acquired
+	void syncAltarFx(bool active);
+	void releaseAltarFx();
 	///
 	double computeMotion(const double &oldMovingTimeOffset, TAnimationType channel = MOVE) const;
 

@@ -1031,10 +1031,11 @@ void CClientChatManager::buildChatSentence(TDataSetIndex /* compressedSenderInde
 		switch(type)
 		{
 			case CChatGroup::shout:
-				result = cat + csr + CI18N::get("youShout") + ": " + finalMsg;
+				result = cat + csr + senderName + ": " + finalMsg;	// Classic+: no "You shout"
 			break;
 			default:
-				result = cat + csr + CI18N::get("youSay") + ": " + finalMsg;
+				// Classic+: no "You say", the name as for the others
+				result = cat + csr + senderName + ": " + finalMsg;
 			break;
 		}
 	}
@@ -1061,10 +1062,11 @@ void CClientChatManager::buildChatSentence(TDataSetIndex /* compressedSenderInde
 		switch(type)
 		{
 			case CChatGroup::shout:
-				result = cat + csr + senderName + " " + CI18N::get("heShout") + ": " + finalMsg;
+				result = cat + csr + senderName + ": " + finalMsg;	// Classic+: no "shouts"
 			break;
 			default:
-				result = cat + csr + senderName + " " + CI18N::get("heSays") + ": " + finalMsg;
+				// Classic+: no "says"
+				result = cat + csr + senderName + ": " + finalMsg;
 			break;
 		}
 	}

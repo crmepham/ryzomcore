@@ -1838,10 +1838,16 @@ This MUST follow the Enum MISSION_DESC::TIconId
 
 <variable entry="UI:TEMP:INVENTORY_GUILD_OPENED" type="sint32" value="0" />
 <variable entry="UI:TEMP:INVENTORY_ROOM_OPENED" type="sint32" value="0" />
+<!-- Room apartment tabs (CInventoryManager::updateRoomView): key of the apartment shown as selected (the one asked by a
+     click until the server confirms), 255 if none; and 1 if the items of the room can be used -->
+<variable entry="UI:TEMP:ROOM_VIEW_SEL" type="sint32" value="255" />
+<variable entry="UI:TEMP:ROOM_VIEW_USABLE" type="sint32" value="0" />
+<!-- key of the apartment the room inventory showed at the last visit (saved with the character), 255 if none -->
+<variable entry="UI:SAVE:ROOM_VIEW_LAST" type="sint32" value="255" />
 <variable entry="UI:SAVE:INVENTORY_GUILD_WANT_POPUP" type="sint32" value="1" />
 
 <variable entry="UI:SAVE:INV_BAG:SORT_TYPE" type="sint32" value="0" />
-<variable entry="UI:SAVE:INV_BAG:ICON_LIST" type="sint32" value="0" />
+<variable entry="UI:SAVE:INV_BAG:ICON_LIST" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_TOOL" type="sint32" value="1" />
@@ -1882,7 +1888,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA3:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:SORT_TYPE" type="sint32" value="1" />
 <!-- 1 == SortType -->
-<variable entry="UI:SAVE:INV_GUILD:ICON_LIST" type="sint32" value="0" />
+<variable entry="UI:SAVE:INV_GUILD:ICON_LIST" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_TOOL" type="sint32" value="1" />
@@ -1891,7 +1897,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_GUILD:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:SORT_TYPE" type="sint32" value="1" />
 <!-- 1 == SortType -->
-<variable entry="UI:SAVE:INV_ROOM:ICON_LIST" type="sint32" value="0" />
+<variable entry="UI:SAVE:INV_ROOM:ICON_LIST" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_TOOL" type="sint32" value="1" />

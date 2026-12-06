@@ -28,6 +28,7 @@
 #include "guild_manager/guild_manager.h"
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
+#include "player_manager/player_room.h"
 
 using namespace std;
 using namespace NLMISC;
@@ -141,6 +142,10 @@ void CRoomInstancePlayer::removeUser( CCharacter* user )
 	CBuildingPhysicalPlayer * playerBuilding = dynamic_cast<CBuildingPhysicalPlayer *>( _Building );
 	BOMB_IF( !playerBuilding, "<BUILDING> building type does not match with room type", return );
 
+	// an owner leaving his apartment still sees its storage in the room inventory, but can no longer use it
+	if ( getPlayer() == user->getId() )
+		user->getRoomInterface().leaveBuilding( playerBuilding );
+
 	if ( !playerBuilding->removeUser(user->getEntityRowId()) )
 	{
 		nlwarning("<BUILDING> trying to remove player %s from building '%s' but he is not in!",
@@ -177,6 +182,10 @@ void CRoomInstancePlayer::addUser( CCharacter* user, CCharacter* owner )
 	// open room inventory window
 	// TODO: Does a visiting user have access to the inventory? -Kaetemi
 	PlayerManager.sendImpulseToClient(user->getId(), "ITEM:OPEN_ROOM_INVENTORY");
+
+	// an owner entering one of his apartments sees the storage of this apartment in the room inventory, and can use it
+	if (user == owner)
+		user->getRoomInterface().enterBuilding(dynamic_cast<CBuildingPhysicalPlayer *>(_Building));
 #ifdef RYZOM_FORGE_ROOM
 	if (owner)
 	{

@@ -283,7 +283,8 @@
 </proc>
 
 
-<group type="modal" id="message_box_with_help" exit_click_out="false" posref="MM MM" w="420" child_resize_h="true" child_resize_hmargin="20" 
+<!-- under the Login button, so the box never covers the login and password fields -->
+<group type="modal" id="message_box_with_help" exit_click_out="false" posparent="checkpass:content:but_log" posref="BM TM" y="-8" w="420" child_resize_h="true" child_resize_hmargin="20"
  on_enter="proc" on_enter_params="proc_message_box_with_help_ok" 
  on_deactive = "proc" on_deactive_params="proc_message_box_with_help_ok"
  escapable="true" 

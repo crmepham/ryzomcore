@@ -39,6 +39,9 @@
 #include "modules/char_name_mapper_client.h"
 #include "modules/guild_unifier.h"
 
+// Classic+: the new-mail line in the chat (player_manager.cpp)
+void sendNewMailChatLine(const NLMISC::CEntityId &charId);
+
 // Send to client if name is valide (true for valide)
 void sendIfNameIsValide( uint32 userId, bool nameValide );
 
@@ -813,6 +816,8 @@ public:
 		{
 			// send impulse to client...
 			IPlayerManager::getInstance().sendImpulseToClient(ch->getCharId(), "CONNECTION:MAIL_AVAILABLE");
+			// Classic+: and a line in the chat, the mail icon alone is easy to miss
+			sendNewMailChatLine(ch->getCharId());
 		}
 
 	}
