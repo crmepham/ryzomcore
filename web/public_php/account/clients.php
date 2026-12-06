@@ -44,6 +44,31 @@ function clientsFormatSize($bytes)
 	return ($i === 0 ? (string)(int)$size : number_format($size, 1)) . ' ' . $units[$i];
 }
 
+/**
+ * The sizes of a full install, from client_sizes.json next to the installer
+ * (written by the installer publishing script): 'download' (bytes fetched by
+ * a fresh install) and 'install' (disk space taken), each only when known.
+ */
+function clientsInstallSizes($installerPath)
+{
+	$sizes = array();
+	$file = dirname($installerPath) . '/client_sizes.json';
+	if (!is_file($file) || !is_readable($file) || @filesize($file) > 4096) {
+		return $sizes;
+	}
+	$data = json_decode((string)@file_get_contents($file), true);
+	if (!is_array($data)) {
+		return $sizes;
+	}
+	if (isset($data['download_bytes']) && is_numeric($data['download_bytes']) && $data['download_bytes'] > 0) {
+		$sizes['download'] = (float)$data['download_bytes'];
+	}
+	if (isset($data['install_bytes']) && is_numeric($data['install_bytes']) && $data['install_bytes'] > 0) {
+		$sizes['install'] = (float)$data['install_bytes'];
+	}
+	return $sizes;
+}
+
 $clients = array();
 $windowsPath = clientsInstallerPath(getSetting('client_windows_file', ''));
 $windowsLabel = trim((string)getSetting('client_windows_label', ''));
@@ -65,7 +90,7 @@ if ($windowsPath !== '') {
 			'path' => $windowsPath,
 			'size' => $size,
 			'mtime' => $mtime,
-		);
+		) + clientsInstallSizes($windowsPath);
 	}
 }
 
@@ -116,11 +141,22 @@ ob_start();
 		<div class="card client-card client-<?php echo h($key); ?>">
 			<h2><?php echo h($client['name']); ?></h2>
 			<p>
-				Size: <?php echo h(clientsFormatSize($client['size'])); ?>
+				Installer: <?php echo h(clientsFormatSize($client['size'])); ?>
 				<?php if ($client['mtime']): ?>
 					&middot; Updated: <?php echo h(date('j F Y', $client['mtime'])); ?>
 				<?php endif; ?>
 			</p>
+			<?php if (isset($client['install']) || isset($client['download'])): ?>
+				<p>
+					<?php if (isset($client['install'])): ?>
+						Installed size: <?php echo h(clientsFormatSize($client['install'])); ?>
+					<?php endif; ?>
+					<?php if (isset($client['install']) && isset($client['download'])): ?>&middot;<?php endif; ?>
+					<?php if (isset($client['download'])): ?>
+						Total download: <?php echo h(clientsFormatSize($client['download'])); ?>
+					<?php endif; ?>
+				</p>
+			<?php endif; ?>
 			<p style="font-size:0.85rem; color:#8899a6; margin:0.75rem 0 1rem;">
 				Run the installer after downloading it. It downloads the game data for you.
 			</p>
