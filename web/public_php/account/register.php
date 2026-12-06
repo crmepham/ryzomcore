@@ -131,7 +131,7 @@ ob_start();
 <div class="auth-container">
 	<div class="auth-card">
 		<h1>Create Account</h1>
-		<p class="subtitle">Ryzom Core Account Management</p>
+		<p class="subtitle"><?php echo h(accountSiteName()); ?> Account Management</p>
 		<?php if ($error): ?>
 			<div class="alert alert-error"><?php echo h($error); ?></div>
 		<?php endif; ?>

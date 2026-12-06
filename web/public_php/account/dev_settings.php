@@ -37,6 +37,21 @@ $allSettings = array(
 		'help' => 'Set to 1 to let visitors create their own accounts, or 0 to close the registration page (the setup creates the administrator account at install; any other account is then written into the database, or created by the login script on first login when $ALLOW_UNKNOWN is set). Default is closed.',
 		'default' => '0',
 	),
+	'account_theme_css' => array(
+		'label' => 'Theme Stylesheet',
+		'help' => 'Optional. A same-site path to a CSS file that restyles these pages, e.g. /assets/account.css. Leave empty for the default look.',
+		'default' => '',
+	),
+	'account_site_name' => array(
+		'label' => 'Site Name',
+		'help' => 'Optional. The name in the page titles, the header and the sign-in pages, e.g. Classic+. Leave empty for Ryzom Core.',
+		'default' => '',
+	),
+	'account_site_url' => array(
+		'label' => 'Site Home',
+		'help' => 'Optional. Where the header brand links to: a same-site path (e.g. /) or an https:// address. Leave empty to keep the brand unlinked.',
+		'default' => '',
+	),
 );
 
 try {

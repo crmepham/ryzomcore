@@ -146,6 +146,10 @@ renderLayout($pageTitle, $content, $page, $logged_in);
  */
 function renderLayout($title, $content, $currentPage, $loggedIn)
 {
+	// optional site theme: a stylesheet and the site home, both checked
+	$siteName = accountSiteName();
+	$themeCss = themePathSetting(getSetting('account_theme_css', ''), false, true);
+	$siteUrl = themePathSetting(getSetting('account_site_url', ''), true);
 	$navItems = '';
 	$impersonationBanner = '';
 	if ($loggedIn) {
@@ -153,7 +157,7 @@ function renderLayout($title, $content, $currentPage, $loggedIn)
 		$pages = array(
 			'home' => 'Home',
 			'characters' => 'Characters',
-			'sessions' => 'Sessions',
+			'sessions' => 'Ring Sessions',
 			'settings' => 'Settings',
 		);
 		if (!isImpersonating()) {
@@ -184,7 +188,7 @@ function renderLayout($title, $content, $currentPage, $loggedIn)
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title><?php echo h($title); ?> - Ryzom Core</title>
+<title><?php echo h($title); ?> - <?php echo h($siteName); ?></title>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #0f1923; color: #c8d6e5; line-height: 1.6; min-height: 100vh; }
@@ -262,12 +266,19 @@ table tr:last-child td { border-bottom: none; }
 .impersonate-bar a { color: #fff; font-weight: 700; text-decoration: underline; }
 .impersonate-bar a:hover { color: #f5b7b1; }
 </style>
+<?php if ($themeCss !== ''): ?>
+<link rel="stylesheet" href="<?php echo h($themeCss); ?>">
+<?php endif; ?>
 </head>
-<body>
+<body class="page-<?php echo h($currentPage); ?><?php echo $loggedIn ? ' signed-in' : ' signed-out'; ?>">
 <?php if ($loggedIn): ?>
 <?php echo $impersonationBanner; ?>
 <nav class="navbar">
-	<span class="brand">Ryzom Core</span>
+<?php if ($siteUrl !== ''): ?>
+	<a class="brand" href="<?php echo h($siteUrl); ?>"><?php echo h($siteName); ?></a>
+<?php else: ?>
+	<span class="brand"><?php echo h($siteName); ?></span>
+<?php endif; ?>
 	<?php echo $navItems; ?>
 </nav>
 <?php endif; ?>

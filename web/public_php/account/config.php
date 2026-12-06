@@ -752,6 +752,36 @@ function redirect($page)
 	exit;
 }
 
+/** The name the pages show: setting account_site_name, else Ryzom Core */
+function accountSiteName()
+{
+	$name = trim((string)getSetting('account_site_name', ''));
+	return ($name === '' || strlen($name) > 64) ? 'Ryzom Core' : $name;
+}
+
+/**
+ * A theme stylesheet or site home setting, checked: a same-site absolute path
+ * (one leading slash, no scheme or host), and for $allowHttps also an https
+ * url. Anything else gives '' so the setting is ignored.
+ */
+function themePathSetting($value, $allowHttps = false, $cssOnly = false)
+{
+	$value = trim((string)$value);
+	if ($value === '' || strlen($value) > 255) {
+		return '';
+	}
+	if ($cssOnly) {
+		return preg_match('#^/[A-Za-z0-9._/-]+\.css$#', $value) && strpos($value, '//') === false && strpos($value, '..') === false ? $value : '';
+	}
+	if (preg_match('#^/([A-Za-z0-9._~/-]*)$#', $value) && strpos($value, '//') !== 0 && strpos($value, '..') === false) {
+		return $value;
+	}
+	if ($allowHttps && preg_match('#^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$#', $value)) {
+		return $value;
+	}
+	return '';
+}
+
 /**
  * Escape HTML output.
  */

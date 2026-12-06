@@ -6,7 +6,7 @@
 if (!defined('NEL_ACCOUNT_TOOL'))
 	exit;
 
-$pageTitle = 'Sessions';
+$pageTitle = 'Ring Sessions';
 $uid = $_SESSION['account_uid'];
 
 $sessionsByDomain = array();
@@ -376,9 +376,9 @@ ob_start();
 			<?php else: ?>
 				<!-- Owned Sessions -->
 				<div class="card">
-					<h2><?php echo h($entry['domain']['domain_name']); ?> &mdash; Your Sessions</h2>
+					<h2><?php echo h($entry['domain']['domain_name']); ?> &mdash; Your Ring Sessions</h2>
 					<?php if (empty($entry['owned_sessions'])): ?>
-						<div class="empty-state"><p>You have no sessions in this domain.</p></div>
+						<div class="empty-state"><p>You have no Ring sessions in this domain.</p></div>
 					<?php else: ?>
 						<?php foreach ($entry['owned_sessions'] as $sess): ?>
 							<?php
