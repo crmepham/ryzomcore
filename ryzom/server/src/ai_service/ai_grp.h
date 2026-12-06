@@ -69,8 +69,6 @@ public:
 	
 	//	Update Rate feature.
 	virtual int getUpdatePriority() const { return 0; }
-	// Tick offset of this group inside its update period: it is updated when ((phase + gameCycle) & priority) == 0
-	virtual uint32 getUpdatePhase() const { return 0; }
 	
 	virtual void recalcUpdatePriorityDelta() { }
 	
