@@ -15,7 +15,15 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
 
     steps:
     - uses: actions/checkout@v7
@@ -29,8 +37,8 @@ jobs:
     - uses: actions/cache/restore@v6
       with:
         path: ${{ github.workspace }}/.vcpkg
-        key: vcpkg-macos-15-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-ports/**') }}
-        restore-keys: vcpkg-macos-15-
+        key: vcpkg-${{ matrix.runner }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-ports/**') }}
+        restore-keys: vcpkg-${{ matrix.runner }}-
 
     - name: Dependencies macOS
       run: brew install autoconf autoconf-archive automake libtool
@@ -63,7 +71,7 @@ jobs:
     - uses: actions/cache/save@v6
       with:
         path: ${{ github.workspace }}/.vcpkg
-        key: vcpkg-macos-15-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-ports/**') }}
+        key: vcpkg-${{ matrix.runner }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-ports/**') }}
 
     - name: Build
       run: cmake --build --preset ci-ryzom-client
@@ -127,8 +135,8 @@ jobs:
         echo "== main executable"
         file "$exe"
         lipo -info "$exe"
-        file "$exe" | grep -q "Mach-O 64-bit executable arm64" || err "main executable is not arm64 Mach-O"
-        lipo -info "$exe" | grep -q "arm64" || err "lipo: no arm64"
+        file "$exe" | grep -q "Mach-O 64-bit executable ${{ matrix.arch }}" || err "main executable is not ${{ matrix.arch }} Mach-O"
+        lipo -info "$exe" | grep -q "${{ matrix.arch }}" || err "lipo: no ${{ matrix.arch }}"
 
         echo "== otool -L main executable"
         otool -L "$exe"
@@ -187,12 +195,12 @@ jobs:
 
     - uses: actions/upload-artifact@v7
       with:
-        name: classicplus-macos-app
+        name: classicplus-macos-app-${{ matrix.arch }}
         path: classicplus-macos-app.tar.gz
         if-no-files-found: error
 
     - uses: actions/upload-artifact@v7
       if: ${{ failure() }}
       with:
-        name: classicplus-macos-build-logs
+        name: classicplus-macos-build-logs-${{ matrix.arch }}
         path: build/**/*.log
