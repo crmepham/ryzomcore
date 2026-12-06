@@ -258,11 +258,10 @@ return array(
 	'settings.update_email' => 'E-Mail-Adresse ändern',
 
 	'clients.unavailable' => 'Der Windows-Client ist derzeit nicht verfügbar. Bitte versuche es später erneut.',
-	'clients.installer' => 'Installer: {size}',
-	'clients.updated' => 'Aktualisiert: {date}',
-	'clients.installed_size' => 'Installiert: {size}',
-	'clients.total_download' => 'Gesamter Download: {size}',
-	'clients.run_installer' => 'Starte den Installer nach dem Herunterladen. Er lädt die Spieldaten für dich herunter.',
+	'clients.intro' => 'Lade den Installer ({size}) herunter und starte ihn: Er holt den Rest des Spiels für dich.',
+	'clients.sizes' => 'Die Spieldaten sind ein Download von {download} und belegen nach der Installation {install} auf der Festplatte.',
+	'clients.sizes_install' => 'Nach der Installation belegt das Spiel {install} auf der Festplatte.',
+	'clients.updated' => 'Installer zuletzt aktualisiert am {date}.',
 	'clients.download' => 'Herunterladen',
 	'clients.none' => 'Es sind noch keine Client-Downloads verfügbar.',
 );

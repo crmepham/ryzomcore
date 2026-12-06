@@ -258,11 +258,10 @@ return array(
 	'settings.update_email' => "Mettre à jour l'adresse e-mail",
 
 	'clients.unavailable' => "Le client Windows n'est pas disponible pour le moment. Veuillez réessayer plus tard.",
-	'clients.installer' => 'Installateur : {size}',
-	'clients.updated' => 'Mis à jour le : {date}',
-	'clients.installed_size' => 'Taille installée : {size}',
-	'clients.total_download' => 'Téléchargement total : {size}',
-	'clients.run_installer' => "Lancez l'installateur après l'avoir téléchargé. Il télécharge pour vous les données du jeu.",
+	'clients.intro' => 'Téléchargez l’installateur ({size}) et lancez-le : il récupère le reste du jeu pour vous.',
+	'clients.sizes' => 'Les données du jeu représentent {download} à télécharger et occupent {install} sur le disque une fois installées.',
+	'clients.sizes_install' => 'Une fois installé, le jeu occupe {install} sur le disque.',
+	'clients.updated' => 'Installateur mis à jour le {date}.',
 	'clients.download' => 'Télécharger',
 	'clients.none' => "Aucun client n'est encore disponible au téléchargement.",
 );

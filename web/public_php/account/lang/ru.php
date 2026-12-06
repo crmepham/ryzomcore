@@ -259,11 +259,10 @@ return array(
 	'settings.update_email' => 'Сменить адрес',
 
 	'clients.unavailable' => 'Клиент для Windows сейчас недоступен. Повторите попытку позже.',
-	'clients.installer' => 'Установщик: {size}',
-	'clients.updated' => 'Обновлён: {date}',
-	'clients.installed_size' => 'Размер после установки: {size}',
-	'clients.total_download' => 'Общий объём загрузки: {size}',
-	'clients.run_installer' => 'Запустите установщик после загрузки. Он сам скачает игровые данные.',
+	'clients.intro' => 'Скачайте установщик ({size}) и запустите его: остальную часть игры он загрузит сам.',
+	'clients.sizes' => 'Данные игры — это загрузка объёмом {download}, после установки они занимают {install} на диске.',
+	'clients.sizes_install' => 'После установки игра занимает {install} на диске.',
+	'clients.updated' => 'Установщик обновлён {date}',
 	'clients.download' => 'Скачать',
 	'clients.none' => 'Клиенты для скачивания пока недоступны.',
 );

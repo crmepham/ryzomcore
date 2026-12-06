@@ -140,26 +140,15 @@ ob_start();
 	<?php foreach ($clients as $key => $client): ?>
 		<div class="card client-card client-<?php echo h($key); ?>">
 			<h2><?php echo h($client['name']); ?></h2>
-			<p>
-				<?php echo th('clients.installer', array('size' => clientsFormatSize($client['size']))); ?>
-				<?php if ($client['mtime']): ?>
-					&middot; <?php echo th('clients.updated', array('date' => accountLangDate($client['mtime']))); ?>
-				<?php endif; ?>
-			</p>
-			<?php if (isset($client['install']) || isset($client['download'])): ?>
-				<p>
-					<?php if (isset($client['install'])): ?>
-						<?php echo th('clients.installed_size', array('size' => clientsFormatSize($client['install']))); ?>
-					<?php endif; ?>
-					<?php if (isset($client['install']) && isset($client['download'])): ?>&middot;<?php endif; ?>
-					<?php if (isset($client['download'])): ?>
-						<?php echo th('clients.total_download', array('size' => clientsFormatSize($client['download']))); ?>
-					<?php endif; ?>
-				</p>
+			<p><?php echo th('clients.intro', array('size' => clientsFormatSize($client['size']))); ?></p>
+			<?php if (isset($client['install']) && isset($client['download'])): ?>
+				<p><?php echo th('clients.sizes', array('download' => clientsFormatSize($client['download']), 'install' => clientsFormatSize($client['install']))); ?></p>
+			<?php elseif (isset($client['install'])): ?>
+				<p><?php echo th('clients.sizes_install', array('install' => clientsFormatSize($client['install']))); ?></p>
 			<?php endif; ?>
-			<p style="font-size:0.85rem; color:#8899a6; margin:0.75rem 0 1rem;">
-				<?php echo th('clients.run_installer'); ?>
-			</p>
+			<?php if ($client['mtime']): ?>
+				<p style="font-size:0.85rem; color:#8899a6; margin:0.75rem 0 1rem;"><?php echo th('clients.updated', array('date' => accountLangDate($client['mtime']))); ?></p>
+			<?php endif; ?>
 			<a class="btn btn-primary" style="width:auto;" href="index.php?page=clients&amp;download=<?php echo h($key); ?>"><?php echo th('clients.download'); ?></a>
 		</div>
 	<?php endforeach; ?>
