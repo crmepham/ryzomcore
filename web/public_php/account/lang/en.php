@@ -274,8 +274,8 @@ return array(
 	// clients
 	'clients.unavailable' => 'The Windows client is not available right now. Please try again later.',
 	'clients.intro' => 'Download the installer ({size}) and run it: it fetches the rest of the game for you.',
-	'clients.sizes' => 'The game data is a {download} download and takes {install} of disk space once installed.',
-	'clients.sizes_install' => 'The game takes {install} of disk space once installed.',
+	'clients.sizes' => 'Download size: {download} ({install} installed)',
+	'clients.sizes_install' => 'Installed size: {install}',
 	'clients.updated' => 'Installer last updated on {date}.',
 	'clients.download' => 'Download',
 	'clients.none' => 'No client downloads are available yet.',

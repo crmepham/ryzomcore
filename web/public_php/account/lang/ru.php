@@ -260,8 +260,8 @@ return array(
 
 	'clients.unavailable' => 'Клиент для Windows сейчас недоступен. Повторите попытку позже.',
 	'clients.intro' => 'Скачайте установщик ({size}) и запустите его: остальную часть игры он загрузит сам.',
-	'clients.sizes' => 'Данные игры — это загрузка объёмом {download}, после установки они занимают {install} на диске.',
-	'clients.sizes_install' => 'После установки игра занимает {install} на диске.',
+	'clients.sizes' => 'Размер загрузки: {download} ({install} после установки)',
+	'clients.sizes_install' => 'Размер после установки: {install}',
 	'clients.updated' => 'Установщик обновлён {date}',
 	'clients.download' => 'Скачать',
 	'clients.none' => 'Клиенты для скачивания пока недоступны.',

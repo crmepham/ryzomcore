@@ -259,8 +259,8 @@ return array(
 
 	'clients.unavailable' => 'Der Windows-Client ist derzeit nicht verfügbar. Bitte versuche es später erneut.',
 	'clients.intro' => 'Lade den Installer ({size}) herunter und starte ihn: Er holt den Rest des Spiels für dich.',
-	'clients.sizes' => 'Die Spieldaten sind ein Download von {download} und belegen nach der Installation {install} auf der Festplatte.',
-	'clients.sizes_install' => 'Nach der Installation belegt das Spiel {install} auf der Festplatte.',
+	'clients.sizes' => 'Downloadgröße: {download} ({install} installiert)',
+	'clients.sizes_install' => 'Größe nach der Installation: {install}',
 	'clients.updated' => 'Installer zuletzt aktualisiert am {date}.',
 	'clients.download' => 'Herunterladen',
 	'clients.none' => 'Es sind noch keine Client-Downloads verfügbar.',
