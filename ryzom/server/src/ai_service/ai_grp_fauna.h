@@ -55,7 +55,10 @@ public:
 	};
 	
 public:
+	static const uint32 UpdatePhaseCount = 32;
+
 	CSpawnGroupFauna(CPersistent<CSpawnGroup>& owner, RYAI_MAP_CRUNCH::TAStarFlag denyFlag);
+	virtual ~CSpawnGroupFauna() NL_OVERRIDE;
 	
 	bool isSpawning();
 	
@@ -82,6 +85,9 @@ public:
 	
 	//	Update Rate feature.
 	int getUpdatePriority() const NL_OVERRIDE { return IsRingShard? (_UpdatePriority&7): _UpdatePriority; }
+	uint32 getUpdatePhase() const NL_OVERRIDE { return _UpdatePhase; }
+	// print how many spawned fauna groups of this AIS use each update phase
+	static void displayUpdatePhaseBuckets(NLMISC::CLog& log);
 	//	overloading to recalc the priority update rate.
 	void recalcUpdatePriorityDeltaAndGroupPos();
 	
@@ -118,6 +124,8 @@ public:
 	bool mustDespawnBots() { return _MustDespawnBots; }
 	
 private:
+	static uint32 _UpdatePhaseBuckets[UpdatePhaseCount];
+
 	uint32 getDt() const { return _DeltaTime; }
 	
 	CBotFauna* findLeader();	
@@ -144,6 +152,7 @@ private:
 	uint32		_CurrentCycle;
 	
 	int			_UpdatePriority;
+	uint32		_UpdatePhase;	// see CSpawnGroupFauna::CSpawnGroupFauna
 	uint32		_LastUpdate;	// gamecycle at which update() last called
 	uint32		_DeltaTime;		//	Dt, simply
 	

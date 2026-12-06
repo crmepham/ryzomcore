@@ -107,7 +107,7 @@ void CManager::update()
 				++AISStat::GrpFastUpdCtr;
 			if (spawned->getUpdatePriority()==31)
 				++AISStat::GrpSlowUpdCtr;
-			if (((index+timeOffset)&spawned->getUpdatePriority())!=0)
+			if (((spawned->getUpdatePhase()+timeOffset)&spawned->getUpdatePriority())!=0)
 				continue;
 			
 			spawned->update();

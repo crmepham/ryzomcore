@@ -68,6 +68,32 @@ uint32 const CGrpFauna::nbCycle = sizeof(CGrpFauna::CCycleDef) / sizeof(CGrpFaun
 // CSpawnGroupFauna                                                         //
 //////////////////////////////////////////////////////////////////////////////
 
+uint32 CSpawnGroupFauna::_UpdatePhaseBuckets[CSpawnGroupFauna::UpdatePhaseCount] = { 0 };
+
+CSpawnGroupFauna::~CSpawnGroupFauna()
+{
+	nlassert(_UpdatePhaseBuckets[_UpdatePhase] > 0);
+	--_UpdatePhaseBuckets[_UpdatePhase];
+}
+
+void CSpawnGroupFauna::displayUpdatePhaseBuckets(NLMISC::CLog& log)
+{
+	uint32 total = 0, maxCount = 0;
+	for (uint32 i = 0; i < UpdatePhaseCount; ++i)
+	{
+		log.displayNL("Phase %2u: %u groups", i, _UpdatePhaseBuckets[i]);
+		total += _UpdatePhaseBuckets[i];
+		maxCount = std::max(maxCount, _UpdatePhaseBuckets[i]);
+	}
+	log.displayNL("%u fauna groups, mean %.1f per phase, max %u", total, (float)total / UpdatePhaseCount, maxCount);
+}
+
+NLMISC_COMMAND(displayFaunaPhaseHistogram, "display how the spawned fauna groups are spread over the update phases", "")
+{
+	CSpawnGroupFauna::displayUpdatePhaseBuckets(log);
+	return true;
+}
+
 CSpawnGroupFauna::CSpawnGroupFauna(CPersistent<CSpawnGroup>& owner, RYAI_MAP_CRUNCH::TAStarFlag denyFlag)
 : CSpawnGroup(owner)
 , _DespawnImmediately(false)
@@ -75,6 +101,26 @@ CSpawnGroupFauna::CSpawnGroupFauna(CPersistent<CSpawnGroup>& owner, RYAI_MAP_CRU
 {
 	// variables for CAIMgrFauna's update prioritisation system
 	_UpdatePriority = 0;	// 0..15 - priority class (distance based - 0 is highest priority)
+
+	// CManager::update runs a group when ((phase + gameCycle) & priority) == 0, so every group still runs once per
+	// (priority+1) ticks. The phase used to be the group's index inside its manager, but the dynamic fauna system
+	// creates hundreds of small managers whose indices all start at 0: far groups (priority 31) piled onto a few
+	// ticks of the 32-tick cycle (peak 2.3x the mean). The phase is now taken from the least used of 32 buckets
+	// counted over the whole AIS (like CSpawnGroupNpc::resetSlowUpdateCycle), which spreads the groups evenly for
+	// every priority mask (1, 7, 31 are all prefixes of the 32 buckets). The search starts at an offset taken from
+	// the service id, so that the AIS of the different continents do not peak on the same tick.
+	{
+		const uint32 offset = (uint32)NLNET::IService::getInstance()->getServiceId().get() * 11;
+		uint32 best = offset % UpdatePhaseCount;
+		for (uint32 i = 1; i < UpdatePhaseCount; ++i)
+		{
+			const uint32 phase = (offset + i) % UpdatePhaseCount;
+			if (_UpdatePhaseBuckets[phase] < _UpdatePhaseBuckets[best])
+				best = phase;
+		}
+		_UpdatePhase = best;
+		++_UpdatePhaseBuckets[best];
+	}
 
 	_Leader = (CBotFauna*)NULL;
 
