@@ -169,6 +169,7 @@
     <leaf name="ONLINE_INIT" format="" description="the server gives the whole list of the online players (vector of ucstring names, then vector of string region place name ids, same length)" />
     <leaf name="ONLINE_ADD" format="" description="the server adds a player to the online list, or updates its region (ucstring name, string region place name id)" />
     <leaf name="ONLINE_REMOVE" format="" description="the server removes a player from the online list (ucstring name)" />
+    <leaf name="ONLINE_AFK" format="" description="a player of the online list goes AFK or comes back (ucstring name, bool afk)" />
   </branch>
   <branch name="ITEM">
     <leaf name="DROP" sendto="EGS" format="u16 u16 u16" />
@@ -526,5 +527,10 @@
     <leaf name="SET_DESC" description="server response" />
     <leaf name="SVR_EVENT_MIS_AVL" description="server had an event that might change mission availability" />
     <leaf name="SET_TIMER" description="server sets a new timer period" />
+  </branch>
+  <!-- Classic+ map fog of war (game_share/map_fog.h): vector of uint32 chunk keys, then vector of uint64 bits (4 per chunk) -->
+  <branch name="MAP_FOG">
+    <leaf name="INIT" description="the server gives all the explored chunks of the character, on entering the game" />
+    <leaf name="ADD" description="the server gives the chunks where cells were just explored (whole chunks)" />
   </branch>
 </client_messages_description>

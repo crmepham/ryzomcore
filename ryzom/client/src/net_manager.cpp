@@ -79,6 +79,7 @@
 #include "interface_v3/group_html_webig.h"
 #include "interface_v3/bar_manager.h"
 #include "permanent_ban.h"
+#include "client_map_fog.h"
 #include "global.h"
 #include "connection.h"
 #include "faction_war_manager.h"
@@ -2001,6 +2002,20 @@ void impulseTeamOnlineInit(NLMISC::CBitMemStream &impulse)
 }
 
 //-----------------------------------------------
+// impulseMapFogInit / impulseMapFogAdd
+// the explored chunks of the map fog of war (Classic+)
+//-----------------------------------------------
+void impulseMapFogInit(NLMISC::CBitMemStream &impulse)
+{
+	ClientMapFog.init(impulse);
+}
+
+void impulseMapFogAdd(NLMISC::CBitMemStream &impulse)
+{
+	ClientMapFog.add(impulse);
+}
+
+//-----------------------------------------------
 // impulseTeamOnlineAdd
 // a player enters the online list
 //-----------------------------------------------
@@ -2028,6 +2043,22 @@ void impulseTeamOnlineRemove(NLMISC::CBitMemStream &impulse)
 	if (PermanentlyBanned) return;
 
 	PeopleInterraction.removeOnlinePlayer(name.toUtf8());
+}
+
+//-----------------------------------------------
+// impulseTeamOnlineAfk
+// a player of the online list goes AFK or comes back
+//-----------------------------------------------
+void impulseTeamOnlineAfk(NLMISC::CBitMemStream &impulse)
+{
+	ucstring name;
+	impulse.serial(name);
+	bool afk = false;
+	impulse.serial(afk);
+
+	if (PermanentlyBanned) return;
+
+	PeopleInterraction.setPlayerAfk(name.toUtf8(), afk);
 }
 
 
@@ -3784,6 +3815,9 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_INIT",		impulseTeamOnlineInit);
 	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_ADD",			impulseTeamOnlineAdd);
 	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_REMOVE",		impulseTeamOnlineRemove);
+	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_AFK",			impulseTeamOnlineAfk);
+	GenericMsgHeaderMngr.setCallback("MAP_FOG:INIT",			impulseMapFogInit);
+	GenericMsgHeaderMngr.setCallback("MAP_FOG:ADD",				impulseMapFogAdd);
 
 	GenericMsgHeaderMngr.setCallback("EXCHANGE:INVITATION",		impulseExchangeInvitation);
 	GenericMsgHeaderMngr.setCallback("EXCHANGE:CLOSE_INVITATION", impulseExchangeCloseInvitation);

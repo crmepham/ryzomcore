@@ -51,6 +51,7 @@
 #include "game_share/animal_type.h"
 //
 #include "nel/3d/u_material.h"
+#include "nel/3d/material.h"
 #include "nel/3d/u_texture.h"
 #include "nel/3d/u_scene.h"
 #include "../entities.h"
@@ -635,11 +636,16 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 				_MapMaterial.texEnvArg0Alpha(0, NL3D::UMaterial::Texture, NL3D::UMaterial::SrcAlpha);
 				_MapMaterial.texEnvArg1Alpha(0, NL3D::UMaterial::Diffuse, NL3D::UMaterial::SrcAlpha);
 				// Setup stage 1
-				_MapMaterial.texEnvOpRGB(1, NL3D::UMaterial::Modulate);
+				// Classic+ fog of war: the fog texture holds the cloud colour in RGB and the explored mask in alpha
+				// (255 keeps the map); the fog is fully opaque, also over the transparent parts of the map
+				// out = arg0 * texAlpha + arg1 * (1 - texAlpha)
+				_MapMaterial.texEnvOpRGB(1, NL3D::UMaterial::InterpolateTexture);
 				_MapMaterial.texEnvArg0RGB(1, NL3D::UMaterial::Previous, NL3D::UMaterial::SrcColor);
-				_MapMaterial.texEnvArg1RGB(1, NL3D::UMaterial::Texture, NL3D::UMaterial::SrcAlpha);
-				_MapMaterial.texEnvOpAlpha(1, NL3D::UMaterial::Replace);
+				_MapMaterial.texEnvArg1RGB(1, NL3D::UMaterial::Texture, NL3D::UMaterial::SrcColor);
+				_MapMaterial.texEnvOpAlpha(1, NL3D::UMaterial::InterpolateTexture);
 				_MapMaterial.texEnvArg0Alpha(1, NL3D::UMaterial::Previous, NL3D::UMaterial::SrcAlpha);
+				_MapMaterial.texEnvArg1Alpha(1, NL3D::UMaterial::Constant, NL3D::UMaterial::SrcAlpha);
+				_MapMaterial.getObjectPtr()->texConstantColor(1, NLMISC::CRGBA(255, 255, 255, 255));
 			}
 		}
 		if (_PlayerPosMaterial.empty())
@@ -1575,23 +1581,35 @@ void CGroupMap::draw()
 			mapToWorld(worldMin, CVector2f(minU,minV));
 			mapToWorld(worldMax, CVector2f(maxU,maxV));
 
+			// Classic+: fog of war only where the server gives the explored chunks, never on islands
+			{
+				NL3D::UTextureMem *fogTx = nullptr;
+				// the fog of a continent is set up when the player enters it: set it up for the map of
+				// another continent too (opened from the world map)
+				if (_CurContinent != nullptr && !_IsIsland && !_CurContinent->FoW.Loaded)
+					_CurContinent->FoW.load(_CurContinent->SelectionName.empty() ? _CurContinent->Name : _CurContinent->SelectionName);
+				if (_CurContinent != nullptr && !_IsIsland && _CurContinent->FoW.fogActive())
+				{
+					_CurContinent->FoW.animate();
+					fogTx = _CurContinent->FoW.Tx;
+				}
+				_MapMaterial.setTexture(1, fogTx);
+			}
+
 			if (_CurContinent != nullptr)
 			{
-				// Convert world coordinate to map coordinate in the fog of war map
+				// Convert world coordinate to map coordinate in the fog of war map (the texture is clamped and
+				// its outer texel ring is always unexplored, so outside of the continent rectangle is fogged)
 				CFogOfWar &rFOW = _CurContinent->FoW;
 				if (rFOW.getMaxX() != rFOW.getMinX()) fowMin.x = (worldMin.x - rFOW.getMinX()) / (rFOW.getMaxX() - rFOW.getMinX());
 				if (rFOW.getMaxY() != rFOW.getMinY()) fowMin.y = (worldMin.y - rFOW.getMinY()) / (rFOW.getMaxY() - rFOW.getMinY());
 				if (rFOW.getMaxX() != rFOW.getMinX()) fowMax.x = (worldMax.x - rFOW.getMinX()) / (rFOW.getMaxX() - rFOW.getMinX());
 				if (rFOW.getMaxY() != rFOW.getMinY()) fowMax.y = (worldMax.y - rFOW.getMinY()) / (rFOW.getMaxY() - rFOW.getMinY());
-				if ((fowMin.x >= 0) && (fowMin.x <= 1) &&
-					(fowMin.y >= 0) && (fowMin.y <= 1) &&
-					(fowMax.x >= 0) && (fowMax.x <= 1) &&
-					(fowMax.y >= 0) && (fowMax.y <= 1))
+				if (rFOW.getRealWidth() > 0 && rFOW.getRealHeight() > 0)
 				{
 					fowURatio = (float)rFOW.getMapWidth() / favoid0((float)rFOW.getRealWidth());
 					fowVRatio = (float)rFOW.getMapHeight() / favoid0((float)rFOW.getRealHeight());
 				}
-
 			}
 
 			vr.drawCustom(_XReal + std::max(_MapX, (sint32) 0), _YReal - std::min(_MapY, (sint32) 0), mapW, mapH,
@@ -2217,6 +2235,28 @@ void CGroupMap::loadMap()
 			_MapTexH = h;
 			_URatio = (float) w / (float) NLMISC::raiseToNextPowerOf2(w);
 			_VRatio = (float) h / (float) NLMISC::raiseToNextPowerOf2(h);
+			// Classic+: a power-of-two texture is stretched over the map's rectangle (the real maps are made
+			// power-of-two so they have mipmaps): show it at the rectangle's proportions, its longest side kept
+			float worldW = _CurMap->MaxX - _CurMap->MinX;
+			float worldH = _CurMap->MaxY - _CurMap->MinY;
+			if (NLMISC::isPowerOf2((sint32) w) && NLMISC::isPowerOf2((sint32) h) && worldW > 0.f && worldH > 0.f)
+			{
+				float aspect = worldW / worldH;
+				if (fabs((float) w / (float) h - aspect) > 0.02f * aspect)
+				{
+					uint32 longest = std::max(w, h);
+					if (aspect >= 1.f)
+					{
+						_MapTexW = longest;
+						_MapTexH = (uint32) ((float) longest / aspect + 0.5f);
+					}
+					else
+					{
+						_MapTexH = longest;
+						_MapTexW = (uint32) ((float) longest * aspect + 0.5f);
+					}
+				}
+			}
 		}
 		_MapLoadFailure = false;
 	}
@@ -2268,10 +2308,8 @@ void CGroupMap::setMap(SMap *map)
 	invalidateCoords();
 	createContinentLandMarks();
 
-	if (_CurContinent != nullptr)
-		_MapMaterial.setTexture(1, _CurContinent->FoW.Tx);
-	else
-		_MapMaterial.setTexture(1, nullptr);
+	// the fog texture of stage 1 is set in draw()
+	_MapMaterial.setTexture(1, nullptr);
 
 	// disable the map_back button for islands (islands can't be seen on the world map)
 	CInterfaceGroup *gc = getParentContainer();

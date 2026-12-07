@@ -315,6 +315,44 @@ static void prepareCharacterPositionForStore ( COfflineEntityState & state, cons
 
 
 //-----------------------------------------------------------------------------
+// Classic+ map fog of war: a chunk is saved as 64 hex digits, the 4 words in order, most significant digit first
+//-----------------------------------------------------------------------------
+static string mapFogChunkToHex(const CMapFogChunk &chunk)
+{
+	static const char digits[] = "0123456789abcdef";
+	string res;
+	res.reserve(MAP_FOG_CHUNK_WORDS * 16);
+	for (uint w = 0; w < MAP_FOG_CHUNK_WORDS; ++w)
+		for (sint shift = 60; shift >= 0; shift -= 4)
+			res += digits[(chunk.Bits[w] >> shift) & 0xf];
+	return res;
+}
+
+static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
+{
+	if (hex.size() != MAP_FOG_CHUNK_WORDS * 16)
+		return false;
+	CMapFogChunk res;
+	for (uint i = 0; i < hex.size(); ++i)
+	{
+		char c = hex[i];
+		uint64 v;
+		if (c >= '0' && c <= '9')
+			v = c - '0';
+		else if (c >= 'a' && c <= 'f')
+			v = c - 'a' + 10;
+		else if (c >= 'A' && c <= 'F')
+			v = c - 'A' + 10;
+		else
+			return false;
+		uint w = i / 16;
+		res.Bits[w] = (res.Bits[w] << 4) | v;
+	}
+	chunk = res;
+	return true;
+}
+
+//-----------------------------------------------------------------------------
 // Persistent data for CCharacter
 //-----------------------------------------------------------------------------
 
@@ -428,6 +466,14 @@ static void prepareCharacterPositionForStore ( COfflineEntityState & state, cons
 	/*PROP(uint32,_Organization)*/\
 	/*PROP(uint32,_OrganizationStatus)*/\
 	/*PROP(uint32,_OrganizationPoints)*/\
+	/* Classic+ map fog of war: explored cells, one 64 hex digit string (4 x uint64) per chunk; additive, an old save loads an empty map */\
+	PROP(bool,_MapFogStarted)\
+	LPROP_MAP2(MapFog, uint32, string,\
+	for(TMapFog::const_iterator it = _MapFog.begin(); it != _MapFog.end(); ++it),\
+	it->first,\
+	mapFogChunkToHex(it->second),\
+	CMapFogChunk c; if (mapFogChunkFromHex(val, c)) _MapFog[key] = c; else nlwarning("<CCharacter::apply> invalid MapFog chunk %u skipped", key))\
+\
 	PROP2(DeclaredCult,string,PVP_CLAN::toString(_DeclaredCult),_DeclaredCult=PVP_CLAN::fromString(val))\
 	PROP2(DeclaredCiv,string,PVP_CLAN::toString(_DeclaredCiv),_DeclaredCiv=PVP_CLAN::fromString(val))\
 \

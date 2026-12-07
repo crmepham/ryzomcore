@@ -376,6 +376,10 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_SavedVersion = 0;
 	_Enter = false;
 	_InOnlineList = false;
+	_MapFogStarted = false;
+	_MapFogLastX = 0.f;
+	_MapFogLastY = 0.f;
+	_MapFogMarked = false;
 
 	_OldPosX	= 0;
 	_OldPosY	= 0;
@@ -1089,6 +1093,9 @@ uint32 CCharacter::tickUpdate()
 		if( !checkCharacterStillValide("<CCharacter::tickUpdate> Character corrupted : after CZoneManager::updateCharacterPosition !!!") )
 			return (uint32)-1;
 	}
+
+	// Classic+ map fog of war: mark the cells around the character
+	mapFogUpdate();
 
 	// test progression
 	static TGameCycle lastTickTestProgressionCalled = 0;
@@ -17058,6 +17065,7 @@ void CCharacter::online(bool onlineStatus)
 	{
 		sendContactListInit();
 		sendOnlineListInit();
+		sendMapFogInit(); // Classic+: the explored map
 	}
 
 	// tell the other players this character is now in the online list, or out of it
@@ -17117,7 +17125,7 @@ void CCharacter::online(bool onlineStatus)
 //--------------------------------------------------------------
 // Classic+ online list: send one TEAM:ONLINE_* message to a character
 //--------------------------------------------------------------
-static void sendOnlineListMessage(const CEntityId &to, const char *msgName, const std::vector<ucstring> *names, const ucstring *name, const std::vector<std::string> *regions = NULL, const std::string *region = NULL)
+static void sendOnlineListMessage(const CEntityId &to, const char *msgName, const std::vector<ucstring> *names, const ucstring *name, const std::vector<std::string> *regions = NULL, const std::string *region = NULL, const bool *flag = NULL)
 {
 	CMessage msgout( "IMPULSION_ID" );
 	CEntityId id = to;
@@ -17138,6 +17146,8 @@ static void sendOnlineListMessage(const CEntityId &to, const char *msgName, cons
 		bms.serial(const_cast<ucstring &>(*name));
 		if (region)
 			bms.serial(const_cast<std::string &>(*region));
+		if (flag)
+			bms.serial(const_cast<bool &>(*flag));
 	}
 	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
 	CUnifiedNetwork::getInstance()->send( NLNET::TServiceId(to.getDynamicId()), msgout );
@@ -17151,6 +17161,190 @@ std::string CCharacter::getOnlineListRegion() const
 	// place name id of the current region, localized by the client (like the WHO region); "" if unknown
 	const CPlace *place = CZoneManager::getInstance().getPlaceFromId(_CurrentRegion);
 	return place ? place->getName() : std::string();
+}
+
+//--------------------------------------------------------------
+//	Classic+ map fog of war
+//--------------------------------------------------------------
+void CCharacter::mapFogReveal(float x, float y, float radius, std::set<uint32> &changed)
+{
+	const sint32 minCx = mapFogCell(x - radius), maxCx = mapFogCell(x + radius);
+	const sint32 minCy = mapFogCell(y - radius), maxCy = mapFogCell(y + radius);
+	const float r2 = radius * radius;
+	for (sint32 cy = minCy; cy <= maxCy; ++cy)
+	{
+		const float dy = (cy + 0.5f) * MAP_FOG_CELL_SIZE - y;
+		for (sint32 cx = minCx; cx <= maxCx; ++cx)
+		{
+			const float dx = (cx + 0.5f) * MAP_FOG_CELL_SIZE - x;
+			if (dx * dx + dy * dy > r2)
+				continue;
+			const uint32 key = mapFogChunkKey(mapFogChunkOfCell(cx), mapFogChunkOfCell(cy));
+			const uint32 bit = mapFogBitIndex(cx, cy);
+			uint64 &word = _MapFog[key].Bits[bit / 64];
+			const uint64 mask = uint64(1) << (bit % 64);
+			if (!(word & mask))
+			{
+				word |= mask;
+				changed.insert(key);
+			}
+		}
+	}
+}
+
+void CCharacter::mapFogRevealStart()
+{
+	std::set<uint32> changed; // not used: the whole map is sent afterwards
+
+	// the capital of the nation of the character (the same places as the default respawn points)
+	const char *capital = NULL;
+	switch (getRace())
+	{
+	case EGSPD::CPeople::Fyros:		capital = "place_pyr"; break;
+	case EGSPD::CPeople::Matis:		capital = "place_yrkanis"; break;
+	case EGSPD::CPeople::Tryker:	capital = "place_fairhaven"; break;
+	case EGSPD::CPeople::Zorai:		capital = "place_zora"; break;
+	default: break;
+	}
+	if (capital != NULL)
+	{
+		CPlace *place = CZoneManager::getInstance().getPlaceFromName(capital);
+		if (place != NULL)
+			mapFogReveal(place->getCenterX() / 1000.f, place->getCenterY() / 1000.f, 600.f, changed);
+		else
+			nlwarning("<CCharacter::mapFogRevealStart> capital place %s not found", capital);
+	}
+
+	// the places of the respawn points the character holds
+	const std::vector<CCharacterRespawnPoints::TRespawnPoint> &points = getRespawnPoints().getRegularRespawnPoints();
+	for (uint i = 0; i < points.size(); ++i)
+	{
+		const CTpSpawnZone *zone = CZoneManager::getInstance().getTpSpawnZone(points[i]);
+		if (zone == NULL)
+			continue;
+		sint32 x, y;
+		zone->getCenter(x, y);
+		if (x <= 0 || y >= 0)
+			continue;
+		mapFogReveal(x / 1000.f, y / 1000.f, 200.f, changed);
+	}
+}
+
+void CCharacter::mapFogSend(bool init, const std::set<uint32> *keys)
+{
+	// the keys to send, whole chunks
+	std::vector<uint32> all;
+	if (keys != NULL)
+		all.assign(keys->begin(), keys->end());
+	else
+	{
+		all.reserve(_MapFog.size());
+		for (TMapFog::const_iterator it = _MapFog.begin(); it != _MapFog.end(); ++it)
+			all.push_back(it->first);
+	}
+
+	// at most 1000 chunks a message: the first one is the INIT, the next ones are ADD
+	static const uint MAX_CHUNKS = 1000;
+	uint pos = 0;
+	bool first = true;
+	while (first || pos < all.size())
+	{
+		const uint n = std::min<uint>(MAX_CHUNKS, (uint)all.size() - pos);
+		std::vector<uint32> msgKeys(all.begin() + pos, all.begin() + pos + n);
+		std::vector<uint64> msgBits;
+		msgBits.reserve(n * MAP_FOG_CHUNK_WORDS);
+		for (uint i = 0; i < n; ++i)
+		{
+			TMapFog::const_iterator it = _MapFog.find(msgKeys[i]);
+			for (uint w = 0; w < MAP_FOG_CHUNK_WORDS; ++w)
+				msgBits.push_back(it != _MapFog.end() ? it->second.Bits[w] : 0);
+		}
+		pos += n;
+
+		const char *msgName = (init && first) ? "MAP_FOG:INIT" : "MAP_FOG:ADD";
+		first = false;
+
+		CMessage msgout( "IMPULSION_ID" );
+		CEntityId id = _Id;
+		msgout.serial( id );
+		CBitMemStream bms;
+		if ( ! GenericMsgManager.pushNameToStream( msgName, bms) )
+		{
+			nlwarning("<CCharacter::mapFogSend> Msg name %s not found", msgName);
+			return;
+		}
+		bms.serialCont(msgKeys);
+		bms.serialCont(msgBits);
+		msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
+		CUnifiedNetwork::getInstance()->send( NLNET::TServiceId(_Id.getDynamicId()), msgout );
+	}
+}
+
+void CCharacter::sendMapFogInit()
+{
+	if (IsRingShard)
+		return;
+	if (!_MapFogStarted)
+	{
+		mapFogRevealStart();
+		_MapFogStarted = true;
+	}
+	// the next tick marks the surroundings, whatever the distance to the last marked position
+	_MapFogMarked = false;
+	mapFogSend(true, NULL);
+}
+
+void CCharacter::resetMapFog()
+{
+	_MapFog.clear();
+	_MapFogStarted = false;
+	sendMapFogInit();
+}
+
+void CCharacter::getMapFogInfo(uint32 &chunks, uint32 &cells) const
+{
+	chunks = (uint32)_MapFog.size();
+	cells = 0;
+	for (TMapFog::const_iterator it = _MapFog.begin(); it != _MapFog.end(); ++it)
+		for (uint w = 0; w < MAP_FOG_CHUNK_WORDS; ++w)
+			for (uint64 v = it->second.Bits[w]; v != 0; v &= v - 1)
+				++cells;
+}
+
+void CCharacter::mapFogUpdate()
+{
+	if (!_Enter || IsRingShard)
+		return;
+
+	// mainland only: not in an instance (same test as CZoneManager::updateCharacterPosition)
+	CMirrorPropValueRO<TYPE_CELL> mirrorCell( TheDataset, getEntityRowId(), DSPropertyCELL );
+	const sint32 cell = mirrorCell;
+	if (cell <= -2)
+		return;
+	const sint32 sx = getState().X;
+	const sint32 sy = getState().Y;
+	if (sx <= 0 || sy >= 0)
+		return;
+
+	const float x = sx / 1000.f;
+	const float y = sy / 1000.f;
+
+	// only when moved 8 m or more since the last marking
+	if (_MapFogMarked)
+	{
+		const float dx = x - _MapFogLastX;
+		const float dy = y - _MapFogLastY;
+		if (dx * dx + dy * dy < 64.f)
+			return;
+	}
+	_MapFogLastX = x;
+	_MapFogLastY = y;
+	_MapFogMarked = true;
+
+	std::set<uint32> changed;
+	mapFogReveal(x, y, MAP_FOG_REVEAL_RADIUS, changed);
+	if (!changed.empty())
+		mapFogSend(false, &changed);
 }
 
 //--------------------------------------------------------------
@@ -17225,6 +17419,22 @@ void CCharacter::sendOnlineListInit()
 		regions.push_back(other->getOnlineListRegion());
 	}
 	sendOnlineListMessage(_Id, "TEAM:ONLINE_INIT", &names, NULL, &regions);
+
+	// the players who are AFK now
+	const bool afk = true;
+	for (CPlayerManager::TMapPlayers::const_iterator it = PlayerManager.getPlayers().begin(); it != PlayerManager.getPlayers().end(); ++it)
+	{
+		if ((*it).second.Player == NULL)
+			continue;
+		CCharacter *other = (*it).second.Player->getActiveCharacter();
+		if (other == NULL || other == this || !other->_InOnlineList)
+			continue;
+		if (other->_ContextualProperty.directAccessForStructMembers().afk())
+		{
+			const ucstring otherName = other->getName();
+			sendOnlineListMessage(_Id, "TEAM:ONLINE_AFK", NULL, &otherName, NULL, NULL, &afk);
+		}
+	}
 }
 
 //--------------------------------------------------------------
@@ -17461,6 +17671,21 @@ void CCharacter::setAfkState( bool isAfk )
 	{
 		_ContextualProperty.directAccessForStructMembers().afk(isAfk);
 		_ContextualProperty.setChanged();
+
+		// Classic+ online list: tell the other entered players
+		if (_InOnlineList && !IsRingShard)
+		{
+			const ucstring &myName = getName();
+			for (CPlayerManager::TMapPlayers::const_iterator it = PlayerManager.getPlayers().begin(); it != PlayerManager.getPlayers().end(); ++it)
+			{
+				if ((*it).second.Player == NULL)
+					continue;
+				CCharacter *other = (*it).second.Player->getActiveCharacter();
+				if (other == NULL || other == this || !other->getEnterFlag())
+					continue;
+				sendOnlineListMessage(other->getId(), "TEAM:ONLINE_AFK", NULL, &myName, NULL, NULL, &isAfk);
+			}
+		}
 
 		if( !isInWater() && !isSitting() )
 		{

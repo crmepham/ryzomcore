@@ -1305,9 +1305,6 @@ bool mainLoop()
 			pIMinstance->updateFrameEvents ();
 
 
-			if ((ContinentMngr.cur()) && (UserEntity != nullptr))
-				ContinentMngr.cur()->FoW.explore((float)UserEntity->pos().x, (float)UserEntity->pos().y);
-
 			// Check if the window size has changed.
 			OldWidth = Width; OldHeight = Height;
 			Driver->getWindowSize(Width, Height);

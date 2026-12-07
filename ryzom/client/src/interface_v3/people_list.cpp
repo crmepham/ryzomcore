@@ -711,9 +711,32 @@ void CPeopleList::setNameSuffix(uint index, const std::string &suffix)
 		nlwarning("bad index");
 		return;
 	}
+	_Peoples[index].NameSuffix = suffix;
+	updateTitleClosed(index);
+}
+
+//==================================================================
+void CPeopleList::setNamePrefix(uint index, const std::string &prefix)
+{
+	if (index >= _Peoples.size())
+	{
+		nlwarning("bad index");
+		return;
+	}
+	_Peoples[index].NamePrefix = prefix;
+	updateTitleClosed(index);
+}
+
+//==================================================================
+void CPeopleList::updateTitleClosed(uint index)
+{
 	// only the closed title (the one displayed in the list) changes, getName() reads the opened one
-	const std::string name = _Peoples[index].getName();
-	_Peoples[index].Container->setTitleClosed(suffix.empty() ? name : name + " (" + suffix + ")");
+	const CPeople &people = _Peoples[index];
+	const std::string name = people.getName();
+	std::string text = people.NamePrefix + name;
+	if (!people.NameSuffix.empty())
+		text += " (" + people.NameSuffix + ")";
+	people.Container->setTitleClosed(text);
 }
 
 //==================================================================

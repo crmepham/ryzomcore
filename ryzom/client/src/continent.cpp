@@ -56,6 +56,9 @@
 #include "weather.h"
 #include "entities.h"
 #include "fog_map.h"
+#include "client_map_fog.h"
+#include "game_share/map_fog.h"
+#include "client_sheets/world_sheet.h"
 #include "demo.h"
 #include "ingame_database_manager.h"
 #include "sky_render.h"
@@ -163,7 +166,7 @@ bool CFogOfWar::createData(sint16 w, sint16 h)
 	uint32 WReal = NLMISC::raiseToNextPowerOf2(MapWidth);
 	uint32 HReal = NLMISC::raiseToNextPowerOf2(MapHeight);
 
-	Tx = Driver->createTextureMem(WReal, HReal, CBitmap::Alpha);
+	Tx = Driver->createTextureMem(WReal, HReal, CBitmap::RGBA);
 	if (Tx == nullptr)
 		return false;
 
@@ -171,9 +174,8 @@ bool CFogOfWar::createData(sint16 w, sint16 h)
 	Tx->setWrapT(NL3D::UTexture::Clamp);
 
 	uint8 *pData = Tx->getPointer();
-	// Set the texture to black (not discovered)
-	for (uint32 j = 0; j < WReal*HReal; ++j)
-		pData[j] = 0;
+	// Set the texture to transparent black (not discovered)
+	memset(pData, 0, (size_t)WReal*HReal*4);
 
 	// Upload it
 	Tx->touch();
@@ -190,63 +192,314 @@ void CFogOfWar::explored(sint16 /* mapPosX */, sint16 /* mapPosY */)
 
 
 //===================================================================================
-void CFogOfWar::load(const std::string &/* contName */)
+void CFogOfWar::load(const std::string &contName)
 {
-/* // Temporary comment : see this when server ready
-	string fileName = "save/fow_" + contName + "_" + PlayerSelectedFileName + ".ibmp";
-	// Try to load the file corresponding
-	CIFile inFile;
-	if (inFile.open(fileName))
+	// Classic+: the texture holds one texel per 16 m, plus one unexplored texel on each side so that
+	// everything outside the continent rectangle is fogged (the texture is clamped)
+	static const float texelSize = 16.f;
+
+	Loaded = true;
+	BuiltGeneration = ~0u;
+	LastBuildTime = 0;
+
+	// Classic+: the cloud colours of the land: green over the forests and jungle, black under the
+	// roots and in the dark places, blue over the lakes, ash over the desert and elsewhere
 	{
-		serial(inFile);
+		std::string c = NLMISC::toLowerAscii(contName);
+		const float ash[2][3]   = { { 15.f, 13.f, 12.f }, { 68.f, 62.f, 56.f } };
+		const float green[2][3] = { {  8.f, 14.f,  9.f }, { 40.f, 62.f, 42.f } };
+		const float black[2][3] = { {  5.f,  5.f,  6.f }, { 30.f, 29.f, 32.f } };
+		const float blue[2][3]  = { {  7.f, 10.f, 17.f }, { 40.f, 54.f, 78.f } };
+		const float (*pal)[3] = ash;
+		if (c.find("matis") == 0 || c.find("zorai") == 0 || c == "newbieland") pal = green;
+		else if (c.find("tryker") == 0) pal = blue;
+		else if (c == "bagne" || c == "route_gouffre" || c == "sources" || c == "terre" || c == "corrupted_moor" || c == "kitiniere") pal = black;
+		for (uint k = 0; k < 3; ++k) { CloudDark[k] = pal[0][k]; CloudLight[k] = pal[1][k]; }
+		CloudRim[0] = 220.f; CloudRim[1] = 160.f; CloudRim[2] = 80.f;
 	}
-	else
+	LastComposeTime = 0;
+	Mask.clear();
+	Glow.clear();
+
+	CWorldSheet *pWS = dynamic_cast<CWorldSheet*>(SheetMngr.get(CSheetId("ryzom.world")));
+	if (pWS == nullptr) return;
+	// the rectangle of the continent's map, or, for a continent without one (Silan, the Corrupted Moor,
+	// the Kitin Lair), the rectangle around all of its maps
+	bool found = false, foundContinentMap = false;
+	float minX = 0.f, maxX = 0.f, minY = 0.f, maxY = 0.f;
+	for (uint32 i = 0; i < pWS->Maps.size(); ++i)
 	{
-		// If the file do not exist create a new texture
-		// Look in all the maps to know the texture map size and apply a ratio to this size
-		CWorldSheet *pWS = dynamic_cast<CWorldSheet*>(SheetMngr.get(CSheetId("ryzom.world")));
-		if (pWS == NULL) return;
-		for (uint32 i = 0; i < pWS->Maps.size(); ++i)
+		SMap &rM = pWS->Maps[i];
+		if (stricmp(rM.ContinentName.c_str(), contName.c_str()) != 0) continue;
+		const bool continentMap = strncmp(rM.Name.c_str(), "continent", 9) == 0;
+		if (foundContinentMap && !continentMap) continue;
+
+		float x0 = std::min(rM.MinX, rM.MaxX), x1 = std::max(rM.MinX, rM.MaxX);
+		float y0 = std::min(rM.MinY, rM.MaxY), y1 = std::max(rM.MinY, rM.MaxY);
+		if (x1 <= x0 || y1 <= y0) continue;
+		if (!found || (continentMap && !foundContinentMap))
 		{
-			SMap &rM = pWS->Maps[i];
-			if (strncmp(rM.Name.c_str(), "continent", 9) == 0)
+			minX = x0; maxX = x1; minY = y0; maxY = y1;
+		}
+		else
+		{
+			minX = std::min(minX, x0); maxX = std::max(maxX, x1);
+			minY = std::min(minY, y0); maxY = std::max(maxY, y1);
+		}
+		found = true;
+		foundContinentMap = foundContinentMap || continentMap;
+	}
+
+	if (found)
+	{
+		sint32 w = (sint32)std::ceil((maxX - minX) / texelSize) + 2;
+		sint32 h = (sint32)std::ceil((maxY - minY) / texelSize) + 2;
+		if (w < 3 || h < 3 || w > 8192 || h > 8192) return;
+		if (!createData((sint16)w, (sint16)h)) return;
+
+		// rectangle covered by the texture: texel (0, 0) is the border before (minX, minY)
+		MinX = minX - texelSize;
+		MinY = minY - texelSize;
+		MaxX = MinX + w * texelSize;
+		MaxY = MinY + h * texelSize;
+		return;
+	}
+}
+
+//===================================================================================
+bool CFogOfWar::fogActive() const
+{
+	return Tx != nullptr && ClientMapFog.enabled();
+}
+
+//===================================================================================
+// Tileable value noise (fbm) tables, sampled bilinearly with world coordinates in metres
+namespace
+{
+	const uint NoiseSize = 256;
+
+	inline float fogSmooth(float e0, float e1, float x)
+	{
+		float t = std::min(1.f, std::max(0.f, (x - e0) / (e1 - e0)));
+		return t * t * (3.f - 2.f * t);
+	}
+
+	inline uint32 fogHash(uint32 x, uint32 y, uint32 seed)
+	{
+		uint32 h = x * 374761393u + y * 668265263u + seed * 2246822519u;
+		h = (h ^ (h >> 13)) * 1274126177u;
+		return h ^ (h >> 16);
+	}
+
+	struct CFogNoise
+	{
+		std::vector<float> Tex;		// NoiseSize * NoiseSize, 0..1
+		float Period;				// metres covered by the table, it wraps
+
+		// fbm with a base lattice of 8 cells over the table (period = 8 * featureSize); each octave doubles the lattice
+		void build(float featureSize, uint octaves, uint32 seed)
+		{
+			Period = 8.f * featureSize;
+			Tex.assign(NoiseSize * NoiseSize, 0.f);
+			float totalAmp = 0.f;
+			for (uint o = 0; o < octaves; ++o)
 			{
-				if (stricmp(rM.ContinentName.c_str(), contName.c_str()) == 0)
+				uint cells = 8u << o;		// lattice cells across the table, divides NoiseSize up to 256
+				if (cells > NoiseSize) break;
+				float amp = std::pow(0.5f, (float)o);
+				totalAmp += amp;
+				float scale = (float)cells / NoiseSize;
+				for (uint y = 0; y < NoiseSize; ++y)
 				{
-					// get the size of the bitmap
-					uint32 nWidth = 0, nHeight = 0;
-					string path = CPath::lookup(rM.BitmapName, false);
-					if (!path.empty())
-						CBitmap::loadSize(path, nWidth, nHeight);
-					// create the texture fow
-					if ((nWidth != 0) && (nHeight != 0))
+					float fy = y * scale;
+					uint y0 = (uint)fy; float ty = fy - y0; ty = ty * ty * (3.f - 2.f * ty);
+					uint y1 = (y0 + 1) % cells; y0 %= cells;
+					for (uint x = 0; x < NoiseSize; ++x)
 					{
-						MapWidth = (sint16)nWidth / 4;
-						MapHeight = (sint16)nHeight / 4;
-						createData(MapWidth, MapHeight);
+						float fx = x * scale;
+						uint x0 = (uint)fx; float tx = fx - x0; tx = tx * tx * (3.f - 2.f * tx);
+						uint x1 = (x0 + 1) % cells; x0 %= cells;
+						float v00 = (fogHash(x0, y0, seed + o) & 0xffff) / 65535.f;
+						float v10 = (fogHash(x1, y0, seed + o) & 0xffff) / 65535.f;
+						float v01 = (fogHash(x0, y1, seed + o) & 0xffff) / 65535.f;
+						float v11 = (fogHash(x1, y1, seed + o) & 0xffff) / 65535.f;
+						float v = (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
+						Tex[y * NoiseSize + x] += v * amp;
 					}
-					MinX = rM.MinX;
-					MinY = rM.MinY;
-					MaxX = rM.MaxX;
-					MaxY = rM.MaxY;
-					return;
 				}
 			}
+			for (size_t i = 0; i < Tex.size(); ++i)
+				Tex[i] /= totalAmp;
+		}
+
+		float sample(double wx, double wy) const
+		{
+			double u = std::fmod(wx / Period, 1.0); if (u < 0) u += 1.0;
+			double v = std::fmod(wy / Period, 1.0); if (v < 0) v += 1.0;
+			float fx = (float)(u * NoiseSize), fy = (float)(v * NoiseSize);
+			uint x0 = (uint)fx, y0 = (uint)fy;
+			float tx = fx - x0, ty = fy - y0;
+			x0 %= NoiseSize; y0 %= NoiseSize;
+			uint x1 = (x0 + 1) % NoiseSize, y1 = (y0 + 1) % NoiseSize;
+			const float *t = &Tex[0];
+			return (t[y0 * NoiseSize + x0] * (1 - tx) + t[y0 * NoiseSize + x1] * tx) * (1 - ty)
+				+ (t[y1 * NoiseSize + x0] * (1 - tx) + t[y1 * NoiseSize + x1] * tx) * ty;
+		}
+	};
+
+	CFogNoise NoiseCoarse, NoiseFine, NoiseBack, NoiseFront;
+	bool NoiseBuilt = false;
+
+	void buildFogNoise()
+	{
+		if (NoiseBuilt) return;
+		NoiseCoarse.build(560.f, 5, 11);
+		NoiseFine.build(72.f, 3, 23);
+		NoiseBack.build(640.f, 6, 37);
+		NoiseFront.build(240.f, 4, 51);
+		NoiseBuilt = true;
+	}
+}
+
+//===================================================================================
+void CFogOfWar::animate()
+{
+	if (!fogActive()) return;
+	TTime now = CTime::getLocalTime();
+	bool changed = BuiltGeneration != ClientMapFog.generation();
+	if (changed && (BuiltGeneration == ~0u || now - LastBuildTime >= 1000))
+	{
+		rebuild();
+		LastComposeTime = 0;	// recompose now
+	}
+	if (Mask.empty()) return;
+	if (LastComposeTime != 0 && now - LastComposeTime < 75) return;	// about 13 times a second
+	compose((double)now / 1000.0);
+	LastComposeTime = now;
+}
+
+//===================================================================================
+void CFogOfWar::rebuild()
+{
+	if (Tx == nullptr) return;
+	buildFogNoise();
+
+	const sint32 w = MapWidth, h = MapHeight;
+	const float texelW = (MaxX - MinX) / w;
+	const float texelH = (MaxY - MinY) / h;
+
+	// explored cell containing the centre of each texel (the border ring stays unexplored)
+	std::vector<uint8> src((size_t)w * h, 0), tmp((size_t)w * h, 0), blur((size_t)w * h, 0);
+	CClientMapFog::CCache cache;
+	for (sint32 y = 1; y < h - 1; ++y)
+	{
+		sint32 cellY = mapFogCell(MinY + (y + 0.5f) * texelH);
+		for (sint32 x = 1; x < w - 1; ++x)
+		{
+			sint32 cellX = mapFogCell(MinX + (x + 0.5f) * texelW);
+			if (ClientMapFog.isExplored(cellX, cellY, cache))
+				src[(size_t)y * w + x] = 255;
 		}
 	}
-*/
+
+	// separable box blur, radius 2 texels, for soft edges
+	const sint32 radius = 2;
+	const sint32 div = 2 * radius + 1;
+	for (sint32 y = 0; y < h; ++y)
+	{
+		for (sint32 x = 0; x < w; ++x)
+		{
+			sint32 sum = 0;
+			for (sint32 k = -radius; k <= radius; ++k)
+			{
+				sint32 xx = x + k;
+				if (xx >= 0 && xx < w) sum += src[(size_t)y * w + xx];
+			}
+			tmp[(size_t)y * w + x] = (uint8)(sum / div);
+		}
+	}
+	for (sint32 y = 0; y < h; ++y)
+	{
+		for (sint32 x = 0; x < w; ++x)
+		{
+			sint32 sum = 0;
+			for (sint32 k = -radius; k <= radius; ++k)
+			{
+				sint32 yy = y + k;
+				if (yy >= 0 && yy < h) sum += tmp[(size_t)yy * w + x];
+			}
+			blur[(size_t)y * w + x] = (uint8)(sum / div);
+		}
+	}
+
+	// ragged edge anchored to the world, and the warm rim on the cloud side of the frontier
+	Mask.assign((size_t)w * h, 0.f);
+	Glow.assign((size_t)w * h, 0.f);
+	for (sint32 y = 1; y < h - 1; ++y)
+	{
+		double wy = MinY + (y + 0.5) * texelH;
+		for (sint32 x = 1; x < w - 1; ++x)
+		{
+			double wx = MinX + (x + 0.5) * texelW;
+			float m = blur[(size_t)y * w + x] / 255.f;
+			float nc = NoiseCoarse.sample(wx, wy);
+			float nf = NoiseFine.sample(wx, wy);
+			float wob = fogSmooth(0.35f, 0.65f, m + (nc - 0.5f) * 0.55f + (nf - 0.5f) * 0.18f);
+			float g = (wob - 0.12f) / 0.09f;
+			Mask[(size_t)y * w + x] = wob;
+			Glow[(size_t)y * w + x] = std::exp(-g * g) * 0.55f;
+		}
+	}
+
+	BuiltGeneration = ClientMapFog.generation();
+	LastBuildTime = CTime::getLocalTime();
+}
+
+//===================================================================================
+void CFogOfWar::compose(double t)
+{
+	uint8 *pData = getData();
+	if (pData == nullptr || Mask.empty()) return;
+
+	const sint32 w = MapWidth, h = MapHeight, stride = getRealWidth();
+	const float texelW = (MaxX - MinX) / w;
+	const float texelH = (MaxY - MinY) / h;
+
+	// two cloud layers drifting west to east at different speeds
+	const double backX = 25.0 * t, backY = 6.0 * t, frontX = 40.0 * t;
+	const float *dark = CloudDark, *light = CloudLight, *warm = CloudRim;
+
+	for (sint32 y = 0; y < h; ++y)
+	{
+		double wy = MinY + (y + 0.5) * texelH;
+		uint8 *row = pData + (size_t)y * stride * 4;
+		for (sint32 x = 0; x < w; ++x)
+		{
+			double wx = MinX + (x + 0.5) * texelW;
+			float wob = Mask[(size_t)y * w + x];
+			float glow = Glow[(size_t)y * w + x];
+
+			float kb = fogSmooth(0.32f, 0.80f, NoiseBack.sample(wx - backX, wy - backY));
+			float kf = fogSmooth(0.40f, 0.72f, NoiseFront.sample(wx - frontX, wy));
+			float k = kb * 0.55f + kf * 0.45f;		// both layers lerp the same two colours
+
+			uint8 *px = row + x * 4;
+			for (uint c = 0; c < 3; ++c)
+			{
+				float cloud = dark[c] + (light[c] - dark[c]) * k;
+				float rgb = cloud + (warm[c] - cloud) * glow;
+				px[c] = (uint8)std::min(255.f, std::max(0.f, rgb + 0.5f));
+			}
+			px[3] = (uint8)(wob * 255.f + 0.5f);
+		}
+	}
+	Tx->touch();
 }
 
 //===================================================================================
 void CFogOfWar::save(const std::string &/* contName */)
 {
-/* // Temporary comment : see this when server ready
-	string fileName = "save/fow_" + contName + "_" + PlayerSelectedFileName + ".ibmp";
-	// Try to load the file corresponding
-	COFile inFile;
-	if (inFile.open(fileName))
-		serial(inFile);
-*/
+	// Classic+: nothing to save, the server keeps the explored chunks of the character
 }
 
 
@@ -367,8 +620,8 @@ void CContinent::setup()
 			_Outposts.push_back(outpost);
 	}
 
-	// setup fog of war
-	FoW.load(Name);
+	// setup fog of war: the maps of ryzom.world name the continent by its selection name
+	FoW.load(SelectionName.empty() ? Name : SelectionName);
 }
 
 

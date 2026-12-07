@@ -84,6 +84,8 @@ public:
 	std::string getName(uint index) const;
 	// text shown after the name in the list row, "Name (text)" ; the name (getName) stays the plain one
 	void setNameSuffix(uint index, const std::string &suffix);
+	// text shown before the name in the list row ("*Name"), display only
+	void setNamePrefix(uint index, const std::string &prefix);
 	// Sort people alphabetically
 	void sort();
 
@@ -162,6 +164,8 @@ private:
 		TCharConnectionState			Online;
 		bool							Blocked;
 		uint32							ContactId;
+		std::string							NamePrefix; // display only, see CPeopleList::updateTitleClosed
+		std::string							NameSuffix;
 		bool operator < (const CPeople &other) const { return getName() < other.getName(); }
 		std::string getName() const { return Container->getTitle(); }
 	};
@@ -182,6 +186,8 @@ private:
 	bool                            _Savable;
 private:
 	void			  updatePeopleMenu(uint index);
+		// compose the closed title (the displayed one) from the prefix, the name and the suffix
+		void updateTitleClosed(uint index);
 	// Tell if the entry has a chat and this chat is the tell window of the name the entry has now
 	bool isChatOfPeople(uint index) const;
 	// The chat of the entry, forgotten when it is the tell window of a name the entry had before. NULL if none.

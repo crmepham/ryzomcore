@@ -83,6 +83,9 @@ public:
 	/// get the respawn points that player can use in the given continent
 	void getUsableRespawnPoints(CONTINENT::TContinent continent, std::vector<TRespawnPoint> & respawnPoints) const;
 
+	/// Classic+: the regular respawn points validated by the player (the map fog reveals their surroundings)
+	const std::vector<TRespawnPoint> &getRegularRespawnPoints() const { return _RegularRespawnPoints; }
+
 	/// Build a container with 
 	/// allKnown tells whether every regular respawn point was found: a shard that does not load the continent of a
 	/// point (a Ring shard loads none of the mainland) can't count it, and the shard unifier keeps what it has

@@ -1400,6 +1400,49 @@ NLMISC_COMMAND(changeMode," change_mode","<entity id(id:type:crea:dyn)> <mode>")
 
 
 //-----------------------------------------------
+// Classic+ map fog of war: mapFogReset, mapFogInfo
+//-----------------------------------------------
+NLMISC_COMMAND(mapFogReset, "forget the explored map of a character and send it again with the starting areas", "<entity id(id:type:crea:dyn)>")
+{
+	if( args.size() != 1 )
+		return false;
+
+	CEntityId id;
+	id.fromString( args[0].c_str() );
+	CCharacter *c = (id.getType() == 0) ? PlayerManager.getChar(id) : NULL;
+	if (c == NULL)
+	{
+		log.displayNL("Unknown character %s", id.toString().c_str());
+		return true;
+	}
+	c->resetMapFog();
+	uint32 chunks, cells;
+	c->getMapFogInfo(chunks, cells);
+	log.displayNL("Character %s map fog reset: %u chunks, %u explored cells", id.toString().c_str(), chunks, cells);
+	return true;
+}
+
+NLMISC_COMMAND(mapFogInfo, "display the number of map fog chunks and explored cells of a character", "<entity id(id:type:crea:dyn)>")
+{
+	if( args.size() != 1 )
+		return false;
+
+	CEntityId id;
+	id.fromString( args[0].c_str() );
+	CCharacter *c = (id.getType() == 0) ? PlayerManager.getChar(id) : NULL;
+	if (c == NULL)
+	{
+		log.displayNL("Unknown character %s", id.toString().c_str());
+		return true;
+	}
+	uint32 chunks, cells;
+	c->getMapFogInfo(chunks, cells);
+	log.displayNL("Character %s map fog: %u chunks, %u explored cells", id.toString().c_str(), chunks, cells);
+	return true;
+}
+
+
+//-----------------------------------------------
 // checkTargetSP :check target player SP
 //-----------------------------------------------
 NLMISC_COMMAND(checkTargetSP," check target player skill points (if there is lost SP)","<entity id(id:type:crea:dyn)>")

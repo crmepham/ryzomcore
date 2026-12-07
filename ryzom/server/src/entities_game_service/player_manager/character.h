@@ -34,6 +34,7 @@
 #include "game_share/mission_desc.h"
 #include "game_share/people.h"
 #include "game_share/pvp_clan.h"
+#include "game_share/map_fog.h"
 #include "game_share/string_manager_sender.h"
 #include "game_share/r2_types.h"
 
@@ -422,6 +423,13 @@ enum TFriendVisibility
  * \author Nevrax France
  * \date 2001
  */
+/// Classic+ map fog of war: the explored cells of one chunk (see game_share/map_fog.h)
+struct CMapFogChunk
+{
+	uint64	Bits[MAP_FOG_CHUNK_WORDS];
+	CMapFogChunk() { for (uint i = 0; i < MAP_FOG_CHUNK_WORDS; ++i) Bits[i] = 0; }
+};
+
 class CCharacter 
 	:	public CCharacterPersistantData, 
 		public CEntityBase, 
@@ -2060,6 +2068,18 @@ public:
 		/// send the online list (TEAM:ONLINE_INIT) to this character
 		void sendOnlineListInit();
 
+		/** Classic+ map fog of war: the explored cells of the mainland map, saved with the character.
+		  * mapFogUpdate() marks the cells around the character (called from tickUpdate) and sends the changed
+		  * chunks (MAP_FOG:ADD); sendMapFogInit() sends them all (MAP_FOG:INIT) when the character enters the game,
+		  * after revealing the starting areas the first time.
+		  */
+		void mapFogUpdate();
+		void sendMapFogInit();
+		/// forget the explored map, then send it again with the starting areas (GM command)
+		void resetMapFog();
+		/// number of chunks and of explored cells
+		void getMapFogInfo(uint32 &chunks, uint32 &cells) const;
+
 		/// place name id of the current region for the online list ("" if unknown)
 		std::string getOnlineListRegion() const;
 
@@ -3168,6 +3188,23 @@ private:
 
 	/// true while the other players have this character in their online list (see updateOnlineList)
 	bool								_InOnlineList;
+
+	/// Classic+ map fog of war: one bitmask of explored cells per chunk (key: see map_fog.h)
+	typedef std::map<uint32, CMapFogChunk> TMapFog;
+	TMapFog								_MapFog;
+	/// true once the starting areas (capital, respawn points) have been revealed
+	bool								_MapFogStarted;
+	/// position (metres) of the last marking, valid if _MapFogMarked
+	float								_MapFogLastX;
+	float								_MapFogLastY;
+	bool								_MapFogMarked;
+
+	/// mark the cells whose centre is within radius metres of the position; the keys of the chunks that changed are added to changed
+	void mapFogReveal(float x, float y, float radius, std::set<uint32> &changed);
+	/// reveal the starting areas: the capital of the nation, the places of the respawn points
+	void mapFogRevealStart();
+	/// send the given chunks (all if keys is NULL) as MAP_FOG:INIT (init = true) or MAP_FOG:ADD
+	void mapFogSend(bool init, const std::set<uint32> *keys);
 
 	/// initial ai instance for ring
 	uint32								_StartupInstance;

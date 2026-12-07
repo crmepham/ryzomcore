@@ -134,6 +134,7 @@ public:
 	CPeopleList					TeamList;
 	CPeopleList					FriendList; // in contact_list
 	CPeopleList					IgnoreList; // in contact_list
+	std::set<std::string>		AfkPlayers; // lowercase names (as CPeopleList::getIndexFromName compares) of the AFK players
 	CPeopleList					OnlineList; // in contact_list, every player in the world (server TEAM:ONLINE_*)
 	// Shortcut to chat windows	(also available in the chat window manager
 	CChatWindow					*Region;
@@ -235,6 +236,8 @@ public:
 	// add the player, or only update its region when already in the list (region: place name id, "" if unknown)
 	void addOnlinePlayer(const std::string &name, const std::string &region);
 	void removeOnlinePlayer(const std::string &name);
+	// a player of the online list goes AFK or comes back: "*" before the name in the friend and online lists
+	void setPlayerAfk(const std::string &name, bool afk);
 	// @}
 
 	// save info about user chats

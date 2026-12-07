@@ -148,12 +148,19 @@ class CFogOfWar : public IFogOfWar
 public:
 
 	NL3D::UTextureMem *Tx; // Here store the real size
+	bool Loaded; // Classic+: load() was called (Tx may still be null: no map for the continent)
 
 public:
 
 	CFogOfWar()
 	{
 		Tx = nullptr;
+		Loaded = false;
+		BuiltGeneration = ~0u;
+		LastBuildTime = 0;
+		LastComposeTime = 0;
+		const float dark[3] = { 15.f, 13.f, 12.f }, light[3] = { 68.f, 62.f, 56.f }, rim[3] = { 220.f, 160.f, 80.f };
+		for (uint k = 0; k < 3; ++k) { CloudDark[k] = dark[k]; CloudLight[k] = light[k]; CloudRim[k] = rim[k]; }
 	}
 
 	~CFogOfWar() NL_OVERRIDE;
@@ -161,12 +168,29 @@ public:
 	void load(const std::string &contName);
 	void save(const std::string &contName);
 
+	/// Classic+: called while the map is drawn: rebuilds the explored mask if the chunks sent by the server changed
+	/// (at most once per second) and recomposes the animated cloud texture (about 13 times a second)
+	void animate();
+	/// Classic+: true if this continent has a fog texture and the server sends the explored chunks
+	bool fogActive() const;
+
 	// Implementation of IFogOfWar
 	virtual uint8 *getData() NL_OVERRIDE;
 	virtual bool createData(sint16 w, sint16 h) NL_OVERRIDE;
 	virtual void explored(sint16 mapPosX, sint16 mapPosY) NL_OVERRIDE;
 	virtual sint16 getRealWidth() NL_OVERRIDE;
 	virtual sint16 getRealHeight() NL_OVERRIDE;
+
+private:
+	void rebuild();
+	void compose(double timeSeconds);
+	std::vector<float> Mask;		// explored mask with ragged edge (0 cloud .. 1 map visible), MapWidth * MapHeight
+	std::vector<float> Glow;		// warm rim strength, same layout
+	float CloudDark[3], CloudLight[3], CloudRim[3];	// the cloud colours of this continent (set by load)
+	NLMISC::TTime LastComposeTime;
+
+	uint32 BuiltGeneration;			// generation of CClientMapFog the texture was built from
+	NLMISC::TTime LastBuildTime;
 };
 
 
@@ -181,6 +205,10 @@ class CContinent : public CContinentParameters
 public:
 	// name of the sheet used to create the continent
 	std::string       SheetName;
+
+	// Classic+: the selection name (ryzom.world), the key of the continent manager and the
+	// "contname" of the continent's maps; may differ from Name (zorai / lepaysmalade)
+	std::string       SelectionName;
 
 
 
