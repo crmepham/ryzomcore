@@ -3677,7 +3677,14 @@ void CPatchThread::processFile (CPatchManager::SFileToPatch &rFTP)
 	}
 	else
 	{
-		PatchSizeProgress += totalPatchSize;
+		// The lzma was downloaded rather than the patch chain, so credit what
+		// getInfoOnFilesToPatch() budgeted for this file: it takes the smaller
+		// of the chain and the lzma. Crediting totalPatchSize here instead made
+		// the progress counter outrun its own total whenever the lzma was the
+		// smaller of the two.
+		PatchSizeProgress += (rFTP.SZFileSize != 0 && rFTP.SZFileSize < totalPatchSize)
+			? rFTP.SZFileSize
+			: totalPatchSize;
 	}
 
 	// If all patches applied with success so file size should be ok
