@@ -41,6 +41,10 @@
 	<action handler="set" params="target='ui:interface:target:y'|value=sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),8)" />
 	<action handler="set_transparent" params="ui:interface:target" />
 	
+	<!-- Target weaknesses (Classic+): hidden by default, above the target window -->
+	<action handler="set" params="target='ui:interface:target_weakness:x'|value=4" />
+	<action handler="set" params="target='ui:interface:target_weakness:y'|value=sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),getprop('ui:interface:target:h')),12)" />
+	
 	<!-- Team -->
 	<action handler="set" params="target='ui:interface:team_list:x'|value=4" />
 	<action handler="set" params="target='ui:interface:team_list:y'|value=sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),getprop('ui:interface:target:h')),12)" />

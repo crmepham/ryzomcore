@@ -801,6 +801,12 @@ extern NLMISC::CVectorD UserEntityInitPos;
 extern NLMISC::CVector	UserEntityInitFront;
 extern CUserEntity		*UserEntity;
 
+/// Classic+: automatic AFK after a while without keyboard or mouse input
+/// the user pressed a key, clicked, scrolled or moved the mouse: clears an automatic AFK
+void noteUserInput();
+/// once a frame: goes AFK after AUTO_AFK_DELAY without input
+void updateAutoAfk();
+
 /// char and account time properties
 extern uint32		CharFirstConnectedTime;
 extern uint32		CharPlayedTime;

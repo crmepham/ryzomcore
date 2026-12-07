@@ -84,6 +84,16 @@ public:
 	}
 };
 
+/// Classic+: the entrance of an apartment of the player or of the hall of its guild, sent by the server (MAP_MARKS:SET)
+struct CMapBuildingMark
+{
+	uint8		Type;		// 0 = apartment, 1 = guild hall
+	sint32		X, Y;		// world position in millimeters
+	std::string	Region;		// place name id of the region, "" if unknown
+};
+extern std::vector<CMapBuildingMark> MapBuildingMarks;
+extern uint32 MapBuildingMarksGeneration; // changes each time MapBuildingMarks does
+
 /**
  * Display of map and landmarks.
  *
@@ -298,6 +308,7 @@ private:
 				CContLandMark::TContLMType Type;
 				bool					   HandleEvents;
 				bool					   SearchMatch;
+				bool					   Fogged;		// Classic+: under the map fog, hidden
 			public:
 				virtual bool handleEvent (const NLGUI::CEventDescriptor& event) NL_OVERRIDE
 				{
@@ -316,6 +327,7 @@ private:
 					Pos.set(0.f, 0.f);
 					HandleEvents = true;
 					SearchMatch = false;
+					Fogged = false;
 				}
 		};
 		typedef std::vector<CLandMarkButton*> TLandMarkButtonVect;
@@ -327,6 +339,7 @@ private:
 				NLMISC::CVector2f Pos;
 				CContLandMark::TContLMType Type;
 				bool SearchMatch;
+				bool Fogged;		// Classic+: under the map fog, hidden
 
 				CLandMarkText(const TCtorParam &param)
 					: CViewText(param)
@@ -334,6 +347,7 @@ private:
 					Type = CContLandMark::Unknown;
 					Pos.set(0.f, 0.f);
 					SearchMatch = false;
+					Fogged = false;
 				}
 		};
 		typedef std::vector<CLandMarkText*> TLandMarkTextVect;
@@ -373,6 +387,7 @@ private:
 		float				_ScaleMax;
 		float				_ScaleMaxR2;
 		float				_MeterPerPixel;
+		uint32				_LMFogGeneration;	// Classic+: fog state the continent landmarks were hidden for
 		//
 		float				_WorldToMapDeltaX;
 		float				_WorldToMapDeltaY;
@@ -454,6 +469,11 @@ private:
 		TLandMarkButtonVect	_AnimalLM;
 		// landmark for teammates
 		TLandMarkButtonVect	_TeammateLM;
+		// landmarks for the apartments and the guild hall of the player (Classic+, one for each MapBuildingMarks entry)
+		TLandMarkButtonVect	_BuildingLM;
+		uint32				_BuildingMarksGeneration;
+		CLandMarkOptions	_ApartmentLMOptions;
+		CLandMarkOptions	_GuildHallLMOptions;
 
 		//
 		CLandMarkOptions	_ContinentLMOptions;
@@ -569,6 +589,9 @@ private:
 	  * this includes fixed and user landmarks
 	  */
 	void createContinentLandMarks();
+	// Classic+: hide the continent landmarks and names that are still under the map fog
+	void updateLandMarkFog();
+	bool isAreaExplored(const NLMISC::CVector2f &mapPos, float radius) const;
 	void createLMWidgets(const std::vector<CContLandMark> &lms);
 
 	// add a landmark in a list
@@ -611,6 +634,8 @@ private:
 	void updateButtonPos(CLandMarkButton &dest) const;
 	// Update a landmark position from position given from the db as two int32's (before they're divided by 1000)
 	void updateLMPosFromDBPos(CLandMarkButton *dest, sint32 x, sint32 y);
+	// Classic+: create / move the landmarks of the apartments and of the guild hall of the player (MapBuildingMarks)
+	void updateBuildingMarks();
 	// compute uv rect for current map (not including cropping)
 	void computeUVRect(float &minU, float &minV, float &maxU, float &maxV) const;
 

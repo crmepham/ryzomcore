@@ -39,6 +39,7 @@
 #include "../entities.h"
 #include "../view.h"
 #include "../input.h"
+#include "../commands.h"
 //
 #include "../r2/editor.h"
 
@@ -773,6 +774,9 @@ void CUserControls::commonMove()
 		_RightClickEnd = T1;
 	}
 
+	// dev builder tool: Escape cancels an armed placement
+	builderToolUpdate();
+
 	_CurrentFrameFreeLookCalled= false;
 	if(_FreeLook)
 	{
@@ -801,7 +805,11 @@ void CUserControls::commonMove()
 				SetMouseCursor ();
 
 				// Short Right Click -> Check Action
-				if((T1-_RightClickStart) <= _TimeLongClick)
+				if((T1-_RightClickStart) <= _TimeLongClick && builderToolClick(true))
+				{
+					// dev builder tool: the right click cancelled the armed placement
+				}
+				else if((T1-_RightClickStart) <= _TimeLongClick)
 				{
 					if(ClientCfg.SelectWithRClick || R2::isEditionCurrent())
 					{
@@ -831,7 +839,9 @@ void CUserControls::commonMove()
 				// Short Left Click -> Check Action
 				if((T1-_LeftClickStart) <= _TimeLongClick)
 				{
-					execActionCursorPos(false, dblClickLeft);
+					// dev builder tool: the click places the armed NPC instead
+					if(!builderToolClick(false))
+						execActionCursorPos(false, dblClickLeft);
 				}
 
 				// Give back the mouse handling to the interface.

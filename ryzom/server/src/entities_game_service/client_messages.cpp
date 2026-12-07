@@ -1326,6 +1326,29 @@ void cbClientAddToContactList( NLNET::CMessage& msgin, const std::string &servic
 }
 
 //---------------------------------------------------
+// Classic+: the target answers a friend request
+//---------------------------------------------------
+static void friendAnswer(NLNET::CMessage& msgin, bool accept)
+{
+	CEntityId	charId;
+	msgin.serial(charId);
+	CCharacter * c = PlayerManager.getChar( charId );
+	if( c && c->getEnterFlag() )
+	{
+		c->setAfkState(false);
+		c->answerFriendRequest(accept);
+	}
+}
+void cbClientFriendAccept( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	friendAnswer(msgin, true);
+}
+void cbClientFriendDecline( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	friendAnswer(msgin, false);
+}
+
+//---------------------------------------------------
 // remove a player from contact list or ignore list
 //---------------------------------------------------
 void cbClientRemoveFromContactList( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
@@ -1398,7 +1421,8 @@ void cbClientMoveInContactLists( NLNET::CMessage& msgin, const std::string &serv
 			if(eid != CEntityId::Unknown)
 			{
 				c->removePlayerFromIgnoreListByEntityId(eid);
-				c->addPlayerToFriendList(eid);
+				// Classic+: a friend request, not a direct add
+				c->requestFriend(eid);
 			}
 			else
 			{
@@ -3715,6 +3739,8 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:TEAM:SHARE_VALID",			cbClientTeamShareValid },
 
 	{ "CLIENT:TEAM:CONTACT_ADD",			cbClientAddToContactList },
+	{ "CLIENT:TEAM:FRIEND_ACCEPT",			cbClientFriendAccept },
+	{ "CLIENT:TEAM:FRIEND_DECLINE",			cbClientFriendDecline },
 	{ "CLIENT:TEAM:CONTACT_DEL",			cbClientRemoveFromContactList },
 	{ "CLIENT:TEAM:CONTACT_MOVE",			cbClientMoveInContactLists },
 

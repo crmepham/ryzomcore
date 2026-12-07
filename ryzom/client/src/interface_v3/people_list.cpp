@@ -733,7 +733,25 @@ void CPeopleList::updateTitleClosed(uint index)
 	// only the closed title (the one displayed in the list) changes, getName() reads the opened one
 	const CPeople &people = _Peoples[index];
 	const std::string name = people.getName();
-	std::string text = people.NamePrefix + name;
+	// Classic+: the prefix (zZz for a player away) is a smaller text in front of the name, where the
+	// template has one; the title keeps room for it with spaces
+	std::string prefix = people.NamePrefix;
+	CViewText *prefixView = dynamic_cast<CViewText*>(people.Container->getView("afk"));
+	CViewBase *titleView = people.Container->getView("titclose");
+	if (prefixView != nullptr && titleView != nullptr)
+	{
+		prefixView->setParentPos(titleView);
+		prefixView->setParentPosRef(Hotspot_ML);
+		prefixView->setPosRef(Hotspot_ML);
+		prefixView->setText(prefix);
+		prefixView->setActive(!prefix.empty());
+		prefixView->invalidateCoords();
+		if (!prefix.empty())
+			prefix = "      ";
+	}
+	else if (!prefix.empty())
+		prefix += " ";
+	std::string text = prefix + name;
 	if (!people.NameSuffix.empty())
 		text += " (" + people.NameSuffix + ")";
 	people.Container->setTitleClosed(text);

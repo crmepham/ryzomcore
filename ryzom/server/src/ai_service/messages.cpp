@@ -153,6 +153,7 @@ extern void cbEventBotSheet( NLNET::CMessage& msgin, const std::string &serviceN
 extern void cbAskBotDespawnNotification( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
 extern void cbSpawnEasterEgg( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
 extern void cbDespawnEasterEgg( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
+extern void cbBuilderReloadFile( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
 
 
 TUnifiedCallbackItem CbArray[] = 
@@ -185,6 +186,7 @@ TUnifiedCallbackItem CbArray[] =
 	{	"ASK_BOT_DESPAWN_NOTIFICATION",		cbAskBotDespawnNotification		},
 	{	"SPAWN_EASTER_EGG",					cbSpawnEasterEgg				},
 	{	"DESPAWN_EASTER_EGG",				cbDespawnEasterEgg				},
+	{	"BUILDER_RELOAD_FILE",				cbBuilderReloadFile				},
 };
 
 

@@ -74,6 +74,9 @@ public:
 	static std::string aliasToString(uint32 alias);
 	static uint32 aliasFromString(const std::string& alias);
 
+	/// The ligo configuration (primitive classes, alias file index), valid once init() ran
+	static NLLIGO::CLigoConfig &getLigoConfig() { return _LigoConfig; }
+
 	static uint32 aliasGetStaticPart(uint32 alias);
 
 	static uint32 aliasGetDynamicPart(uint32 alias);

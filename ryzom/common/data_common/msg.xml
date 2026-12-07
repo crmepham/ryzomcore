@@ -170,6 +170,11 @@
     <leaf name="ONLINE_ADD" format="" description="the server adds a player to the online list, or updates its region (ucstring name, string region place name id)" />
     <leaf name="ONLINE_REMOVE" format="" description="the server removes a player from the online list (ucstring name)" />
     <leaf name="ONLINE_AFK" format="" description="a player of the online list goes AFK or comes back (ucstring name, bool afk)" />
+    <!-- Friend requests (Classic+) -->
+    <leaf name="FRIEND_ACCEPT" sendto="EGS" format="" description="the client accepts the friend request it received" />
+    <leaf name="FRIEND_DECLINE" sendto="EGS" format="" description="the client declines the friend request it received" />
+    <leaf name="FRIEND_REQUEST" format="" description="the server tells a player that another one wants to add it as a friend (ucstring asker name)" />
+    <leaf name="FRIEND_RESULT" format="" description="the server tells the asker what happened to its friend request (u8 code: 0 sent, 1 not online, 2 declined, 3 accepted, 4 busy, 5 already a friend; ucstring other name)" />
   </branch>
   <branch name="ITEM">
     <leaf name="DROP" sendto="EGS" format="u16 u16 u16" />
@@ -532,5 +537,15 @@
   <branch name="MAP_FOG">
     <leaf name="INIT" description="the server gives all the explored chunks of the character, on entering the game" />
     <leaf name="ADD" description="the server gives the chunks where cells were just explored (whole chunks)" />
+  </branch>
+  <!-- Classic+ map marks: vector of uint8 types (0 apartment, 1 guild hall), vector of sint32 x (mm), vector of sint32 y (mm), vector of string region name ids -->
+  <branch name="MAP_MARKS">
+    <leaf name="SET" description="the server gives the entrances of the apartments and of the guild hall of the character, on entering the game and when they change" />
+    <leaf name="UNUSED" description="placeholder: a branch with a single leaf gets 0 bits per child and the message cannot be sent" />
+  </branch>
+  <!-- Classic+ target weaknesses: uint32 target entity id (as TARGET:BARS:UID), vector of uint8 percentages of damage taken, in damage type order (slashing, piercing, blunt, rot, acid, cold, fire, poison, electricity, shockwave) -->
+  <branch name="TARGET_WEAKNESS">
+    <leaf name="SET" description="the server gives the percentage of damage that a creature takes for each damage type, when the character targets it" />
+    <leaf name="UNUSED" description="placeholder: a branch with a single leaf gets 0 bits per child and the message cannot be sent" />
   </branch>
 </client_messages_description>

@@ -434,6 +434,8 @@ enum	TStackMode {StackModeSwap= 0, StackModeExchange};
 static	CDBCtrlSheet	*CurrentStackSrc = nullptr;
 static	CDBCtrlSheet	*CurrentStackDst = nullptr;
 static	TStackMode		CurrentStackMode;
+// Set while a move of a bag item to a storage by a middle click runs: the whole stack goes without the quantity dialog
+static	bool			MoveWholeStack = false;
 
 
 static void validateStackItem(CDBCtrlSheet *src, CDBCtrlSheet *dest, sint32 quantity, TStackMode stackMode);
@@ -527,6 +529,11 @@ static void openStackItem(CCtrlBase *pCaller, CDBCtrlSheet *pCSSrc, CDBCtrlSheet
 	if(availableStack==1)
 	{
 		validateStackItem(pCSSrc, pCSDst, 1, stackMode);
+	}
+	// Middle click move means all the STACK
+	else if(MoveWholeStack)
+	{
+		validateStackItem(pCSSrc, pCSDst, availableStack, stackMode);
 	}
 	// Ctrl+Drop means only 1 of the STACK
 	else if(Driver->AsyncListener.isKeyDown(KeyCONTROL) ||
@@ -1478,6 +1485,13 @@ class CHandlerMoveItem : public IActionHandler
 
 		CInterfaceManager *pIM = CInterfaceManager::getInstance();
 		string sDest = getParam(sParams, "to");
+		// "all=1": move the whole stack, without the quantity dialog
+		struct CWholeStackScope
+		{
+			bool Old;
+			CWholeStackScope(bool whole) : Old(MoveWholeStack) { if (whole) MoveWholeStack = true; }
+			~CWholeStackScope() { MoveWholeStack = Old; }
+		} wholeStackScope(getParam(sParams, "all") == "1");
 		// Test With List of Items.
 		if (sDest == "lists")
 		{
@@ -1637,6 +1651,43 @@ class CHandlerMoveItem : public IActionHandler
 	}
 };
 REGISTER_ACTION_HANDLER( CHandlerMoveItem, "move_item" );
+
+// MIDDLE CLICK ON A BAG ITEM: move the whole stack to the apartment or the guild hall, whichever is available
+// **********************************************************************************************************
+class CHandlerMoveBagItemToStorage : public IActionHandler
+{
+	void execute (CCtrlBase *pCaller, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		CDBCtrlSheet *item = dynamic_cast<CDBCtrlSheet*>(pCaller);
+		if (item == nullptr || item->getType() != CCtrlSheetInfo::SheetType_Item || item->getSheetId() == 0)
+			return;
+		if (strnicmp(item->getSheet().c_str(), "LOCAL:INVENTORY:BAG", 19) != 0)
+			return;
+
+		CInventoryManager &invMngr = getInventory();
+		const bool roomOk = invMngr.isInventoryAvailable(INVENTORIES::player_room);
+		const bool guildOk = invMngr.isInventoryAvailable(INVENTORIES::guild);
+		if (!roomOk && !guildOk)
+			return;
+
+		// both available: the one which window is shown, else the apartment
+		bool toGuild = !roomOk;
+		if (roomOk && guildOk)
+		{
+			CInterfaceGroup *room = dynamic_cast<CInterfaceGroup*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:inventory:content:room"));
+			CInterfaceGroup *guild = dynamic_cast<CInterfaceGroup*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:inventory:content:guild"));
+			const bool roomShown = room != nullptr && room->isActiveThroughParents();
+			const bool guildShown = guild != nullptr && guild->isActiveThroughParents();
+			toGuild = guildShown && !roomShown;
+		}
+
+		const char *list = toGuild ? "ui:interface:inventory:content:guild:iil:bag_icons"
+		                           : "ui:interface:inventory:content:room:iil:bag_icons";
+		CAHManager::getInstance()->runActionHandler("move_item", item,
+			std::string("to=lists|nblist=1|all=1|listsheet0=") + list);
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerMoveBagItemToStorage, "move_bag_item_to_storage" );
 
 
 // DragNDrop AN ITEM

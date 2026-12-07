@@ -206,10 +206,10 @@ void CFogOfWar::load(const std::string &contName)
 	// roots and in the dark places, blue over the lakes, ash over the desert and elsewhere
 	{
 		std::string c = NLMISC::toLowerAscii(contName);
-		const float ash[2][3]   = { { 15.f, 13.f, 12.f }, { 68.f, 62.f, 56.f } };
-		const float green[2][3] = { {  8.f, 14.f,  9.f }, { 40.f, 62.f, 42.f } };
-		const float black[2][3] = { {  5.f,  5.f,  6.f }, { 30.f, 29.f, 32.f } };
-		const float blue[2][3]  = { {  7.f, 10.f, 17.f }, { 40.f, 54.f, 78.f } };
+		const float ash[2][3]   = { { 50.f, 44.f, 38.f }, { 124.f, 114.f, 100.f } };
+		const float green[2][3] = { { 30.f, 44.f, 32.f }, {  92.f, 122.f,  95.f } };
+		const float black[2][3] = { { 20.f, 20.f, 23.f }, {  66.f,  64.f,  70.f } };
+		const float blue[2][3]  = { { 28.f, 36.f, 54.f }, {  90.f, 108.f, 142.f } };
 		const float (*pal)[3] = ash;
 		if (c.find("matis") == 0 || c.find("zorai") == 0 || c == "newbieland") pal = green;
 		else if (c.find("tryker") == 0) pal = blue;

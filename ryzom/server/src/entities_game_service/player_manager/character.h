@@ -1994,13 +1994,27 @@ public:
 		/// add a player to friend list by id
 		void addPlayerToFriendList(const NLMISC::CEntityId &id);
 
+		/// Classic+: send a friend request to a player (the friendship is created when it accepts)
+		void requestFriend(const NLMISC::CEntityId &id);
+		/// Classic+: this character answers the friend request it received
+		void answerFriendRequest(bool accept);
+		/// Classic+: drop the friend requests this character sent or waits on (disconnection)
+		void dropFriendRequests();
+		/// Classic+: remove the friends who do not have this character as a friend (called at login)
+		void removeOneSidedFriends();
+		/// Classic+: true if the two characters have each other in their friends list
+		bool isMutualFriendWith(const CCharacter *other) const;
+		bool hasFriendShortId(const NLMISC::CEntityId &id) const;
+		/// Classic+: resend ONLINE_ADD between this character and the other (region shown to mutual friends only)
+		void sendOnlineListRefreshWith(CCharacter *other);
+
 		/// get a player from friend or ignore list, by contact id
 		const NLMISC::CEntityId	&getFriendByContactId(uint32 contactId);
 		const NLMISC::CEntityId	&getIgnoreByContactId(uint32 contactId);
 		
 		/// remove player from friend list
 		void removePlayerFromFriendListByContactId(uint32 contactId);
-		void removePlayerFromFriendListByEntityId(const NLMISC::CEntityId &id);
+		void removePlayerFromFriendListByEntityId(const NLMISC::CEntityId &id, bool mirror = true);
 
 #ifdef RYZOM_FORGE_ROOM
 		void setInRoomOfPlayer(const NLMISC::CEntityId &id);
@@ -2025,7 +2039,7 @@ public:
 		void removePlayerFromIgnoreListByEntityId(const NLMISC::CEntityId &id);
 		
 		/// clear friend list
-		void clearFriendList();
+		void clearFriendList(bool mirror = true);
 		
 		/// clear Ignore list
 		void clearIgnoreList();
@@ -2075,6 +2089,15 @@ public:
 		  */
 		void mapFogUpdate();
 		void sendMapFogInit();
+
+		/** Classic+ map marks: send the entrances of the apartments of the character and of the hall of its guild
+		  * (MAP_MARKS:SET). Sent when the character enters the game and each time one of them changes.
+		  */
+		void sendBuildingMarks();
+		/** Classic+ target weaknesses: send the percentage of damage the creature target takes for each damage type
+		  * (TARGET_WEAKNESS:SET). Called when the target of the character changes to a creature.
+		  */
+		void sendTargetWeaknesses(const CCreature *creature);
 		/// forget the explored map, then send it again with the starting areas (GM command)
 		void resetMapFog();
 		/// number of chunks and of explored cells
@@ -2871,7 +2894,7 @@ private:
 	void unreferencedAsFriendBy( const NLMISC::CEntityId &id);
 
 	/// remove player from friend list
-	void removePlayerFromFriendListByIndex(uint16 index);
+	void removePlayerFromFriendListByIndex(uint16 index, bool mirror = true);
 	/// remove player from league list
 	void removePlayerFromLeagueListByIndex(uint16 index);
 	/// remove player from ignore list

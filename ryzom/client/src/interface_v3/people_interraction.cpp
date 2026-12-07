@@ -1357,7 +1357,7 @@ void CPeopleInterraction::addOnlinePlayer(const std::string &nameIn, const std::
 		OnlineList.setOnline(index, ccs_online);
 		OnlineList.setNameSuffix(index, onlineRegionText(region));
 		if (AfkPlayers.count(toLowerAscii(name)))
-			OnlineList.setNamePrefix(index, "*");
+			OnlineList.setNamePrefix(index, "zZz");
 	}
 	OnlineList.sortEx(CPeopleList::sort_name);
 }
@@ -1382,7 +1382,7 @@ void CPeopleInterraction::setPlayerAfk(const std::string &nameIn, bool afk)
 		AfkPlayers.insert(toLowerAscii(name));
 	else
 		AfkPlayers.erase(toLowerAscii(name));
-	const char *prefix = afk ? "*" : "";
+	const char *prefix = afk ? "zZz" : "";
 	sint index = OnlineList.getIndexFromName(name);
 	if (index != -1)
 		OnlineList.setNamePrefix(index, prefix);
@@ -1411,7 +1411,7 @@ void CPeopleInterraction::addContactInList(uint32 contactId, const string &nameI
 		pl.setOnline(index, online);
 		pl.setContactId(index, contactId);
 		if (nList == 0 && AfkPlayers.count(toLowerAscii(name)))
-			pl.setNamePrefix(index, "*");
+			pl.setNamePrefix(index, "zZz");
 	}
 
 	CInterfaceManager* pIM= CInterfaceManager::getInstance();

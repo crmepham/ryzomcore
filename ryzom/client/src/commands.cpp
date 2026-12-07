@@ -78,6 +78,14 @@
 #include "continent.h"
 #include "ig_client.h"
 #include "commands.h"
+#include "nel/gui/view_pointer.h"
+#include "nel/gui/widget_manager.h"
+#include "nel/gui/view_renderer.h"
+#include "global.h"
+#include "nel/3d/u_camera.h"
+#include "nel/3d/u_visual_collision_manager.h"
+#include "nel/3d/viewport.h"
+#include "nel/3d/frustum.h"
 #include "window_desktop.h"
 #include "entities.h"
 #include "teleport.h"
@@ -6110,4 +6118,156 @@ NLMISC_COMMAND(version, "Display client version", "")
 	string msg = getDebugVersion();
 	CInterfaceManager::getInstance()->displaySystemInfo(msg, "AROUND");
 	return true;
+}
+
+//
+//
+// Dev builder tool, click placement: /builderclick <sheet> [name] and /buildermove <bot> arm the tool, the next left click
+// on the ground (not on the interface) sends the matching builder command of the server (builderPlaceAt, builderMove)
+// with the position under the mouse. The ground is what the camera collision sees: landscape tile faces and the collision
+// meshes of the instances, so it works in interiors too. The server decides who may use it (:DEV: only).
+//
+
+namespace
+{
+
+struct CBuilderClickState
+{
+	bool Armed = false;
+	bool Move = false;
+	std::string Sheet;
+	std::string Name; // the name to give, or the bot to move
+};
+CBuilderClickState BuilderClick;
+
+std::string builderQuote(const std::string &text)
+{
+	return text.find(' ') != std::string::npos ? "\"" + text + "\"" : text;
+}
+
+/// The point of the ground under the mouse; false if the mouse is not over the 3D scene or nothing is hit
+bool builderGroundUnderMouse(NLMISC::CVector &hit)
+{
+	CViewPointer *cursor = static_cast<CViewPointer *>(CWidgetManager::getInstance()->getPointer());
+	if (!cursor || !Driver)
+		return false;
+	sint32 x, y;
+	cursor->getPointerPos(x, y);
+	uint32 w, h;
+	CViewRenderer::getInstance()->getScreenSize(w, h);
+	if (x < 0 || y < 0 || x >= (sint32)w || y >= (sint32)h)
+		return false;
+
+	// the ray of the mouse, as the selection of the entities builds it
+	NLMISC::CMatrix camMatrix = MainCam.getMatrix();
+	NL3D::CFrustum camFrust = MainCam.getFrustum();
+	NL3D::CViewport viewport = Driver->getViewport();
+	NLMISC::CVector start, dir;
+	viewport.getRayWithPoint((float)x / (float)w, (float)y / (float)h, start, dir, camMatrix, camFrust);
+	dir.normalize();
+
+	// camera collision with a thin cylinder is a ray test against the landscape (tile faces) and the collision meshes
+	static const float rayLength = 120.f;
+	const NLMISC::CVector end = start + dir * rayLength;
+	const float fraction = CollisionManager->getCameraCollision(start, end, 0.02f, false);
+	if (fraction >= 1.f)
+		return false;
+	hit = start + (end - start) * fraction;
+	return true;
+}
+
+void builderSendAdmin(const std::string &cmd, const std::string &arg)
+{
+	CBitMemStream out;
+	if (!GenericMsgHeaderMngr.pushNameToStream("COMMAND:ADMIN", out))
+		return;
+	std::string c = cmd, a = arg;
+	bool onTarget = false;
+	out.serial(onTarget);
+	out.serial(c);
+	out.serial(a);
+	NetMngr.push(out);
+}
+
+void builderArm(bool move, const std::string &sheet, const std::string &name)
+{
+	BuilderClick.Armed = true;
+	BuilderClick.Move = move;
+	BuilderClick.Sheet = sheet;
+	BuilderClick.Name = name;
+	CInterfaceManager::getInstance()->displaySystemInfo(
+		move ? "Click the ground to move " + name + ", right-click or Escape to cancel"
+			 : "Click the ground to place " + sheet + ", right-click or Escape to cancel",
+		"SYS");
+}
+
+void builderDisarm(const char *why)
+{
+	BuilderClick.Armed = false;
+	CInterfaceManager::getInstance()->displaySystemInfo(why, "SYS");
+}
+
+} // anonymous namespace
+
+NLMISC_COMMAND(builderclick, "Dev builder tool: arm the placement of a merchant NPC, the next click on the ground places it", "<creature sheet> [<name>]")
+{
+	if (args.empty())
+		return false;
+	std::string name;
+	for (uint i = 1; i < args.size(); ++i)
+		name += (i > 1 ? " " : "") + args[i];
+	builderArm(false, args[0], name.empty() ? args[0] : name);
+	return true;
+}
+
+NLMISC_COMMAND(buildermove, "Dev builder tool: arm the move of a builder NPC, the next click on the ground moves it", "<bot alias or name>")
+{
+	if (args.empty())
+		return false;
+	std::string name;
+	for (uint i = 0; i < args.size(); ++i)
+		name += (i > 0 ? " " : "") + args[i];
+	builderArm(true, std::string(), name);
+	return true;
+}
+
+bool builderToolClick(bool rightClick)
+{
+	if (!BuilderClick.Armed)
+		return false;
+	if (rightClick)
+	{
+		builderDisarm("Builder click cancelled");
+		return true;
+	}
+	if (CWidgetManager::getInstance()->isMouseOverWindow() || !UserEntity)
+		return false;
+
+	NLMISC::CVector hit;
+	if (!builderGroundUnderMouse(hit))
+	{
+		CInterfaceManager::getInstance()->displaySystemInfo("Builder: no ground under the mouse here, click closer", "SYS");
+		return true; // stay armed
+	}
+
+	// the NPC looks at the player
+	const NLMISC::CVector player = UserEntity->pos();
+	float heading = atan2f(player.y - hit.y, player.x - hit.x);
+	if ((player - hit).norm() < 0.05f)
+		heading = (float)atan2(UserEntity->front().y, UserEntity->front().x);
+
+	const std::string where = NLMISC::toString("%.3f %.3f %.3f %.4f", hit.x, hit.y, hit.z, heading);
+	if (BuilderClick.Move)
+		builderSendAdmin("builderMove", builderQuote(BuilderClick.Name) + " " + where);
+	else
+		builderSendAdmin("builderPlaceAt", BuilderClick.Sheet + " " + builderQuote(BuilderClick.Name) + " " + where);
+	BuilderClick.Armed = false;
+	CInterfaceManager::getInstance()->displaySystemInfo("Builder: " + std::string(BuilderClick.Move ? "move" : "place") + " sent at " + where, "SYS");
+	return true;
+}
+
+void builderToolUpdate()
+{
+	if (BuilderClick.Armed && Driver && Driver->AsyncListener.isKeyPushed(NLMISC::KeyESCAPE))
+		builderDisarm("Builder click cancelled");
 }

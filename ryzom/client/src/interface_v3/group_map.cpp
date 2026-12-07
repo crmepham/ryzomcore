@@ -26,6 +26,8 @@
 #include "interface_manager.h"
 #include "../continent_manager.h"
 #include "../continent.h"
+#include "../client_map_fog.h"
+#include "game_share/map_fog.h"
 #include "../zone_util.h"
 #include "../user_entity.h"
 #include "nel/gui/ctrl_button.h"
@@ -101,6 +103,9 @@ static std::vector<uint>  LoadedPosition;
 // GLOBAL //
 ////////////
 NLMISC::CRGBA	CUserLandMark::_LandMarksColor[CUserLandMark::UserLandMarkTypeCount];
+
+std::vector<CMapBuildingMark> MapBuildingMarks;
+uint32 MapBuildingMarksGeneration = 0;
 
 
 
@@ -415,6 +420,7 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 	_WorldOffset.y = 0.f;
 	_Scale = 1.f;
 	_UserScale = 1.f;
+	_LMFogGeneration = ~0u;
 	_MinH = 50;
 	_MaxH = 2000;
 	//_MinW = 50;
@@ -443,6 +449,7 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 	//
 	_TargetLM = nullptr;
 	_HomeLM = nullptr;
+	_BuildingMarksGeneration = ~0u;
 	_LandmarkFilter.clear();
 	_MatchedLandmarks.clear();
 	//
@@ -691,6 +698,9 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 	loadLandmarkInfo(cur, "animal_dead", _AnimalDeadLMOptions);
 	// teammate landmark
 	loadLandmarkInfo(cur, "teammate", _TeammateLMOptions);
+	// apartments and guild hall of the player (Classic+)
+	loadLandmarkInfo(cur, "apartment", _ApartmentLMOptions);
+	loadLandmarkInfo(cur, "guildhall", _GuildHallLMOptions);
 
 	// player pos
 	ptr = (char*) xmlGetProp( cur, (xmlChar*)"player_pos_tex" );
@@ -934,16 +944,21 @@ void CGroupMap::updateCoords()
 		_MeterPerPixel = (_VisibleWorldMax.x - _VisibleWorldMin.x) / mapW;
 //		bool newLandMarkShown = false;
 		uint i;
+		updateLandMarkFog();
 		for (i = 0; i < _ContinentLM.size(); ++i)
 		{
-			if (_ContinentLM[i]->SearchMatch)
+			if (_ContinentLM[i]->Fogged)
+				_ContinentLM[i]->setActive(false);
+			else if (_ContinentLM[i]->SearchMatch)
 				_ContinentLM[i]->setActive(true);
 			else
 				setupFromZoom(_ContinentLM[i], _ContinentLM[i]->Type, _MeterPerPixel);
 		}
 		for (i = 0; i < _ContinentText.size(); ++i)
 		{
-			if (_ContinentText[i]->SearchMatch)
+			if (_ContinentText[i]->Fogged)
+				_ContinentText[i]->setActive(false);
+			else if (_ContinentText[i]->SearchMatch)
 				_ContinentText[i]->setActive(true);
 			else
 				setupFromZoom(_ContinentText[i], _ContinentText[i]->Type, _MeterPerPixel);
@@ -961,6 +976,8 @@ void CGroupMap::updateCoords()
 		updateLandMarkList(_AnimalLM);
 		// teammates
 		updateLandMarkList(_TeammateLM);
+		// apartments and guild hall (never fogged)
+		updateLandMarkList(_BuildingLM);
 
 		for (uint32 i = 0; i < _PolyButtons.size(); ++i)
 			_PolyButtons[i]->updateCoords();
@@ -1086,6 +1103,51 @@ void CGroupMap::windowToMap(NLMISC::CVector2f &dest,sint32 px,sint32 py) const
 	}
 	dest.x = ((px + 0.5f) -  _MapX) / (_MapTexW * _Scale) + _PlayerPos.x + _Offset.x;
 	dest.y = (_HReal + _MapY - (py - 0.5f)) / (_MapTexH * _Scale) + _PlayerPos.y + _Offset.y;
+}
+
+//============================================================================================================
+void CGroupMap::updateBuildingMarks()
+{
+	if (_MapMode != MapMode_Normal)
+		return;
+
+	// (re)create the landmarks when the server sent a new list
+	if (_BuildingMarksGeneration != MapBuildingMarksGeneration)
+	{
+		_BuildingMarksGeneration = MapBuildingMarksGeneration;
+		removeLandMarks(_BuildingLM);
+		for (uint i = 0; i < MapBuildingMarks.size(); ++i)
+		{
+			const CMapBuildingMark &mark = MapBuildingMarks[i];
+			const bool guildHall = (mark.Type == 1);
+			CLandMarkButton *lmb = createLandMarkButton(guildHall ? _GuildHallLMOptions : _ApartmentLMOptions);
+			lmb->setParent(this);
+			addCtrl(lmb);
+			std::string tooltip = CI18N::get(guildHall ? "uiMapGuildHall" : "uiMapApartment");
+			if (!mark.Region.empty())
+			{
+				const std::string region = CStringManagerClient::getPlaceLocalizedName(mark.Region);
+				if (!region.empty())
+					tooltip += " - " + region;
+			}
+			lmb->setDefaultContextHelp(tooltip);
+			_BuildingLM.push_back(lmb);
+		}
+	}
+
+	// position them; one outside the area of this map (another continent) is hidden
+	for (uint i = 0; i < _BuildingLM.size() && i < MapBuildingMarks.size(); ++i)
+	{
+		const CMapBuildingMark &mark = MapBuildingMarks[i];
+		NLMISC::CVector2f mapPos;
+		worldToMap(mapPos, NLMISC::CVector2f(mark.X * 0.001f, mark.Y * 0.001f));
+		if (mapPos.x < 0.f || mapPos.x > 1.f || mapPos.y < 0.f || mapPos.y > 1.f)
+		{
+			_BuildingLM[i]->setActive(false);
+			continue;
+		}
+		updateLMPosFromDBPos(_BuildingLM[i], mark.X, mark.Y);
+	}
 }
 
 //============================================================================================================
@@ -1400,6 +1462,9 @@ void CGroupMap::checkCoords()
 			updateLMPosFromDBPos(_TeammateLM[i], px, py);
 		}
 	}
+
+	// Classic+: apartments and guild hall
+	updateBuildingMarks();
 
 	// update position for mission landmarks
 	// TODO : try to factor behaviour between anim / treamate / missions (they are all dynamic)
@@ -2130,7 +2195,17 @@ void CGroupMap::reload()
 	SMap* current = _CurMap;
 	_CurMap = nullptr;
 
+	// Classic+: the same map with another texture (real map / drawn map): keep the zoom and the place
+	// looked at. Both are relative to the map's world rectangle, not to the texture's pixels
+	float userScale = _UserScale;
+	NLMISC::CVector2f worldOffset = _WorldOffset;
+
 	setMap(current);
+
+	setScale(userScale, NLMISC::CVector2f(0.f, 0.f));
+	_WorldOffset = worldOffset;
+	updateScale();
+	invalidateCoords();
 }
 
 //============================================================================================================
@@ -2600,6 +2675,50 @@ void CGroupMap::createLMWidgets(const std::vector<CContLandMark> &lms)
 }
 
 //============================================================================================================
+bool CGroupMap::isAreaExplored(const NLMISC::CVector2f &mapPos, float radius) const
+{
+	NLMISC::CVector2f world;
+	mapToWorld(world, mapPos);
+	const sint32 x0 = mapFogCell(world.x - radius), x1 = mapFogCell(world.x + radius);
+	const sint32 y0 = mapFogCell(world.y - radius), y1 = mapFogCell(world.y + radius);
+	const float r2 = (radius + MAP_FOG_CELL_SIZE) * (radius + MAP_FOG_CELL_SIZE);
+	CClientMapFog::CCache cache;
+	for (sint32 cy = y0; cy <= y1; ++cy)
+	{
+		float dy = (cy + 0.5f) * MAP_FOG_CELL_SIZE - world.y;
+		for (sint32 cx = x0; cx <= x1; ++cx)
+		{
+			float dx = (cx + 0.5f) * MAP_FOG_CELL_SIZE - world.x;
+			if (dx * dx + dy * dy <= r2 && ClientMapFog.isExplored(cx, cy, cache))
+				return true;
+		}
+	}
+	return false;
+}
+
+//============================================================================================================
+void CGroupMap::updateLandMarkFog()
+{
+	// the fog is set up when the map is drawn: set it up here too, the landmarks are placed first
+	if (_CurContinent != nullptr && !_IsIsland && !_CurContinent->FoW.Loaded)
+		_CurContinent->FoW.load(_CurContinent->SelectionName.empty() ? _CurContinent->Name : _CurContinent->SelectionName);
+	const bool fog = _CurContinent != nullptr && !_IsIsland && _CurContinent->FoW.fogActive();
+	const uint32 generation = fog ? (ClientMapFog.generation() & 0x7fffffff) : 0x80000000;
+	if (generation == _LMFogGeneration) return;
+	_LMFogGeneration = generation;
+
+	// a pin or a place name shows once the ground near it is explored, a region name once any part
+	// around its label is
+	for (uint i = 0; i < _ContinentLM.size(); ++i)
+		_ContinentLM[i]->Fogged = fog && !isAreaExplored(_ContinentLM[i]->Pos, 50.f);
+	for (uint i = 0; i < _ContinentText.size(); ++i)
+	{
+		float radius = _ContinentText[i]->Type == CContLandMark::Region ? 400.f : 80.f;
+		_ContinentText[i]->Fogged = fog && !isAreaExplored(_ContinentText[i]->Pos, radius);
+	}
+}
+
+//============================================================================================================
 void CGroupMap::createContinentLandMarks()
 {
 	uint32 k;
@@ -2607,6 +2726,8 @@ void CGroupMap::createContinentLandMarks()
 
 	if (_MapMode != MapMode_Normal) return;
 	if (_CurMap == nullptr) return;
+
+	_LMFogGeneration = ~0u;	// the new landmarks get their fog state
 
 	// Remove all
 	removeLandMarks(_ContinentLM);

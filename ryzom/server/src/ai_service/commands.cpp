@@ -33,6 +33,7 @@
 #include "server_share/mission_messages.h"
 #include "game_share/fame.h"
 #include "server_share/used_continent.h"
+#include "server_share/primitive_cfg.h"
 #include "ai_outpost.h"
 #include "script_compiler.h"
 #include "ais_actions.h"
@@ -2923,6 +2924,61 @@ NLMISC_COMMAND(unloadPrimitiveFile,"unload a primitive file","<file name>")
 		log.displayNL("unloadPrimitiveFile failed : no active ai instance");
 
 	return true;
+}
+
+/* Dev builder tool: the EGS wrote a builder primitive file (see entities_game_service/builder_tool.cpp) and asks the
+ * AIS that owns its continent to read it again: the bots of the file are removed, then the file is loaded, so that
+ * added, changed and deleted bots show without a restart. The AIS that do not own the file ignore the message.
+ */
+void cbBuilderReloadFile(NLNET::CMessage &msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
+{
+	std::string fullPath;
+	msgin.serial(fullPath);
+
+	const std::string fileName = CFile::getFilename(fullPath);
+	// only the builder files, whatever the message says
+	if (fileName.compare(0, 8, "builder_") != 0 || CFile::getExtension(fileName) != "primitive")
+	{
+		nlwarning("BUILDER: reload of '%s' refused, not a builder file", fullPath.c_str());
+		return;
+	}
+
+	CPrimitiveCfg::readPrimitiveCfg();
+	// a file such as builder_indoors_fyros is in several continents of primitives.cfg (like indoors_fyros): each one that this
+	// AIS runs gets its own copy of the bots
+	const std::vector<std::string> continentNames = CPrimitiveCfg::getContinentNamesOf(fileName);
+	if (continentNames.empty())
+	{
+		nlwarning("BUILDER: '%s' is in no continent of primitives.cfg", fileName.c_str());
+		return;
+	}
+
+	std::vector<CAIInstance *> done;
+	for (uint i = 0; i < continentNames.size(); ++i)
+	{
+		const std::string &continentName = continentNames[i];
+		const uint32 in = CUsedContinent::instance().getInstanceForContinent(continentName);
+		if (in == std::numeric_limits<uint32>::max())
+			continue; // the continent is run by another AIS
+		CAIInstance *aiInstance = CAIS::instance().getAIInstance(in);
+		if (!aiInstance)
+		{
+			nldebug("BUILDER: no AI instance for continent '%s' in this AIS, '%s' not reloaded here", continentName.c_str(), fileName.c_str());
+			continue;
+		}
+		if (std::find(done.begin(), done.end(), aiInstance) != done.end())
+			continue;
+		done.push_back(aiInstance);
+
+		nlinfo("BUILDER: reloading '%s' (continent '%s')", fullPath.c_str(), continentName.c_str());
+		// the loading of a primitive file puts its managers in the current instance (see the MGRNPC action)
+		currentInstance = aiInstance;
+		CWorkPtr::aiInstance(aiInstance);
+		ICommand::execute(NLMISC::toString("unloadPrimitiveFile \"%s\"", fullPath.c_str()), *InfoLog);
+		ICommand::execute(NLMISC::toString("loadPrimitiveFile \"%s\"", fullPath.c_str()), *InfoLog);
+		// a manager loaded after the start of the service is not spawned by itself; the manager of a builder file is named like the file
+		ICommand::execute(NLMISC::toString("spawnManagers %s", CFile::getFilenameWithoutExtension(fileName).c_str()), *InfoLog);
+	}
 }
 
 //////////////////////////////////////////////////////////////////////////////

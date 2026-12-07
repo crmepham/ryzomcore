@@ -836,7 +836,7 @@ function csrfValidate()
 
 function inviteLimitSetting()
 {
-	$v = getSetting('invite_limit', '3');
+	$v = getSetting('invite_limit', '5');
 	return ctype_digit((string)$v) ? min((int)$v, 1000) : 3;
 }
 

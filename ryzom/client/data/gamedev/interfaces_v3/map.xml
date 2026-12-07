@@ -389,7 +389,21 @@
 			 teammate_landmark_color_over="255 255 255 255"
 			 teammate_landmark_color_pushed="255 255 255 255"
 			 teammate_landmark_menu="ui:interface:land_mark_menu"
-			 
+
+			 apartment_landmark_tex_normal="building_state2.tga"
+			 apartment_landmark_tex_over="building_state2.tga"
+			 apartment_landmark_tex_pushed="building_state2.tga"
+			 apartment_landmark_color_normal="255 255 255 255"
+			 apartment_landmark_color_over="255 255 190 255"
+			 apartment_landmark_color_pushed="255 255 255 255"
+
+			 guildhall_landmark_tex_normal="building_state1.tga"
+			 guildhall_landmark_tex_over="building_state1.tga"
+			 guildhall_landmark_tex_pushed="building_state1.tga"
+			 guildhall_landmark_color_normal="255 215 120 255"
+			 guildhall_landmark_color_over="255 235 170 255"
+			 guildhall_landmark_color_pushed="255 215 120 255"
+
 			 player_pos_tex="player_pos.tga"
 
 			 frustum_view_texture = "r2_frustum.tga"

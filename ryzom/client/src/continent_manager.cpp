@@ -104,6 +104,9 @@ void CContinentManager::reset()
 {
 	// Classic+: leaving the game, forget the explored map chunks
 	ClientMapFog.reset();
+	// and the apartments and guild hall marks of the map
+	MapBuildingMarks.clear();
+	++MapBuildingMarksGeneration;
 
 	// stop the background sound
 	if (SoundMngr)

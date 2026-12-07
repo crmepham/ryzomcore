@@ -203,6 +203,16 @@ AdminCommandsInit[] =
 		"resetName",						true,
 		"showOnline",						true,
 
+		// Dev builder tool (builder_tool.cpp), :DEV: only, refuse to write unless the shard config enables it
+		"builderPlace",					true,
+		"builderPlaceAt",					true,
+		"builderMove",					true,
+		"builderDelete",					true,
+		"builderName",					true,
+		"builderSheet",					true,
+		"builderChat",					true,
+		"builderList",					true,
+
 		// Web commands managment
 		"webExecCommand",					true,
 

@@ -2008,6 +2008,9 @@ bool mainLoop()
 					// Needs more explosions
 				}*/
 
+				// Classic+: automatic AFK after a while without input
+				updateAutoAfk();
+
 				// Update the contextual menu
 				{
 					H_AUTO_USE ( RZ_Client_Main_Loop_Interface )

@@ -1040,7 +1040,7 @@ void CPlayerManager::playerEntityRemoved(const NLMISC::CEntityId &eid)
 			if (character != NULL)
 			{
 				// there is an active character, check the contact list
-				character->removePlayerFromFriendListByEntityId(eid);
+				character->removePlayerFromFriendListByEntityId(eid, false);
 				character->removePlayerFromIgnoreListByEntityId(eid);
 				if (character->hasInFriendList(eid))
 					character->contactListRefChange( eid, CCharacter::RemoveFriend);

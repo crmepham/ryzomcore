@@ -963,9 +963,10 @@ void CGroupInSceneUserInfo::updateDynamicData ()
 		if (entityName.empty())
 			entityName = _Entity->getTitle();
 
+		// Classic+: zZz in front of the name of a player away, instead of {AFK} after it
 		if (pPlayer != nullptr)
 			if (pPlayer->isAFK())
-				entityName += CI18N::get("uiAFK");
+				entityName = "zZz " + entityName;
 		_Name->setText(entityName);
 
 		// Title color get the PVP color

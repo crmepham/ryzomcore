@@ -1747,6 +1747,18 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <!-- The User Target Slot and UID -->
 <variable entry="UI:VARIABLES:TARGET:UID" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:TARGET:SLOT" type="sint64" value="-1" />
+<!-- Classic+ target weaknesses: dataset id of the creature the values are for, then the % of damage taken per damage type (slashing, piercing, blunt, rot, acid, cold, fire, poison, electricity, shockwave) -->
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:UID" type="sint32" value="-1" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V0" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V1" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V2" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V3" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V4" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V5" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V6" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V7" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V8" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V9" type="sint32" value="0" />
 
 <!-- Yoyo: just to know if the Phrase Compositon window is active or not -->
 <variable entry="UI:VARIABLES:PHRASE_COMPOSITION:ACTIVE" type="sint64" value="0" />
@@ -1922,6 +1934,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 
 <!-- List Menu 4 -->
 <variable entry="UI:VARIABLES:ISACTIVE:TARGET" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:ISACTIVE:TARGET_WEAKNESS" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:GUILD_FORUM" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:TELL" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:TEAM_CHAT" type="sint32" value="0" />

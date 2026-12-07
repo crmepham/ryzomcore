@@ -29,6 +29,11 @@
 /// Function to release all things allocated for commands.
 void releaseCommands();
 
+/// Dev builder tool (see commands.cpp): a mouse click while a placement is armed. True if the click was used.
+bool builderToolClick(bool rightClick);
+/// Dev builder tool: Escape cancels an armed placement
+void builderToolUpdate();
+
 /**
   * User command class. This NeL command is binded to an action handler with the commands.xml file.
   */

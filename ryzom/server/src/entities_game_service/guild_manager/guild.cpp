@@ -223,6 +223,14 @@ void CGuild::setBuilding(TAIAlias buildingAlias)
 	// set the new guild building
 	CGuildPD::setBuilding(buildingAlias);
 	guildBuilding->addGuild( getId() );
+
+	// Classic+: the guild hall mark of the map of the members in the game
+	for (std::map<TCharacterId, CGuildMemberPD*>::const_iterator it = getMembers().begin(); it != getMembers().end(); ++it)
+	{
+		CCharacter * member = PlayerManager.getChar(it->first);
+		if (member != NULL && member->getEnterFlag())
+			member->sendBuildingMarks();
+	}
 }
 
 //----------------------------------------------------------------------------

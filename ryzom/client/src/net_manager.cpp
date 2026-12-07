@@ -1821,6 +1821,53 @@ void impulseTeamCancelInvitation(NLMISC::CBitMemStream &impulse)
 }// impulseTeamCancelInvitation //
 
 //-----------------------------------------------
+// impulseTeamFriendRequest
+// Classic+: a player wants to add us as a friend, open the Accept / Decline window
+//-----------------------------------------------
+void impulseTeamFriendRequest(NLMISC::CBitMemStream &impulse)
+{
+	ucstring name;
+	impulse.serial(name);
+	if (PermanentlyBanned) return;
+
+	std::string text = CI18N::get("uiFriendRequest");
+	strFindReplace(text, "%s", CEntityCL::removeShardFromName(name.toUtf8()));
+
+	// quote the text for the Lua call
+	std::string quoted;
+	for (uint i = 0; i < text.size(); ++i)
+	{
+		const char c = text[i];
+		if (c == '\n' || c == '\r')
+			continue;
+		if (c == '\\' || c == '"')
+			quoted += '\\';
+		quoted += c;
+	}
+	CLuaManager::getInstance().executeLuaScript("game:onFriendRequest(\"" + quoted + "\")", 0);
+}// impulseTeamFriendRequest //
+
+//-----------------------------------------------
+// impulseTeamFriendResult
+// Classic+: what happened to the friend request we sent (u8 code, name of the other player)
+//-----------------------------------------------
+void impulseTeamFriendResult(NLMISC::CBitMemStream &impulse)
+{
+	uint8 code;
+	ucstring name;
+	impulse.serial(code);
+	impulse.serial(name);
+	if (PermanentlyBanned) return;
+
+	static const char *ids[] = { "uiFriendRequestSent", "uiFriendRequestOffline", "uiFriendRequestDeclined", "uiFriendRequestAccepted", "uiFriendRequestBusy", "uiFriendRequestAlready" };
+	if (code >= sizeofarray(ids)) return;
+
+	std::string text = CI18N::get(ids[code]);
+	strFindReplace(text, "%s", CEntityCL::removeShardFromName(name.toUtf8()));
+	CInterfaceManager::getInstance()->displaySystemInfo(text);
+}// impulseTeamFriendResult //
+
+//-----------------------------------------------
 // impulseTeamShareOpen
 // The server request that the client opens the team sharing system
 //-----------------------------------------------
@@ -2013,6 +2060,64 @@ void impulseMapFogInit(NLMISC::CBitMemStream &impulse)
 void impulseMapFogAdd(NLMISC::CBitMemStream &impulse)
 {
 	ClientMapFog.add(impulse);
+}
+
+//-----------------------------------------------
+// impulseMapMarksSet
+// the entrances of the apartments and of the guild hall of the player (Classic+)
+//-----------------------------------------------
+void impulseMapMarksSet(NLMISC::CBitMemStream &impulse)
+{
+	std::vector<uint8> types;
+	std::vector<sint32> xs;
+	std::vector<sint32> ys;
+	std::vector<std::string> regions;
+	impulse.serialCont(types);
+	impulse.serialCont(xs);
+	impulse.serialCont(ys);
+	impulse.serialCont(regions);
+
+	MapBuildingMarks.clear();
+	// ignore a malformed body
+	if (xs.size() == types.size() && ys.size() == types.size() && regions.size() == types.size())
+	{
+		for (size_t i = 0; i < types.size(); ++i)
+		{
+			CMapBuildingMark mark;
+			mark.Type = types[i];
+			mark.X = xs[i];
+			mark.Y = ys[i];
+			mark.Region = regions[i];
+			MapBuildingMarks.push_back(mark);
+		}
+	}
+	++MapBuildingMarksGeneration;
+}
+
+//-----------------------------------------------
+// impulseTargetWeaknessSet
+// the percentage of damage the targeted creature takes for each damage type (Classic+)
+// The values go to UI:VARIABLES:TARGET_WEAKNESS, the UID last, then the target weaknesses window reads them
+//-----------------------------------------------
+void impulseTargetWeaknessSet(NLMISC::CBitMemStream &impulse)
+{
+	uint32 uid = 0;
+	std::vector<uint8> values;
+	impulse.serial(uid);
+	impulse.serialCont(values);
+
+	// the 10 damage types; ignore a malformed body
+	if (values.size() != 10)
+		return;
+	for (uint i = 0; i < values.size(); ++i)
+	{
+		CCDBNodeLeaf *leaf = NLGUI::CDBManager::getInstance()->getDbProp(toString("UI:VARIABLES:TARGET_WEAKNESS:V%u", i), false);
+		if (leaf)
+			leaf->setValue32(values[i]);
+	}
+	CCDBNodeLeaf *leaf = NLGUI::CDBManager::getInstance()->getDbProp("UI:VARIABLES:TARGET_WEAKNESS:UID", false);
+	if (leaf)
+		leaf->setValue32((sint32)uid);
 }
 
 //-----------------------------------------------
@@ -3805,6 +3910,8 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("CASTING:BEGIN",			impulseBeginCast);
 	GenericMsgHeaderMngr.setCallback("TEAM:INVITATION",			impulseTeamInvitation);
 	GenericMsgHeaderMngr.setCallback("TEAM:CANCEL_INVITATION",	impulseTeamCancelInvitation);
+	GenericMsgHeaderMngr.setCallback("TEAM:FRIEND_REQUEST",		impulseTeamFriendRequest);
+	GenericMsgHeaderMngr.setCallback("TEAM:FRIEND_RESULT",		impulseTeamFriendResult);
 	GenericMsgHeaderMngr.setCallback("TEAM:SHARE_OPEN",			impulseTeamShareOpen);
 	GenericMsgHeaderMngr.setCallback("TEAM:SHARE_INVALID",		impulseTeamShareInvalid);
 	GenericMsgHeaderMngr.setCallback("TEAM:SHARE_CLOSE",		impulseTeamShareClose);
@@ -3818,6 +3925,8 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_AFK",			impulseTeamOnlineAfk);
 	GenericMsgHeaderMngr.setCallback("MAP_FOG:INIT",			impulseMapFogInit);
 	GenericMsgHeaderMngr.setCallback("MAP_FOG:ADD",				impulseMapFogAdd);
+	GenericMsgHeaderMngr.setCallback("MAP_MARKS:SET",			impulseMapMarksSet);
+	GenericMsgHeaderMngr.setCallback("TARGET_WEAKNESS:SET",		impulseTargetWeaknessSet);
 
 	GenericMsgHeaderMngr.setCallback("EXCHANGE:INVITATION",		impulseExchangeInvitation);
 	GenericMsgHeaderMngr.setCallback("EXCHANGE:CLOSE_INVITATION", impulseExchangeCloseInvitation);

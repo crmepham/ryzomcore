@@ -3146,6 +3146,39 @@ void CUserEntity::setAFK(bool b, string afkTxt)
 }// setAFK //
 
 //-----------------------------------------------
+// Classic+: automatic AFK
+//-----------------------------------------------
+static const NLMISC::TTime AUTO_AFK_DELAY = 15 * 60 * 1000;	// 15 minutes without input
+static NLMISC::TTime LastUserInputTime = 0;
+static NLMISC::TTime LastAutoAfkTry = 0;
+static bool AutoAfk = false;	// the current AFK was set by the timer (an input clears it, unlike /afk)
+
+void noteUserInput()
+{
+	LastUserInputTime = NLMISC::CTime::getLocalTime();
+	if (!AutoAfk) return;
+	AutoAfk = false;
+	if (UserEntity != nullptr && UserEntity->isAFK())
+		UserEntity->setAFK(false);
+}
+
+void updateAutoAfk()
+{
+	if (UserEntity == nullptr) return;
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	if (LastUserInputTime == 0) LastUserInputTime = now;
+	if (UserEntity->isAFK())
+		return;
+	AutoAfk = false;	// cleared another way (moving, chat...)
+	if (now - LastUserInputTime < AUTO_AFK_DELAY) return;
+	// setAFK refuses while riding, casting, dead...: try again every 10 seconds
+	if (now - LastAutoAfkTry < 10000) return;
+	LastAutoAfkTry = now;
+	UserEntity->setAFK(true);
+	AutoAfk = UserEntity->isAFK();
+}
+
+//-----------------------------------------------
 // rollDice
 //-----------------------------------------------
 void CUserEntity::rollDice(sint16 min, sint16 max, bool local)

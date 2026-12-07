@@ -1,0 +1,936 @@
+// Ryzom - MMORPG Framework <http://dev.ryzom.com/projects/ryzom/>
+// Copyright (C) 2010  Winch Gate Property Limited
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+/*
+ * Dev builder tool, server side: place and edit merchant NPCs from the game.
+ *
+ * Every change is written to the builder primitive file of the continent the player is in,
+ * <BuilderPrimitivePath>/builder_<continent>.primitive (World Editor format, written with NeL ligo), and the AIS
+ * that runs that continent is asked (message BUILDER_RELOAD_FILE, see ai_service/commands.cpp) to read the file
+ * again, so the bot appears, changes or disappears without a restart. The file reaches live with the normal release.
+ *
+ * Nothing is written unless the service config has BuilderEnabled = 1 and a BuilderPrimitivePath. Only the dev shard
+ * sets them. The commands are in the AdminCommandsInit table of admin.cpp, so that /a runs them (":DEV:" only,
+ * and the commands check it again); the player eid is added as first argument.
+ *
+ * The first argument can also be "@<continent>" (for example "@fyros"), from the service console only (a player
+ * cannot send it): the continent is given instead of a player, so the commands that take the position of the
+ * player need explicit coordinates there.
+ */
+
+#include "stdpch.h"
+
+#include "nel/misc/command.h"
+#include "nel/misc/path.h"
+#include "nel/misc/file.h"
+#include "nel/misc/mem_stream.h"
+#include "nel/misc/o_xml.h"
+#include "nel/misc/i_xml.h"
+#include "nel/misc/sheet_id.h"
+#include "nel/misc/algo.h"
+#include "nel/misc/config_file.h"
+#include "nel/net/service.h"
+#include "nel/net/unified_network.h"
+#include "nel/ligo/primitive.h"
+#include "nel/ligo/ligo_config.h"
+
+#include "game_share/continent.h"
+#include "player_manager/player_manager.h"
+#include "player_manager/character.h"
+#include "primitives_parser.h"
+#include "zone_manager.h"
+#include "building_manager/building_manager.h"
+#include "building_manager/building_physical.h"
+#include "building_manager/room_instance.h"
+
+using namespace std;
+using namespace NLMISC;
+using namespace NLNET;
+using namespace NLLIGO;
+
+namespace
+{
+
+/// Longest name or chat string accepted
+const uint BuilderMaxTextLength = 200;
+/// Default radius of builderList, in meters
+const float BuilderDefaultRadius = 50.f;
+
+//-----------------------------------------------------------------------------
+// the continent <-> builder file mapping
+//-----------------------------------------------------------------------------
+
+/// The name of the builder region of a continent, empty for the continents that have none (ring...)
+string builderRegionOfContinent(CONTINENT::TContinent continent)
+{
+	switch (continent)
+	{
+	case CONTINENT::FYROS:
+	case CONTINENT::ZORAI:
+	case CONTINENT::TRYKER:
+	case CONTINENT::MATIS:
+	case CONTINENT::BAGNE:
+	case CONTINENT::NEXUS:
+	case CONTINENT::ROUTE_GOUFFRE:
+	case CONTINENT::SOURCES:
+	case CONTINENT::TERRE:
+	case CONTINENT::FYROS_ISLAND:
+	case CONTINENT::FYROS_NEWBIE:
+	case CONTINENT::TRYKER_ISLAND:
+	case CONTINENT::TRYKER_NEWBIE:
+	case CONTINENT::ZORAI_ISLAND:
+	case CONTINENT::ZORAI_NEWBIE:
+	case CONTINENT::MATIS_ISLAND:
+	case CONTINENT::MATIS_NEWBIE:
+	case CONTINENT::NEWBIELAND:
+	case CONTINENT::CORRUPTED_MOOR:
+	case CONTINENT::KITINIERE:
+		return toLower(CONTINENT::toString(continent));
+	default:
+		return string();
+	}
+}
+
+/// The nations that have shared interiors, with the builder file (builder_indoors_<nation>) next to indoors_<nation>.primitive
+bool isIndoorsNation(const string &nation)
+{
+	return nation == "fyros" || nation == "matis" || nation == "tryker" || nation == "zorai";
+}
+
+/// The nation of a builder region of a continent ("fyros_newbie" -> "fyros"), empty if it has no shared interiors
+string nationOfRegion(string region)
+{
+	static const char *suffixes[] = { "_newbie", "_island" };
+	for (uint i = 0; i < 2; ++i)
+	{
+		const size_t len = strlen(suffixes[i]);
+		if (region.size() > len && region.compare(region.size() - len, len, suffixes[i]) == 0)
+		{
+			region.resize(region.size() - len);
+			break;
+		}
+	}
+	return isIndoorsNation(region) ? region : string();
+}
+
+/**
+ * The builder region of the interior a character is in: "indoors_<nation>" for a shared (common) building, empty with the
+ * reason in error otherwise. The room of the character is found from its cell; apartments and guild halls are one copy per
+ * owner, so they are refused; the nation is the one of the continent of the exit spawn zone of the building.
+ */
+string builderRegionOfInterior(CCharacter *character, string &error)
+{
+	CMirrorPropValueRO<TYPE_CELL> mirrorCell(TheDataset, character->getEntityRowId(), DSPropertyCELL);
+	const sint32 cell = mirrorCell;
+	IRoomInstance *room = CBuildingManager::getInstance()->getRoomInstanceFromCell(cell);
+	if (!room || !room->getBuilding())
+	{
+		error = "this interior is not a building room known to the server, go outdoors or to a shared interior";
+		return string();
+	}
+	if (!dynamic_cast<CRoomInstanceCommon *>(room))
+	{
+		error = "apartments and guild halls are per-player copies; place in a shared interior or outdoors";
+		return string();
+	}
+	const CTpSpawnZone *exit = CZoneManager::getInstance().getTpSpawnZone(room->getBuilding()->getDefaultExitSpawn());
+	const string nation = exit ? nationOfRegion(builderRegionOfContinent(exit->getContinent())) : string();
+	if (nation.empty())
+	{
+		error = "no builder file for this shared interior (only the fyros, matis, tryker and zorai ones have one)";
+		return string();
+	}
+	return "indoors_" + nation;
+}
+
+/// The builder region given as "@<region>" from the service console, empty if it is not one
+string builderRegionByName(const string &name)
+{
+	const string region = toLower(name);
+	if (region.compare(0, 8, "indoors_") == 0 && isIndoorsNation(region.substr(8)))
+		return region;
+	for (uint i = 0; i < (uint)CONTINENT::NB_CONTINENTS; ++i)
+	{
+		if (builderRegionOfContinent((CONTINENT::TContinent)i) == region)
+			return region;
+	}
+	return string();
+}
+
+//-----------------------------------------------------------------------------
+// small primitive helpers
+//-----------------------------------------------------------------------------
+
+string primClass(const IPrimitive *prim)
+{
+	string cls;
+	prim->getPropertyByName("class", cls);
+	return cls;
+}
+
+string primName(const IPrimitive *prim)
+{
+	string name;
+	prim->getPropertyByName("name", name);
+	return name;
+}
+
+/// A property that was read with the class default (nothing in the file) is not written until it is not default
+void markNotDefault(IPrimitive *prim, const string &name)
+{
+	IProperty *property = NULL;
+	if (prim->getPropertyByName(name, property) && property)
+		property->Default = false;
+}
+
+void setStringProperty(IPrimitive *prim, const string &name, const string &value)
+{
+	string *existing = NULL;
+	if (prim->getPropertyByName(name, existing) && existing)
+		*existing = value;
+	else
+		prim->addPropertyByName(name, new CPropertyString(value, false));
+	markNotDefault(prim, name);
+}
+
+vector<string> &stringArrayProperty(IPrimitive *prim, const string &name)
+{
+	vector<string> *existing = NULL;
+	if (!prim->getPropertyByName(name, existing) || !existing)
+	{
+		prim->addPropertyByName(name, new CPropertyStringArray(vector<string>(), false));
+		prim->getPropertyByName(name, existing);
+	}
+	markNotDefault(prim, name);
+	return *existing;
+}
+
+IPrimitive *createPrimitive(const char *type, const string &cls, const string &name)
+{
+	IPrimitive *prim = static_cast<IPrimitive *>(CClassRegistry::create(type));
+	setStringProperty(prim, "class", cls);
+	setStringProperty(prim, "name", name);
+	return prim;
+}
+
+/// Add the alias child that makes a primitive addressable by the AIS
+void addAliasChild(IPrimitive *parent)
+{
+	parent->insertChild(createPrimitive("CPrimAlias", "alias", "alias"));
+}
+
+IPrimitive *findChildOfClass(IPrimitive *parent, const string &cls)
+{
+	for (uint i = 0; i < parent->getNumChildren(); ++i)
+	{
+		IPrimitive *child = NULL;
+		if (parent->getChild(child, i) && child && primClass(child) == cls)
+			return child;
+	}
+	return NULL;
+}
+
+void collectBots(IPrimitive *node, vector<CPrimPoint *> &bots)
+{
+	if (primClass(node) == "npc_bot")
+	{
+		CPrimPoint *point = dynamic_cast<CPrimPoint *>(node);
+		if (point)
+			bots.push_back(point);
+	}
+	for (uint i = 0; i < node->getNumChildren(); ++i)
+	{
+		IPrimitive *child = NULL;
+		if (node->getChild(child, i) && child)
+			collectBots(child, bots);
+	}
+}
+
+string botRef(CPrimPoint *bot)
+{
+	uint32 alias = 0;
+	CPrimitivesParser::getAlias(bot, alias);
+	return CPrimitivesParser::aliasToString(alias);
+}
+
+/// Text from the arguments [first, end), joined with spaces
+string joinArgs(const vector<string> &args, uint first)
+{
+	string text;
+	for (uint i = first; i < args.size(); ++i)
+	{
+		if (i > first)
+			text += " ";
+		text += args[i];
+	}
+	return text;
+}
+
+bool validText(const string &text, string &error)
+{
+	if (text.empty())
+	{
+		error = "empty text";
+		return false;
+	}
+	if (text.size() > BuilderMaxTextLength)
+	{
+		error = "text too long";
+		return false;
+	}
+	for (uint i = 0; i < text.size(); ++i)
+	{
+		if ((uint8)text[i] < 0x20)
+		{
+			error = "control character in text";
+			return false;
+		}
+	}
+	return true;
+}
+
+bool parseFloat(const string &text, float &value)
+{
+	char *end = NULL;
+	value = (float)strtod(text.c_str(), &end);
+	return !text.empty() && end && *end == 0 && value == value && fabs(value) < 1e8f;
+}
+
+//-----------------------------------------------------------------------------
+// one command on one builder file
+//-----------------------------------------------------------------------------
+
+class CBuilderSession
+{
+public:
+	CBuilderSession(CLog &log) : _Log(log), _Character(NULL), _Prims(NULL), _Ligo(NULL), _Zone(NULL) {}
+
+	~CBuilderSession()
+	{
+		CPrimitiveContext::instance().CurrentPrimitive = NULL;
+		delete _Prims;
+	}
+
+	/// Check the config, find the player and the builder file, read it. Writes the reason to the log if it fails.
+	bool begin(const vector<string> &args)
+	{
+		string error;
+		if (!checkConfig(error) || !findRegion(args, error) || !loadFile(error))
+		{
+			_Log.displayNL("Builder: %s", error.c_str());
+			return false;
+		}
+		return true;
+	}
+
+	CCharacter *character() { return _Character; }
+	const string &region() const { return _Region; }
+	IPrimitive *zone() { return _Zone; }
+
+	vector<CPrimPoint *> bots()
+	{
+		vector<CPrimPoint *> result;
+		collectBots(_Prims->RootNode, result);
+		return result;
+	}
+
+	/// Find a bot of the file by its alias "(A:s:d)" or by its exact name (case insensitive, must be unique)
+	CPrimPoint *findBot(const string &ref)
+	{
+		vector<CPrimPoint *> all = bots();
+		const uint32 alias = _Ligo->aliasFromString(ref);
+		CPrimPoint *found = NULL;
+		uint nbFound = 0;
+		for (uint i = 0; i < all.size(); ++i)
+		{
+			uint32 botAlias = 0;
+			CPrimitivesParser::getAlias(all[i], botAlias);
+			if (alias != 0 && botAlias == alias)
+				return all[i];
+			if (alias == 0 && nlstricmp(primName(all[i]), ref) == 0)
+			{
+				found = all[i];
+				++nbFound;
+			}
+		}
+		if (nbFound > 1)
+			_Log.displayNL("Builder: %u bots are named '%s', use the alias (see builderList)", nbFound, ref.c_str());
+		else if (nbFound == 0)
+			_Log.displayNL("Builder: no builder bot '%s' in the builder file of %s (see builderList)", ref.c_str(), _Region.c_str());
+		return nbFound == 1 ? found : NULL;
+	}
+
+	/// Add a bot (in a group of its own, like the merchants of the other primitives)
+	CPrimPoint *addBot(const string &sheet, const string &name, float x, float y, float z, float heading)
+	{
+		IPrimitive *group = createPrimitive("CPrimNode", "npc_group", name);
+		_Zone->insertChild(group);
+		addAliasChild(group);
+		group->insertChild(createPrimitive("CPrimNode", "npc_group_parameters", "parameters"));
+
+		CPrimPoint *bot = static_cast<CPrimPoint *>(createPrimitive("CPrimPoint", "npc_bot", name));
+		bot->Point.x = x;
+		bot->Point.y = y;
+		bot->Point.z = z;
+		bot->Angle = heading;
+		setStringProperty(bot, "sheet_client", sheet);
+		setStringProperty(bot, "is_stuck", "true");
+		stringArrayProperty(bot, "chat_parameters");
+		group->insertChild(bot);
+		addAliasChild(bot);
+		return bot;
+	}
+
+	/// Remove a bot, and its group when it is the only bot of it
+	void removeBot(CPrimPoint *bot)
+	{
+		IPrimitive *group = bot->getParent();
+		if (group && primClass(group) == "npc_group")
+		{
+			vector<CPrimPoint *> inGroup;
+			collectBots(group, inGroup);
+			if (inGroup.size() == 1 && group->getParent())
+			{
+				group->getParent()->removeChild(group);
+				return;
+			}
+		}
+		group->removeChild(bot);
+	}
+
+	/// The group that is only for this bot (named like it), NULL if the bot shares its group
+	IPrimitive *soleGroup(CPrimPoint *bot)
+	{
+		IPrimitive *group = bot->getParent();
+		if (group && primClass(group) == "npc_group")
+		{
+			vector<CPrimPoint *> inGroup;
+			collectBots(group, inGroup);
+			if (inGroup.size() == 1)
+				return group;
+		}
+		return NULL;
+	}
+
+	/// Write the file (atomically: a temporary file that replaces it) and ask the AIS to read it again
+	bool save()
+	{
+		try
+		{
+			CMemStream stream;
+			COXml xml;
+			xml.init(&stream);
+			_Prims->write(xml.getDocument(), _FileName);
+			xml.flush();
+
+			COFile file;
+			if (!file.open(_Path, false, false, true))
+			{
+				_Log.displayNL("Builder: cannot write '%s'", _Path.c_str());
+				return false;
+			}
+			file.serialBuffer(const_cast<uint8 *>(stream.buffer()), stream.length());
+			file.close();
+		}
+		catch (const Exception &e)
+		{
+			_Log.displayNL("Builder: error writing '%s': %s", _Path.c_str(), e.what());
+			return false;
+		}
+
+		CMessage msgout("BUILDER_RELOAD_FILE");
+		string path = _Path;
+		msgout.serial(path);
+		const uint nbAis = CUnifiedNetwork::getInstance()->send("AIS", msgout);
+		if (nbAis == 0)
+			_Log.displayNL("Builder: %s saved, but no AIS is connected to reload it", _FileName.c_str());
+		else
+			_Log.displayNL("Builder: %s saved, %u AIS asked to reload it", _FileName.c_str(), nbAis);
+		return true;
+	}
+
+private:
+	bool checkConfig(string &error)
+	{
+		IService *service = IService::getInstance();
+		CConfigFile::CVar *enabled = service->ConfigFile.getVarPtr("BuilderEnabled");
+		CConfigFile::CVar *path = service->ConfigFile.getVarPtr("BuilderPrimitivePath");
+		if (!enabled || enabled->asInt() == 0 || !path || path->asString().empty())
+		{
+			error = "the builder tool is not enabled on this shard (config BuilderEnabled and BuilderPrimitivePath)";
+			return false;
+		}
+		_Dir = CPath::standardizePath(path->asString());
+		return true;
+	}
+
+	bool findRegion(const vector<string> &args, string &error)
+	{
+		if (args.empty())
+		{
+			error = "missing player";
+			return false;
+		}
+		if (args[0][0] == '@')
+		{
+			// service console: the continent instead of a player
+			_Region = builderRegionByName(args[0].substr(1));
+			if (_Region.empty())
+			{
+				error = "unknown builder region " + args[0];
+				return false;
+			}
+			return true;
+		}
+
+		CEntityId eid(args[0]);
+		_Character = eid == CEntityId::Unknown ? NULL : PlayerManager.getChar(eid);
+		if (!_Character || !_Character->getEnterFlag())
+		{
+			error = "player " + args[0] + " is not online";
+			return false;
+		}
+		if (!_Character->havePriv(":DEV:"))
+		{
+			error = "the builder tool is for :DEV: accounts";
+			return false;
+		}
+		if (_Character->getCurrentContinent() == CONTINENT::INDOORS)
+		{
+			_Region = builderRegionOfInterior(_Character, error);
+			return !_Region.empty();
+		}
+		_Region = builderRegionOfContinent(_Character->getCurrentContinent());
+		if (_Region.empty())
+		{
+			error = "there is no builder file for this place (ring...), go to an outdoor continent or a shared interior";
+			return false;
+		}
+		return true;
+	}
+
+	bool loadFile(string &error)
+	{
+		_FileName = "builder_" + _Region + ".primitive";
+		_Path = _Dir + _FileName;
+
+		_Ligo = &CPrimitivesParser::getLigoConfig();
+		if (!_Ligo->isFileStaticAliasMapped(_FileName))
+		{
+			error = _FileName + " has no alias index: add it to file_index.cfg and primitives.cfg";
+			return false;
+		}
+
+		CPrimitiveContext &context = CPrimitiveContext::instance();
+		context.CurrentLigoConfig = _Ligo;
+		_Prims = new CPrimitives;
+		context.CurrentPrimitive = _Prims;
+
+		try
+		{
+			if (CFile::fileExists(_Path))
+			{
+				CIFile file;
+				if (!file.open(_Path))
+				{
+					error = "cannot open " + _Path;
+					return false;
+				}
+				CIXml xml;
+				xml.init(file);
+				if (!_Prims->read(xml.getRootNode(), _Path, *_Ligo))
+				{
+					error = "cannot read " + _Path;
+					return false;
+				}
+			}
+			else
+			{
+				_Prims->setAliasStaticPart(_Ligo->getFileStaticAliasMapping(_FileName));
+			}
+		}
+		catch (const Exception &e)
+		{
+			error = "error reading " + _Path + ": " + e.what();
+			return false;
+		}
+
+		// the structure of the merchants of the other primitives: npc_manager > npc_zone > npc_group > npc_bot
+		IPrimitive *manager = findChildOfClass(_Prims->RootNode, "npc_manager");
+		if (!manager)
+		{
+			manager = createPrimitive("CPrimZone", "npc_manager", "builder_" + _Region);
+			_Prims->RootNode->insertChild(manager);
+			addAliasChild(manager);
+		}
+		_Zone = findChildOfClass(manager, "npc_zone");
+		if (!_Zone)
+		{
+			_Zone = createPrimitive("CPrimZone", "npc_zone", "builder");
+			manager->insertChild(_Zone);
+			addAliasChild(_Zone);
+		}
+		return true;
+	}
+
+	CLog &_Log;
+	CCharacter *_Character;
+	CPrimitives *_Prims;
+	CLigoConfig *_Ligo;
+	IPrimitive *_Zone;
+	string _Dir;
+	string _Region;
+	string _FileName;
+	string _Path;
+};
+
+/// The creature sheet name (without extension, lower case) if it exists, empty otherwise
+string checkedSheetName(const string &arg, CLog &log)
+{
+	string sheet = toLower(arg);
+	if (CFile::getExtension(sheet) == "creature")
+		sheet = CFile::getFilenameWithoutExtension(sheet);
+	if (sheet.empty() || CSheetId(sheet + ".creature") == CSheetId::Unknown)
+	{
+		log.displayNL("Builder: unknown creature sheet '%s'", arg.c_str());
+		return string();
+	}
+	return sheet;
+}
+
+void describeBot(CLog &log, CBuilderSession &session, CPrimPoint *bot, const char *prefix)
+{
+	string sheet;
+	bot->getPropertyByName("sheet_client", sheet);
+	log.displayNL("%s%s '%s' %s at %.1f %.1f %.1f heading %.2f", prefix, botRef(bot).c_str(), primName(bot).c_str(), sheet.c_str(),
+		bot->Point.x, bot->Point.y, bot->Point.z, bot->Angle);
+}
+
+/// Position and heading of the player, in meters and radians
+bool playerPosition(CBuilderSession &session, CLog &log, float &x, float &y, float &z, float &heading)
+{
+	CCharacter *c = session.character();
+	if (!c)
+	{
+		log.displayNL("Builder: no player here (service console): give x y z heading");
+		return false;
+	}
+	x = c->getX() / 1000.f;
+	y = c->getY() / 1000.f;
+	z = c->getZ() / 1000.f;
+	heading = c->getHeading();
+	return true;
+}
+
+} // anonymous namespace
+
+//-----------------------------------------------------------------------------
+// the commands
+//-----------------------------------------------------------------------------
+
+NLMISC_COMMAND(builderPlace, "Place a merchant NPC at the position and heading of the player (dev builder tool)",
+	"<player eid> <creature sheet> [<name>]")
+{
+	if (args.size() < 2 || args.size() > 3)
+		return false;
+
+	CBuilderSession session(log);
+	if (!session.begin(args))
+		return true;
+
+	float x, y, z, heading;
+	if (!playerPosition(session, log, x, y, z, heading))
+		return true;
+
+	const string sheet = checkedSheetName(args[1], log);
+	if (sheet.empty())
+		return true;
+	const string name = args.size() > 2 ? args[2] : sheet;
+	string error;
+	if (!validText(name, error))
+	{
+		log.displayNL("Builder: bad name: %s", error.c_str());
+		return true;
+	}
+
+	CPrimPoint *bot = session.addBot(sheet, name, x, y, z, heading);
+	if (session.save())
+		describeBot(log, session, bot, "Builder: placed ");
+	return true;
+}
+
+NLMISC_COMMAND(builderPlaceAt, "Place a merchant NPC at explicit coordinates, in meters, heading in radians (dev builder tool)",
+	"<player eid> <creature sheet> <name> <x> <y> <z> <heading>")
+{
+	if (args.size() != 7)
+		return false;
+
+	CBuilderSession session(log);
+	if (!session.begin(args))
+		return true;
+
+	float x, y, z, heading;
+	if (!parseFloat(args[3], x) || !parseFloat(args[4], y) || !parseFloat(args[5], z) || !parseFloat(args[6], heading))
+	{
+		log.displayNL("Builder: x y z heading must be numbers");
+		return true;
+	}
+	const string sheet = checkedSheetName(args[1], log);
+	if (sheet.empty())
+		return true;
+	string error;
+	if (!validText(args[2], error))
+	{
+		log.displayNL("Builder: bad name: %s", error.c_str());
+		return true;
+	}
+
+	CPrimPoint *bot = session.addBot(sheet, args[2], x, y, z, heading);
+	if (session.save())
+		describeBot(log, session, bot, "Builder: placed ");
+	return true;
+}
+
+NLMISC_COMMAND(builderMove, "Move a builder NPC, to the position and heading of the player by default (dev builder tool)",
+	"<player eid> <bot alias or name> [<x> <y> <z> <heading>]")
+{
+	if (args.size() != 2 && args.size() != 6)
+		return false;
+
+	CBuilderSession session(log);
+	if (!session.begin(args))
+		return true;
+	CPrimPoint *bot = session.findBot(args[1]);
+	if (!bot)
+		return true;
+
+	float x, y, z, heading;
+	if (args.size() == 6)
+	{
+		if (!parseFloat(args[2], x) || !parseFloat(args[3], y) || !parseFloat(args[4], z) || !parseFloat(args[5], heading))
+		{
+			log.displayNL("Builder: x y z heading must be numbers");
+			return true;
+		}
+	}
+	else if (!playerPosition(session, log, x, y, z, heading))
+	{
+		return true;
+	}
+
+	bot->Point.x = x;
+	bot->Point.y = y;
+	bot->Point.z = z;
+	bot->Angle = heading;
+	if (session.save())
+		describeBot(log, session, bot, "Builder: moved ");
+	return true;
+}
+
+NLMISC_COMMAND(builderDelete, "Delete a builder NPC (dev builder tool)", "<player eid> <bot alias or name>")
+{
+	if (args.size() != 2)
+		return false;
+
+	CBuilderSession session(log);
+	if (!session.begin(args))
+		return true;
+	CPrimPoint *bot = session.findBot(args[1]);
+	if (!bot)
+		return true;
+
+	const string what = botRef(bot) + " '" + primName(bot) + "'";
+	session.removeBot(bot);
+	if (session.save())
+		log.displayNL("Builder: deleted %s", what.c_str());
+	return true;
+}
+
+NLMISC_COMMAND(builderName, "Rename a builder NPC (dev builder tool)", "<player eid> <bot alias or name> <name>")
+{
+	if (args.size() < 3)
+		return false;
+
+	CBuilderSession session(log);
+	if (!session.begin(args))
+		return true;
+	CPrimPoint *bot = session.findBot(args[1]);
+	if (!bot)
+		return true;
+
+	const string name = joinArgs(args, 2);
+	string error;
+	if (!validText(name, error))
+	{
+		log.displayNL("Builder: bad name: %s", error.c_str());
+		return true;
+	}
+
+	IPrimitive *group = session.soleGroup(bot);
+	if (group)
+		setStringProperty(group, "name", name);
+	setStringProperty(bot, "name", name);
+	if (session.save())
+		describeBot(log, session, bot, "Builder: renamed ");
+	return true;
+}
+
+NLMISC_COMMAND(builderSheet, "Change the creature sheet of a builder NPC (dev builder tool)",
+	"<player eid> <bot alias or name> <creature sheet>")
+{
+	if (args.size() != 3)
+		return false;
+
+	CBuilderSession session(log);
+	if (!session.begin(args))
+		return true;
+	CPrimPoint *bot = session.findBot(args[1]);
+	if (!bot)
+		return true;
+	const string sheet = checkedSheetName(args[2], log);
+	if (sheet.empty())
+		return true;
+
+	setStringProperty(bot, "sheet_client", sheet);
+	if (session.save())
+		describeBot(log, session, bot, "Builder: changed ");
+	return true;
+}
+
+NLMISC_COMMAND(builderChat, "Edit the chat parameters (shop, items, sale, altar...) of a builder NPC (dev builder tool): "
+	"list | set <index> <text> | add <text> | del <index> | clear (index from 0)",
+	"<player eid> <bot alias or name> <op> [<value...>]")
+{
+	if (args.size() < 3)
+		return false;
+
+	CBuilderSession session(log);
+	if (!session.begin(args))
+		return true;
+	CPrimPoint *bot = session.findBot(args[1]);
+	if (!bot)
+		return true;
+
+	const string op = toLower(args[2]);
+	vector<string> &chat = stringArrayProperty(bot, "chat_parameters");
+	const string text = joinArgs(args, 3);
+	string error;
+
+	if (op == "list")
+	{
+		describeBot(log, session, bot, "Builder: ");
+		for (uint i = 0; i < chat.size(); ++i)
+			log.displayNL("  [%u] %s", i, chat[i].c_str());
+		if (chat.empty())
+			log.displayNL("  (no chat parameter)");
+		return true;
+	}
+	else if (op == "add")
+	{
+		if (!validText(text, error))
+		{
+			log.displayNL("Builder: bad text: %s", error.c_str());
+			return true;
+		}
+		chat.push_back(text);
+	}
+	else if (op == "set" || op == "del")
+	{
+		uint index = 0;
+		if (args.size() < 4 || !fromString(args[3], index) || index >= chat.size())
+		{
+			log.displayNL("Builder: the index must be 0..%d (see builderChat <bot> list)", (int)chat.size() - 1);
+			return true;
+		}
+		if (op == "set")
+		{
+			const string value = joinArgs(args, 4);
+			if (!validText(value, error))
+			{
+				log.displayNL("Builder: bad text: %s", error.c_str());
+				return true;
+			}
+			chat[index] = value;
+		}
+		else
+		{
+			chat.erase(chat.begin() + index);
+		}
+	}
+	else if (op == "clear")
+	{
+		chat.clear();
+	}
+	else
+	{
+		return false;
+	}
+
+	if (session.save())
+	{
+		describeBot(log, session, bot, "Builder: ");
+		for (uint i = 0; i < chat.size(); ++i)
+			log.displayNL("  [%u] %s", i, chat[i].c_str());
+	}
+	return true;
+}
+
+NLMISC_COMMAND(builderList, "List the builder NPCs of the continent near the player (dev builder tool)",
+	"<player eid> [<radius in meters, default 50>]")
+{
+	if (args.size() < 1 || args.size() > 2)
+		return false;
+
+	CBuilderSession session(log);
+	if (!session.begin(args))
+		return true;
+
+	float radius = BuilderDefaultRadius;
+	if (args.size() == 2 && !parseFloat(args[1], radius))
+	{
+		log.displayNL("Builder: the radius must be a number");
+		return true;
+	}
+
+	float x = 0, y = 0, z = 0, heading = 0;
+	const bool hasPosition = session.character() != NULL;
+	if (hasPosition)
+		playerPosition(session, log, x, y, z, heading);
+
+	// nearest first
+	vector<pair<float, CPrimPoint *> > found;
+	vector<CPrimPoint *> all = session.bots();
+	for (uint i = 0; i < all.size(); ++i)
+	{
+		const float dist = hasPosition ? sqrtf((all[i]->Point.x - x) * (all[i]->Point.x - x) + (all[i]->Point.y - y) * (all[i]->Point.y - y)) : 0.f;
+		if (!hasPosition || dist <= radius)
+			found.push_back(make_pair(dist, all[i]));
+	}
+	sort(found.begin(), found.end());
+
+	log.displayNL("Builder: %u bots in builder_%s.primitive%s", (uint)found.size(), session.region().c_str(),
+		hasPosition ? NLMISC::toString(" within %.0f m", radius).c_str() : "");
+	for (uint i = 0; i < found.size(); ++i)
+	{
+		string sheet;
+		found[i].second->getPropertyByName("sheet_client", sheet);
+		if (hasPosition)
+			log.displayNL("  %s '%s' %s %.1f m", botRef(found[i].second).c_str(), primName(found[i].second).c_str(), sheet.c_str(), found[i].first);
+		else
+			log.displayNL("  %s '%s' %s", botRef(found[i].second).c_str(), primName(found[i].second).c_str(), sheet.c_str());
+	}
+	return true;
+}

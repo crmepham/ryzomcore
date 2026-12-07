@@ -3425,6 +3425,19 @@ bool CDBCtrlSheet::handleEvent (const NLGUI::CEventDescriptor &event)
 			return handled;
 		}
 
+		// Middle click on an item of the bag: moves the whole stack to the apartment or the guild hall
+		if (eventDesc.getEventTypeExtended() == NLGUI::CEventDescriptorMouse::mousemiddleup ||
+			eventDesc.getEventTypeExtended() == NLGUI::CEventDescriptorMouse::mousemiddledown)
+		{
+			if (_Type != SheetType_Item || getSheetId() == 0 || CCtrlDraggable::getDraggedSheet() != nullptr)
+				return false;
+			if (strnicmp(getSheet().c_str(), "LOCAL:INVENTORY:BAG", 19) != 0)
+				return false;
+			if (eventDesc.getEventTypeExtended() == NLGUI::CEventDescriptorMouse::mousemiddleup)
+				CAHManager::getInstance()->runActionHandler("move_bag_item_to_storage", this, "");
+			return true;
+		}
+
 	}
 	return false;
 }

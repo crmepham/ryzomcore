@@ -107,6 +107,7 @@
 #include "entity_matrix.h"
 #include "stables/stable.h"
 #include "building_manager/building_manager.h"
+#include "building_manager/building_physical.h"
 #include "world_instances.h"
 #include "pvp_manager/pvp_manager_2.h"
 #include "pvp_manager/pvp_manager.h"
@@ -1625,6 +1626,9 @@ void CCharacter::setEnterFlag( bool b )
 		_BarUpdateTimer.setRemaining(1, new CCharacterBarUpdateTimerEvent( this ),1);
 
 		sendTeleportMigrationReport();
+
+		// Classic+: the apartments and the guild hall for the map
+		sendBuildingMarks();
 
 		// let the client know which teleporter altars are active for this character (the tickets it owns)
 		CTeleporterManager::getInstance().sendKnown(*this);
@@ -3560,6 +3564,9 @@ void CCharacter::setTarget( const CEntityId &targetId, bool sendMessage )
 		CCreature * creature = dynamic_cast< CCreature *>(target);
 		if( creature )
 		{
+			// Classic+: the weaknesses of the target, for the target weaknesses window
+			//sendTargetWeaknesses(creature); // not released yet
+
 			const CStaticCreatures * form = creature->getForm();
 			if( form )
 			{
@@ -7457,7 +7464,8 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 			paramsP[2].Int = max((sint32)1, sint32(100*(XpGain - xpBonus - ringXpBonus)));
 			PHRASE_UTILITIES::sendDynamicSystemMessage(_EntityRowId, "XP_CATALYSER_PROGRESS_NORMAL_GAIN", paramsP);
 
-			if( xpBonus > 0 )
+			// Classic+: nothing to report when no catalyzer was used (the bonus came from elsewhere)
+			if( xpBonus > 0 && stackSizeToRemove > 0 )
 			{
 				SM_STATIC_PARAMS_2(paramsC, STRING_MANAGER::integer, STRING_MANAGER::integer);
 				paramsC[0].Int = stackSizeToRemove;
@@ -7465,7 +7473,7 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 				PHRASE_UTILITIES::sendDynamicSystemMessage(_EntityRowId, "XP_CATALYSER_CONSUME", paramsC);
 			}
 
-			if( ringXpBonus > 0 )
+			if( ringXpBonus > 0 && ringStackSizeToRemove > 0 )
 			{
 				SM_STATIC_PARAMS_2(paramsC, STRING_MANAGER::integer, STRING_MANAGER::integer);
 				paramsC[0].Int = ringStackSizeToRemove;
@@ -16064,7 +16072,8 @@ uint32 CCharacter::getMagicResistance(DMGTYPE::EDamageType dmgType)
 void CCharacter::addPlayerToFriendList(const ucstring &name)
 {
 	std::string fullName = CShardNames::getInstance().makeFullNameFromRelative(getHomeMainlandSessionId(), name.toUtf8());
-	addPlayerToFriendList(NLMISC::CEntityIdTranslator::getInstance()->getByEntity(ucstring::makeFromUtf8(fullName)));
+	// Classic+: adding a friend sends a friend request, the friendship is created when the target accepts
+	requestFriend(NLMISC::CEntityIdTranslator::getInstance()->getByEntity(ucstring::makeFromUtf8(fullName)));
 }
 
 //--------------------------------------------------------------
@@ -16516,7 +16525,7 @@ void CCharacter::addPlayerToIgnoreList(const NLMISC::CEntityId &id)
 //--------------------------------------------------------------
 //	CCharacter::removePlayerFromFriendListByIndex()
 //--------------------------------------------------------------
-void CCharacter::removePlayerFromFriendListByIndex(uint16 index)
+void CCharacter::removePlayerFromFriendListByIndex(uint16 index, bool mirror)
 {
 	if (index >= _FriendsList.size())
 		return;
@@ -16528,6 +16537,15 @@ void CCharacter::removePlayerFromFriendListByIndex(uint16 index)
 	_FriendsList.erase(_FriendsList.begin() + index);
 	sendRemoveContactMessage(contactId, 0);
 	contactListRefChange( id, RemovedFromFriends);
+
+	// Classic+: friends are mutual, the other character loses this one too (the mirrored removal finds nothing, no loop)
+	if (mirror)
+		contactListRefChange( id, RemoveFriend);
+
+	// the region is only shown to mutual friends: refresh the online list of both
+	CCharacter *other = PlayerManager.getChar(id);
+	if (other != NULL && other != this)
+		sendOnlineListRefreshWith(other);
 }
 
 //--------------------------------------------------------------
@@ -16623,7 +16641,7 @@ void CCharacter::removeRoomAccesToPlayer(const NLMISC::CEntityId &id, bool kick)
 //--------------------------------------------------------------
 //	CCharacter::removePlayerFromFriendListByEntityId()
 //--------------------------------------------------------------
-void CCharacter::removePlayerFromFriendListByEntityId(const NLMISC::CEntityId &id)
+void CCharacter::removePlayerFromFriendListByEntityId(const NLMISC::CEntityId &id, bool mirror)
 {
 	if (id == NLMISC::CEntityId::Unknown)
 		return;
@@ -16632,7 +16650,7 @@ void CCharacter::removePlayerFromFriendListByEntityId(const NLMISC::CEntityId &i
 	{
 		if ( _FriendsList[i].EntityId.getShortId() == id.getShortId() )
 		{
-			removePlayerFromFriendListByIndex(i);
+			removePlayerFromFriendListByIndex(i, mirror);
 			break;
 		}
 	}
@@ -16831,7 +16849,7 @@ void CCharacter::contactListRefChangeFromCommand(const NLMISC::CEntityId &id, co
 		removedFromIgnoreListBy(id);
 		break;
 	case RemoveFriend:
-		removePlayerFromFriendListByEntityId(id);
+		removePlayerFromFriendListByEntityId(id, false);
 		break;
 	case RemoveIgnored:
 		removePlayerFromIgnoreListByEntityId(id);
@@ -17022,14 +17040,184 @@ void CCharacter::setContactOnlineStatus( const NLMISC::CEntityId &id, bool onlin
 //--------------------------------------------------------------
 //	CCharacter::clearFriendList()
 //--------------------------------------------------------------
-void CCharacter::clearFriendList()
+void CCharacter::clearFriendList(bool mirror)
 {
 	const uint size = (uint)_FriendsList.size();
 	for (uint i = 0 ; i < size ; ++i)
 	{
-		removePlayerFromFriendListByIndex(0);
+		removePlayerFromFriendListByIndex(0, mirror);
 	}
 } // clearFriendList //
+
+//--------------------------------------------------------------
+// Classic+ friend requests
+//--------------------------------------------------------------
+namespace
+{
+	/// a friend request waits for the answer of its target (memory only)
+	struct SFriendRequest
+	{
+		NLMISC::CEntityId	Asker;
+		NLMISC::TTime		Expire;
+	};
+	typedef std::map<NLMISC::CEntityId, SFriendRequest> TFriendRequests; // key: the target
+	TFriendRequests FriendRequests;
+
+	const NLMISC::TTime FriendRequestDuration = 5 * 60 * 1000;
+
+	// FRIEND_RESULT codes
+	enum { FriendResultSent = 0, FriendResultNotOnline, FriendResultDeclined, FriendResultAccepted, FriendResultBusy, FriendResultAlready };
+
+	void sendFriendMessage(const CEntityId &to, const char *msgName, bool withCode, uint8 code, const ucstring &name)
+	{
+		CMessage msgout( "IMPULSION_ID" );
+		CEntityId id = to;
+		msgout.serial( id );
+		CBitMemStream bms;
+		if ( ! GenericMsgManager.pushNameToStream( msgName, bms) )
+		{
+			nlwarning("<sendFriendMessage> Msg name %s not found", msgName);
+			return;
+		}
+		if (withCode)
+			bms.serial(code);
+		ucstring n = name;
+		bms.serial(n);
+		msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
+		CUnifiedNetwork::getInstance()->send( NLNET::TServiceId(to.getDynamicId()), msgout );
+	}
+}
+
+//--------------------------------------------------------------
+bool CCharacter::hasFriendShortId(const NLMISC::CEntityId &id) const
+{
+	for (uint i = 0; i < _FriendsList.size(); ++i)
+		if (_FriendsList[i].EntityId.getShortId() == id.getShortId())
+			return true;
+	return false;
+}
+
+//--------------------------------------------------------------
+bool CCharacter::isMutualFriendWith(const CCharacter *other) const
+{
+	return other != NULL && hasFriendShortId(other->_Id) && other->hasFriendShortId(_Id);
+}
+
+//--------------------------------------------------------------
+void CCharacter::dropFriendRequests()
+{
+	FriendRequests.erase(_Id);
+	for (TFriendRequests::iterator it = FriendRequests.begin(); it != FriendRequests.end(); )
+	{
+		if (it->second.Asker.getShortId() == _Id.getShortId())
+			FriendRequests.erase(it++);
+		else
+			++it;
+	}
+}
+
+//--------------------------------------------------------------
+void CCharacter::requestFriend(const NLMISC::CEntityId &id)
+{
+	// if player not found
+	if (id == CEntityId::Unknown)
+	{
+		PHRASE_UTILITIES::sendDynamicSystemMessage( _EntityRowId, "OPERATION_NOTEXIST");
+		return;
+	}
+	if (id.getShortId() == _Id.getShortId())
+		return;
+
+	// the two chars must not be from the same account (same rule as addPlayerToFriendList)
+	if (PlayerManager.getPlayerId(id) == PlayerManager.getPlayerId(_Id))
+		return;
+
+	const ucstring name = CEntityIdTranslator::getInstance()->getByEntity(id);
+
+	if (hasFriendShortId(id))
+	{
+		sendFriendMessage(_Id, "TEAM:FRIEND_RESULT", true, FriendResultAlready, name);
+		return;
+	}
+
+	// the target must be online and must not ignore the asker (not revealed)
+	CCharacter *target = PlayerManager.getChar(id);
+	if (target == NULL || !target->getEnterFlag() || target->hasInIgnoreList(_Id))
+	{
+		sendFriendMessage(_Id, "TEAM:FRIEND_RESULT", true, FriendResultNotOnline, name);
+		return;
+	}
+
+	// one pending request per target
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	TFriendRequests::iterator it = FriendRequests.find(target->_Id);
+	if (it != FriendRequests.end() && it->second.Expire > now && it->second.Asker.getShortId() != _Id.getShortId())
+	{
+		sendFriendMessage(_Id, "TEAM:FRIEND_RESULT", true, FriendResultBusy, name);
+		return;
+	}
+
+	SFriendRequest request;
+	request.Asker = _Id;
+	request.Expire = now + FriendRequestDuration;
+	FriendRequests[target->_Id] = request;
+
+	sendFriendMessage(target->_Id, "TEAM:FRIEND_REQUEST", false, 0, getName());
+	sendFriendMessage(_Id, "TEAM:FRIEND_RESULT", true, FriendResultSent, target->getName());
+}
+
+//--------------------------------------------------------------
+void CCharacter::answerFriendRequest(bool accept)
+{
+	TFriendRequests::iterator it = FriendRequests.find(_Id);
+	if (it == FriendRequests.end())
+		return;
+	const SFriendRequest request = it->second;
+	FriendRequests.erase(it);
+	if (request.Expire <= NLMISC::CTime::getLocalTime())
+		return;
+
+	CCharacter *asker = PlayerManager.getChar(request.Asker);
+	if (asker == NULL || !asker->getEnterFlag())
+		return;
+
+	if (!accept)
+	{
+		sendFriendMessage(asker->_Id, "TEAM:FRIEND_RESULT", true, FriendResultDeclined, getName());
+		return;
+	}
+
+	// both players get the other in their friends list
+	asker->addPlayerToFriendList(_Id);
+	addPlayerToFriendList(asker->_Id);
+	sendFriendMessage(asker->_Id, "TEAM:FRIEND_RESULT", true, FriendResultAccepted, getName());
+	sendFriendMessage(_Id, "TEAM:FRIEND_RESULT", true, FriendResultAccepted, asker->getName());
+
+	// show the region to each other
+	sendOnlineListRefreshWith(asker);
+}
+
+//--------------------------------------------------------------
+void CCharacter::removeOneSidedFriends()
+{
+	// friends are mutual: remove the entries the other character does not have
+	std::vector<CEntityId> ids;
+	for (uint i = 0; i < _FriendsList.size(); ++i)
+		ids.push_back(_FriendsList[i].EntityId);
+
+	for (uint i = 0; i < ids.size(); ++i)
+	{
+		const CEntityId &f = ids[i];
+		bool hasMe;
+		CCharacter *other = PlayerManager.getActiveChar(PlayerManager.getPlayerId(f));
+		if (other != NULL && other->getId().getShortId() == f.getShortId())
+			hasMe = other->hasFriendShortId(_Id);
+		else
+			hasMe = isFriendOf(f);
+		if (!hasMe)
+			removePlayerFromFriendListByEntityId(f, false);
+	}
+}
 
 //--------------------------------------------------------------
 //	CCharacter::clearIgnoreList()
@@ -17294,6 +17482,157 @@ void CCharacter::sendMapFogInit()
 	mapFogSend(true, NULL);
 }
 
+// the world position (mm) of the entrance of a building, the point outside its door, and the region it is in
+static bool getBuildingEntrance(const IBuildingPhysical *building, sint32 &x, sint32 &y, std::string &place)
+{
+	if (building == NULL)
+		return false;
+	const CTpSpawnZone *zone = CZoneManager::getInstance().getTpSpawnZone(building->getDefaultExitSpawn());
+	if (zone == NULL)
+		return false;
+	zone->getCenter(x, y);
+
+	// the region name id, localized by the client (like the online list)
+	place.clear();
+	// (the region stored in a spawn zone is only set for respawn points)
+	const CRegion *region = NULL;
+	const CPlace *stable = NULL;
+	std::vector<const CPlace *> places;
+	float gooDistance = 0.f;
+	CZoneManager::getInstance().getPlace(x, y, gooDistance, &stable, places, &region);
+	if (region != NULL)
+		place = region->getName();
+	return true;
+}
+
+void CCharacter::sendBuildingMarks()
+{
+	if (IsRingShard)
+		return;
+
+	std::vector<uint8> types; // 0 = apartment, 1 = guild hall
+	std::vector<sint32> xs;
+	std::vector<sint32> ys;
+	std::vector<std::string> places;
+
+	std::vector<CBuildingPhysicalPlayer *> apartments;
+	getRoomInterface().getBuildings(apartments);
+	for (size_t i = 0; i < apartments.size(); ++i)
+	{
+		sint32 x, y;
+		std::string place;
+		if (getBuildingEntrance(apartments[i], x, y, place))
+		{
+			types.push_back(0);
+			xs.push_back(x);
+			ys.push_back(y);
+			places.push_back(place);
+		}
+	}
+
+	if (getGuildId() != 0)
+	{
+		CGuild *guild = CGuildManager::getInstance()->getGuildFromId(getGuildId());
+		if (guild != NULL && guild->getBuilding() != CAIAliasTranslator::Invalid)
+		{
+			sint32 x, y;
+			std::string place;
+			if (getBuildingEntrance(CBuildingManager::getInstance()->getBuildingPhysicalsByAlias(guild->getBuilding()), x, y, place))
+			{
+				types.push_back(1);
+				xs.push_back(x);
+				ys.push_back(y);
+				places.push_back(place);
+			}
+		}
+	}
+
+	CMessage msgout( "IMPULSION_ID" );
+	CEntityId id = _Id;
+	msgout.serial( id );
+	CBitMemStream bms;
+	if ( ! GenericMsgManager.pushNameToStream( "MAP_MARKS:SET", bms) )
+	{
+		nlwarning("<CCharacter::sendBuildingMarks> Msg name MAP_MARKS:SET not found");
+		return;
+	}
+	bms.serialCont(types);
+	bms.serialCont(xs);
+	bms.serialCont(ys);
+	bms.serialCont(places);
+	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
+	CUnifiedNetwork::getInstance()->send( NLNET::TServiceId(_Id.getDynamicId()), msgout );
+}
+
+// Classic+ target weaknesses: percentage of damage a creature takes for each damage type, in DMGTYPE order
+// (slashing, piercing, blunt, rot, acid, cold, fire, poison, electricity, shockwave).
+// It follows what a hit really does: the magic resistance test (expected value of the success factor over the
+// 100 possible rolls, for a magic skill equal to the best magic skill of this character, at least MagicSkillStartValue;
+// 0 if the creature is immune), then the protection of the creature (the share of the damage it absorbs).
+// The cap in points of absorbed damage per hit (Max of the protection) is not part of it: it depends on the hit.
+void CCharacter::sendTargetWeaknesses(const CCreature *creature)
+{
+	if (creature == NULL)
+		return;
+	const CStaticCreatures *form = creature->getForm();
+	if (form == NULL)
+		return;
+
+	const std::vector<SProtection> &protections = form->getProtections();
+	CCreature *mutableCreature = const_cast<CCreature *>(creature);
+	const sint32 skill = std::max((sint32)MagicSkillStartValue.get(), getBestSkillValue(SKILLS::SM));
+
+	std::vector<uint8> values;
+	for (uint type = 0; type < DMGTYPE::NBTYPES; ++type)
+	{
+		const DMGTYPE::EDamageType dmgType = (DMGTYPE::EDamageType)type;
+
+		// the part of the damage that the protection of the creature lets through
+		float taken = 1.f;
+		if (type < protections.size())
+			taken = 1.f - std::min(1.f, std::max(0.f, protections[type].Factor));
+
+		// the part that the magic resistance test lets through (physical damage has no such test)
+		float resisted = 1.f;
+		if (dmgType != DMGTYPE::SLASHING && dmgType != DMGTYPE::PIERCING && dmgType != DMGTYPE::BLUNT)
+		{
+			const uint32 resistValue = mutableCreature->getMagicResistance(dmgType);
+			if (resistValue == CCreatureResists::ImmuneScore)
+			{
+				resisted = 0.f;
+			}
+			else
+			{
+				float sum = 0.f;
+				for (uint roll = 0; roll < 100; ++roll)
+				{
+					const float factor = CStaticSuccessTable::getSuccessFactor(SUCCESS_TABLE_TYPE::MagicResistDirect, skill - (sint32)resistValue, (uint8)roll);
+					sum += std::min(1.f, factor);
+				}
+				resisted = sum / 100.f;
+			}
+		}
+
+		const float percent = 100.f * taken * resisted;
+		values.push_back((uint8)std::min(100.f, std::max(0.f, percent + 0.5f)));
+	}
+
+	CMessage msgout("IMPULSION_ID");
+	CEntityId id = _Id;
+	msgout.serial(id);
+	CBitMemStream bms;
+	if (!GenericMsgManager.pushNameToStream("TARGET_WEAKNESS:SET", bms))
+	{
+		nlwarning("<CCharacter::sendTargetWeaknesses> Msg name TARGET_WEAKNESS:SET not found");
+		return;
+	}
+	uint32 targetUid = creature->getEntityRowId().getCompressedIndex();
+	bms.serial(targetUid);
+	bms.serialCont(values);
+	msgout.serialBufferWithSize((uint8 *)bms.buffer(), bms.length());
+	CUnifiedNetwork::getInstance()->send(NLNET::TServiceId(_Id.getDynamicId()), msgout);
+}
+
 void CCharacter::resetMapFog()
 {
 	_MapFog.clear();
@@ -17348,6 +17687,23 @@ void CCharacter::mapFogUpdate()
 }
 
 //--------------------------------------------------------------
+void CCharacter::sendOnlineListRefreshWith(CCharacter *other)
+{
+	if (IsRingShard || other == NULL || other == this)
+		return;
+	if (!_InOnlineList || !other->_InOnlineList || !getEnterFlag() || !other->getEnterFlag())
+		return;
+	// ONLINE_ADD is an upsert: the region appears or disappears
+	const bool mutual = isMutualFriendWith(other);
+	const ucstring myName = getName();
+	const ucstring otherName = other->getName();
+	const std::string myRegion = mutual ? getOnlineListRegion() : std::string();
+	const std::string otherRegion = mutual ? other->getOnlineListRegion() : std::string();
+	sendOnlineListMessage(other->getId(), "TEAM:ONLINE_ADD", NULL, &myName, NULL, &myRegion);
+	sendOnlineListMessage(_Id, "TEAM:ONLINE_ADD", NULL, &otherName, NULL, &otherRegion);
+}
+
+//--------------------------------------------------------------
 //	CCharacter::sendOnlineListAdd()
 //--------------------------------------------------------------
 void CCharacter::sendOnlineListAdd()
@@ -17355,6 +17711,7 @@ void CCharacter::sendOnlineListAdd()
 	// ONLINE_ADD is an upsert on the client: also used to refresh the region
 	const ucstring &myName = getName();
 	const std::string myRegion = getOnlineListRegion();
+	const std::string noRegion;
 	for (CPlayerManager::TMapPlayers::const_iterator it = PlayerManager.getPlayers().begin(); it != PlayerManager.getPlayers().end(); ++it)
 	{
 		if ((*it).second.Player == NULL)
@@ -17362,7 +17719,8 @@ void CCharacter::sendOnlineListAdd()
 		CCharacter *other = (*it).second.Player->getActiveCharacter();
 		if (other == NULL || other == this || !other->getEnterFlag())
 			continue;
-		sendOnlineListMessage(other->getId(), "TEAM:ONLINE_ADD", NULL, &myName, NULL, &myRegion);
+		// the region is only for the mutual friends
+		sendOnlineListMessage(other->getId(), "TEAM:ONLINE_ADD", NULL, &myName, NULL, isMutualFriendWith(other) ? &myRegion : &noRegion);
 	}
 }
 
@@ -17416,7 +17774,7 @@ void CCharacter::sendOnlineListInit()
 		if (other == NULL || other == this || !other->_InOnlineList)
 			continue;
 		names.push_back(other->getName());
-		regions.push_back(other->getOnlineListRegion());
+		regions.push_back(isMutualFriendWith(other) ? other->getOnlineListRegion() : std::string());
 	}
 	sendOnlineListMessage(_Id, "TEAM:ONLINE_INIT", &names, NULL, &regions);
 
@@ -17479,7 +17837,7 @@ void CCharacter::destroyCharacter()
 	// remove the character from its guild, if any
 	CGuildManager::getInstance()->characterDeleted( *this );
 
-	clearFriendList();
+	clearFriendList(false); // the players referencing this char are told below
 	clearIgnoreList();
 
 	// tell all players referencing this char he doesn't exist anymore
@@ -17632,6 +17990,9 @@ void CCharacter::onConnection()
 //--------------------------------------------------------------
 void CCharacter::onDisconnection(bool bCrashed)
 {
+	// Classic+: pending friend requests of this character are dropped
+	dropFriendRequests();
+
 	// indicate to the char that it's going offline
 	online(false);
 	// remove dyn chats before saving
@@ -20814,7 +21175,12 @@ bool CCharacter::setGuildId( uint32 guildId )
 			&& _GuildId != guildId)
 			IShardUnifierEvent::getInstance()->onUpdateCharGuild(_Id, guildId);
 
+		const bool guildChanged = (_GuildId != guildId);
 		_GuildId = guildId;
+
+		// Classic+: the guild hall mark of the map follows the guild
+		if (guildChanged && getEnterFlag())
+			sendBuildingMarks();
 
 #ifdef HAVE_MONGO
 		CMongo::update("users", toString("{'game.cid':%" NL_I64 "u}", _Id.getShortId()), toString("{$set:{'game.guildId':%d}}", guildId));

@@ -49,6 +49,9 @@ public:
 
 	static	std::string getContinentNameOf(const std::string &fileName);
 
+	/// All the continents of primitives.cfg that load the file (a file such as indoors_fyros is in several)
+	static	std::vector<std::string> getContinentNamesOf(const std::string &fileName);
+
 	static	void addPrimitive(std::vector<std::string>	&list, const	std::string &str);
 
 //	static const std::vector<std::string> &getAllPrimitives()
