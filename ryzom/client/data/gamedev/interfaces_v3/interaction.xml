@@ -659,10 +659,12 @@
         </group>
         <group type="menu" id="friend_list_menu_online_unblocked" extends="friend_list_menu">
                 <action id="remove" name="uimTell" handler="menu_tell_contact" params="" />
+                <action id="invite" name="uimAddToTeam" handler="online_list_invite" params="" />
                 <!-- <action id="block" name="uimBlock" handler="block_contact" params=""/> -->
         </group>
         <group type="menu" id="friend_list_menu_online_abroad_unblocked" extends="friend_list_menu">
                 <action id="remove" name="uimTell" handler="menu_tell_contact" params="" />
+                <action id="invite" name="uimAddToTeam" handler="online_list_invite" params="" />
                 <!-- <action id="block" name="uimBlock" handler="block_contact" params=""/> -->
         </group>
         <group type="menu" id="friend_list_menu_offline_blocked" extends="friend_list_menu">
@@ -670,10 +672,12 @@
         </group>
         <group type="menu" id="friend_list_menu_online_blocked" extends="friend_list_menu">
                 <action id="remove" name="uimTell" handler="tell_contact" params="" />
+                <action id="invite" name="uimAddToTeam" handler="online_list_invite" params="" />
                 <!-- <action id="block" name="uimUnBlock" handler="block_contact" params=""/> -->
         </group>
         <group type="menu" id="friend_list_menu_online_abroad_blocked" extends="friend_list_menu">
                 <action id="remove" name="uimTell" handler="tell_contact" params="" />
+                <action id="invite" name="uimAddToTeam" handler="online_list_invite" params="" />
                 <!-- <action id="block" name="uimUnBlock" handler="block_contact" params=""/> -->
         </group>
         <group type="menu" id="ignore_list_menu" extends="base_menu_with_color">
@@ -684,7 +688,7 @@
         <!-- menu of a player of the online list -->
         <group type="menu" id="online_list_menu" extends="base_menu_with_color">
                 <action id="tell" name="uimTell" handler="menu_tell_contact" params="" />
-                <action id="invite" name="uimInvite" handler="online_list_invite" params="" />
+                <action id="invite" name="uimAddToTeam" handler="online_list_invite" params="" />
                 <action id="add_friend" name="uimGcmAddToFriendList" handler="online_list_add_friend" params="" />
                 <separator />
         </group>
