@@ -3565,7 +3565,7 @@ void CCharacter::setTarget( const CEntityId &targetId, bool sendMessage )
 		if( creature )
 		{
 			// Classic+: the weaknesses of the target, for the target weaknesses window
-			//sendTargetWeaknesses(creature); // not released yet
+			sendTargetWeaknesses(creature);
 
 			const CStaticCreatures * form = creature->getForm();
 			if( form )

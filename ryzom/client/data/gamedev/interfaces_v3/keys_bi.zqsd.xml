@@ -267,6 +267,7 @@
  <!--  Communication 
   --> 
 	<key name="N/A" action="show_hide" params="target" />
+	<key name="N/A" action="show_hide" params="target_weakness" />
 	<key name="KeyF" action="show_hide" params="contact_list" />
 	<key name="N/A" action="show_hide" params="team_list" />
 	<key name="N/A" action="show_hide" params="main_chat" />

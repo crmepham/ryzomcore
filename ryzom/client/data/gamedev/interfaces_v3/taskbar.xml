@@ -1015,7 +1015,10 @@
 		<instance template="win_button" id="target"		color="UI:SAVE:WIN:COLORS:PLA" text="uimwTarget" posparent="journal" posref="BL TL" x="0" y="-4"
 			pushflag="UI:VARIABLES:ISACTIVE:TARGET" 	win_name="target" />
 
-		<instance template="win_button" id="jauge"		color="UI:SAVE:WIN:COLORS:PLA" text="uimwBars" posparent="target" posref="BL TL" x="0" y="-4"
+		<instance template="win_button" id="target_weakness"	color="UI:SAVE:WIN:COLORS:PLA" text="uiTargetWeakness" posparent="target" posref="BL TL" x="0" y="-4"
+			pushflag="UI:VARIABLES:ISACTIVE:TARGET_WEAKNESS" 	win_name="target_weakness" />
+
+		<instance template="win_button" id="jauge"		color="UI:SAVE:WIN:COLORS:PLA" text="uimwBars" posparent="target_weakness" posref="BL TL" x="0" y="-4"
 			pushflag="UI:VARIABLES:ISACTIVE:PLAYER"		win_name="player" />
 			
 		<instance template="win_button" id="bonus_malus"		color="UI:SAVE:WIN:COLORS:PLA" text="uimwBonusMalus" posparent="jauge" posref="BL TL" x="0" y="-4"
@@ -1222,6 +1225,7 @@
 	<param value="status:caracs|info_player_skills" />
 	<param value="status:journal|info_player_journal" />
 	<param value="status:target|target" />
+	<param value="status:target_weakness|target_weakness" />
 	<param value="status:jauge|player" />
 	<param value="status:bonus_malus|bonus_malus" />
 	<param value="status:skill_tracker|skill_tracker" />
