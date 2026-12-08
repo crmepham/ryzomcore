@@ -247,6 +247,7 @@ AdminCommandsInit[] =
 		"memorizePhrase",					true,
 		"resetPowerFlags",					true,
 		"setSkillsToMaxValue",				true,
+		"setSkillValue",					true,
 		"displayForageRM",					true,
 		"setItemSapLoad",					true,
 		"showFBT",							true,
@@ -2698,6 +2699,24 @@ NLMISC_COMMAND(setSkillsToMaxValue, "Set skills character to max value of each s
 		c->setSkillsToMaxValue();
 	log.displayNL ("You set skills of player %s to max value of each skill", eid.toString().c_str());
 
+	return true;
+}
+
+NLMISC_COMMAND(setSkillValue, "Classic+ dev: set one skill of a player to a level (up or down)","<eid> <skill> <level>")
+{
+	if (args.size () != 3) return false;
+	GET_CHARACTER
+
+	SKILLS::ESkills skill = SKILLS::toSkill(args[1]);
+	if (skill == SKILLS::unknown)
+	{
+		log.displayNL("Unknown skill '%s'", args[1].c_str());
+		return true;
+	}
+	sint32 value;
+	NLMISC::fromString(args[2], value);
+	c->setSkillValue(skill, value);
+	log.displayNL("Skill %s of player %s set to %d", SKILLS::toString(skill).c_str(), eid.toString().c_str(), value);
 	return true;
 }
 

@@ -924,6 +924,9 @@ public:
 	// Set skill tree of character to specified value
 	void setSkillsToValue(const sint32& value);
 
+	// Classic+ dev: set one skill to a value (up or down)
+	void setSkillValue(SKILLS::ESkills skill, sint32 value);
+
 	// for respawn management, need to modify _TimeDeath in cbTpAcknownledge callback
 	NLMISC::TGameTime& getTimeOfDeath();
 	void setTimeOfDeath( NLMISC::TGameTime t);
@@ -1643,7 +1646,7 @@ public:
 	void forgetPhrase(uint8 memSet, uint8 i);
 
 	/// learn a new phrase
-	void learnPhrase(const std::vector<NLMISC::CSheetId> &bricks, uint16 phraseId, const ucstring &name);
+	void learnPhrase(const std::vector<NLMISC::CSheetId> &bricks, uint16 phraseId, const ucstring &name, const NLMISC::CSheetId &iconBrick = NLMISC::CSheetId::Unknown);
 
 	/// delete a known phrase
 	void deleteKnownPhrase(uint16 phraseId);

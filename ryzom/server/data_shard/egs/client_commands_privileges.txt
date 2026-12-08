@@ -100,6 +100,7 @@ setPvPTag													// Set player character PvP tag to true or false
 setFamePlayer				:DEV:SGM:GM:EM:					// Set the fame value of a player in the given faction: <faction> <fame>
 resetPVPTimers				:DEV:SGM:GM:EM:					// Reset the pvp timers of a player: <player name>
 setSkillsToMaxValue			:DEV:SGM:GM:EM:					// Set player skills to max value
+setSkillValue				:DEV:							// Classic+ dev: set one skill to a level, up or down: <skill> <level>
 showCSR						:DEV:SGM:GM:VG:SG:G:EM:EG:		// Show CSR title if the player is a CSR
 showFBT						:DEV:SGM:GM:EM:					// Show Focus Beta Tester title if the player is a FBT
 startEvent					:DEV:SGM:GM:EM:					// Start an event with the given name: <event name>

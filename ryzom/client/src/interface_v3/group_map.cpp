@@ -1121,6 +1121,10 @@ void CGroupMap::updateBuildingMarks()
 			const CMapBuildingMark &mark = MapBuildingMarks[i];
 			const bool guildHall = (mark.Type == 1);
 			CLandMarkButton *lmb = createLandMarkButton(guildHall ? _GuildHallLMOptions : _ApartmentLMOptions);
+			// the building icons are 32x32: shown at half size
+			lmb->setScale(true);
+			lmb->setW(16);
+			lmb->setH(16);
 			lmb->setParent(this);
 			addCtrl(lmb);
 			std::string tooltip = CI18N::get(guildHall ? "uiMapGuildHall" : "uiMapApartment");

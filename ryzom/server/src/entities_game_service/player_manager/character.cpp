@@ -7758,6 +7758,26 @@ void CCharacter::setSkillsToValue(const sint32& value)
 }
 
 //-----------------------------------------------
+// Classic+ dev: set one skill to a value, up or down
+//-----------------------------------------------
+void CCharacter::setSkillValue(SKILLS::ESkills skill, sint32 value)
+{
+	if ((uint)skill >= SKILLS::NUM_SKILLS)
+		return;
+	CSheetId sheet("skills.skill_tree");
+	const CStaticSkillsTree * SkillsTree = CSheets::getSkillsTreeForm( sheet );
+	nlassert( SkillsTree );
+	SSkill &s = _Skills._Skills[ skill ];
+	s.Base = max( (sint32)0, min( value, (sint32)SkillsTree->SkillsTree[ skill ].MaxSkillValue ) );
+	s.Current = s.Base + s.Modifier;
+	s.MaxLvlReached = s.Base;
+	CBankAccessor_PLR::getCHARACTER_INFO().getSKILLS().getArray(skill).setBaseSKILL(_PropertyDatabase, checkedCast<uint16>(s.Base) );
+	CBankAccessor_PLR::getCHARACTER_INFO().getSKILLS().getArray(skill).setSKILL(_PropertyDatabase, checkedCast<uint16>(max((sint32)0, s.Current)) );
+	CBankAccessor_PLR::getCHARACTER_INFO().getSKILLS().getArray(skill).setPROGRESS_BAR(_PropertyDatabase, 0 );
+	s.Xp = 0;
+}
+
+//-----------------------------------------------
 // CCharacter::sendDynamicSystemMessage
 //-----------------------------------------------
 void CCharacter::sendDynamicSystemMessage(const TDataSetRow &playerRowId, const std::string &msgName, const TVectorParamCheck & params )
@@ -14661,7 +14681,7 @@ void CCharacter::sendPhrasesToClient()
 //-----------------------------------------------
 // learnPhrase
 //-----------------------------------------------
-void CCharacter::learnPhrase(const vector<CSheetId> &bricks, uint16 phraseId, const ucstring &name)
+void CCharacter::learnPhrase(const vector<CSheetId> &bricks, uint16 phraseId, const ucstring &name, const CSheetId &iconBrick)
 {
 	// the bricks of the phrase, without the empty places
 	vector<CSheetId> phraseBricks;
@@ -14684,6 +14704,20 @@ void CCharacter::learnPhrase(const vector<CSheetId> &bricks, uint16 phraseId, co
 	_KnownPhrases[phraseId].clear();
 	_KnownPhrases[phraseId].PhraseDesc.Bricks = phraseBricks;
 	_KnownPhrases[phraseId].PhraseDesc.Name = name;
+
+	// The icon chosen by the player: a brick the character knows, of the same type as the root brick of the phrase
+	_KnownPhrases[phraseId].PhraseDesc.IconBrick = CSheetId::Unknown;
+	if (iconBrick != CSheetId::Unknown && !phraseBricks.empty() && _KnownBricks.find(iconBrick) != _KnownBricks.end())
+	{
+		const CStaticBrick *rootForm = CSheets::getSBrickForm(phraseBricks[0]);
+		const CStaticBrick *iconForm = CSheets::getSBrickForm(iconBrick);
+		if (rootForm && iconForm && BRICK_FAMILIES::brickType(rootForm->Family) != BRICK_TYPE::UNKNOWN
+			&& BRICK_FAMILIES::brickType(rootForm->Family) == BRICK_FAMILIES::brickType(iconForm->Family))
+			_KnownPhrases[phraseId].PhraseDesc.IconBrick = iconBrick;
+		else
+			nlwarning("Player %s sent PHRASE:LEARN for phrase %u with the icon brick %s, not of the type of the phrase, ignored",
+				_Id.toString().c_str(), (uint)phraseId, iconBrick.toString().c_str());
+	}
 } // learnPhrase //
 
 //-----------------------------------------------
