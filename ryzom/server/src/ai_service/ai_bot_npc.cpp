@@ -644,6 +644,10 @@ bool CBotNpc::finalizeSpawnNpc()
 	getSpawn()->setCurrentChatProfile(_ChatProfile);
 	getSpawn()->sendInfoToEGS();
 	
+	// a bot with a posture (builder tool) sits or rests from its spawn; nothing in its profile stands it up (see CSpawnBotNpc::update for the Ring)
+	if (_SpawnMode != MBEHAV::NORMAL)
+		getSpawn()->setMode(_SpawnMode);
+	
 	if (_useVisualProperties)	// use VisualPropertyA, B, C
 	{
 		sendVisualProperties();
@@ -759,6 +763,7 @@ void CBotNpc::equipmentInit()
 {
 	_Sheet->reset();
 	_Hat = false;
+	_SpawnMode = MBEHAV::NORMAL;
 	_useVisualProperties = false;	// default is to use alternate VPA
 	_VisualPropertyA = 0;
 	_VisualPropertyB = 0;
@@ -857,6 +862,15 @@ void CBotNpc::equipmentAdd(std::string const& input)
 			_LootList.push_back(NLMISC::CSheetId(tail));
         }
  	}
+	else if (NLMISC::nlstricmp(keyword,"MODE")==0)
+	{
+		// the posture of a static bot (SIT, REST: the idle postures the humanoid animation sets have; NORMAL is standing)
+		MBEHAV::EMode const mode = MBEHAV::stringToMode(NLMISC::toUpperAscii(tail));
+		if (mode == MBEHAV::NORMAL || mode == MBEHAV::SIT || mode == MBEHAV::REST)
+			_SpawnMode = mode;
+		else
+			nlwarning("Bot '%s'%s: unsupported equipment mode '%s' (NORMAL, SIT or REST)", getAliasFullName().c_str(), getAliasString().c_str(), tail.c_str());
+	}
 	else if (NLMISC::nlstricmp(keyword,"FAUNA_BOT_USE_BOTNAME")==0)
 	{
 		_FaunaBotUseBotName = true;

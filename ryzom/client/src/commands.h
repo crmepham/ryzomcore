@@ -24,6 +24,7 @@
 #define CL_COMMANDS_H
 
 #include "nel/misc/types_nl.h"
+#include <string>
 
 
 /// Function to release all things allocated for commands.
@@ -33,6 +34,8 @@ void releaseCommands();
 bool builderToolClick(bool rightClick);
 /// Dev builder tool: Escape cancels an armed placement
 void builderToolUpdate();
+bool builderToolDrag(bool pushed, bool down, bool released);
+void builderToolSetBot(const std::string &alias, const std::string &name, double x, double y, double z, double heading);
 
 /**
   * User command class. This NeL command is binded to an action handler with the commands.xml file.

@@ -96,6 +96,11 @@
 #include "guild_manager.h"
 #include "../client_cfg.h"
 #include "../sheet_manager.h"
+#include "../hair_set.h"
+#include "character_3d.h"
+#include "../client_sheets/item_sheet.h"
+#include "../client_sheets/character_sheet.h"
+#include "../commands.h"
 #include "nel/gui/lua_object.h"
 #include "game_share/emote_list_parser.h"
 #include "game_share/pvp_clan.h"
@@ -512,6 +517,15 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 	ls.registerFunc("isInRingMode", isInRingMode);
 	ls.registerFunc("getUserRace",  getUserRace);
 	ls.registerFunc("getSheet2idx",  getSheet2idx);
+	ls.registerFunc("builderLookItems",  builderLookItems);
+	ls.registerFunc("builderLookPack",  builderLookPack);
+	ls.registerFunc("builderLookUnpack",  builderLookUnpack);
+	ls.registerFunc("builderLookFromSheet",  builderLookFromSheet);
+	ls.registerFunc("builderLooksLoad",  builderLooksLoad);
+	ls.registerFunc("builderLooksSave",  builderLooksSave);
+	ls.registerFunc("builderDragBot",  builderDragBot);
+	ls.registerFunc("builderItemList",  builderItemList);
+	ls.registerFunc("builderItemInfo",  builderItemInfo);
 	ls.registerFunc("getTargetSlot",  getTargetSlot);
 	ls.registerFunc("getSlotDataSetId",  getSlotDataSetId);
 	ls.registerFunc("addShape",  addShape);
@@ -1664,6 +1678,470 @@ int CLuaIHMRyzom::getSheet2idx(CLuaState &ls)
 		return 0;
 
 	return 1;
+}
+
+// ***************************************************************************
+// Dev builder tool, Look tab (builder.xml / builder.lua).
+// builderLookItems(kind, people, male): the items that can be worn in a visual slot, as lines "<index>TAB<sheet name>TAB<sheet id>"
+//   (index = the model number of the visual property, sheet id = what an item icon control shows).
+//   kind: hair hat chest arms hands legs feet right left ; people 0..3 (fyros matis tryker zorai) ; male 1 or 0.
+// builderLookPack(branch): the decimal visual properties A, B and C of the character3d database branch (exact 64 bit values as strings)
+// builderLookUnpack(branch, a, b, c, people): the other way round, writes the branch
+static bool builderLookSlot(const std::string &kind, SLOTTYPE::EVisualSlot &slot)
+{
+	if (kind == "hair" || kind == "hat") slot = SLOTTYPE::HEAD_SLOT;
+	else if (kind == "chest") slot = SLOTTYPE::CHEST_SLOT;
+	else if (kind == "arms") slot = SLOTTYPE::ARMS_SLOT;
+	else if (kind == "hands") slot = SLOTTYPE::HANDS_SLOT;
+	else if (kind == "legs") slot = SLOTTYPE::LEGS_SLOT;
+	else if (kind == "feet") slot = SLOTTYPE::FEET_SLOT;
+	else if (kind == "right") slot = SLOTTYPE::RIGHT_HAND_SLOT;
+	else if (kind == "left") slot = SLOTTYPE::LEFT_HAND_SLOT;
+	else return false;
+	return true;
+}
+
+static void builderLookAddItem(std::string &out, SLOTTYPE::EVisualSlot slot, uint index, bool male, bool hairOnly, bool noHair)
+{
+	CItemSheet *item = SheetMngr.getItem(slot, index);
+	if (item == nullptr)
+		return;
+	const std::string shape = male ? item->getShape() : item->getShapeFemale();
+	if (shape.empty())
+		return;
+	// the hair are items of the head slot with "cheveux" in their shape
+	const bool isHair = NLMISC::toLowerAscii(shape).find("cheveux") != std::string::npos;
+	if ((hairOnly && !isHair) || (noHair && isHair))
+		return;
+	out += NLMISC::toString("%u\t%s\t%u\n", index, item->Id.toString().c_str(), (uint)item->Id.asInt());
+}
+
+int CLuaIHMRyzom::builderLookItems(CLuaState &ls)
+{
+	const char *funcName = "builderLookItems";
+	CLuaIHM::checkArgCount(ls, funcName, 3);
+	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TSTRING);
+	CLuaIHM::checkArgType(ls, funcName, 2, LUA_TNUMBER);
+	CLuaIHM::checkArgType(ls, funcName, 3, LUA_TNUMBER);
+
+	const std::string kind = ls.toString(1);
+	const sint people = (sint)ls.toInteger(2);
+	const bool male = ls.toInteger(3) != 0;
+
+	std::string out;
+	SLOTTYPE::EVisualSlot slot;
+	if (builderLookSlot(kind, slot))
+	{
+		if (kind == "hair")
+		{
+			// the hair of the race (index 0, the default item, is not one of them)
+			if (people >= 0 && people < 4)
+			{
+				const EGSPD::CPeople::TPeople p = (EGSPD::CPeople::TPeople)people;
+				const uint num = HairSet.getNumHairItem(p);
+				for (uint k = 0; k < num; ++k)
+				{
+					const sint id = HairSet.getHairItemId(p, k);
+					if (id > 0)
+						builderLookAddItem(out, slot, (uint)id, male, true, false);
+				}
+			}
+		}
+		else
+		{
+			const uint num = SheetMngr.getNumItem(slot);
+			for (uint i = 1; i < num; ++i)
+				builderLookAddItem(out, slot, i, male, false, kind == "hat");
+		}
+	}
+	ls.push(out);
+	return 1;
+}
+
+int CLuaIHMRyzom::builderLookPack(CLuaState &ls)
+{
+	const char *funcName = "builderLookPack";
+	CLuaIHM::checkArgCount(ls, funcName, 1);
+	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TSTRING);
+
+	CCharacterSummary cs;
+	SCharacter3DSetup::setupCharacterSummaryFromDB(cs, std::string(ls.toString(1)));
+	ls.push(NLMISC::toString("%" NL_I64 "u", (uint64)cs.VisualPropA.PropertyA));
+	ls.push(NLMISC::toString("%" NL_I64 "u", (uint64)cs.VisualPropB.PropertyB));
+	ls.push(NLMISC::toString("%" NL_I64 "u", (uint64)cs.VisualPropC.PropertyC));
+	return 3;
+}
+
+int CLuaIHMRyzom::builderLookUnpack(CLuaState &ls)
+{
+	const char *funcName = "builderLookUnpack";
+	CLuaIHM::checkArgCount(ls, funcName, 5);
+	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TSTRING);
+	CLuaIHM::checkArgType(ls, funcName, 2, LUA_TSTRING);
+	CLuaIHM::checkArgType(ls, funcName, 3, LUA_TSTRING);
+	CLuaIHM::checkArgType(ls, funcName, 4, LUA_TSTRING);
+	CLuaIHM::checkArgType(ls, funcName, 5, LUA_TNUMBER);
+
+	CCharacterSummary cs;
+	cs.VisualPropA.PropertyA = (uint64)strtoull(ls.toString(2), nullptr, 10);
+	cs.VisualPropB.PropertyB = (uint64)strtoull(ls.toString(3), nullptr, 10);
+	cs.VisualPropC.PropertyC = (uint64)strtoull(ls.toString(4), nullptr, 10);
+	cs.People = (EGSPD::CPeople::TPeople)ls.toInteger(5);
+	SCharacter3DSetup::setupDBFromCharacterSummary(std::string(ls.toString(1)), cs);
+	return 0;
+}
+
+// builderLookFromSheet(sheet): the look of a client creature sheet (name with or without .creature), as the visual properties:
+//   returns people, male (1 / 0), vpa, vpb, vpc (decimal strings, what builderLookUnpack takes), note ; or nil if the sheet is not a creature
+//   sheet. The worn items of the sheet are mapped to the visual slot models (SheetMngr.getVSIndex); an equipment that is a shape and not
+//   an item has no model and is left out (the note lists them). Hair: the first hair of the sheet with its hair colour. Face and body
+//   are the defaults of the Look tab (the real NPC picks its clothes and hair from the server seed, so this is the sheet's own look).
+static void builderLookSheetEquip(const CCharacterSheet::CEquipment &eq, SLOTTYPE::EVisualSlot slot, const char *label, std::string &note, sint &model, sint &color)
+{
+	model = 0;
+	color = 0;
+	const std::string item = eq.getItem();
+	if (item.empty())
+		return;
+	const std::string ext = NLMISC::CFile::getExtension(item);
+	if (ext != "item" && ext != "sitem")
+	{
+		note += std::string(" ") + label;
+		return;
+	}
+	const sint idx = SheetMngr.getVSIndex(item, slot);
+	if (idx < 0)
+	{
+		note += std::string(" ") + label;
+		return;
+	}
+	model = idx;
+	color = eq.Color;
+	if (color < 0)
+	{
+		CSheetId id;
+		CItemSheet *is = id.buildSheetId(item) ? dynamic_cast<CItemSheet *>(SheetMngr.get(id)) : nullptr;
+		color = (is != nullptr && is->Color > 0) ? is->Color : 0;
+	}
+}
+
+int CLuaIHMRyzom::builderLookFromSheet(CLuaState &ls)
+{
+	const char *funcName = "builderLookFromSheet";
+	CLuaIHM::checkArgCount(ls, funcName, 1);
+	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TSTRING);
+
+	std::string name = NLMISC::toLowerAscii(std::string(ls.toString(1)));
+	if (NLMISC::CFile::getExtension(name).empty())
+		name += ".creature";
+	CSheetId id;
+	if (!id.buildSheetId(name))
+		return 0;
+	const CCharacterSheet *sheet = dynamic_cast<const CCharacterSheet *>(SheetMngr.get(id));
+	if (sheet == nullptr)
+		return 0;
+
+	CCharacterSummary cs;
+	cs.VisualPropA.PropertyA = 0;
+	cs.VisualPropB.PropertyB = 0;
+	cs.VisualPropC.PropertyC = 0;
+	cs.People = sheet->Race;
+	const bool male = sheet->Gender != GSGENDER::female;
+	cs.VisualPropA.PropertySubData.Sex = male ? 0 : 1;
+
+	std::string note;
+	sint model, color;
+	builderLookSheetEquip(sheet->Body, SLOTTYPE::CHEST_SLOT, "body", note, model, color);
+	cs.VisualPropA.PropertySubData.JacketModel = model;
+	cs.VisualPropA.PropertySubData.JacketColor = color & 7;
+	builderLookSheetEquip(sheet->Legs, SLOTTYPE::LEGS_SLOT, "legs", note, model, color);
+	cs.VisualPropA.PropertySubData.TrouserModel = model;
+	cs.VisualPropA.PropertySubData.TrouserColor = color & 7;
+	builderLookSheetEquip(sheet->Arms, SLOTTYPE::ARMS_SLOT, "arms", note, model, color);
+	cs.VisualPropA.PropertySubData.ArmModel = model;
+	cs.VisualPropA.PropertySubData.ArmColor = color & 7;
+	builderLookSheetEquip(sheet->ObjectInRightHand, SLOTTYPE::RIGHT_HAND_SLOT, "right hand", note, model, color);
+	cs.VisualPropA.PropertySubData.WeaponRightHand = model;
+	builderLookSheetEquip(sheet->ObjectInLeftHand, SLOTTYPE::LEFT_HAND_SLOT, "left hand", note, model, color);
+	cs.VisualPropA.PropertySubData.WeaponLeftHand = model;
+	builderLookSheetEquip(sheet->Hands, SLOTTYPE::HANDS_SLOT, "hands", note, model, color);
+	cs.VisualPropB.PropertySubData.HandsModel = model;
+	cs.VisualPropB.PropertySubData.HandsColor = color & 7;
+	builderLookSheetEquip(sheet->Feet, SLOTTYPE::FEET_SLOT, "feet", note, model, color);
+	cs.VisualPropB.PropertySubData.FeetModel = model;
+	cs.VisualPropB.PropertySubData.FeetColor = color & 7;
+
+	// the head: the helm if any, else the first hair of the sheet in its hair colour
+	if (!sheet->Head.getItem().empty())
+	{
+		builderLookSheetEquip(sheet->Head, SLOTTYPE::HEAD_SLOT, "head", note, model, color);
+		cs.VisualPropA.PropertySubData.HatModel = model;
+		cs.VisualPropA.PropertySubData.HatColor = color & 7;
+	}
+	else if (!sheet->HairItemList.empty())
+	{
+		builderLookSheetEquip(sheet->HairItemList[0], SLOTTYPE::HEAD_SLOT, "hair", note, model, color);
+		cs.VisualPropA.PropertySubData.HatModel = model;
+		const sint nbHair = SheetMngr.nbHairColor();
+		cs.VisualPropA.PropertySubData.HatColor = (sheet->HairColor >= 0 && sheet->HairColor < nbHair) ? sheet->HairColor : 0;
+	}
+
+	// face and body: the defaults of the Look tab (middle sizes), the eyes colour of the sheet
+	cs.VisualPropB.PropertySubData.Name = 0;
+	cs.VisualPropC.PropertySubData.MorphTarget1 = 4;
+	cs.VisualPropC.PropertySubData.MorphTarget2 = 4;
+	cs.VisualPropC.PropertySubData.MorphTarget3 = 4;
+	cs.VisualPropC.PropertySubData.MorphTarget4 = 4;
+	cs.VisualPropC.PropertySubData.MorphTarget5 = 4;
+	cs.VisualPropC.PropertySubData.MorphTarget6 = 4;
+	cs.VisualPropC.PropertySubData.MorphTarget7 = 4;
+	cs.VisualPropC.PropertySubData.MorphTarget8 = 4;
+	cs.VisualPropC.PropertySubData.EyesColor = (sheet->EyesColor >= 0 && sheet->EyesColor < SheetMngr.nbEyesColor()) ? sheet->EyesColor : 0;
+	cs.VisualPropC.PropertySubData.Tattoo = 0;
+	cs.VisualPropC.PropertySubData.CharacterHeight = 7;
+	cs.VisualPropC.PropertySubData.TorsoWidth = 7;
+	cs.VisualPropC.PropertySubData.ArmsWidth = 7;
+	cs.VisualPropC.PropertySubData.LegsWidth = 7;
+	cs.VisualPropC.PropertySubData.BreastSize = 7;
+
+	ls.push((double)(sint)sheet->Race);
+	ls.push((double)(male ? 1 : 0));
+	ls.push(NLMISC::toString("%" NL_I64 "u", (uint64)cs.VisualPropA.PropertyA));
+	ls.push(NLMISC::toString("%" NL_I64 "u", (uint64)cs.VisualPropB.PropertyB));
+	ls.push(NLMISC::toString("%" NL_I64 "u", (uint64)cs.VisualPropC.PropertyC));
+	ls.push(note);
+	return 6;
+}
+
+// builderLooksLoad(): the text of the saved looks file of the Builder (save/builder_looks.txt of the client), "" if there is none.
+// builderLooksSave(text): writes the whole file (to a .tmp file first, then moved over the file); returns true if it worked.
+// The format (one look per line, TAB separated) is the business of builder.lua.
+static const char *BuilderLooksFile = "save/builder_looks.txt";
+
+int CLuaIHMRyzom::builderLooksLoad(CLuaState &ls)
+{
+	CLuaIHM::checkArgCount(ls, "builderLooksLoad", 0);
+	std::string text;
+	if (CFile::fileExists(BuilderLooksFile))
+	{
+		try
+		{
+			const uint32 size = CFile::getFileSize(BuilderLooksFile);
+			text.resize(size);
+			NLMISC::CIFile f;
+			if (f.open(BuilderLooksFile))
+			{
+				if (size > 0)
+					f.serialBuffer((uint8 *)&text[0], size);
+			}
+			else
+				text.clear();
+		}
+		catch (const NLMISC::EStream &e)
+		{
+			nlwarning("builderLooksLoad: %s", e.what());
+			text.clear();
+		}
+	}
+	ls.push(text);
+	return 1;
+}
+
+int CLuaIHMRyzom::builderLooksSave(CLuaState &ls)
+{
+	const char *funcName = "builderLooksSave";
+	CLuaIHM::checkArgCount(ls, funcName, 1);
+	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TSTRING);
+	const std::string text = ls.toString(1);
+	const std::string tmp = std::string(BuilderLooksFile) + ".tmp";
+	bool ok = false;
+	try
+	{
+		if (!CFile::isExists("save"))
+			CFile::createDirectory("save");
+		NLMISC::COFile f;
+		if (f.open(tmp))
+		{
+			if (!text.empty())
+				f.serialBuffer((uint8 *)text.data(), (uint)text.size());
+			f.close();
+			ok = CFile::replaceFile(BuilderLooksFile, tmp);
+		}
+	}
+	catch (const NLMISC::EStream &e)
+	{
+		nlwarning("builderLooksSave: %s", e.what());
+		ok = false;
+	}
+	ls.push(ok);
+	return 1;
+}
+
+// builderDragBot(alias, name, x, y, z, heading): tells the client which bot is selected in the Builder window (alias "" for none),
+// so that a left drag on it in the world rotates / moves it (builderToolDrag in commands.cpp)
+int CLuaIHMRyzom::builderDragBot(CLuaState &ls)
+{
+	const char *funcName = "builderDragBot";
+	CLuaIHM::checkArgCount(ls, funcName, 6);
+	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TSTRING);
+	CLuaIHM::checkArgType(ls, funcName, 2, LUA_TSTRING);
+	CLuaIHM::checkArgType(ls, funcName, 3, LUA_TNUMBER);
+	CLuaIHM::checkArgType(ls, funcName, 4, LUA_TNUMBER);
+	CLuaIHM::checkArgType(ls, funcName, 5, LUA_TNUMBER);
+	CLuaIHM::checkArgType(ls, funcName, 6, LUA_TNUMBER);
+	builderToolSetBot(ls.toString(1), ls.toString(2), ls.toNumber(3), ls.toNumber(4), ls.toNumber(5), ls.toNumber(6));
+	return 0;
+}
+
+// ***************************************************************************
+// Dev builder tool, Items tab (builder.xml / builder.lua).
+// builderItemList(filter, category, max): the item sheets of the sheet manager whose sheet name or localized name contains
+//   the filter (case-insensitive for ASCII letters, "" matches all) and that belong to the category (all armour weapons materials
+//   tools jewels consumables other). Returns the lines "<sheet name with .sitem>TAB<localized name>TAB<sheet id>TAB<category>"
+//   (at most max, sorted by name) and the number of matching items.
+// builderItemInfo(sheet): how to show an item: the worn slot kind (hat chest arms hands legs feet right left, or "" if it is not
+//   worn / held), the model index of that slot, the shape name for a male and for a female
+static std::string builderItemCategory(ITEMFAMILY::EItemFamily family)
+{
+	switch (family)
+	{
+	case ITEMFAMILY::ARMOR:
+	case ITEMFAMILY::COSMETIC:
+		return "armour";
+	case ITEMFAMILY::MELEE_WEAPON:
+	case ITEMFAMILY::RANGE_WEAPON:
+	case ITEMFAMILY::AMMO:
+	case ITEMFAMILY::SHIELD:
+		return "weapons";
+	case ITEMFAMILY::RAW_MATERIAL:
+		return "materials";
+	case ITEMFAMILY::CRAFTING_TOOL:
+	case ITEMFAMILY::HARVEST_TOOL:
+	case ITEMFAMILY::TAMING_TOOL:
+	case ITEMFAMILY::TRAINING_TOOL:
+		return "tools";
+	case ITEMFAMILY::JEWELRY:
+		return "jewels";
+	case ITEMFAMILY::FOOD:
+	case ITEMFAMILY::CONSUMABLE:
+	case ITEMFAMILY::CRYSTALLIZED_SPELL:
+	case ITEMFAMILY::ITEM_SAP_RECHARGE:
+	case ITEMFAMILY::XP_CATALYSER:
+	case ITEMFAMILY::SCROLL:
+	case ITEMFAMILY::SCROLL_R2:
+		return "consumables";
+	default:
+		return "other";
+	}
+}
+
+struct CBuilderItemEntry
+{
+	std::string Sheet;
+	std::string Name;
+	std::string LowerName;
+	uint32 Id;
+	std::string Category;
+
+	bool operator<(const CBuilderItemEntry &o) const
+	{
+		if (LowerName != o.LowerName)
+			return LowerName < o.LowerName;
+		return Sheet < o.Sheet;
+	}
+};
+
+int CLuaIHMRyzom::builderItemList(CLuaState &ls)
+{
+	const char *funcName = "builderItemList";
+	CLuaIHM::checkArgCount(ls, funcName, 3);
+	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TSTRING);
+	CLuaIHM::checkArgType(ls, funcName, 2, LUA_TSTRING);
+	CLuaIHM::checkArgType(ls, funcName, 3, LUA_TNUMBER);
+
+	const std::string filter = NLMISC::toLowerAscii(std::string(ls.toString(1)));
+	const std::string category = ls.toString(2);
+	const sint maxCount = (sint)ls.toInteger(3);
+
+	std::vector<CBuilderItemEntry> found;
+	const CSheetManager::TEntitySheetMap &sheets = SheetMngr.getSheets();
+	for (CSheetManager::TEntitySheetMap::const_iterator it = sheets.begin(); it != sheets.end(); ++it)
+	{
+		const CItemSheet *item = dynamic_cast<const CItemSheet *>(it->second.EntitySheet);
+		if (item == nullptr || it->second.EntitySheet->Type != CEntitySheet::ITEM)
+			continue;
+
+		CBuilderItemEntry e;
+		e.Category = builderItemCategory(item->Family);
+		if (category != "all" && !category.empty() && e.Category != category)
+			continue;
+
+		e.Sheet = it->first.toString();
+		const char *name = STRING_MANAGER::CStringManagerClient::getItemLocalizedName(it->first);
+		e.Name = name != nullptr ? name : "";
+		e.LowerName = NLMISC::toLowerAscii(e.Name);
+		if (!filter.empty() && NLMISC::toLowerAscii(e.Sheet).find(filter) == std::string::npos && e.LowerName.find(filter) == std::string::npos)
+			continue;
+
+		e.Id = it->first.asInt();
+		found.push_back(e);
+	}
+	std::sort(found.begin(), found.end());
+
+	std::string out;
+	for (size_t i = 0; i < found.size() && (sint)i < maxCount; ++i)
+		out += NLMISC::toString("%s\t%s\t%u\t%s\n", found[i].Sheet.c_str(), found[i].Name.c_str(), (uint)found[i].Id, found[i].Category.c_str());
+	ls.push(out);
+	ls.push((double)found.size());
+	return 2;
+}
+
+int CLuaIHMRyzom::builderItemInfo(CLuaState &ls)
+{
+	const char *funcName = "builderItemInfo";
+	CLuaIHM::checkArgCount(ls, funcName, 1);
+	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TSTRING);
+
+	std::string kind;
+	uint index = 0;
+	std::string shape, shapeFemale;
+
+	const CSheetId id(std::string(ls.toString(1)));
+	if (id != CSheetId::Unknown)
+	{
+		CItemSheet *item = dynamic_cast<CItemSheet *>(SheetMngr.get(id));
+		if (item != nullptr)
+		{
+			shape = item->getShape();
+			shapeFemale = item->getShapeFemale();
+			const CSheetManager::TVisualSlotItemArray *vs = SheetMngr.getVSItems(item);
+			if (vs != nullptr)
+			{
+				for (size_t i = 0; i < vs->size() && kind.empty(); ++i)
+				{
+					switch ((*vs)[i].first)
+					{
+					case SLOTTYPE::HEAD_SLOT: kind = "hat"; break;
+					case SLOTTYPE::CHEST_SLOT: kind = "chest"; break;
+					case SLOTTYPE::ARMS_SLOT: kind = "arms"; break;
+					case SLOTTYPE::HANDS_SLOT: kind = "hands"; break;
+					case SLOTTYPE::LEGS_SLOT: kind = "legs"; break;
+					case SLOTTYPE::FEET_SLOT: kind = "feet"; break;
+					case SLOTTYPE::RIGHT_HAND_SLOT: kind = "right"; break;
+					case SLOTTYPE::LEFT_HAND_SLOT: kind = "left"; break;
+					default: break;
+					}
+					if (!kind.empty())
+						index = (*vs)[i].second;
+				}
+			}
+		}
+	}
+	ls.push(kind);
+	ls.push((double)index);
+	ls.push(shape);
+	ls.push(shapeFemale);
+	return 4;
 }
 
 // ***************************************************************************

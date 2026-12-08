@@ -29,6 +29,18 @@
  * The first argument can also be "@<continent>" (for example "@fyros"), from the service console only (a player
  * cannot send it): the continent is given instead of a player, so the commands that take the position of the
  * player need explicit coordinates there.
+ *
+ * The player that sends a command also gets the state for its Builder window (message BUILDER:STATE: one UTF-8 string,
+ * given to game:builderState() of the client). Lines end with LF, fields are separated by TAB:
+ *   bot <alias> <name> <sheet> <x> <y> <z> <heading> <file>   the selected bot (meters, radians); starts a new selection
+ *   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode>            the look of that bot: creature sheet, visual properties A B C
+ *                                                              (decimal), right and left hand item sheets, posture (SIT or REST);
+ *                                                              empty when unset (mode: standing)
+ *   chat <index> <text>                                        one chat parameter of that bot, in order
+ *   gone <alias>                                               the bot was deleted
+ *   nearbegin                                                  starts a new list of nearby bots
+ *   near <alias> <name> <sheet> <distance in meters>           one nearby bot, nearest first
+ *   msg <text>                                                 a status or error line
  */
 
 #include "stdpch.h"
@@ -50,6 +62,7 @@
 #include "game_share/continent.h"
 #include "player_manager/player_manager.h"
 #include "player_manager/character.h"
+#include "entity_manager/entity_manager.h"
 #include "primitives_parser.h"
 #include "zone_manager.h"
 #include "building_manager/building_manager.h"
@@ -338,6 +351,7 @@ public:
 
 	CCharacter *character() { return _Character; }
 	const string &region() const { return _Region; }
+	const string &fileName() const { return _FileName; }
 	IPrimitive *zone() { return _Zone; }
 
 	vector<CPrimPoint *> bots()
@@ -619,6 +633,348 @@ void describeBot(CLog &log, CBuilderSession &session, CPrimPoint *bot, const cha
 		bot->Point.x, bot->Point.y, bot->Point.z, bot->Angle);
 }
 
+//-----------------------------------------------------------------------------
+// the look of a bot: stored in the "equipment" string array of the bot primitive, read by the AIS (CBotNpc::equipmentAdd)
+//
+//  VPA : <hex>   VPB : <hex>   VPC : <hex>   the raw visual properties (what the client previews). As soon as one is
+//                                           present the AIS sends A, B and C as they are (the missing ones are 0) and
+//                                           ignores ri, li, colours and hat: weapons, colours, hair... are in VPA
+//  ri : <item sheet>   li : <item sheet>    hand items, used only when there is no VPA/VPB/VPC
+//  MODE : SIT | REST                        the posture of the bot from its spawn (none: standing); the AIS reads it
+// Other entries of the array (loot...) are never touched.
+//-----------------------------------------------------------------------------
+
+/// The keys of the equipment array that describe the look (lower case), what "clear" removes
+const char *LookEquipKeys[] = { "ri", "li", "vpa", "vpb", "vpc", "hat", "ih", "upper", "cu", "lower", "cl", "hair", "ch",
+	"chead", "carms", "chands", "cbody", "clegs", "cfeets", "mode" };
+
+/// The key of an equipment entry ("VPA : 1f" -> "VPA", "1f"), false if it has none
+bool splitEquip(const string &entry, string &key, string &tail)
+{
+	const size_t colon = entry.find(':');
+	if (colon == string::npos)
+		return false;
+	key = trim(entry.substr(0, colon));
+	tail = trim(entry.substr(colon + 1));
+	return !key.empty();
+}
+
+string equipValue(const vector<string> &equip, const char *key)
+{
+	for (uint i = 0; i < equip.size(); ++i)
+	{
+		string k, v;
+		if (splitEquip(equip[i], k, v) && nlstricmp(k, key) == 0)
+			return v;
+	}
+	return string();
+}
+
+/// Replace the entries of key by one entry with that value (none if the value is empty)
+void setEquip(vector<string> &equip, const char *key, const string &value)
+{
+	for (sint i = (sint)equip.size() - 1; i >= 0; --i)
+	{
+		string k, v;
+		if (splitEquip(equip[i], k, v) && nlstricmp(k, key) == 0)
+			equip.erase(equip.begin() + i);
+	}
+	if (!value.empty())
+		equip.push_back(string(key) + " : " + value);
+}
+
+void clearLookEquip(vector<string> &equip)
+{
+	for (sint i = (sint)equip.size() - 1; i >= 0; --i)
+	{
+		string k, v;
+		if (!splitEquip(equip[i], k, v))
+			continue;
+		for (uint j = 0; j < sizeof(LookEquipKeys) / sizeof(LookEquipKeys[0]); ++j)
+		{
+			if (nlstricmp(k, LookEquipKeys[j]) == 0)
+			{
+				equip.erase(equip.begin() + i);
+				break;
+			}
+		}
+	}
+}
+
+/// A visual property of the equipment array (hex) as a decimal string, empty if unset
+string equipVisualProperty(const vector<string> &equip, const char *key)
+{
+	const string hex = equipValue(equip, key);
+	if (hex.empty())
+		return string();
+	uint64 val = 0;
+	sscanf(hex.c_str(), "%" NL_I64 "x", &val);
+	return NLMISC::toString("%" NL_I64 "u", val);
+}
+
+/// The item sheet name with its extension if it exists, empty otherwise (the extension is optional in the argument)
+string checkedItemName(const string &arg, CLog &log)
+{
+	string sheet = toLower(arg);
+	if (CFile::getExtension(sheet).empty())
+		sheet += ".sitem";
+	if (arg.empty() || CSheetId(sheet) == CSheetId::Unknown)
+	{
+		log.displayNL("Builder: unknown item sheet '%s'", arg.c_str());
+		return string();
+	}
+	return sheet;
+}
+
+/// What the key=value arguments of the look ask for (checked, nothing is changed before all of them are valid)
+struct CLookChange
+{
+	CLookChange() : Clear(false), HasSheet(false) {}
+	bool Clear;
+	bool HasSheet;
+	string Sheet;
+	/// key (lower case: vpa vpb vpc ri li mode), value as stored in the equipment array ("" removes)
+	vector<pair<string, string> > Values;
+};
+
+bool isLookKey(const string &key)
+{
+	return key == "sheet" || key == "vpa" || key == "vpb" || key == "vpc" || key == "ri" || key == "li" || key == "mode";
+}
+
+/// "clear" or "<look key>=<value>"
+bool isLookArg(const string &arg)
+{
+	if (nlstricmp(arg, "clear") == 0)
+		return true;
+	const size_t eq = arg.find('=');
+	return eq != string::npos && isLookKey(toLower(arg.substr(0, eq)));
+}
+
+/// Parse the look arguments [first, end) ; writes the reason to the log and returns false if one is bad
+bool parseLookArgs(const vector<string> &args, uint first, CLookChange &change, CLog &log)
+{
+	for (uint i = first; i < args.size(); ++i)
+	{
+		if (nlstricmp(args[i], "clear") == 0)
+		{
+			change.Clear = true;
+			continue;
+		}
+		const size_t eq = args[i].find('=');
+		const string key = eq == string::npos ? string() : toLower(args[i].substr(0, eq));
+		if (!isLookKey(key))
+		{
+			log.displayNL("Builder: bad look argument '%s' (sheet= vpa= vpb= vpc= ri= li= mode= clear)", args[i].c_str());
+			return false;
+		}
+		const string value = args[i].substr(eq + 1);
+		if (key == "sheet")
+		{
+			change.Sheet = checkedSheetName(value, log);
+			if (change.Sheet.empty())
+				return false;
+			change.HasSheet = true;
+		}
+		else if (key == "mode")
+		{
+			// the postures the humanoid animation sets have (standing is the absence of the entry)
+			const string mode = toUpper(value);
+			if (!mode.empty() && mode != "NORMAL" && mode != "STAND" && mode != "SIT" && mode != "REST")
+			{
+				log.displayNL("Builder: unknown mode '%s' (sit, rest, or empty for standing)", value.c_str());
+				return false;
+			}
+			change.Values.push_back(make_pair(key, mode == "SIT" || mode == "REST" ? mode : string()));
+		}
+		else if (key == "ri" || key == "li")
+		{
+			string stored;
+			if (!value.empty())
+			{
+				stored = checkedItemName(value, log);
+				if (stored.empty())
+					return false;
+			}
+			change.Values.push_back(make_pair(key, stored));
+		}
+		else
+		{
+			string stored;
+			if (!value.empty())
+			{
+				uint64 val = 0;
+				if (value.find_first_not_of("0123456789") != string::npos || !fromString(value, val))
+				{
+					log.displayNL("Builder: %s must be a decimal number", key.c_str());
+					return false;
+				}
+				stored = NLMISC::toString("%" NL_I64 "x", val);
+			}
+			change.Values.push_back(make_pair(key, stored));
+		}
+	}
+	return true;
+}
+
+void applyLook(CPrimPoint *bot, const CLookChange &change)
+{
+	if (change.HasSheet)
+		setStringProperty(bot, "sheet_client", change.Sheet);
+	if (!change.Clear && change.Values.empty())
+		return;
+	vector<string> &equip = stringArrayProperty(bot, "equipment");
+	if (change.Clear)
+		clearLookEquip(equip);
+	for (uint i = 0; i < change.Values.size(); ++i)
+	{
+		const string &key = change.Values[i].first;
+		setEquip(equip, key == "vpa" ? "VPA" : key == "vpb" ? "VPB" : key == "vpc" ? "VPC" : key == "mode" ? "MODE" : key.c_str(), change.Values[i].second);
+	}
+	if (equip.empty())
+	{
+		// an empty array is not worth a property in the file
+		IPrimitive *prim = bot;
+		IProperty *property = NULL;
+		if (prim->getPropertyByName("equipment", property) && property)
+			property->Default = true;
+	}
+}
+
+string describeLook(CPrimPoint *bot)
+{
+	string sheet;
+	bot->getPropertyByName("sheet_client", sheet);
+	vector<string> *equip = NULL;
+	bot->getPropertyByName("equipment", equip);
+	static const vector<string> none;
+	const vector<string> &e = equip ? *equip : none;
+	return NLMISC::toString("%s\t%s\t%s\t%s\t%s\t%s\t%s", sheet.c_str(), equipVisualProperty(e, "VPA").c_str(),
+		equipVisualProperty(e, "VPB").c_str(), equipVisualProperty(e, "VPC").c_str(), equipValue(e, "ri").c_str(),
+		equipValue(e, "li").c_str(), toUpper(equipValue(e, "MODE")).c_str());
+}
+
+/// Chat parameters of a bot (the property is created when missing)
+vector<string> &botChat(CPrimPoint *bot);
+
+/// The bots of the file within radius meters of the player (nearest first); false if there is no player (all of them, dist 0)
+bool nearBots(CBuilderSession &session, float radius, vector<pair<float, CPrimPoint *> > &found)
+{
+	CCharacter *c = session.character();
+	const float x = c ? c->getX() / 1000.f : 0.f;
+	const float y = c ? c->getY() / 1000.f : 0.f;
+	vector<CPrimPoint *> all = session.bots();
+	for (uint i = 0; i < all.size(); ++i)
+	{
+		const float dist = c ? sqrtf((all[i]->Point.x - x) * (all[i]->Point.x - x) + (all[i]->Point.y - y) * (all[i]->Point.y - y)) : 0.f;
+		if (!c || dist <= radius)
+			found.push_back(make_pair(dist, all[i]));
+	}
+	sort(found.begin(), found.end());
+	return c != NULL;
+}
+
+/**
+ * Collects what the Builder window of the player that sent a command needs (see the format in the header of this file) and
+ * sends it when it is destroyed. It also listens to the log of the command to turn the "Builder: ..." lines into msg lines,
+ * so the failures reach the window too. Declare it before the session of the command.
+ */
+class CBuilderReply : public IDisplayer
+{
+public:
+	CBuilderReply(CLog &log, const vector<string> &args) : _Log(log)
+	{
+		if (!args.empty() && !args[0].empty() && args[0][0] != '@')
+			_Eid = CEntityId(args[0]);
+		_Log.addDisplayer(this);
+	}
+
+	~CBuilderReply()
+	{
+		_Log.removeDisplayer(this);
+		send();
+	}
+
+	/// The bot becomes the selection of the window, with its chat parameters
+	void addBot(CPrimPoint *bot, const string &file)
+	{
+		string sheet;
+		bot->getPropertyByName("sheet_client", sheet);
+		_Text += NLMISC::toString("bot\t%s\t%s\t%s\t%.3f\t%.3f\t%.3f\t%.4f\t%s\n", botRef(bot).c_str(), primName(bot).c_str(),
+			sheet.c_str(), bot->Point.x, bot->Point.y, bot->Point.z, bot->Angle, file.c_str());
+		_Text += "look\t" + describeLook(bot) + "\n";
+		const vector<string> &chat = botChat(bot);
+		for (uint i = 0; i < chat.size(); ++i)
+			_Text += NLMISC::toString("chat\t%u\t%s\n", i, chat[i].c_str());
+	}
+
+	void addGone(const string &alias)
+	{
+		_Text += "gone\t" + alias + "\n";
+	}
+
+	void addNear(CBuilderSession &session, float radius = BuilderDefaultRadius)
+	{
+		vector<pair<float, CPrimPoint *> > found;
+		nearBots(session, radius, found);
+		_Text += "nearbegin\n";
+		for (uint i = 0; i < found.size(); ++i)
+		{
+			string sheet;
+			found[i].second->getPropertyByName("sheet_client", sheet);
+			_Text += NLMISC::toString("near\t%s\t%s\t%s\t%.1f\n", botRef(found[i].second).c_str(), primName(found[i].second).c_str(),
+				sheet.c_str(), found[i].first);
+		}
+	}
+
+protected:
+	virtual void doDisplay(const CLog::TDisplayInfo &, const char *message) NL_OVERRIDE
+	{
+		string line = message ? message : "";
+		while (!line.empty() && (line[line.size() - 1] == '\n' || line[line.size() - 1] == '\r'))
+			line.resize(line.size() - 1);
+		if (line.compare(0, 9, "Builder: ") == 0)
+			_Msgs += "msg\t" + line.substr(9) + "\n";
+	}
+
+private:
+	void send()
+	{
+		if (_Eid == CEntityId::Unknown)
+			return;
+		const string text = _Text + _Msgs;
+		if (text.empty())
+			return;
+		CCharacter *character = PlayerManager.getChar(_Eid);
+		if (!character || !character->getEnterFlag())
+			return;
+
+		CMessage msgout("IMPULSION_ID");
+		CEntityId id = _Eid;
+		msgout.serial(id);
+		CBitMemStream bms;
+		if (!GenericMsgManager.pushNameToStream("BUILDER:STATE", bms))
+		{
+			nlwarning("Builder: msg name BUILDER:STATE not found");
+			return;
+		}
+		string payload = text;
+		bms.serial(payload);
+		msgout.serialBufferWithSize((uint8 *)bms.buffer(), bms.length());
+		CUnifiedNetwork::getInstance()->send(NLNET::TServiceId(_Eid.getDynamicId()), msgout);
+	}
+
+	CLog &_Log;
+	CEntityId _Eid;
+	string _Text;
+	string _Msgs;
+};
+
+vector<string> &botChat(CPrimPoint *bot)
+{
+	return stringArrayProperty(bot, "chat_parameters");
+}
+
 /// Position and heading of the player, in meters and radians
 bool playerPosition(CBuilderSession &session, CLog &log, float &x, float &y, float &z, float &heading)
 {
@@ -642,11 +998,12 @@ bool playerPosition(CBuilderSession &session, CLog &log, float &x, float &y, flo
 //-----------------------------------------------------------------------------
 
 NLMISC_COMMAND(builderPlace, "Place a merchant NPC at the position and heading of the player (dev builder tool)",
-	"<player eid> <creature sheet> [<name>]")
+	"<player eid> <creature sheet> [<name>] [<look key=value>...]")
 {
-	if (args.size() < 2 || args.size() > 3)
+	if (args.size() < 2)
 		return false;
 
+	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
 	if (!session.begin(args))
 		return true;
@@ -658,26 +1015,36 @@ NLMISC_COMMAND(builderPlace, "Place a merchant NPC at the position and heading o
 	const string sheet = checkedSheetName(args[1], log);
 	if (sheet.empty())
 		return true;
-	const string name = args.size() > 2 ? args[2] : sheet;
+	const bool hasName = args.size() > 2 && !isLookArg(args[2]);
+	const string name = hasName ? args[2] : sheet;
 	string error;
 	if (!validText(name, error))
 	{
 		log.displayNL("Builder: bad name: %s", error.c_str());
 		return true;
 	}
+	CLookChange look;
+	if (!parseLookArgs(args, hasName ? 3 : 2, look, log))
+		return true;
 
 	CPrimPoint *bot = session.addBot(sheet, name, x, y, z, heading);
+	applyLook(bot, look);
 	if (session.save())
+	{
 		describeBot(log, session, bot, "Builder: placed ");
+		reply.addBot(bot, session.fileName());
+		reply.addNear(session);
+	}
 	return true;
 }
 
 NLMISC_COMMAND(builderPlaceAt, "Place a merchant NPC at explicit coordinates, in meters, heading in radians (dev builder tool)",
-	"<player eid> <creature sheet> <name> <x> <y> <z> <heading>")
+	"<player eid> <creature sheet> <name> <x> <y> <z> <heading> [<look key=value>...]")
 {
-	if (args.size() != 7)
+	if (args.size() < 7)
 		return false;
 
+	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
 	if (!session.begin(args))
 		return true;
@@ -697,10 +1064,18 @@ NLMISC_COMMAND(builderPlaceAt, "Place a merchant NPC at explicit coordinates, in
 		log.displayNL("Builder: bad name: %s", error.c_str());
 		return true;
 	}
+	CLookChange look;
+	if (!parseLookArgs(args, 7, look, log))
+		return true;
 
 	CPrimPoint *bot = session.addBot(sheet, args[2], x, y, z, heading);
+	applyLook(bot, look);
 	if (session.save())
+	{
 		describeBot(log, session, bot, "Builder: placed ");
+		reply.addBot(bot, session.fileName());
+		reply.addNear(session);
+	}
 	return true;
 }
 
@@ -710,6 +1085,7 @@ NLMISC_COMMAND(builderMove, "Move a builder NPC, to the position and heading of 
 	if (args.size() != 2 && args.size() != 6)
 		return false;
 
+	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
 	if (!session.begin(args))
 		return true;
@@ -736,7 +1112,11 @@ NLMISC_COMMAND(builderMove, "Move a builder NPC, to the position and heading of 
 	bot->Point.z = z;
 	bot->Angle = heading;
 	if (session.save())
+	{
 		describeBot(log, session, bot, "Builder: moved ");
+		reply.addBot(bot, session.fileName());
+		reply.addNear(session);
+	}
 	return true;
 }
 
@@ -745,6 +1125,7 @@ NLMISC_COMMAND(builderDelete, "Delete a builder NPC (dev builder tool)", "<playe
 	if (args.size() != 2)
 		return false;
 
+	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
 	if (!session.begin(args))
 		return true;
@@ -753,9 +1134,14 @@ NLMISC_COMMAND(builderDelete, "Delete a builder NPC (dev builder tool)", "<playe
 		return true;
 
 	const string what = botRef(bot) + " '" + primName(bot) + "'";
+	const string alias = botRef(bot);
 	session.removeBot(bot);
 	if (session.save())
+	{
 		log.displayNL("Builder: deleted %s", what.c_str());
+		reply.addGone(alias);
+		reply.addNear(session);
+	}
 	return true;
 }
 
@@ -764,6 +1150,7 @@ NLMISC_COMMAND(builderName, "Rename a builder NPC (dev builder tool)", "<player 
 	if (args.size() < 3)
 		return false;
 
+	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
 	if (!session.begin(args))
 		return true;
@@ -784,7 +1171,11 @@ NLMISC_COMMAND(builderName, "Rename a builder NPC (dev builder tool)", "<player 
 		setStringProperty(group, "name", name);
 	setStringProperty(bot, "name", name);
 	if (session.save())
+	{
 		describeBot(log, session, bot, "Builder: renamed ");
+		reply.addBot(bot, session.fileName());
+		reply.addNear(session);
+	}
 	return true;
 }
 
@@ -794,6 +1185,7 @@ NLMISC_COMMAND(builderSheet, "Change the creature sheet of a builder NPC (dev bu
 	if (args.size() != 3)
 		return false;
 
+	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
 	if (!session.begin(args))
 		return true;
@@ -806,7 +1198,39 @@ NLMISC_COMMAND(builderSheet, "Change the creature sheet of a builder NPC (dev bu
 
 	setStringProperty(bot, "sheet_client", sheet);
 	if (session.save())
+	{
 		describeBot(log, session, bot, "Builder: changed ");
+		reply.addBot(bot, session.fileName());
+		reply.addNear(session);
+	}
+	return true;
+}
+
+NLMISC_COMMAND(builderLook, "Change the look of a builder NPC (dev builder tool): sheet=<creature sheet> vpa=<n> vpb=<n> vpc=<n> "
+	"(decimal visual properties) ri=<item sheet> li=<item sheet> mode=<sit|rest> (empty value removes, empty mode is standing) clear (removes the look entries first)",
+	"<player eid> <bot alias or name> <key>=<value>...")
+{
+	if (args.size() < 3)
+		return false;
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	if (!session.begin(args))
+		return true;
+	CPrimPoint *bot = session.findBot(args[1]);
+	if (!bot)
+		return true;
+	CLookChange look;
+	if (!parseLookArgs(args, 2, look, log))
+		return true;
+
+	applyLook(bot, look);
+	if (session.save())
+	{
+		describeBot(log, session, bot, "Builder: changed look of ");
+		reply.addBot(bot, session.fileName());
+		reply.addNear(session);
+	}
 	return true;
 }
 
@@ -817,6 +1241,7 @@ NLMISC_COMMAND(builderChat, "Edit the chat parameters (shop, items, sale, altar.
 	if (args.size() < 3)
 		return false;
 
+	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
 	if (!session.begin(args))
 		return true;
@@ -836,6 +1261,7 @@ NLMISC_COMMAND(builderChat, "Edit the chat parameters (shop, items, sale, altar.
 			log.displayNL("  [%u] %s", i, chat[i].c_str());
 		if (chat.empty())
 			log.displayNL("  (no chat parameter)");
+		reply.addBot(bot, session.fileName());
 		return true;
 	}
 	else if (op == "add")
@@ -884,7 +1310,75 @@ NLMISC_COMMAND(builderChat, "Edit the chat parameters (shop, items, sale, altar.
 		describeBot(log, session, bot, "Builder: ");
 		for (uint i = 0; i < chat.size(); ++i)
 			log.displayNL("  [%u] %s", i, chat[i].c_str());
+		reply.addBot(bot, session.fileName());
 	}
+	return true;
+}
+
+NLMISC_COMMAND(builderInfo, "Show a builder NPC and its chat parameters, and select it in the Builder window (dev builder tool)",
+	"<player eid> <bot alias or name>")
+{
+	if (args.size() != 2)
+		return false;
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	if (!session.begin(args))
+		return true;
+	CPrimPoint *bot = session.findBot(args[1]);
+	if (!bot)
+		return true;
+
+	describeBot(log, session, bot, "Builder: ");
+	const vector<string> &chat = botChat(bot);
+	for (uint i = 0; i < chat.size(); ++i)
+		log.displayNL("  [%u] %s", i, chat[i].c_str());
+	reply.addBot(bot, session.fileName());
+	return true;
+}
+
+NLMISC_COMMAND(builderTarget, "Select the builder NPC that the player targets in the Builder window (dev builder tool)",
+	"<player eid>")
+{
+	if (args.size() != 1)
+		return false;
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	if (!session.begin(args))
+		return true;
+	CCharacter *c = session.character();
+	if (!c)
+		return true;
+	CEntityBase *target = c->getTarget() == CEntityId::Unknown ? NULL : CEntityBaseManager::getEntityBasePtr(c->getTarget());
+	if (!target)
+	{
+		log.displayNL("Builder: no target, click an NPC first");
+		return true;
+	}
+
+	// the bot of the builder file that stands where the target stands
+	const float tx = target->getX() / 1000.f;
+	const float ty = target->getY() / 1000.f;
+	vector<CPrimPoint *> all = session.bots();
+	CPrimPoint *best = NULL;
+	float bestDist = 4.f; // meters
+	for (uint i = 0; i < all.size(); ++i)
+	{
+		const float d = sqrtf((all[i]->Point.x - tx) * (all[i]->Point.x - tx) + (all[i]->Point.y - ty) * (all[i]->Point.y - ty));
+		if (d <= bestDist)
+		{
+			bestDist = d;
+			best = all[i];
+		}
+	}
+	if (!best)
+	{
+		log.displayNL("Builder: the target is not a builder NPC of %s", session.fileName().c_str());
+		return true;
+	}
+	describeBot(log, session, best, "Builder: ");
+	reply.addBot(best, session.fileName());
 	return true;
 }
 
@@ -894,6 +1388,7 @@ NLMISC_COMMAND(builderList, "List the builder NPCs of the continent near the pla
 	if (args.size() < 1 || args.size() > 2)
 		return false;
 
+	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
 	if (!session.begin(args))
 		return true;
@@ -905,21 +1400,9 @@ NLMISC_COMMAND(builderList, "List the builder NPCs of the continent near the pla
 		return true;
 	}
 
-	float x = 0, y = 0, z = 0, heading = 0;
-	const bool hasPosition = session.character() != NULL;
-	if (hasPosition)
-		playerPosition(session, log, x, y, z, heading);
-
 	// nearest first
 	vector<pair<float, CPrimPoint *> > found;
-	vector<CPrimPoint *> all = session.bots();
-	for (uint i = 0; i < all.size(); ++i)
-	{
-		const float dist = hasPosition ? sqrtf((all[i]->Point.x - x) * (all[i]->Point.x - x) + (all[i]->Point.y - y) * (all[i]->Point.y - y)) : 0.f;
-		if (!hasPosition || dist <= radius)
-			found.push_back(make_pair(dist, all[i]));
-	}
-	sort(found.begin(), found.end());
+	const bool hasPosition = nearBots(session, radius, found);
 
 	log.displayNL("Builder: %u bots in builder_%s.primitive%s", (uint)found.size(), session.region().c_str(),
 		hasPosition ? NLMISC::toString(" within %.0f m", radius).c_str() : "");
@@ -932,5 +1415,6 @@ NLMISC_COMMAND(builderList, "List the builder NPCs of the continent near the pla
 		else
 			log.displayNL("  %s '%s' %s", botRef(found[i].second).c_str(), primName(found[i].second).c_str(), sheet.c_str());
 	}
+	reply.addNear(session, radius);
 	return true;
 }

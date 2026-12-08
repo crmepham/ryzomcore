@@ -2121,6 +2121,37 @@ void impulseTargetWeaknessSet(NLMISC::CBitMemStream &impulse)
 }
 
 //-----------------------------------------------
+// impulseBuilderState
+// the state of the dev Builder window: one string of lines (see builder_tool.cpp of the EGS), given as is to game:builderState()
+//-----------------------------------------------
+void impulseBuilderState(NLMISC::CBitMemStream &impulse)
+{
+	std::string text;
+	impulse.serial(text);
+
+	// quote the text for the Lua call
+	std::string quoted;
+	for (uint i = 0; i < text.size(); ++i)
+	{
+		const unsigned char c = (unsigned char)text[i];
+		if (c == '\\' || c == '"')
+		{
+			quoted += '\\';
+			quoted += (char)c;
+		}
+		else if (c == '\n')
+			quoted += "\\n";
+		else if (c == '\t')
+			quoted += "\\t";
+		else if (c < 0x20)
+			quoted += NLMISC::toString("\\%03u", (uint)c);
+		else
+			quoted += (char)c;
+	}
+	CLuaManager::getInstance().executeLuaScript("game:builderState(\"" + quoted + "\")", 0);
+}
+
+//-----------------------------------------------
 // impulseTeamOnlineAdd
 // a player enters the online list
 //-----------------------------------------------
@@ -3927,6 +3958,7 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("MAP_FOG:ADD",				impulseMapFogAdd);
 	GenericMsgHeaderMngr.setCallback("MAP_MARKS:SET",			impulseMapMarksSet);
 	GenericMsgHeaderMngr.setCallback("TARGET_WEAKNESS:SET",		impulseTargetWeaknessSet);
+	GenericMsgHeaderMngr.setCallback("BUILDER:STATE",			impulseBuilderState);
 
 	GenericMsgHeaderMngr.setCallback("EXCHANGE:INVITATION",		impulseExchangeInvitation);
 	GenericMsgHeaderMngr.setCallback("EXCHANGE:CLOSE_INVITATION", impulseExchangeCloseInvitation);

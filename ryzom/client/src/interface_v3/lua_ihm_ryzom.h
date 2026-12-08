@@ -98,6 +98,16 @@ private:
 	static int  isInRingMode(CLuaState &ls);
 	static int  getUserRace(CLuaState &ls);
 	static int  getSheet2idx(CLuaState &ls);
+	// dev builder tool (Look tab of builder.xml), see builder.lua
+	static int  builderLookItems(CLuaState &ls);
+	static int  builderLookPack(CLuaState &ls);
+	static int  builderLookUnpack(CLuaState &ls);
+	static int  builderLookFromSheet(CLuaState &ls);
+	static int  builderLooksLoad(CLuaState &ls);
+	static int  builderLooksSave(CLuaState &ls);
+	static int  builderDragBot(CLuaState &ls);
+	static int  builderItemList(CLuaState &ls);
+	static int  builderItemInfo(CLuaState &ls);
 	static int	getTargetSlot(CLuaState &ls);
 	static int  getSlotDataSetId(CLuaState &ls);
 

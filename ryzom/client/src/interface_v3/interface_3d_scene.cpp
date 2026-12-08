@@ -1362,8 +1362,8 @@ void CInterface3DShape::setName (const std::string &ht)
 		{
 			pI3DS->getScene()->deleteInstance(_Instance);
 		}
-		return;
 		_Name.clear();
+		return;
 	}
 
 	string lwrname = toLowerAscii(ht);
@@ -1384,6 +1384,40 @@ void CInterface3DShape::setName (const std::string &ht)
 		_Instance.setPos (_Pos);
 		_Instance.setRotEuler (_Rot.x, _Rot.y, _Rot.z);
 	}
+}
+
+// ----------------------------------------------------------------------------
+static bool getShapeBBox (const NL3D::UInstance &inst, NLMISC::CAABBox &bbox)
+{
+	if (inst.empty()) return false;
+	inst.getShapeAABBox(bbox);
+	return true;
+}
+
+float CInterface3DShape::getBBoxSize () const
+{
+	NLMISC::CAABBox b;
+	if (!getShapeBBox(_Instance, b)) return 0.f;
+	CVector h = b.getHalfSize();
+	return 2.f * std::max(h.x, std::max(h.y, h.z));
+}
+
+float CInterface3DShape::getBBoxCenterX () const
+{
+	NLMISC::CAABBox b;
+	return getShapeBBox(_Instance, b) ? b.getCenter().x : 0.f;
+}
+
+float CInterface3DShape::getBBoxCenterY () const
+{
+	NLMISC::CAABBox b;
+	return getShapeBBox(_Instance, b) ? b.getCenter().y : 0.f;
+}
+
+float CInterface3DShape::getBBoxCenterZ () const
+{
+	NLMISC::CAABBox b;
+	return getShapeBBox(_Instance, b) ? b.getCenter().z : 0.f;
 }
 
 // ----------------------------------------------------------------------------

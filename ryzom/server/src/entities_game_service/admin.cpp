@@ -210,8 +210,11 @@ AdminCommandsInit[] =
 		"builderDelete",					true,
 		"builderName",					true,
 		"builderSheet",					true,
+		"builderLook",					true,
 		"builderChat",					true,
 		"builderList",					true,
+		"builderInfo",					true,
+		"builderTarget",				true,
 
 		// Web commands managment
 		"webExecCommand",					true,
