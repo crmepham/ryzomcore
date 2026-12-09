@@ -136,6 +136,7 @@ using namespace NLGUI;
 #include "../r2/dmc/client_edition_module.h"
 
 #include "../bg_downloader_access.h"
+#include "../game_context_menu.h"
 
 #include "parser_modules.h"
 
@@ -156,6 +157,7 @@ namespace NLGUI
 }
 
 extern CClientChatManager   ChatMngr;
+extern CGameContextMenu GameContextMenu;
 extern CContinentManager ContinentMngr;
 extern bool IsInRingSession;
 extern CEventsListener EventsListener;
@@ -3360,27 +3362,90 @@ static bool translateEmote(const std::string &id, std::string &translatedName, s
 }
 
 // ***************************************************************************
+// The sorted list of the emotes of the sheet (empty if the sheet is not available)
+static const list<CEmoteEntry> &getEmoteEntries()
+{
+	static list<CEmoteEntry> entries;
+	if (entries.empty())
+	{
+		CTextEmotListSheet *pTELS = dynamic_cast<CTextEmotListSheet*>(SheetMngr.get(CSheetId("list.text_emotes")));
+		if (pTELS != nullptr)
+		{
+			for (uint i = 0; i < pTELS->TextEmotList.size(); i++)
+			{
+				CEmoteEntry entry;
+				entry.EmoteId = i;
+				entry.Path = pTELS->TextEmotList[i].Path;
+				entry.Anim = pTELS->TextEmotList[i].Anim;
+				entry.UsableFromClientUI = pTELS->TextEmotList[i].UsableFromClientUI;
+				entries.push_back(entry);
+			}
+			entries.sort();
+		}
+	}
+	return entries;
+}
+
+// ***************************************************************************
+static uint8 getEmoteBehaviour(CEmotListSheet *pEmotList, const string &sState)
+{
+	for (uint i = 0; i < pEmotList->Emots.size(); ++i)
+		if (CAnimationStateSheet::getAnimationStateName(pEmotList->Emots[i]) == sState)
+			return (uint8)i;
+	return 255;
+}
+
+// ***************************************************************************
+bool CInterfaceManager::getEmoteLine(uint32 emoteNb, std::string &name, std::string &label, uint8 &behav)
+{
+	CEmotListSheet *pEmotList = dynamic_cast<CEmotListSheet*>(SheetMngr.get(CSheetId("list.emot")));
+	if (pEmotList == nullptr)
+		return false;
+
+	bool betaTester = CSkillManager::getInstance()->isTitleUnblocked(CHARACTER_TITLE::FBT);
+
+	const list<CEmoteEntry> &entries = getEmoteEntries();
+	for (list<CEmoteEntry>::const_iterator it = entries.begin(); it != entries.end(); ++it)
+	{
+		if (it->EmoteId != emoteNb)
+			continue;
+		if (!it->UsableFromClientUI || (it->Anim == "FBT" && !betaTester))
+			return false;
+
+		string leaf = it->Path.substr(it->Path.rfind('|') == string::npos ? 0 : it->Path.rfind('|') + 1);
+		string sTranslatedName, sCommandName, sCommandNameAlt;
+		translateEmote(leaf, sTranslatedName, sCommandName, sCommandNameAlt);
+		name = sTranslatedName;
+		label = sTranslatedName + " (/" + sCommandName + ")";
+		behav = getEmoteBehaviour(pEmotList, it->Anim);
+		return true;
+	}
+	return false;
+}
+
+// ***************************************************************************
 void CInterfaceManager::initEmotes()
 {
 	_EmotesInitialized = true;
+	CGroupMenu *pChatMenu = dynamic_cast<CGroupMenu*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:user_chat_emote_menu"));
+	nlassert(pChatMenu);
+	_ChatEmoteLines.clear();
+	fillEmoteMenu(pChatMenu->getRootMenu(), true, &_ChatEmoteLines);
+}
+
+// ***************************************************************************
+// Fill a menu with the emote tree.
+// favSlot < 0: the lines play the emote ("emote" handler), else they choose the favourite emote of this slot.
+// chatMenu: also creates the chat commands and the quick emotes (only done once, for the chat menu).
+void CInterfaceManager::fillEmoteMenu(CGroupSubMenu *pRoot, bool chatMenu, std::vector<std::pair<uint32, CViewTextMenu*> > *pLines)
+{
+	if (pRoot == nullptr)
+		return;
 	CTextEmotListSheet *pTELS = dynamic_cast<CTextEmotListSheet*>(SheetMngr.get(CSheetId("list.text_emotes")));
 	if (pTELS == nullptr)
 		return;
 
-	static list<CEmoteEntry> entries;
-	if (entries.empty())
-	{
-		for (uint i = 0; i < pTELS->TextEmotList.size(); i++)
-		{
-			CEmoteEntry entry;
-			entry.EmoteId = i;
-			entry.Path = pTELS->TextEmotList[i].Path;
-			entry.Anim = pTELS->TextEmotList[i].Anim;
-			entry.UsableFromClientUI = pTELS->TextEmotList[i].UsableFromClientUI;
-			entries.push_back(entry);
-		}
-		entries.sort();
-	}
+	const list<CEmoteEntry> &entries = getEmoteEntries();
 
 	// The list of behaviour missnames emotList
 	CEmotListSheet *pEmotList = dynamic_cast<CEmotListSheet*>(SheetMngr.get(CSheetId("list.emot")));
@@ -3396,12 +3461,18 @@ void CInterfaceManager::initEmotes()
 	betaTester = pSM->isTitleUnblocked(CHARACTER_TITLE::FBT);
 	string	previousMind;
 	CGroupSubMenu *pFirstMenu = nullptr;
+	// Classic+: outside the chat menu, the categories go straight into pRoot (no "EMOTES" level), after its lines
+	const uint32 firstLine = pRoot->getNumLine();
+	if (!chatMenu)
+		pFirstMenu = pRoot;
 
 	for (list<CEmoteEntry>::const_iterator it = entries.begin(); it != entries.end(); it++)
 	{
 		uint32 nEmoteNb = (*it).EmoteId;
 		string sState = (*it).Anim;
 		string sName = (*it).Path;
+		if (!chatMenu && sName.find('|') != string::npos)
+			sName = sName.substr(sName.find('|') + 1);
 
 		// Check that the emote can be added to UI
 		// ---------------------------------------
@@ -3417,14 +3488,8 @@ void CInterfaceManager::initEmotes()
 
 		// Get the behaviour from the list of emotes
 		// -----------------------------------------
-		uint8 nBehav = 255;
+		uint8 nBehav = getEmoteBehaviour(pEmotList, sState);
 		uint32 i, j;
-		for (i = 0; i < pEmotList->Emots.size(); ++i)
-			if (CAnimationStateSheet::getAnimationStateName(pEmotList->Emots[i]) == sState)
-			{
-				nBehav = (uint8)i;
-				break;
-			}
 
 		// Add to the game context menu
 		// ----------------------------
@@ -3433,11 +3498,7 @@ void CInterfaceManager::initEmotes()
 			if (sName[i] == '|')
 				nbToken++;
 
-		CGroupMenu *pRootMenu = dynamic_cast<CGroupMenu*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:user_chat_emote_menu"));
-		nlassert(pRootMenu);
-
-		CGroupSubMenu *pMenu = pRootMenu->getRootMenu();
-		nlassert(pMenu);
+		CGroupSubMenu *pMenu = pRoot;
 
 		std::string sTranslatedName;
 		std::string sCommandName;
@@ -3483,8 +3544,16 @@ void CInterfaceManager::initEmotes()
 					translateEmote(sTmp, sTranslatedName, sCommandName, sCommandNameAlt);
 
 					// Create a line
-					pMenu->addLine (sTranslatedName + " (/" + sCommandName + ")", "emote",
-						"nb="+toString(nEmoteNb)+"|behav="+toString(nBehav), sTmp);
+					CViewTextMenu *pLine = pMenu->addLine (sTranslatedName + " (/" + sCommandName + ")", "emote",
+						"nb="+toString(nEmoteNb)+"|behav="+toString(nBehav), sTmp, "", "", pLines != nullptr);
+					// (not the chat menu's quick emotes at its root: they are replaced below)
+					if (pLines != nullptr && !(chatMenu && pMenu == pRoot))
+					{
+						// right-click toggles the favourite
+						pMenu->setRightClickHandler(pMenu->getNumLine() - 1, "toggle_emote_favourite");
+						pMenu->setRightClickHandlerParam(pMenu->getNumLine() - 1, "nb="+toString(nEmoteNb));
+						pLines->push_back(make_pair(nEmoteNb, pLine));
+					}
 				}
 			}
 
@@ -3501,7 +3570,7 @@ void CInterfaceManager::initEmotes()
 
 		// Create new command
 		// ------------------
-		if (!sTranslatedName.empty())
+		if (!sTranslatedName.empty() && chatMenu)
 		{
 			if(ICommand::exists(sCommandName))
 			{
@@ -3530,7 +3599,7 @@ void CInterfaceManager::initEmotes()
 					}
 				}
 
-				CGroupSubMenu *pMenu = pRootMenu->getRootMenu();
+				CGroupSubMenu *pMenu = pRoot;
 
 				// Quick-Emote too ?
 				for (i = 0; i< pMenu->getNumLine (); i++)
@@ -3549,7 +3618,7 @@ void CInterfaceManager::initEmotes()
 				}
 			}
 		}
-		else
+		else if (sTranslatedName.empty())
 		{
 			nlwarning("No translation for emote %s", sName.c_str());
 		}
@@ -3558,9 +3627,10 @@ void CInterfaceManager::initEmotes()
 	// Insert separators
 	if (pFirstMenu)
 	{
-		pFirstMenu->addSeparatorAtIndex (0, "Positive");
-		pFirstMenu->addSeparatorAtIndex (4, "Neutral");
-		pFirstMenu->addSeparatorAtIndex (8, "Negative");
+		const uint32 base = (pFirstMenu == pRoot) ? firstLine : 0;
+		pFirstMenu->addSeparatorAtIndex (base + 0, "Positive");
+		pFirstMenu->addSeparatorAtIndex (base + 4, "Neutral");
+		pFirstMenu->addSeparatorAtIndex (base + 8, "Negative");
 	}
 
 }
@@ -3597,6 +3667,10 @@ void CInterfaceManager::uninitEmotes()
 			}
 		}
 	}
+
+	// the emote sections of the game context menu are rebuilt when it is next opened
+	GameContextMenu.invalidateEmoteSection();
+	_ChatEmoteLines.clear();
 
 	// clear commands
 	for (uint32 i = 0; i < _EmoteCmds.size(); ++i)

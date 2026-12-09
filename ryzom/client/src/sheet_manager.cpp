@@ -116,7 +116,7 @@ CTypeVersion TypeVersion [] =
 	CTypeVersion("sbrick",                  32),
 	CTypeVersion("sphrase",                 4),
 	CTypeVersion("skill_tree",              5),
-	CTypeVersion("titles",					1),
+	CTypeVersion("titles",					2),
 	CTypeVersion("succes_chances_table",    1),
 	CTypeVersion("automaton_list",			23),
 	CTypeVersion("animset_list",			25),

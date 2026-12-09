@@ -375,6 +375,7 @@ void CCharacterProgressionPVE::creatureDeath(TDataSetRow creature)
 						if (members[i].GainXp)
 						{
 							float tempFactor = factor;
+							bool nearEnough = true;
 
 							// check this player is in aggro list or not too far away
 							double distance = PHRASE_UTILITIES::getDistance( playerRowId, creature);
@@ -382,7 +383,19 @@ void CCharacterProgressionPVE::creatureDeath(TDataSetRow creature)
 							{
 								const std::set<TDataSetRow> &aggrolist = creaturePtr->getAggroList();
 								if ( aggrolist.find(playerRowId) == aggrolist.end())
+								{
 									tempFactor = 0.0f;
+									nearEnough = false;
+								}
+							}
+
+							// Classic+ achievements: the kill counts for each member of the team that gets the credit
+							// (a kill that gives no xp, like a low level creature, still counts)
+							if ( nearEnough )
+							{
+								CCharacter *killer = PlayerManager.getChar( playerRowId );
+								if ( killer )
+									CAchievementManager::getInstance().onKill( *killer, *creaturePtr );
 							}
 
 							TCharacterActionsContainer::iterator it = _CharacterActions.find( playerRowId );
@@ -445,6 +458,11 @@ void CCharacterProgressionPVE::creatureDeath(TDataSetRow creature)
 			{
 				const TDataSetRow rowId = TheDataset.getDataSetRow(creatureTakenDmg.PlayerInflictedDamage[index].PlayerId);
 				creaturePtr->enableLootRights(rowId);
+
+				// Classic+ achievements: the kill of a single player
+				CCharacter *killer = PlayerManager.getChar( rowId );
+				if ( killer )
+					CAchievementManager::getInstance().onKill( *killer, *creaturePtr );
 
 				TCharacterActionsContainer::iterator it = _CharacterActions.find(rowId);
 				if( it != _CharacterActions.end() )
@@ -2196,10 +2214,13 @@ bool CSkillProgress::applyXp( CCharacter * c, float xpGainPerOpponent )
 		uint32 ringCatalyserLvl = 0;
 		for( itGainSkill = gainBySkill.begin(); itGainSkill != gainBySkill.end(); ++itGainSkill )
 		{
-			if( (*itGainSkill).second.XpBonus > 0 || (*itGainSkill).second.RingXpBonus > 0 )
+			// Classic+: every gain has a bonus (not only with catalyzers): "gain (without bonus)" only when catalyzers were used
+			if( ((*itGainSkill).second.XpBonus > 0 && (*itGainSkill).second.CatalyserCount > 0)
+				|| ((*itGainSkill).second.RingXpBonus > 0 && (*itGainSkill).second.RingCatalyserCount > 0) )
 			{
-				SM_STATIC_PARAMS_3(params, STRING_MANAGER::skill, STRING_MANAGER::integer, STRING_MANAGER::integer);
+				SM_STATIC_PARAMS_4(params, STRING_MANAGER::skill, STRING_MANAGER::integer, STRING_MANAGER::integer, STRING_MANAGER::literal);
 				params[0].Enum = (*itGainSkill).first;
+				params[3].Literal = xpLevelPercent((*itGainSkill).second.TotalXpGain, (*itGainSkill).second.XpForLevel);
 				params[1].Int = max((sint32)1, sint32(100*(*itGainSkill).second.TotalXpGain) );
 				params[2].Int = max((sint32)1, sint32(100*((*itGainSkill).second.TotalXpGain - ((*itGainSkill).second.XpBonus+(*itGainSkill).second.RingXpBonus))) );
 				PHRASE_UTILITIES::sendDynamicSystemMessage(c->getEntityRowId(), "XP_CATALYSER_PROGRESS_NORMAL_GAIN", params);
@@ -2218,9 +2239,10 @@ bool CSkillProgress::applyXp( CCharacter * c, float xpGainPerOpponent )
 			}
 			else
 			{
-				SM_STATIC_PARAMS_2(params, STRING_MANAGER::skill, STRING_MANAGER::integer);
+				SM_STATIC_PARAMS_3(params, STRING_MANAGER::skill, STRING_MANAGER::integer, STRING_MANAGER::literal);
 				params[0].Enum = (*itGainSkill).first;
 				params[1].Int = max((sint32)1, sint32(100*(*itGainSkill).second.TotalXpGain) );
+				params[2].Literal = xpLevelPercent((*itGainSkill).second.TotalXpGain, (*itGainSkill).second.XpForLevel);
 				PHRASE_UTILITIES::sendDynamicSystemMessage(c->getEntityRowId(), "PROGRESS_NORMAL_GAIN", params);
 			}
 		}

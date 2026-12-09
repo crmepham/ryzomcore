@@ -83,6 +83,9 @@ public:
 	/// get the respawn points that player can use in the given continent
 	void getUsableRespawnPoints(CONTINENT::TContinent continent, std::vector<TRespawnPoint> & respawnPoints) const;
 
+	/// Classic+: index (in the list of getUsableRespawnPoints) of the point closest to (x, y) in mm, the only one usable on death; false if none
+	bool getClosestUsableRespawnPoint(CONTINENT::TContinent continent, sint32 x, sint32 y, uint16 &index) const;
+
 	/// Classic+: the regular respawn points validated by the player (the map fog reveals their surroundings)
 	const std::vector<TRespawnPoint> &getRegularRespawnPoints() const { return _RegularRespawnPoints; }
 

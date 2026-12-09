@@ -1,0 +1,90 @@
+<interface_config>
+<!-- Classic+ achievements window: a tab per category (as the fame and skill windows), the count and a bar for the
+     category in the style of the skill tracker (slot_jauge.tga with jauge.tga), the achievements of the category below.
+     The content is built by achievements.lua from the list the server sends (ACHIEVEMENTS:LIST / UPDATE, read with
+     getAchievements()). Fixed size: the bars have fixed widths. The tabs are in the order of the categories of
+     achievements.txt on the server. -->
+<lua file="achievements.lua" />
+
+<!-- A bar as the one of the skill tracker (the slot, the gauge clipped to the progress), at 2/3 of its size so that it
+     keeps its proportions: 104 x 11 for 156 x 16. achievements.lua sets the width of "fill" and the text in the middle. -->
+<template name="ach_bar" keep="true" id="" posparent="parent" posref="TL TL" x="0" y="0">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="104" h="11">
+		<view type="bitmap" id="slot" posref="TL TL" x="0" y="0" w="104" h="11" scale="true" texture="slot_jauge.tga" inherit_gc_alpha="false" />
+		<group id="fill" posref="TL TL" x="0" y="0" w="0" h="11">
+			<view type="bitmap" id="gauge" posref="TL TL" x="0" y="0" w="104" h="11" scale="true" texture="jauge.tga" color="214 170 40 255" global_color="false" />
+		</group>
+		<view type="text" id="text" posref="MM MM" x="0" y="0" color="255 255 255 255" fontsize="8" shadow="true" hardtext="" global_color="false" render_layer="2" />
+	</group>
+</template>
+
+<!-- An achievement -->
+<template name="ach_entry" keep="true" id="" w="458" maxw="296" posparent="parent" posref="TL TL">
+	<!-- w: 458 beside the scroll bar, 472 (the whole dark area) when every entry fits and there is none;
+	     maxw: where the description wraps, before the status column on the right (progress bar 104 and its margins) -->
+	<group id="#id" w="#w" h="50" posparent="#posparent" posref="#posref">
+		<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="0 0 0 70" global_color="false" />
+		<!-- the icon, small, in an inset slot as the action bar's -->
+		<view type="bitmap" id="slot" posref="TL TL" x="8" y="-15" w="20" h="20" scale="true" texture="w_slot_brick.tga" global_color="false" />
+		<view type="bitmap" id="icon" posref="MM MM" posparent="slot" x="0" y="0" w="16" h="16" scale="true" texture="blank.tga" color="255 255 255 255" global_color="false" />
+		<!-- what to do (the description alone, in the font the name had) -->
+		<view type="text" id="desc" posref="TL TL" x="40" y="-5" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" multi_line="true" multi_line_space="0" line_maxw="#maxw" />
+		<!-- the title it gave, shown once it is unlocked, just under the description (one line or two) -->
+		<view type="text" id="title" posparent="desc" posref="BL TL" x="0" y="-3" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
+		<!-- right side: unlocked and its date, or the progress and its bar -->
+		<view type="text" id="status" posref="TR TR" x="-8" y="-5" fontsize="10" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
+		<view type="text" id="date" posref="TR TR" x="-8" y="-19" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
+		<!-- who unlocked it, under the date -->
+		<view type="text" id="doneby" posref="TR TR" x="-8" y="-32" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
+		<instance template="ach_bar" id="bar" posref="TR TR" x="-8" y="-21" />
+	</group>
+</template>
+
+<group type="container" id="achievements" w="500" h="420" pop_min_w="500" pop_max_w="500" pop_min_h="420" pop_max_h="420"
+	title="uiAchWindowTitle" global_color="false" line_at_bottom="false"
+	posref="TL TL" x="120" y="-40" movable="true" active="false" opened="true" openable="false" resizer="false" savable="true"
+	header_color="UI:SAVE:WIN:COLORS:PLA" on_active="lua" on_active_params="game:achOpen()">
+
+	<group id="header_closed" x="0" y="0" w="500" h="24" posref="TL TL" />
+	<group id="header_opened" x="0" y="0" w="500" h="48" posref="TL TL">
+		<group type="tab" id="tabs" child_resize_w="true" h="24" posref="TL TL" x="0" y="-24">
+			<ctrl style="tab_button_new" id="tab0" x="0" posref="TL TL" group="content:page0" hardtext="uiAchCat_general" onclick_l="lua" params_l="game:achTabChanged(0)" />
+			<ctrl style="tab_button_new" id="tab1" posparent="tab0" group="content:page1" hardtext="uiAchCat_exploration" onclick_l="lua" params_l="game:achTabChanged(1)" />
+			<ctrl style="tab_button_new" id="tab2" posparent="tab1" group="content:page2" hardtext="uiAchCat_skills" onclick_l="lua" params_l="game:achTabChanged(2)" />
+			<ctrl style="tab_button_new" id="tab3" posparent="tab2" group="content:page3" hardtext="uiAchCat_occupations" onclick_l="lua" params_l="game:achTabChanged(3)" />
+			<ctrl style="tab_button_new" id="tab4" posparent="tab3" group="content:page4" hardtext="uiAchCat_fame" onclick_l="lua" params_l="game:achTabChanged(4)" />
+			<ctrl style="tab_button_new" id="tab5" posparent="tab4" group="content:page5" hardtext="uiAchCat_hunting" onclick_l="lua" params_l="game:achTabChanged(5)" />
+		</group>
+		<view type="bitmap" id="sep" posparent="tabs" posref="BR BL" sizeparent="parent" sizeref="w" w="0" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
+	</group>
+
+	<!-- fixed size: with sizeref="wh" the content of a container that cannot be resized gets no height. The container is
+	     drawn at most pop_max_h high (420): its top, the header (48), this content and its bottom must fit in it -->
+	<group id="content" x="0" y="0" w="500" h="350" posref="TL TL">
+
+		<!-- a page per tab, empty: a tab without a group of its own hides the tab bar when it is not selected (CGroupTab
+		     finds the bar itself as the group); the entries below are drawn for the selected tab by achievements.lua -->
+		<group id="page0" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page1" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page2" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page3" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page4" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page5" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<!-- the selected category: how many are unlocked, and its bar -->
+		<view type="text" id="cat_count" posref="TL TL" x="8" y="-6" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+		<instance template="ach_bar" id="cat" posref="TR TR" x="-8" y="-7" />
+
+		<!-- the achievements of the category (the content is 484 wide: the container's borders take 16) -->
+		<group id="entries_bg" posref="TL TL" x="4" y="-24" w="476" h="314">
+			<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="0 0 0 100" global_color="false" />
+		</group>
+		<!-- a list shows h of its entries (CGroupList makes its h the max height and then grows with them; it ignores
+		     max_h): that is what the scroll bar scrolls. The scroll bar moves by whole steps (target_stepy, an entry and
+		     its space: 52), so h is 6 steps less the space (310): its last step then ends on the last entry -->
+		<group type="list" id="entries" posref="TL TL" posparent="entries_bg" x="2" y="-2" w="458" h="310" space="2" />
+		<ctrl style="skin_scroll" id="scroll_entries" posref="TR TR" posparent="entries_bg" x="-2" y="-2" align="T" target="ui:interface:achievements:content:entries" target_stepy="52" />
+	</group>
+</group>
+
+<tree node="achievements" />
+</interface_config>

@@ -76,7 +76,8 @@
                 <ctrl type="tooltip" id="force" tooltip="uiForce" color="0 0 0 255" posparent="slot_force" posref="MM MM" x="0" y="0" sizeref="wh" w="0" h="0" tooltip_parent="win" />
                 -->
                         <!-- simple level version -->
-                        <view type="bitmap" id="slot_force" posref="BR BR" x="0" y="0" color="0 0 0 0" global_color="false" texture="consider_bg.tga" />
+                        <!-- Classic+: raised so the circle has the same gap above the health bar as in the skill tracker -->
+                        <view type="bitmap" id="slot_force" posref="BR BR" x="0" y="3" w="28" h="28" scale="true" color="0 0 0 0" global_color="false" texture="cp_level_circle.tga" />
                         <view type="text" id="target_level" posref="MM MM" posparent="slot_force" x="0" y="0" color="255 255 255 255" fontsize="10" shadow="true" hardtext="" global_color="false" />
                         <view type="bitmap" id="slot_ring" posref="TL TL" posparent="slot_force" x="9" y="0" color="255 255 255 255" texture="consider_ring.tga" global_color="false" render_layer="2" active="false" />
                         <view type="bitmap" id="impossible" posref="TL TL" posparent="slot_force" x="-1" y="6" scale="true" h="16" w="32" color="255 255 255 255" texture="consider_impossible.tga" global_color="false" render_layer="1" active="true" />
@@ -168,8 +169,10 @@
                 </group>
                 <group id="header_opened" x="0" y="0" h="56" posref="TL TL" group_onclick_r="active_menu" group_params_r="menu=ui:interface:base_menu_with_color" group_onclick_l="set" group_params_l="target_property=ui:interface:info_player_skills:active|value=1">
                         <view type="text" id="name" posref="TL TL" x="0" y="-12" color="255 255 255 255" global_color="true" fontsize="11" shadow="true" hardtext="" line_maxw="130" over_extend_view_text="true" />
-                        <view type="bitmap" id="lvl_bg" posref="TR TR" x="0" y="-2" color="255 255 255 255" global_color="false" texture="consider_bg.tga" />
+                        <view type="bitmap" id="lvl_bg" posref="TR TR" x="0" y="-2" w="28" h="28" scale="true" color="255 255 255 255" global_color="false" texture="cp_level_circle.tga" />
                         <view type="text" id="level" posref="MM MM" posparent="lvl_bg" x="0" y="0" color="255 255 255 255" fontsize="10" shadow="true" hardtext="" global_color="false" />
+                        <!-- Classic+: while the character has a death penalty, the skull replaces the level and the bar shows the penalty left -->
+                        <view type="bitmap" id="death" posref="MM MM" posparent="lvl_bg" x="1" y="0" w="22" h="22" scale="true" texture="MP_skull.tga" global_color="false" active="false" render_layer="1" />
                         <view type="text" id="hint" posref="TL TL" x="0" y="-6" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" multi_line="true" line_maxw="160" />
                         <group id="bar" x="0" y="-34" w="164" h="16" posref="TL TL">
                                 <view type="bitmap" id="b_skill" posref="TL TL" x="0" y="0" texture="slot_jauge.tga" inherit_gc_alpha="false" />
@@ -179,7 +182,7 @@
                                 <view type="text" id="pct" posref="MM MM" posparent="b_skill" x="0" y="0" color="255 255 255 255" fontsize="10" shadow="true" hardtext="" global_color="false" render_layer="2" />
                         </group>
                 </group>
-                <link expr="depends(@UI:VARIABLES:ISACTIVE:SKILL_TRACKER, @UI:SAVE:SKILL_TRACKER:SKILL)" action="lua" params="game:skillTrackerRefresh()" />
+                <link expr="depends(@UI:VARIABLES:ISACTIVE:SKILL_TRACKER, @UI:SAVE:SKILL_TRACKER:SKILL, @SERVER:USER:DEATH_XP_MALUS)" action="lua" params="game:skillTrackerRefresh()" />
         </group>
         <tree node="skill_tracker" />
         <!-- one observer per skill (225 = SKILLS::NUM_SKILLS): tells the tracker which skill gained -->

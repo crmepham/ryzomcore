@@ -100,6 +100,8 @@
 #include "phrase_manager/mod_magic_protection_effet.h"
 #include "guild_manager/fame_manager.h"
 #include "forage_progress.h"
+#include "harvest_source.h"
+#include "deposit.h"
 #include "progression/progression_pve.h"
 #include "progression/progression_pvp.h"
 #include "player_manager/character_respawn_points.h"
@@ -1098,6 +1100,9 @@ uint32 CCharacter::tickUpdate()
 	// Classic+ map fog of war: mark the cells around the character
 	mapFogUpdate();
 
+	// Classic+ achievements: the gauges every 30 s, the pending changes every 2 s
+	CAchievementManager::getInstance().characterTick(*this);
+
 	// test progression
 	static TGameCycle lastTickTestProgressionCalled = 0;
 	if( TestProgression && CTickEventHandler::getGameCycle() > ( XpGainRate + lastTickTestProgressionCalled ) )
@@ -1958,6 +1963,16 @@ void CCharacter::respawn( uint16 index )
 	{
 		vector<uint16> points;
 		getRespawnPoints().getUsableRespawnPoints(getCurrentContinent(), points);
+
+		// Classic+: only the respawn point closest to where the player died can be used
+		uint16 closestIndex = 0;
+		if (getRespawnPoints().getClosestUsableRespawnPoint(getCurrentContinent(), getState().X(), getState().Y(), closestIndex))
+		{
+			if (index != closestIndex)
+				nlinfo("<RESPAWN_POINT> user %s asked point %u, using the closest point %u", _Id.toString().c_str(), index, closestIndex);
+			index = closestIndex;
+		}
+
 		if ( index >= points.size() )
 		{
 			nlwarning("<RESPAWN_POINT> invalid point %u for user %s ( count = %u)",index,_Id.toString().c_str(),points.size());
@@ -4111,6 +4126,16 @@ void CCharacter::sendWindermeerStatus()
 //---------------------------------------------------
 void CCharacter::sendReservedTitleStatus(CHARACTER_TITLE::ECharacterTitle title, bool available) const
 {
+	vector<uint16> titles;
+	titles.push_back( (uint16)title );
+	sendReservedTitlesStatus( titles, available );
+}
+
+//---------------------------------------------------
+// sendReservedTitlesStatus :
+//---------------------------------------------------
+void CCharacter::sendReservedTitlesStatus(const std::vector<uint16> &titles, bool available) const
+{
 	// send message to client
 	CMessage msgout( "IMPULSION_ID" );
 	CEntityId id = _Id;
@@ -4119,15 +4144,13 @@ void CCharacter::sendReservedTitleStatus(CHARACTER_TITLE::ECharacterTitle title,
 	CBitMemStream bms;
 	if ( !GenericMsgManager.pushNameToStream("GUILD:UPDATE_PLAYER_TITLE", bms) )
 	{
-		nlwarning("<CCharacter::sendReservedTitleStatus> Msg name GUILD:UPDATE_PLAYER_TITLE not found");
+		nlwarning("<CCharacter::sendReservedTitlesStatus> Msg name GUILD:UPDATE_PLAYER_TITLE not found");
 		return;
 	}
 
-	vector<uint16> titles;
-	titles.push_back( (uint16)title );
-
 	bms.serial( available );
-	bms.serialCont( titles );
+	vector<uint16> titlesToSend( titles );
+	bms.serialCont( titlesToSend );
 
 	msgout.serialBufferWithSize( (uint8*)bms.buffer(), bms.length() );
 	CUnifiedNetwork::getInstance()->send( NLNET::TServiceId(_Id.getDynamicId()), msgout );
@@ -7439,6 +7462,7 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 			(*itGainSkill).second.RingXpBonus += ringXpBonus;
 			(*itGainSkill).second.RingCatalyserCount += ringStackSizeToRemove;
 			(*itGainSkill).second.RingCatalyserLvl = ringCatalyserLvl;
+			(*itGainSkill).second.XpForLevel = stage->XpForPointSkill;
 		}
 		else
 		{
@@ -7450,18 +7474,22 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 			xpInf.RingXpBonus = ringXpBonus;
 			xpInf.RingCatalyserCount = ringStackSizeToRemove;
 			xpInf.RingCatalyserLvl = ringCatalyserLvl;
+			xpInf.XpForLevel = stage->XpForPointSkill;
 			gainBySkill.insert( make_pair(skillEnum,xpInf) );
 		}
 	}
 	// report to client xp gain
 	else
 	{
-		if( (xpBonus+ringXpBonus) > 0 )
+		// Classic+: every gain has a bonus (not only with catalyzers): the "gain (without bonus)" message is only for
+		// a gain that used catalyzers; otherwise the total is given as a normal gain
+		if( (xpBonus+ringXpBonus) > 0 && (stackSizeToRemove > 0 || ringStackSizeToRemove > 0) )
 		{
-			SM_STATIC_PARAMS_3(paramsP, STRING_MANAGER::skill, STRING_MANAGER::integer, STRING_MANAGER::integer);
+			SM_STATIC_PARAMS_4(paramsP, STRING_MANAGER::skill, STRING_MANAGER::integer, STRING_MANAGER::integer, STRING_MANAGER::literal);
 			paramsP[0].Enum = skillEnum;
 			paramsP[1].Int = max((sint32)1, sint32(100*XpGain) );
 			paramsP[2].Int = max((sint32)1, sint32(100*(XpGain - xpBonus - ringXpBonus)));
+			paramsP[3].Literal = xpLevelPercent(XpGain, stage->XpForPointSkill);
 			PHRASE_UTILITIES::sendDynamicSystemMessage(_EntityRowId, "XP_CATALYSER_PROGRESS_NORMAL_GAIN", paramsP);
 
 			// Classic+: nothing to report when no catalyzer was used (the bonus came from elsewhere)
@@ -7483,8 +7511,9 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 		}
 		else
 		{
-			SM_STATIC_PARAMS_2(params, STRING_MANAGER::skill, STRING_MANAGER::integer);
+			SM_STATIC_PARAMS_3(params, STRING_MANAGER::skill, STRING_MANAGER::integer, STRING_MANAGER::literal);
 			params[0].Enum = skillEnum;
+			params[2].Literal = xpLevelPercent(XpGainTruncated, stage->XpForPointSkill);
 			// Use XpGainTruncated to make it works correctly in AddXpToSkillBranch mode
 			// NB: don't need to use XpGainTruncated for Buffer and simple mode (with XpCat) since the Xp gain is stopped on the current skill
 			params[1].Int = max((sint32)1, sint32(100*XpGainTruncated) );
@@ -7616,10 +7645,22 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 				CBankAccessor_PLR::getCHARACTER_INFO().getPARRY().setCurrent(_PropertyDatabase, checkedCast<uint16>(_CurrentParryLevel) );
 			}
 
-			SM_STATIC_PARAMS_2(params, STRING_MANAGER::skill, STRING_MANAGER::integer);
-			params[0].Enum = skillEnum;
-			params[1].Int = skill->Base;
-			PHRASE_UTILITIES::sendDynamicSystemMessage(_EntityRowId, "PROGRESS_SKILL", params);
+			// Classic+: the message also gives the skill points available in that skill's category
+			if (SPType != EGSPD::CSPType::EndSPType)
+			{
+				SM_STATIC_PARAMS_3(params, STRING_MANAGER::skill, STRING_MANAGER::integer, STRING_MANAGER::integer);
+				params[0].Enum = skillEnum;
+				params[1].Int = skill->Base;
+				params[2].Int = (sint32)_SpType[SPType];
+				PHRASE_UTILITIES::sendDynamicSystemMessage(_EntityRowId, "CLASSICPLUS_PROGRESS_SKILL_SP", params);
+			}
+			else
+			{
+				SM_STATIC_PARAMS_2(params, STRING_MANAGER::skill, STRING_MANAGER::integer);
+				params[0].Enum = skillEnum;
+				params[1].Int = skill->Base;
+				PHRASE_UTILITIES::sendDynamicSystemMessage(_EntityRowId, "PROGRESS_SKILL", params);
+			}
 
 			// inform mission system.
 			sint32 skillMission = getBestChildSkillValue(skillEnum);
@@ -15320,8 +15361,11 @@ bool CCharacter::pickUpRawMaterial( uint32 indexInTempInv, bool * lastMaterial )
 												_ForageProgress->material() );
 				if (item == NULL)
 					return false;
+				// Classic+ achievements: the class is read before the item is stacked, which can delete it
+				const bool excellentMaterial = item->getItemClass() >= RM_CLASS_TYPE::Excellent && item->getItemClass() < RM_CLASS_TYPE::NumTRMClassType;
 				if (!addItemToInventory(INVENTORIES::bag, item)) // Autostack the item in the bag
 					return false;
+				CAchievementManager::getInstance().onHarvest(*this, excellentMaterial, _ForageProgress->SupremeNode, _ForageProgress->material());
 
 				// Send event to the mission : we have harvested some item !
 				const CStaticItem *itemForm = CSheets::getForm( _ForageProgress->material() );
@@ -15847,6 +15891,25 @@ void CCharacter::beginOrResumeForageSession( const NLMISC::CSheetId& materialShe
 			SCharacteristicsAndScores& focus = getScores()._PhysicalScores[SCORES::focus];
 			_ForageProgress->reset( materialSheetId, sourceRowId, focus.Current );
 			resetProgress = true;
+		}
+	}
+
+	// Classic+ achievements: the supreme nodes are the deposits named <...>_super_special_<type>_supreme
+	if (resetProgress)
+	{
+		_ForageProgress->SupremeNode.clear();
+		const CHarvestSource *source = CHarvestSourceManager::getInstance()->getEntity(sourceRowId);
+		const CDeposit *deposit = NULL;
+		if (source != NULL)
+			deposit = source->forageSite() != NULL ? source->forageSite()->deposit() : source->depositForK();
+		if (deposit != NULL)
+		{
+			static const std::string marker = "_super_special_", suffix = "_supreme";
+			const std::string &name = deposit->name();
+			const std::string::size_type at = name.find(marker);
+			if (at != std::string::npos && name.size() > at + marker.size() + suffix.size()
+				&& name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0)
+				_ForageProgress->SupremeNode = name.substr(at + marker.size(), name.size() - suffix.size() - at - marker.size());
 		}
 	}
 
@@ -17288,6 +17351,7 @@ void CCharacter::online(bool onlineStatus)
 		sendContactListInit();
 		sendOnlineListInit();
 		sendMapFogInit(); // Classic+: the explored map
+		CAchievementManager::getInstance().onLogin(*this); // Classic+: the achievements and their titles
 	}
 
 	// tell the other players this character is now in the online list, or out of it
@@ -18765,6 +18829,9 @@ void CCharacter::addSuccessfulMissions( const CMissionTemplate & templ)
 {
 	TMissionHistory &mh = _MissionHistories[templ.Alias];
 	mh.Successfull = true;
+
+	// Classic+ achievements: one more mission completed
+	CAchievementManager::getInstance().onMissionDone(*this);
 
 	// stat log the event
 //	Bsi.append( StatPath, NLMISC::toString("[MIADDSUC] %s %s",
@@ -22266,6 +22333,11 @@ void CCharacter::setMonitoringCSR(const TDataSetRow& csr)
 const CDeathPenalties & CCharacter::getDeathPenalties() const
 {
 	return *_DeathPenalties;
+}
+
+void CCharacter::setDeathPenaltyPaidPercent(float percent)
+{
+	_DeathPenalties->setPaidFraction(*this, percent / 100.0);
 }
 
 

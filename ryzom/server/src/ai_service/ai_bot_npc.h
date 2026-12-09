@@ -337,6 +337,8 @@ protected:
 
 	// look parameters ---------------------------
 	bool			_Hat;
+	/// Posture of the bot once spawned (equipment entry 'MODE : SIT'), NORMAL when none
+	MBEHAV::EMode	_SpawnMode;
 	
 	bool			_useVisualProperties; // true => use VisualPropertyA, B, C instead of alternate VPA
 	uint64			_VisualPropertyA;

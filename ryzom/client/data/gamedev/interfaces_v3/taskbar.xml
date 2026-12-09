@@ -217,6 +217,8 @@
 
 <!-- Variables -->
 <variable entry="UI:VARIABLES:MK_MOVE"		type="sint32" value="0" />
+<!-- Classic+: 1 once the server sent the achievements list (it has them switched on); the Achievements button is hidden before -->
+<variable entry="UI:VARIABLES:ACHIEVEMENTS_ENABLED"	type="sint32" value="0" />
 <variable entry="UI:VARIABLES:MK_MOVE_TMP"	type="sint32" value="0" />
 <variable entry="UI:VARIABLES:MK_ATTACK"	type="sint32" value="0" />
 <variable entry="UI:VARIABLES:MK_KICK"		type="sint32" value="0" />
@@ -433,8 +435,14 @@
 						<instance template="mk_icon_text" id="window_ency" hardtext="uiEncyclopedia" posparent="window3" posref="BL TL" c="%color_green"
 							tooltip="uiEncyclopedia" onclick_l="show_hide" params_l="encyclopedia" tx_normal="tb_encyclopedia.tga" tx_pushed="tb_encyclopedia.tga"/>
 
+						<!-- Achievements (Classic+) -->
+						<instance template="mk_icon_text" id="window_ach" hardtext="uiAchievements" posparent="window_ency" posref="BL TL" c="%color_green"
+							tooltip="uittAchievements" onclick_l="show_hide" params_l="achievements" tx_normal="tb_windows.tga" tx_pushed="tb_windows.tga"/>
+						<link expr="eq(@UI:VARIABLES:ACHIEVEMENTS_ENABLED,1)" target="window_ach:active" />
+						<link expr="ifthenelse(eq(@UI:VARIABLES:ACHIEVEMENTS_ENABLED,1),24,0)" target="window_ach:h" />
+
 						<!-- Tasks -->
-						<instance template="mk_icon_text" id="window4" hardtext="uiMk_window4" posparent="window_ency" posref="BL TL" c="%color_turquoise"
+						<instance template="mk_icon_text" id="window4" hardtext="uiMk_window4" posparent="window_ach" posref="BL TL" c="%color_turquoise"
 							tooltip="uiMk_window4" onclick_l="show_hide" params_l="info_player_journal" tx_normal="tb_missions.tga" tx_pushed="tb_missions.tga"/>
 							
 						<!-- Map -->
@@ -540,13 +548,17 @@
 					tx_normal="tb_mode_dodge.tga" tx_pushed="tb_mode_parry.tga"/>
 				<link expr="@SERVER:DEFENSE:DEFENSE_MODE" action="lua:game:taskbarDisableTooltip('ui:interface:milko_pad:content:mode2:action3:icon')" />
 				
-				<!-- Blank (Classic+): keeps the two columns even next to the Encyclopedia button -->
+				<!-- Blank (Classic+): keeps the two columns even next to the Encyclopedia and Achievements buttons -->
 				<group id="action_blank" posparent="action3" posref="BL TL" w="24" h="24">
 					<view type="bitmap" id="icon" posref="TL TL" x="0" y="0" texture="tb_blank.tga" global_color="false"/>
 				</group>
 
+				<group id="action_blank2" posparent="action_blank" posref="BL TL" w="24" h="24">
+					<view type="bitmap" id="icon" posref="TL TL" x="0" y="0" texture="tb_blank.tga" global_color="false"/>
+				</group>
+
 				<!-- Move/Stop -->
-				<instance template="mk_icon_toggle" id="action4" posparent="action_blank" posref="BL TL"
+				<instance template="mk_icon_toggle" id="action4" posparent="action_blank2" posref="BL TL"
 					tooltip="uiMk_action1_0_tt" tooltip_pushed="uiMk_action1_1_tt"
 					onclick_l="proc" params_l="mk_move" db="UI:VARIABLES:MK_MOVE"
 					tx_normal="tb_action_move.tga" tx_pushed="tb_action_stop.tga"/>
@@ -602,8 +614,15 @@
 					onclick_l="show_hide" params_l="encyclopedia"
 					tx_normal="tb_encyclopedia.tga" tx_pushed="tb_encyclopedia.tga"/>
 
+				<!-- Achievements (Classic+) -->
+				<instance template="mk_icon" id="window_ach" tooltip="uittAchievements" posparent="window_ency" posref="BL TL"
+					onclick_l="show_hide" params_l="achievements"
+					tx_normal="tb_windows.tga" tx_pushed="tb_windows.tga"/>
+				<link expr="eq(@UI:VARIABLES:ACHIEVEMENTS_ENABLED,1)" target="window_ach:active" />
+				<link expr="ifthenelse(eq(@UI:VARIABLES:ACHIEVEMENTS_ENABLED,1),24,0)" target="window_ach:h" />
+
 				<!-- Tasks -->
-				<instance template="mk_icon" id="window4" tooltip="uiMk_window4" posparent="window_ency" posref="BL TL"
+				<instance template="mk_icon" id="window4" tooltip="uiMk_window4" posparent="window_ach" posref="BL TL"
 					onclick_l="show_hide" params_l="info_player_journal"
 					tx_normal="tb_missions.tga" tx_pushed="tb_missions.tga"/>
 					
@@ -656,13 +675,17 @@
 					tx_normal="tb_mode_dodge.tga" tx_pushed="tb_mode_parry.tga"/>
 				<link expr="@SERVER:DEFENSE:DEFENSE_MODE" action="lua:game:taskbarDisableTooltip('ui:interface:milko_pad:content:mode4:action3:icon')" />
 				
-				<!-- Blank (Classic+): keeps the two columns even next to the Encyclopedia button -->
+				<!-- Blank (Classic+): keeps the two columns even next to the Encyclopedia and Achievements buttons -->
 				<group id="action_blank" posparent="action3" posref="TR TL" w="24" h="24">
 					<view type="bitmap" id="icon" posref="TL TL" x="0" y="0" texture="tb_blank.tga" global_color="false"/>
 				</group>
 
+				<group id="action_blank2" posparent="action_blank" posref="TR TL" w="24" h="24">
+					<view type="bitmap" id="icon" posref="TL TL" x="0" y="0" texture="tb_blank.tga" global_color="false"/>
+				</group>
+
 				<!-- Move/Stop -->
-				<instance template="mk_icon_toggle" id="action4" posparent="action_blank" posref="TR TL"
+				<instance template="mk_icon_toggle" id="action4" posparent="action_blank2" posref="TR TL"
 					tooltip="uiMk_action1_0_tt" tooltip_pushed="uiMk_action1_1_tt"
 					onclick_l="proc" params_l="mk_move" db="UI:VARIABLES:MK_MOVE"
 					tx_normal="tb_action_move.tga" tx_pushed="tb_action_stop.tga"/>
@@ -718,8 +741,15 @@
 					onclick_l="show_hide" params_l="encyclopedia"
 					tx_normal="tb_encyclopedia.tga" tx_pushed="tb_encyclopedia.tga"/>
 
+				<!-- Achievements (Classic+) -->
+				<instance template="mk_icon" id="window_ach" tooltip="uittAchievements" posparent="window_ency" posref="TR TL"
+					onclick_l="show_hide" params_l="achievements"
+					tx_normal="tb_windows.tga" tx_pushed="tb_windows.tga"/>
+				<link expr="eq(@UI:VARIABLES:ACHIEVEMENTS_ENABLED,1)" target="window_ach:active" />
+				<link expr="ifthenelse(eq(@UI:VARIABLES:ACHIEVEMENTS_ENABLED,1),24,0)" target="window_ach:w" />
+
 				<!-- Tasks -->
-				<instance template="mk_icon" id="window4" tooltip="uiMk_window4" posparent="window_ency" posref="TR TL"
+				<instance template="mk_icon" id="window4" tooltip="uiMk_window4" posparent="window_ach" posref="TR TL"
 					onclick_l="show_hide" params_l="info_player_journal"
 					tx_normal="tb_missions.tga" tx_pushed="tb_missions.tga"/>
 					

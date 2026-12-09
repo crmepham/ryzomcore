@@ -258,6 +258,35 @@ bool CCharacterRespawnPoints::getRingAdventuresRespawnPoint( sint32 &x, sint32 &
 }
 
 //-----------------------------------------------------------------------------
+// Classic+: same coordinates as the ones sent to the client (zone center), ties go to the lowest index
+bool CCharacterRespawnPoints::getClosestUsableRespawnPoint(CONTINENT::TContinent continent, sint32 x, sint32 y, uint16 &index) const
+{
+	vector<TRespawnPoint> points;
+	getUsableRespawnPoints(continent, points);
+
+	bool found = false;
+	double bestDist = 0.0;
+	for (uint i = 0; i < points.size(); i++)
+	{
+		const CTpSpawnZone *zone = CZoneManager::getInstance().getTpSpawnZone(points[i]);
+		if (zone == NULL)
+			continue;
+		sint32 zx, zy;
+		zone->getCenter(zx, zy);
+		const double dx = double(zx) - double(x);
+		const double dy = double(zy) - double(y);
+		const double dist = dx * dx + dy * dy;
+		if (!found || dist < bestDist)
+		{
+			found = true;
+			bestDist = dist;
+			index = uint16(i);
+		}
+	}
+	return found;
+}
+
+//-----------------------------------------------------------------------------
 void CCharacterRespawnPoints::getUsableRespawnPoints(CONTINENT::TContinent continent, std::vector<TRespawnPoint> & respawnPoints) const
 {
 	respawnPoints.clear();

@@ -179,6 +179,9 @@
 <variable entry="UI:SAVE:INSCENE:SOURCE:ACTION" type="bool" value="true" />
 
 <variable entry="UI:SAVE:RESPAWN_PT" type="sint32" value="0" />
+<variable entry="UI:SAVE:EMOTE_FAV0" type="sint32" value="0" />
+<variable entry="UI:SAVE:EMOTE_FAV1" type="sint32" value="0" />
+<variable entry="UI:SAVE:EMOTE_FAV2" type="sint32" value="0" />
 <variable entry="UI:SAVE:OPEN_MISSION" type="sint32" value="0" />
 
 <variable entry="UI:SAVE:R2:DISPLAYINFO" type="sint32" value="-1" />
@@ -1683,6 +1686,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:SHOW_CLOCK_12H" type="bool" value="false" />
 <variable entry="UI:SAVE:SHOW_RETICLE" type="bool" value="true" />
 <variable entry="UI:SAVE:SHOW_STANZA_UNLOCK" type="bool" value="true" />
+<variable entry="UI:SAVE:AUTO_MEMORIZE_BOUGHT" type="bool" value="true" />
 <variable entry="UI:SAVE:RADAR:USE_CAMERA" type="bool" value="false" />
 <variable entry="UI:VARIABLES:MISSION_SELECTED_PREV_SESSION" type="sint32" value="-1" />
 

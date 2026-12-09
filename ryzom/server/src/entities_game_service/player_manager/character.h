@@ -35,6 +35,7 @@
 #include "game_share/people.h"
 #include "game_share/pvp_clan.h"
 #include "game_share/map_fog.h"
+#include "player_manager/achievement_manager.h"
 #include "game_share/string_manager_sender.h"
 #include "game_share/r2_types.h"
 
@@ -394,6 +395,7 @@ struct CXpProgressInfos
 	double	RingXpBonus;
 	uint32	RingCatalyserCount;
 	uint32	RingCatalyserLvl;
+	double	XpForLevel;		// Classic+: xp of the current skill level, to give the gain as a share of the level
 
 	CXpProgressInfos()
 	{
@@ -404,8 +406,19 @@ struct CXpProgressInfos
 		RingXpBonus = 0;
 		RingCatalyserCount = 0;
 		RingCatalyserLvl = 0;
+		XpForLevel = 0;
 	}
 };
+
+// Classic+: an xp gain as a share of a skill level, for the gain messages ("12", "0.4"; "?" if unknown)
+inline ucstring xpLevelPercent(double gain, double xpForLevel)
+{
+	if (xpForLevel <= 0) return ucstring("?");
+	double pct = 100.0 * gain / xpForLevel;
+	if (pct >= 10.0) return ucstring(NLMISC::toString("%.0f", pct));
+	if (pct < 0.1) pct = 0.1;
+	return ucstring(NLMISC::toString("%.1f", pct));
+}
 
 enum TFriendVisibility
 {
@@ -2230,6 +2243,8 @@ public:
 
 	/// get death penalties
 	const CDeathPenalties & getDeathPenalties() const;
+	/// Classic+ dev: give a death penalty with that percentage already paid back
+	void setDeathPenaltyPaidPercent(float percent);
 
 	float nextDeathPenaltyFactor() const;
 	void resetNextDeathPenaltyFactor();
@@ -2309,6 +2324,12 @@ public:
 	 * \param available		true if the player can select this title on the client
 	 */
 	void sendReservedTitleStatus(CHARACTER_TITLE::ECharacterTitle title, bool available) const;
+	/// same for several titles at once (the achievement titles at login)
+	void sendReservedTitlesStatus(const std::vector<uint16> &titles, bool available) const;
+
+	/// Classic+ achievements: the progress of the character (see achievement_manager.h)
+	CCharacterAchievements &getAchievements() { return _Achievements; }
+	const CCharacterAchievements &getAchievements() const { return _Achievements; }
 
 	/// get used TP ticket slot in bag, INVALID_INVENTORY_SLOT = unused
 	uint32	getTpTicketSlot() const;
@@ -3224,6 +3245,9 @@ private:
 	float								_MapFogLastX;
 	float								_MapFogLastY;
 	bool								_MapFogMarked;
+
+	/// Classic+ achievements: progress, counters and regions entered (saved), pending client updates (not saved)
+	CCharacterAchievements				_Achievements;
 
 	/// mark the cells whose centre is within radius metres of the position; the keys of the chunks that changed are added to changed
 	void mapFogReveal(float x, float y, float radius, std::set<uint32> &changed);

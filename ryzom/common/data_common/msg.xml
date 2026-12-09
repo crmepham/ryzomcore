@@ -376,7 +376,7 @@
     <leaf name="LEAVE_ASCENSOR" description="Server requests the closing of ascensor interface" />
     <leaf name="QUIT" sendto="EGS" format="" description="Client wants to quit its guild" />
     <!-- About the player -->
-    <leaf name="SET_PLAYER_TITLE" sendto="EGS" format="u8" description="the client inform the server it has changed its character title (u8=new title(ECharacterTitle))" />
+    <leaf name="SET_PLAYER_TITLE" sendto="EGS" format="u16" description="the client inform the server it has changed its character title (u16=new title(ECharacterTitle))" />
     <leaf name="UPDATE_PLAYER_TITLE" description="the server update some reserved titles" />
     <leaf name="USE_FEMALE_TITLES" format="b" description="The EGS sends to client whether female titles are used" />
     <!-- guild inventory management -->
@@ -547,5 +547,16 @@
   <branch name="TARGET_WEAKNESS">
     <leaf name="SET" description="the server gives the percentage of damage that a creature takes for each damage type, when the character targets it" />
     <leaf name="UNUSED" description="placeholder: a branch with a single leaf gets 0 bits per child and the message cannot be sent" />
+  </branch>
+  <!-- Classic+ dev builder tool (EGS builder_tool.cpp): one UTF-8 string, lines separated by 
+ and fields by 	: bot (alias, name, sheet, x, y, z, heading, file) / chat (index, text) / gone (alias) / nearbegin / near (alias, name, sheet, distance) / msg (text) -->
+  <branch name="BUILDER">
+    <leaf name="STATE" description="the server gives the state of the Builder window (selected bot, chat parameters, nearby bots, status line) after a builder command" />
+    <leaf name="UNUSED" description="placeholder: a branch with a single leaf gets 0 bits per child and the message cannot be sent" />
+  </branch>
+  <branch name="ACHIEVEMENTS">
+    <leaf name="LIST" format="" description="server sends every achievement category and achievement with the character's progress (CAchievementListMsg)" />
+    <leaf name="UPDATE" format="" description="server sends the achievements whose progress changed (CAchievementUpdateMsg)" />
+    <leaf name="REQUEST" sendto="EGS" format="" description="client asks for ACHIEVEMENTS:LIST again (the window was opened)" />
   </branch>
 </client_messages_description>

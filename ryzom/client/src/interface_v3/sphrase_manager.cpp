@@ -254,6 +254,26 @@ void CSPhraseManager::releaseInstance()
 }
 
 // ***************************************************************************
+// Classic+: the skill points type of a skill, by its code: 0 fight (SF), 1 magic (SM), 2 craft (SC), 3 harvest (SH);
+// -1 for none (no skill, or one of another kind). The Action Progression window shows the points of that type.
+static sint32 skillPointsTypeOf(SKILLS::ESkills skill)
+{
+	if (skill == SKILLS::unknown)
+		return -1;
+	const std::string code = SKILLS::toString(skill);
+	if (code.size() < 2 || code[0] != 'S')
+		return -1;
+	switch (code[1])
+	{
+	case 'F': return 0;
+	case 'M': return 1;
+	case 'C': return 2;
+	case 'H': return 3;
+	}
+	return -1;
+}
+
+// ***************************************************************************
 CSPhraseManager::CSPhraseManager()
 {
 	reset();
@@ -282,6 +302,8 @@ void			CSPhraseManager::initInGame()
 	// Init Database values.
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
 	uint	i;
+	// the skill points shown in the Action Progression window: none until a skill is selected (see setBookFilter)
+	NLGUI::CDBManager::getInstance()->getDbProp("UI:PHRASE:BOOK_SP_TYPE")->setValue32(skillPointsTypeOf(_BookSkillFitler));
 	_BookDbLeaves.resize(PHRASE_MAX_BOOK_SLOT, nullptr);
 	for(i=0;i<PHRASE_MAX_BOOK_SLOT;i++)
 	{
@@ -510,9 +532,10 @@ void			CSPhraseManager::receiveBotChatConfirmBuy(uint16 phraseId, bool confirm)
 		// first unlock it.
 		unlockPhrase(phraseId);
 
-		// Then try to auto memorize it.
+		// Then try to auto memorize it, unless the player turned it off in the options
+		CCDBNodeLeaf	*autoNode= NLGUI::CDBManager::getInstance()->getDbProp("UI:SAVE:AUTO_MEMORIZE_BOUGHT", false);
 		const	CSPhraseCom	&phrase= getPhrase(phraseId);
-		if(!phrase.empty())
+		if(!phrase.empty() && (!autoNode || autoNode->getValueBool()))
 		{
 			CSBrickManager	*pBM= CSBrickManager::getInstance();
 			CSBrickSheet	*rootBrick= pBM->getBrick(phrase.Bricks[0]);
@@ -844,6 +867,9 @@ void				CSPhraseManager::setBookFilter(BRICK_TYPE::EBrickType brickTypeFilter, S
 	// set the filter
 	_BookBrickTypeFilter = brickTypeFilter;
 	_BookSkillFitler = skillFilter;
+
+	// Classic+: the skill points of the selected skill's tree are shown beside the tabs of the Action Progression window
+	NLGUI::CDBManager::getInstance()->getDbProp("UI:PHRASE:BOOK_SP_TYPE")->setValue32(skillPointsTypeOf(skillFilter));
 
 	// the DB book may change
 	updateBookDB();
@@ -4057,7 +4083,8 @@ void				CSPhraseManager::computePhraseProgression()
 				// append this phrase to this progression line
 				CPhraseProgressInfo	ppi;
 				ppi.SheetId= phrase->Id.asInt();
-				ppi.Level= skillReqLevel[skill];
+				// Classic+: the level that really opens it (a branch opens at its parent's top + 1)
+				ppi.Level= CSkillManager::getInstance()->getEffectiveRequiredLevel(skill, skillReqLevel[skill]);
 				_ProgressionPhrases[skill].Phrases.push_back(ppi);
 
 				// clean the level, for next phrase
@@ -4167,7 +4194,10 @@ void				CSPhraseManager::insertProgressionSkillRecurs(SKILLS::ESkills skill, uin
 
 	// if the value is under the max value of this skill, it's ok
 	// Or special case for the MAX 250 value of skills, ie if the skill has no more children
-	if(value < pSM->getMaxSkillValue(skill) || children.empty())
+	// Classic+: or exactly the max value: reached in this skill (e.g. Magic 0-20 at 20), so it is shown here, not in
+	// the children (they open one level later)
+	const bool atMax = value == pSM->getMaxSkillValue(skill) && !children.empty();
+	if(value < pSM->getMaxSkillValue(skill) || children.empty() || atMax)
 	{
 		// if not used, insert this skill in the "skill used in this phrase progression"
 		if(skillReqLevel[skill]==-1)
@@ -4189,6 +4219,40 @@ void				CSPhraseManager::insertProgressionSkillRecurs(SKILLS::ESkills skill, uin
 			insertProgressionSkillRecurs(children[i], value, skillReqLevel, skillsToInsert);
 		}
 	}
+}
+
+// ***************************************************************************
+bool				CSPhraseManager::getPhraseRequiredLevelText(uint32 phraseSheetId, std::string &text, bool &met)
+{
+	text.clear();
+	met = true;
+	TPhraseReqSkillMap::const_iterator	it= _PhraseReqSkillMap.find(phraseSheetId);
+	if(it==_PhraseReqSkillMap.end() || it->second.empty())
+		return false;
+	const CReqSkillFormula	&formula= it->second;
+	met = formula.evaluate();
+	CSkillManager	*pSM= CSkillManager::getInstance();
+	std::list<CReqSkillFormula::CSkillValueAnd>::const_iterator	itOr;
+	for(itOr= formula.OrSkills.begin(); itOr!=formula.OrSkills.end(); ++itOr)
+	{
+		std::string	alt;
+		std::list<CSkillValue>::const_iterator	itSv;
+		for(itSv= itOr->AndSkills.begin(); itSv!=itOr->AndSkills.end(); ++itSv)
+		{
+			if(itSv->Skill==SKILLS::unknown)
+				continue;
+			if(!alt.empty())
+				alt+= ", ";
+			alt+= std::string(STRING_MANAGER::CStringManagerClient::getSkillLocalizedName(itSv->Skill)) + " " +
+				toString(pSM->getEffectiveRequiredLevel(itSv->Skill, itSv->Value));
+		}
+		if(alt.empty())
+			continue;
+		if(!text.empty())
+			text+= " / ";
+		text+= alt;
+	}
+	return !text.empty();
 }
 
 // ***************************************************************************

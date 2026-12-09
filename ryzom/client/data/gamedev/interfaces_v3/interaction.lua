@@ -358,6 +358,8 @@ function game:updateTargetConsiderUI()
 	wgImpossible.texture = getDefine("force_level_" .. tostring(levelForce))
 	wgImpossible.active = true
 	if levelForce < 6 then
+		-- Classic+: no strength stars for ordinary targets, the level says enough (the icon stays when the level is hidden)
+		wgImpossible.active = impossible
 		wgToolTip.tooltip = i18n.get("uittConsiderTargetLevel")
 	elseif levelForce == 6 then
 		-- Named creature
@@ -598,6 +600,8 @@ function game:skillTrackerRefresh()
 	local wgPct = ui:find("pct")
 	local wgBar = ui:find("bar")
 	local wgJauge = ui:find("jauge_bar")
+	local wgDeath = ui:find("death")
+	local wgGraph = ui:find("jauge_graph")
 
 	local skill = getDbProp("UI:SAVE:SKILL_TRACKER:SKILL")
 	if skill < 0 then
@@ -605,6 +609,7 @@ function game:skillTrackerRefresh()
 		wgLevel.active = false
 		wgBar.active = false
 		wgLvlBg.active = false
+		wgDeath.active = false
 		wgHint.active = true
 		wgHint.hardtext = i18n.get("uiSkillTrackerHint")
 		return
@@ -628,6 +633,19 @@ function game:skillTrackerRefresh()
 	wgLevel.color = forceColor
 	wgPct.hardtext = tostring(pct) .. "%"
 	wgJauge.w = math.floor(156 * progress / 255)
+
+	-- death penalty: SERVER:USER:DEATH_XP_MALUS is the part still to clear, 254 (all) .. 1; 0 or 255 when there is none.
+	-- The skull replaces the level and the bar goes down from 100% as the penalty is cleared.
+	local malus = getDbProp("SERVER:USER:DEATH_XP_MALUS")
+	local dead = malus > 0 and malus < 255 -- as player.lua: 0 and 255 mean no penalty
+	wgDeath.active = dead
+	wgLevel.active = not dead
+	-- the death penalty bar is grey-white, the skill progress one gold
+	wgGraph.color = dead and "200 200 200 255" or "214 170 40 255"
+	if dead then
+		wgPct.hardtext = tostring(math.max(1, math.ceil(malus * 100 / 254))) .. "%"
+		wgJauge.w = math.floor(156 * malus / 254)
+	end
 end
 
 function game:skillTrackerChanged(skill)

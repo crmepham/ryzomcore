@@ -217,6 +217,9 @@ public:
 			
 			if( c != 0 )
 			{
+				// Classic+ achievements: the quality of what was crafted, before the stacks go to the inventory
+				const uint32 craftedQuality = itemStacks.front() != NULL ? itemStacks.front()->quality() : 0;
+
 				// Add item(s) to Temp Inventory
 				c->enterTempInventoryMode(TEMP_INV_MODE::Craft);
 
@@ -250,6 +253,9 @@ public:
 				// Try to unblock a mission step for the player c and if it does not work try for team mates
 				CMissionEventCraft event( sheet, nbItemsPerUnit, requiredLevel );
 				c->processMissionEventWithTeamMate(event);
+
+				// Classic+ achievements: items crafted and the best quality
+				CAchievementManager::getInstance().onCraft(*c, craftedQuality, nbItemsPerUnit);
 
 				// action report for xp gain
 				if( skill != SKILLS::unknown )

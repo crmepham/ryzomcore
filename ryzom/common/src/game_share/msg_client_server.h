@@ -806,6 +806,108 @@ public:
 
 
 /**
+ * Classic+ achievements (ACHIEVEMENTS:LIST and ACHIEVEMENTS:UPDATE).
+ * The server owns the definitions (data_shard/egs/achievements.txt) and the progress (character save); the
+ * client only draws them. Names and descriptions are client texts found by id: uiAchCat_<category>,
+ * uiAch_<id> and uiAchDesc_<id>.
+ */
+class CAchievementMsg
+{
+public:
+	/// One achievement's progress: what UPDATE carries, and the part of an entry that changes.
+	struct SProgress
+	{
+		std::string Id;
+		/// how far the character is, 0..Target (Target means done)
+		uint32 Progress;
+		/// when it was completed, in seconds since 1970 (UTC); 0 while not done
+		uint32 DoneDate;
+		/// name (utf8) of the character of the account that completed it; empty while not done (or unknown)
+		std::string DoneByName;
+
+		SProgress() : Progress(0), DoneDate(0) {}
+
+		void serial(NLMISC::IStream &f)
+		{
+			f.serial(Id);
+			f.serial(Progress);
+			f.serial(DoneDate);
+			f.serial(DoneByName);
+		}
+	};
+
+	/// One achievement, as the window lists it.
+	struct SEntry
+	{
+		SProgress State;
+		/// id of its category (SCategory::Id)
+		std::string Category;
+		/// texture of its icon
+		std::string Icon;
+		/// progress at which it is done (1 for a yes/no achievement)
+		uint32 Target;
+		/// title it unlocks (CHARACTER_TITLE::ECharacterTitle), or CHARACTER_TITLE::NB_CHARACTER_TITLE for none
+		uint16 Title;
+
+		SEntry() : Target(1), Title(0) {}
+
+		void serial(NLMISC::IStream &f)
+		{
+			f.serial(State);
+			f.serial(Category);
+			f.serial(Icon);
+			f.serial(Target);
+			f.serial(Title);
+		}
+	};
+
+	/// A category, in the order the window lists them.
+	struct SCategory
+	{
+		std::string Id;
+		std::string Icon;
+
+		void serial(NLMISC::IStream &f)
+		{
+			f.serial(Id);
+			f.serial(Icon);
+		}
+	};
+};
+
+/// ACHIEVEMENTS:LIST: every category and achievement with the character's progress (at login and when asked).
+class CAchievementListMsg
+{
+public:
+	std::vector<CAchievementMsg::SCategory> Categories;
+	std::vector<CAchievementMsg::SEntry> Entries;
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serialCont(Categories);
+		f.serialCont(Entries);
+	}
+};
+
+/// ACHIEVEMENTS:UPDATE: achievements whose progress changed since the last message. Announce is true when the
+/// ones completed in it happened just now (the client tells the player), false for a quiet catch-up.
+class CAchievementUpdateMsg
+{
+public:
+	bool Announce;
+	std::vector<CAchievementMsg::SProgress> Changed;
+
+	CAchievementUpdateMsg() : Announce(true) {}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(Announce);
+		f.serialCont(Changed);
+	}
+};
+
+
+/**
  * CFactionWarsMsg
  * Message from server to client indicating all faction wars.
  *

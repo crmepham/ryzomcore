@@ -90,6 +90,15 @@ public:
 
 	void updataDb(CCharacter& user);
 
+	/// Classic+ dev: a death penalty (one death if there is none) with the given part of it already paid back (0..1)
+	void setPaidFraction(CCharacter& user, double paid)
+	{
+		if (_DeathXPToGain == 0)
+			addDeath(user, 1.0f);
+		_CurrentDeathXP = _DeathXPToGain * std::min(std::max(paid, 0.0), 0.999);
+		updataDb(user);
+	}
+
 	bool isNull() const { return (_NbDeath == 0); }
 
 private:

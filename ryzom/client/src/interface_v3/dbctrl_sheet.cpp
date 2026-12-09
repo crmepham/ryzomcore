@@ -3903,6 +3903,50 @@ void	CDBCtrlSheet::getContextHelpToolTip(std::string &help) const
 
 	// Default
 	getContextHelp(help);
+
+	// Classic+: a stanza not learnt yet that needs other stanzas first says which ones (the red icons of the
+	// Action Progression window and the trainer lists)
+	if (getType() == CCtrlSheetInfo::SheetType_SPhrase)
+	{
+		CSPhraseSheet *phrase = dynamic_cast<CSPhraseSheet*>(SheetMngr.get(CSheetId(getSheetId())));
+		CSBrickManager *pBM = CSBrickManager::getInstance();
+		if (phrase)
+		{
+			bool known = true;
+			for (uint i = 0; i < phrase->Bricks.size() && known; ++i)
+				known = pBM->isBrickKnown(phrase->Bricks[i]);
+			if (!known)
+			{
+				// the level needed: white if reached, red if not
+				std::string levelText;
+				bool levelMet = true;
+				if (CSPhraseManager::getInstance()->getPhraseRequiredLevelText(phrase->Id.asInt(), levelText, levelMet))
+				{
+					std::string line = CI18N::get("uittPhraseRequiredLevel");
+					strFindReplace(line, "%s", levelText);
+					help += std::string("\n") + (levelMet ? "@{FFFF}" : "@{F80F}") + line;
+				}
+
+				std::vector<NLMISC::CSheetId> bricks;
+				CSPhraseManager::getInstance()->buildPhraseBrickRequirement(phrase->Id.asInt(), bricks);
+				std::string missing;
+				for (uint i = 0; i < bricks.size(); ++i)
+				{
+					if (pBM->isBrickKnown(bricks[i]))
+						continue;
+					if (!missing.empty())
+						missing += ", ";
+					missing += STRING_MANAGER::CStringManagerClient::getSBrickLocalizedName(bricks[i]);
+				}
+				if (!missing.empty())
+				{
+					std::string line = CI18N::get("uittPhraseLearnFirst");
+					strFindReplace(line, "%s", missing);
+					help += std::string("\n") + "@{F80F}" + line;
+				}
+			}
+		}
+	}
 }
 
 #ifndef RYZOM_FORGE

@@ -57,6 +57,7 @@
 #include "modules/r2_mission_item.h"
 #include "modules/animation_session_manager.h"
 #include "entities_game_service.h"
+#include "egs_variables.h"
 
 
 using namespace NLMISC;
@@ -712,6 +713,9 @@ void CPlayerManager::savePlayerCharRecurs( uint32 userId, sint32 idx, std::set<C
 	if(charAlreadySaved.find(c)!=charAlreadySaved.end())
 		return;
 
+	// Classic+: the achievements of the account go with the character that is saved (when they changed)
+	savePlayerAchievements(player);
+
 
 	// *** Save
 	string fileNameBase;
@@ -890,6 +894,56 @@ void CPlayerManager::savePlayerCharRecurs( uint32 userId, sint32 idx, std::set<C
 
 	// saved => clear the list
 	c->clearEntitiesToSaveWithMe();
+}
+
+
+//-----------------------------------------------
+// savePlayerAchievements
+// The achievements belong to the account, not to a character: account_<uid>_achievements_pdr, saved only if it
+// changed; a character's deletion never touches it
+//-----------------------------------------------
+void CPlayerManager::savePlayerAchievements(CPlayer *player)
+{
+	nlassert(player);
+	CAccountAchievements &achievements = player->getAchievements();
+	if (!AchievementsEnabled || !achievements.Loaded || !achievements.Dirty)
+		return;
+
+	const string fileName = player->getAchievementsFileBase(true) + (XMLSave ? ".xml" : ".bin");
+	static CPersistentDataRecordRyzomStore	pdr;
+	pdr.clear();
+	try
+	{
+		achievements.store(pdr);
+		if (UseBS && !_Stall)
+		{
+			CBackupMsgSaveFile msg(fileName, CBackupMsgSaveFile::SaveFile, BsiGlobal);
+			if (XMLSave)
+			{
+				std::string s;
+				pdr.toString(s);
+				msg.DataMsg.serialBuffer((uint8*)&s[0], (uint)s.size());
+			}
+			else
+			{
+				uint32 bufSize = pdr.totalDataSize();
+				vector<char> buffer;
+				buffer.resize(bufSize);
+				pdr.toBuffer(&buffer[0], bufSize);
+				msg.DataMsg.serialBuffer((uint8*)&buffer[0], bufSize);
+			}
+			BsiGlobal.sendFile(msg);
+		}
+		else
+		{
+			pdr.writeToFile(BsiGlobal.getLocalPath() + fileName);
+		}
+		achievements.Dirty = false;
+	}
+	catch(const Exception &)
+	{
+		nlwarning("(EGS)<CPlayerManager::savePlayerAchievements>  :  Can't save file %s (connection with BS service down ?)", fileName.c_str());
+	}
 }
 
 

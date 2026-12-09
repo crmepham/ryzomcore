@@ -115,6 +115,7 @@ extern bool				IsInRingSession;
 extern void contextHelp (const std::string &help);
 
 extern CClientChatManager ChatMngr;
+extern CGameContextMenu GameContextMenu;
 
 void beastOrder (const std::string &orderStr, const std::string &beastIndexStr, bool confirmFree = true);
 
@@ -5099,6 +5100,22 @@ public:
 	}
 };
 REGISTER_ACTION_HANDLER( CHandlerEmote, "emote");
+
+//=================================================================================================================
+// Right-click on an emote line of the target context menu: add/remove it from the favourites. params: nb=<emote nb>
+// Only changes the DB and the check marks, never the menu lines (the menu is open).
+class CHandlerToggleEmoteFavourite : public IActionHandler
+{
+public:
+	virtual void execute (CCtrlBase * /* pCaller */, const string &sParams)
+	{
+		sint32 nb = -1;
+		fromString(getParam(sParams, "nb"), nb);
+		if (nb >= 0)
+			GameContextMenu.toggleEmoteFavourite((uint32) nb);
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerToggleEmoteFavourite, "toggle_emote_favourite");
 
 //=================================================================================================================
 class CHandlerSortTribeFame : public IActionHandler

@@ -1,0 +1,492 @@
+# Classic+ achievements, version 1 (data slice).
+# Grammar: category <categoryId> <icon.tga>
+#          achievement <id> <categoryId> <icon.tga> <kind> [args...] [title=<TitleEnumString>]
+#          [hidden] (before any title): tracked and saved, not shown in the window: the region steps of the continents
+# Order in this file is the order in the window. Texts (uiAchCat_<id>, uiAch_<id>, uiAchDesc_<id>) are in the uxt files.
+# Region args are the region names exactly as written in the region_*.primitive files (the CPlace name of the region zone);
+# the trailing comment is the English place name. Titles are Reserved Title000xx placeholders in unblock.titles.
+
+# ---- Categories
+category general ico_task_generic.tga
+category exploration LM_continent.tga
+category skills ico_cataliseur_xp.tga
+category occupations ico_hammer.tga
+category fame tb_faction.tga
+category hunting r2ed_feature_bandit_camp.tga
+
+# ================ general ================
+# General: wealth (money held, a gauge)
+achievement wealth_1m general money_seve.tga money 1000000 title=Title00071
+achievement wealth_10m general money_seve.tga money 10000000 title=Title00077
+achievement wealth_50m general money_seve.tga money 50000000 title=Title00078
+achievement wealth_100m general money_seve.tga money 100000000 title=Title00080
+achievement wealth_500m general money_seve.tga money 500000000 title=Title00081
+achievement wealth_1b general money_seve.tga money 1000000000 title=Title00082
+
+# General: time played in hours (gauge)
+achievement played_24h general ico_time.tga played_hours 24 title=Title00083
+achievement played_100h general ico_time.tga played_hours 100 title=Title00084
+achievement played_500h general ico_time.tga played_hours 500 title=Title00085
+achievement played_1000h general ico_time.tga played_hours 1000 title=Title00086
+achievement played_3000h general ico_time.tga played_hours 3000 title=Title00087
+
+# General: homeowner, apartments owned (gauge)
+achievement homeowner_2 general building_state2.tga apartments 2 title=Title00088
+
+# General: missions completed (counter missions)
+achievement missions_100 general ico_task_generic.tga counter missions 100 title=Title00089
+achievement missions_500 general ico_task_generic.tga counter missions 500 title=Title00090
+achievement missions_1000 general ico_task_generic.tga counter missions 1000 title=Title00091
+achievement missions_2000 general ico_task_generic.tga counter missions 2000 title=Title00092
+
+# ================ exploration ================
+# Exploration: Burning Desert (continent fyros); regions first, then the continent meta
+achievement explore_imperialdunes exploration ico_location.tga region region_imperialdunes hidden # Imperial Dunes
+achievement explore_oflovaksoasis exploration ico_location.tga region region_oflovaksoasis hidden # Oflovak's Oasis
+achievement explore_frahartowers exploration ico_location.tga region region_frahartowers hidden # Frahar Towers
+achievement explore_sawdustmines exploration ico_location.tga region region_sawdustmines hidden # Sawdust Mines
+achievement explore_dunesofexil exploration ico_location.tga region region_dunesofexil hidden # Dunes of Exile
+achievement explore_thesavagedunes exploration ico_location.tga region region_thesavagedunes hidden # Savage Dunes
+achievement explore_outlawcanyon exploration ico_location.tga region region_outlawcanyon hidden # Outlaw Canyon
+achievement explore_thescorchedcorridor exploration ico_location.tga region region_thescorchedcorridor hidden # Scorched Corridor
+achievement explore_continent_burning_desert exploration ico_location.tga meta explore_imperialdunes,explore_oflovaksoasis,explore_frahartowers,explore_sawdustmines,explore_dunesofexil,explore_thesavagedunes,explore_outlawcanyon,explore_thescorchedcorridor title=Title00093
+
+# Exploration: Verdant Heights (continent matis); regions first, then the continent meta
+achievement explore_groveofconfusion exploration ico_location.tga region region_groveofconfusion hidden # Grove of Confusion
+achievement explore_hiddensource exploration ico_location.tga region region_hiddensource hidden # Hidden Source
+achievement explore_hereticshovel exploration ico_location.tga region region_hereticshovel hidden # Heretic's Hovel
+achievement explore_upperbog exploration ico_location.tga region region_upperbog hidden # Upper Bog
+achievement explore_knollofdissent exploration ico_location.tga region region_knollofdissent hidden # Knoll of Dissent
+achievement explore_majesticgarden exploration ico_location.tga region region_majesticgarden hidden # Majestic Garden
+achievement explore_fleetinggarden exploration ico_location.tga region region_fleetinggarden hidden # Fleeting Garden
+achievement explore_continent_verdant_heights exploration ico_location.tga meta explore_groveofconfusion,explore_hiddensource,explore_hereticshovel,explore_upperbog,explore_knollofdissent,explore_majesticgarden,explore_fleetinggarden title=Title00094
+
+# Exploration: Matis Island (continent matis_island); regions first, then the continent meta
+achievement explore_matis_nland exploration ico_location.tga region matis_nland hidden # Matisian Forest
+achievement explore_continent_matis_island exploration ico_location.tga meta explore_matis_nland title=Title00095
+
+# Exploration: Aeden Aqueous (continent tryker); regions first, then the continent meta
+achievement explore_lagoonsofloria exploration ico_location.tga region region_lagoonsofloria hidden # Lagoons of Loria
+achievement explore_windsofmuse exploration ico_location.tga region region_windsofmuse hidden # Winds of Muse
+achievement explore_bountybeaches exploration ico_location.tga region region_bountybeaches hidden # Bounty Beaches
+achievement explore_thefount exploration ico_location.tga region region_thefount hidden # Fount
+achievement explore_enchantedisle exploration ico_location.tga region region_enchantedisle hidden # Enchanted Isle
+achievement explore_libertylake exploration ico_location.tga region region_libertylake hidden # Liberty Lake
+achievement explore_dewdrops exploration ico_location.tga region region_dewdrops hidden # Dew Drops
+achievement explore_restingwater exploration ico_location.tga region region_restingwater hidden # Resting Water
+achievement explore_continent_aeden_aqueous exploration ico_location.tga meta explore_lagoonsofloria,explore_windsofmuse,explore_bountybeaches,explore_thefount,explore_enchantedisle,explore_libertylake,explore_dewdrops,explore_restingwater title=Title00096
+
+# Exploration: Witherings (continent zorai); regions first, then the continent meta
+achievement explore_groveofumbra exploration ico_location.tga region region_groveofumbra hidden # Grove of Umbra
+achievement explore_citiesofintuition exploration ico_location.tga region region_citiesofintuition hidden # Cities of Intuition
+achievement explore_maidengrove exploration ico_location.tga region region_maidengrove hidden # Maiden Grove
+achievement explore_thevoid exploration ico_location.tga region region_thevoid hidden # Void
+achievement explore_havenofpurity exploration ico_location.tga region region_havenofpurity hidden # Haven of Purity
+achievement explore_knotofdementia exploration ico_location.tga region region_knotofdementia hidden # Knot of Dementia
+achievement explore_continent_witherings exploration ico_location.tga meta explore_groveofumbra,explore_citiesofintuition,explore_maidengrove,explore_thevoid,explore_havenofpurity,explore_knotofdementia title=Title00097
+
+# Exploration: Lands of Umbra (continent route_gouffre); regions first, then the continent meta
+achievement explore_the_windy_gate exploration ico_location.tga region region_the_windy_gate hidden # Windy Gate
+achievement explore_the_elusive_forest exploration ico_location.tga region region_the_elusive_forest hidden # Elusive Forest
+achievement explore_gate_of_obscurity exploration ico_location.tga region region_gate_of_obscurity hidden # Gate of Obscurity
+achievement explore_the_trench_of_trials exploration ico_location.tga region region_the_trench_of_trials hidden # Trench of Trials
+achievement explore_continent_lands_of_umbra exploration ico_location.tga meta explore_the_windy_gate,explore_the_elusive_forest,explore_gate_of_obscurity,explore_the_trench_of_trials title=Title00098
+
+# Exploration: Wastelands (continent terre); regions first, then the continent meta
+achievement explore_the_land_of_continuty exploration ico_location.tga region region_the_land_of_continuty hidden # Land of Continuity
+achievement explore_the_sunken_city exploration ico_location.tga region region_the_sunken_city hidden # Sunken City
+achievement explore_forbidden_depths exploration ico_location.tga region region_forbidden_depths hidden # Forbidden Depths
+achievement explore_continent_wastelands exploration ico_location.tga meta explore_the_land_of_continuty,explore_the_sunken_city,explore_forbidden_depths title=Title00099
+
+# Exploration: Abyss of Ichor (continent bagne); regions first, then the continent meta
+achievement explore_the_abyss_of_ichor exploration ico_location.tga region region_the_abyss_of_ichor hidden # Abyss of Ichor
+achievement explore_continent_abyss_of_ichor exploration ico_location.tga meta explore_the_abyss_of_ichor title=Title00100
+
+# Exploration: Under Spring (continent sources); regions first, then the continent meta
+achievement explore_the_under_spring exploration ico_location.tga region region_the_under_spring hidden # Under Spring
+achievement explore_continent_under_spring exploration ico_location.tga meta explore_the_under_spring title=Title00101
+
+# Exploration: Nexus Minor (continent nexus); regions first, then the continent meta
+achievement explore_nexus exploration ico_location.tga region region_nexus hidden # Nexus
+achievement explore_continent_nexus_minor exploration ico_location.tga meta explore_nexus title=Title00102
+
+# Exploration: Corrupted Moors (continent corrupted_moor); regions first, then the continent meta
+achievement explore_karavanexclusionzone exploration ico_location.tga region region_karavanexclusionzone hidden # Lacerated Plains
+achievement explore_hopeforest exploration ico_location.tga region region_hopeforest hidden # Forest of Dreams
+achievement explore_northspire exploration ico_location.tga region region_northspire hidden # Northern Peaks
+achievement explore_fyreruins exploration ico_location.tga region region_fyreruins hidden # Fyros Old City
+achievement explore_mistvalley exploration ico_location.tga region region_mistvalley hidden # Valley of Mists
+achievement explore_continent_corrupted_moors exploration ico_location.tga meta explore_karavanexclusionzone,explore_hopeforest,explore_northspire,explore_fyreruins,explore_mistvalley title=Title00103
+
+# Exploration: Old Lands (continent old_lands); regions first, then the continent meta
+achievement explore_fyros_island3 exploration ico_location.tga region region_fyros_island3 hidden # Aelius Dunes
+achievement explore_tryker_island4 exploration ico_location.tga region region_tryker_island4 hidden # Olkern Lake
+achievement explore_matis_island1 exploration ico_location.tga region region_matis_island1 hidden # Almati Wood
+achievement explore_matis_island2 exploration ico_location.tga region region_matis_island2 hidden # Dante's Camp
+achievement explore_continent_old_lands exploration ico_location.tga meta explore_fyros_island3,explore_tryker_island4,explore_matis_island1,explore_matis_island2 title=Title00104
+
+# Exploration: Explorer of Atys, the meta over all continent metas (title)
+achievement explorer_of_atys exploration ico_atys.tga meta explore_continent_burning_desert,explore_continent_verdant_heights,explore_continent_matis_island,explore_continent_aeden_aqueous,explore_continent_witherings,explore_continent_lands_of_umbra,explore_continent_wastelands,explore_continent_abyss_of_ichor,explore_continent_under_spring,explore_continent_nexus_minor,explore_continent_corrupted_moors,explore_continent_old_lands title=Title00070
+
+# ================ skills ================
+# Skills: every final skill (the ones without a child, that go to 250) of a tree at its max value; the target is set from the skills tree
+achievement skill_max_fight skills asc_rolemasterfight.tga skill_max SF title=Title00067
+achievement skill_max_magic skills asc_rolemastermagic.tga skill_max SM title=Title00069
+achievement skill_max_harvest skills asc_rolemasterharvest.tga skill_max SH title=Title00068
+achievement skill_max_craft skills asc_rolemastercraft.tga skill_max SC title=Title00066
+# Skills: the four trees mastered
+achievement skill_max_all skills ach_grand_master.tga skill_max ALL title=Title00076
+
+# ================ occupations ================
+
+# Occupations: one harvest of each material of the 10 supreme nodes (Gate of Obscurity and Windy Gate supernodes, the *_super_special_<type>_supreme deposits; counter supreme_<type>_<raw material family>)
+achievement supreme_sap_m0109 occupations ico_prospecting.tga counter supreme_sap_m0109 1 hidden # redhot_sap_109
+achievement supreme_sap_m0142 occupations ico_prospecting.tga counter supreme_sap_m0142 1 hidden # visc_sap_142
+achievement supreme_sap_m0533 occupations ico_prospecting.tga counter supreme_sap_m0533 1 hidden # dante_sap_533
+achievement supreme_sap_m0535 occupations ico_prospecting.tga counter supreme_sap_m0535 1 hidden # enola_sap_535
+achievement supreme_sap_m0119 occupations ico_prospecting.tga counter supreme_sap_m0119 1 hidden # silverweed_sap_119
+achievement supreme_bark_m0101 occupations ico_prospecting.tga counter supreme_bark_m0101 1 hidden # perfling_bark_101
+achievement supreme_bark_m0014 occupations ico_prospecting.tga counter supreme_bark_m0014 1 hidden # beckers_bark_14
+achievement supreme_bark_m0630 occupations ico_prospecting.tga counter supreme_bark_m0630 1 hidden # oath_bark_630
+achievement supreme_bark_m0623 occupations ico_prospecting.tga counter supreme_bark_m0623 1 hidden # mitexi_bark_623
+achievement supreme_bark_m0497 occupations ico_prospecting.tga counter supreme_bark_m0497 1 hidden # adriel_bark_497
+achievement supreme_seed_m0023 occupations ico_prospecting.tga counter supreme_seed_m0023 1 hidden # caprice_seed_23
+achievement supreme_seed_m0113 occupations ico_prospecting.tga counter supreme_seed_m0113 1 hidden # sarina_seed_113
+achievement supreme_seed_m0115 occupations ico_prospecting.tga counter supreme_seed_m0115 1 hidden # saurona_seed_115
+achievement supreme_seed_m0659 occupations ico_prospecting.tga counter supreme_seed_m0659 1 hidden # silvio_seed_659
+achievement supreme_fiber_m0021 occupations ico_prospecting.tga counter supreme_fiber_m0021 1 hidden # buo_fiber_21
+achievement supreme_fiber_m0118 occupations ico_prospecting.tga counter supreme_fiber_m0118 1 hidden # shu_fiber_118
+achievement supreme_fiber_m0006 occupations ico_prospecting.tga counter supreme_fiber_m0006 1 hidden # anete_fiber_6
+achievement supreme_fiber_m0037 occupations ico_prospecting.tga counter supreme_fiber_m0037 1 hidden # dzao_fiber_37
+achievement supreme_resin_m0046 occupations ico_prospecting.tga counter supreme_resin_m0046 1 hidden # glue_resin_46
+achievement supreme_resin_m0624 occupations ico_prospecting.tga counter supreme_resin_m0624 1 hidden # moon_resin_624
+achievement supreme_resin_m0541 occupations ico_prospecting.tga counter supreme_resin_m0541 1 hidden # fung_resin_541
+achievement supreme_resin_m0534 occupations ico_prospecting.tga counter supreme_resin_m0534 1 hidden # dung_resin_534
+achievement supreme_oil_m0103 occupations ico_prospecting.tga counter supreme_oil_m0103 1 hidden # pilan_oil_103
+achievement supreme_oil_m0049 occupations ico_prospecting.tga counter supreme_oil_m0049 1 hidden # gulatch_oil_49
+achievement supreme_oil_m0565 occupations ico_prospecting.tga counter supreme_oil_m0565 1 hidden # irin_oil_565
+achievement supreme_oil_m0610 occupations ico_prospecting.tga counter supreme_oil_m0610 1 hidden # koorin_oil_610
+achievement supreme_shell_m0053 occupations ico_prospecting.tga counter supreme_shell_m0053 1 hidden # horny_shell_53
+achievement supreme_shell_m0123 occupations ico_prospecting.tga counter supreme_shell_m0123 1 hidden # smart_shell_123
+achievement supreme_shell_m0016 occupations ico_prospecting.tga counter supreme_shell_m0016 1 hidden # big_shell_16
+achievement supreme_shell_m0031 occupations ico_prospecting.tga counter supreme_shell_m0031 1 hidden # cuty_shell_31
+achievement supreme_shell_m0125 occupations ico_prospecting.tga counter supreme_shell_m0125 1 hidden # splinter_shell_125
+achievement supreme_woodnode_m0662 occupations ico_prospecting.tga counter supreme_woodnode_m0662 1 hidden # tansy_wood_node_662
+achievement supreme_woodnode_m0100 occupations ico_prospecting.tga counter supreme_woodnode_m0100 1 hidden # patee_wood_node_100
+achievement supreme_woodnode_m0679 occupations ico_prospecting.tga counter supreme_woodnode_m0679 1 hidden # yana_wood_node_679
+achievement supreme_woodnode_m0629 occupations ico_prospecting.tga counter supreme_woodnode_m0629 1 hidden # nita_wood_node_629
+achievement supreme_woodnode_m0652 occupations ico_prospecting.tga counter supreme_woodnode_m0652 1 hidden # scrath_wood_node_652
+achievement supreme_wood_m0001 occupations ico_prospecting.tga counter supreme_wood_m0001 1 hidden # abhaya_wood_1
+achievement supreme_wood_m0093 occupations ico_prospecting.tga counter supreme_wood_m0093 1 hidden # motega_wood_93
+achievement supreme_wood_m0040 occupations ico_prospecting.tga counter supreme_wood_m0040 1 hidden # eyota_wood_40
+achievement supreme_wood_m0128 occupations ico_prospecting.tga counter supreme_wood_m0128 1 hidden # tama_wood_128
+achievement supreme_wood_m0064 occupations ico_prospecting.tga counter supreme_wood_m0064 1 hidden # kachine_wood_64
+achievement supreme_amber_m0102 occupations ico_prospecting.tga counter supreme_amber_m0102 1 hidden # pha_amber_102
+achievement supreme_amber_m0155 occupations ico_prospecting.tga counter supreme_amber_m0155 1 hidden # zun_amber_155
+achievement supreme_amber_m0117 occupations ico_prospecting.tga counter supreme_amber_m0117 1 hidden # sha_amber_117
+achievement supreme_amber_m0124 occupations ico_prospecting.tga counter supreme_amber_m0124 1 hidden # soo_amber_124
+achievement supreme_amber_m0050 occupations ico_prospecting.tga counter supreme_amber_m0050 1 hidden # hash_amber_50
+achievement supreme_amber_m0015 occupations ico_prospecting.tga counter supreme_amber_m0015 1 hidden # beng_amber_15
+achievement supreme_nodes occupations ico_prospecting.tga meta supreme_sap_m0109,supreme_sap_m0142,supreme_sap_m0533,supreme_sap_m0535,supreme_sap_m0119,supreme_bark_m0101,supreme_bark_m0014,supreme_bark_m0630,supreme_bark_m0623,supreme_bark_m0497,supreme_seed_m0023,supreme_seed_m0113,supreme_seed_m0115,supreme_seed_m0659,supreme_fiber_m0021,supreme_fiber_m0118,supreme_fiber_m0006,supreme_fiber_m0037,supreme_resin_m0046,supreme_resin_m0624,supreme_resin_m0541,supreme_resin_m0534,supreme_oil_m0103,supreme_oil_m0049,supreme_oil_m0565,supreme_oil_m0610,supreme_shell_m0053,supreme_shell_m0123,supreme_shell_m0016,supreme_shell_m0031,supreme_shell_m0125,supreme_woodnode_m0662,supreme_woodnode_m0100,supreme_woodnode_m0679,supreme_woodnode_m0629,supreme_woodnode_m0652,supreme_wood_m0001,supreme_wood_m0093,supreme_wood_m0040,supreme_wood_m0128,supreme_wood_m0064,supreme_amber_m0102,supreme_amber_m0155,supreme_amber_m0117,supreme_amber_m0124,supreme_amber_m0050,supreme_amber_m0015 title=Title00105
+
+# Occupations: items crafted (counter crafts)
+achievement crafts_500 occupations ico_hammer.tga counter crafts 500 title=Title00106
+achievement crafts_1000 occupations ico_hammer.tga counter crafts 1000 title=Title00107
+achievement crafts_5000 occupations ico_hammer.tga counter crafts 5000 title=Title00108
+achievement crafts_10000 occupations ico_hammer.tga counter crafts 10000 title=Title00109
+
+# Occupations: harvest extractions (counter digs)
+achievement digs_1000 occupations ico_extracting.tga counter digs 1000 title=Title00110
+achievement digs_5000 occupations ico_extracting.tga counter digs 5000 title=Title00111
+achievement digs_10000 occupations ico_extracting.tga counter digs 10000 title=Title00112
+
+# ================ fame ================
+# Fame: 100 with each faction (gauge, display units); an Ally title for the nations
+achievement fame_fyros_100 fame faction_fyros.tga fame fyros 100 title=Title00049
+achievement fame_matis_100 fame faction_matis.tga fame matis 100 title=Title00073
+achievement fame_tryker_100 fame faction_tryker.tga fame tryker 100 title=Title00074
+achievement fame_zorai_100 fame faction_zorai.tga fame zorai 100 title=Title00075
+achievement fame_kami_100 fame faction_kami.tga fame kami 100 title=Title00113
+achievement fame_karavan_100 fame faction_karavan.tga fame karavan 100 title=Title00114
+# Fame: 100 with the four nations
+achievement fame_nations_100 fame tb_faction.tga meta fame_fyros_100,fame_matis_100,fame_tryker_100,fame_zorai_100 title=Title00115
+# Fame: 100 with the four nations and both powers
+achievement fame_all_100 fame tb_faction.tga meta fame_fyros_100,fame_matis_100,fame_tryker_100,fame_zorai_100,fame_kami_100,fame_karavan_100 title=Title00116
+
+# Fame: every tribe at the highest fame it allows (fame_tribes_threshold.txt, the best of all allegiances); one per continent, then all
+# burning_desert
+achievement tribe_barkers fame tb_faction.tga fame tribe_barkers 100 hidden
+achievement tribe_dune_riders fame tb_faction.tga fame tribe_dune_riders 100 hidden
+achievement tribe_lawless fame tb_faction.tga fame tribe_lawless 100 hidden
+achievement tribe_leviers fame tb_faction.tga fame tribe_leviers 100 hidden
+achievement tribe_frahar_hunters fame tb_faction.tga fame tribe_frahar_hunters 100 hidden
+achievement tribe_renegades fame tb_faction.tga fame tribe_renegades 100 hidden
+achievement tribe_frahar fame tb_faction.tga fame tribe_frahar 100 hidden
+achievement tribe_restorers fame tb_faction.tga fame tribe_restorers 100 hidden
+achievement tribe_scorchers fame tb_faction.tga fame tribe_scorchers 50 hidden
+achievement tribe_water_breakers fame tb_faction.tga fame tribe_water_breakers 100 hidden
+achievement tribes_burning_desert fame tb_faction.tga meta tribe_barkers,tribe_dune_riders,tribe_lawless,tribe_leviers,tribe_frahar_hunters,tribe_renegades,tribe_frahar,tribe_restorers,tribe_scorchers,tribe_water_breakers title=Title00117
+# verdant_heights
+achievement tribe_ancient_dryads fame tb_faction.tga fame tribe_ancient_dryads 100 hidden
+achievement tribe_sap_slaves fame tb_faction.tga fame tribe_sap_slaves 100 hidden
+achievement tribe_darkening_sap fame tb_faction.tga fame tribe_darkening_sap 100 hidden
+achievement tribe_ecowarriors fame tb_faction.tga fame tribe_ecowarriors 100 hidden
+achievement tribe_the_slash_and_burn fame tb_faction.tga fame tribe_the_slash_and_burn 100 hidden
+achievement tribe_first_deserter fame tb_faction.tga fame tribe_first_deserter 100 hidden
+achievement tribe_matisian_border_guards fame tb_faction.tga fame tribe_matisian_border_guards 100 hidden
+achievement tribe_green_seed fame tb_faction.tga fame tribe_green_seed 100 hidden
+achievement tribe_oasis_diggers fame tb_faction.tga fame tribe_oasis_diggers 100 hidden
+achievement tribe_the_arid_matis fame tb_faction.tga fame tribe_the_arid_matis 100 hidden
+achievement tribe_woven_bridles fame tb_faction.tga fame tribe_woven_bridles 100 hidden
+achievement tribe_sacred_sap fame tb_faction.tga fame tribe_sacred_sap 100 hidden
+achievement tribe_siblings_of_the_weeds fame tb_faction.tga fame tribe_siblings_of_the_weeds 100 hidden
+achievement tribes_verdant_heights fame tb_faction.tga meta tribe_ancient_dryads,tribe_sap_slaves,tribe_darkening_sap,tribe_ecowarriors,tribe_the_slash_and_burn,tribe_first_deserter,tribe_matisian_border_guards,tribe_green_seed,tribe_oasis_diggers,tribe_the_arid_matis,tribe_woven_bridles,tribe_sacred_sap,tribe_siblings_of_the_weeds title=Title00118
+# aeden_aqueous
+achievement tribe_beachcombers fame tb_faction.tga fame tribe_beachcombers 100 hidden
+achievement tribe_corsair fame tb_faction.tga fame tribe_corsair 100 hidden
+achievement tribe_cute fame tb_faction.tga fame tribe_cute 80 hidden
+achievement tribe_lagoon_brothers fame tb_faction.tga fame tribe_lagoon_brothers 50 hidden
+achievement tribe_silt_sculptors fame tb_faction.tga fame tribe_silt_sculptors 100 hidden
+achievement tribe_slavers fame tb_faction.tga fame tribe_slavers 100 hidden
+achievement tribe_smuglers fame tb_faction.tga fame tribe_smuglers 100 hidden
+achievement tribes_aeden_aqueous fame tb_faction.tga meta tribe_beachcombers,tribe_corsair,tribe_cute,tribe_lagoon_brothers,tribe_silt_sculptors,tribe_slavers,tribe_smuglers title=Title00119
+# witherings
+achievement tribe_antikamis fame tb_faction.tga fame tribe_antikamis 100 hidden
+achievement tribe_black_circle fame tb_faction.tga fame tribe_black_circle 100 hidden
+achievement tribe_goo_heads fame tb_faction.tga fame tribe_goo_heads 100 hidden
+achievement tribe_gibbay fame tb_faction.tga fame tribe_gibbay 100 hidden
+achievement tribe_master_of_the_goo fame tb_faction.tga fame tribe_master_of_the_goo 100 hidden
+achievement tribe_hamazans_of_the_dead_seed fame tb_faction.tga fame tribe_hamazans_of_the_dead_seed 100 hidden
+achievement tribe_shadow_runners fame tb_faction.tga fame tribe_shadow_runners 100 hidden
+achievement tribe_icon_workshipers fame tb_faction.tga fame tribe_icon_workshipers 100 hidden
+achievement tribe_tutors fame tb_faction.tga fame tribe_tutors 100 hidden
+achievement tribe_company_of_the_eternal_tree fame tb_faction.tga fame tribe_company_of_the_eternal_tree 100 hidden
+achievement tribes_witherings fame tb_faction.tga meta tribe_antikamis,tribe_black_circle,tribe_goo_heads,tribe_gibbay,tribe_master_of_the_goo,tribe_hamazans_of_the_dead_seed,tribe_shadow_runners,tribe_icon_workshipers,tribe_tutors,tribe_company_of_the_eternal_tree title=Title00120
+# prime_roots
+achievement tribe_cholorogoos fame tb_faction.tga fame tribe_cholorogoos 50 hidden
+achievement tribe_kitin_gatheres fame tb_faction.tga fame tribe_kitin_gatheres 100 hidden
+achievement tribe_night_turners fame tb_faction.tga fame tribe_night_turners 50 hidden
+achievement tribe_pyromancers fame tb_faction.tga fame tribe_pyromancers 100 hidden
+achievement tribe_cockroaches fame tb_faction.tga fame tribe_cockroaches 50 hidden
+achievement tribe_firebrands fame tb_faction.tga fame tribe_firebrands 50 hidden
+achievement tribe_keepers fame tb_faction.tga fame tribe_keepers 100 hidden
+achievement tribe_root_tappers fame tb_faction.tga fame tribe_root_tappers 100 hidden
+achievement tribe_sap_gleaners fame tb_faction.tga fame tribe_sap_gleaners 100 hidden
+achievement tribes_prime_roots fame tb_faction.tga meta tribe_cholorogoos,tribe_kitin_gatheres,tribe_night_turners,tribe_pyromancers,tribe_cockroaches,tribe_firebrands,tribe_keepers,tribe_root_tappers,tribe_sap_gleaners title=Title00121
+# nexus
+achievement tribe_recoverers fame tb_faction.tga fame tribe_recoverers 100 hidden
+achievement tribe_the_kuilde fame tb_faction.tga fame tribe_the_kuilde 100 hidden
+achievement tribes_nexus fame tb_faction.tga meta tribe_recoverers,tribe_the_kuilde title=Title00122
+achievement tribes_all fame tb_faction.tga meta tribe_barkers,tribe_dune_riders,tribe_lawless,tribe_leviers,tribe_frahar_hunters,tribe_renegades,tribe_frahar,tribe_restorers,tribe_scorchers,tribe_water_breakers,tribe_ancient_dryads,tribe_sap_slaves,tribe_darkening_sap,tribe_ecowarriors,tribe_the_slash_and_burn,tribe_first_deserter,tribe_matisian_border_guards,tribe_green_seed,tribe_oasis_diggers,tribe_the_arid_matis,tribe_woven_bridles,tribe_sacred_sap,tribe_siblings_of_the_weeds,tribe_beachcombers,tribe_corsair,tribe_cute,tribe_lagoon_brothers,tribe_silt_sculptors,tribe_slavers,tribe_smuglers,tribe_antikamis,tribe_black_circle,tribe_goo_heads,tribe_gibbay,tribe_master_of_the_goo,tribe_hamazans_of_the_dead_seed,tribe_shadow_runners,tribe_icon_workshipers,tribe_tutors,tribe_company_of_the_eternal_tree,tribe_cholorogoos,tribe_kitin_gatheres,tribe_night_turners,tribe_pyromancers,tribe_cockroaches,tribe_firebrands,tribe_keepers,tribe_root_tappers,tribe_sap_gleaners,tribe_recoverers,tribe_the_kuilde title=Title00123
+
+# ================ hunting ================
+# Hunting: creatures defeated (counter kills)
+achievement kills_100 hunting tetekitin.tga counter kills 100 title=Title00139
+achievement kills_1000 hunting tetekitin.tga counter kills 1000 title=Title00140
+achievement kills_5000 hunting tetekitin.tga counter kills 5000 title=Title00141
+achievement kills_10000 hunting tetekitin.tga counter kills 10000 title=Title00142
+achievement kills_20000 hunting tetekitin.tga counter kills 20000 title=Title00143
+
+# Hunting: the four mainland npc bosses (counters npcboss_<boss>, set by their exact sheet names)
+achievement npcboss_aen hunting tetekitin.tga counter npcboss_aen 1 title=Title00124
+achievement npcboss_sirgio hunting tetekitin.tga counter npcboss_sirgio 1 title=Title00125
+achievement npcboss_lixie hunting tetekitin.tga counter npcboss_lixie 1 title=Title00126
+achievement npcboss_pei hunting tetekitin.tga counter npcboss_pei 1 title=Title00127
+
+# Hunting: every named creature (fauna sheet code 5) that spawns, one achievement per continent, then all (counters kill_<sheet>)
+# burning_desert: Nekothus, Blacosis, Tennyx, Gullie, Poncha, Skellop, Scythe, Heffah, Ibakus, Godgin, Kussok, Buntah, Fimpon, Minyon, Rucca, Bingle, Utasha, Tarron, Cherkin, Pakuh, Nymton, Peeketh, Klops, Zorak
+achievement kill_ccbde5 hunting tetekitin.tga counter kill_ccbde5 1 hidden
+achievement kill_cchdd5 hunting tetekitin.tga counter kill_cchdd5 1 hidden
+achievement kill_cchde5 hunting tetekitin.tga counter kill_cchde5 1 hidden
+achievement kill_ccidd5 hunting tetekitin.tga counter kill_ccidd5 1 hidden
+achievement kill_ccidf5 hunting tetekitin.tga counter kill_ccidf5 1 hidden
+achievement kill_cclde5 hunting tetekitin.tga counter kill_cclde5 1 hidden
+achievement kill_cdcdd5 hunting tetekitin.tga counter kill_cdcdd5 1 hidden
+achievement kill_cdcde5 hunting tetekitin.tga counter kill_cdcde5 1 hidden
+achievement kill_chgdb5 hunting tetekitin.tga counter kill_chgdb5 1 hidden
+achievement kill_chgde5 hunting tetekitin.tga counter kill_chgde5 1 hidden
+achievement kill_chhdc5 hunting tetekitin.tga counter kill_chhdc5 1 hidden
+achievement kill_chhdd5 hunting tetekitin.tga counter kill_chhdd5 1 hidden
+achievement kill_chkde5 hunting tetekitin.tga counter kill_chkde5 1 hidden
+achievement kill_chldf5 hunting tetekitin.tga counter kill_chldf5 1 hidden
+achievement kill_chmdd5 hunting tetekitin.tga counter kill_chmdd5 1 hidden
+achievement kill_chpdc5 hunting tetekitin.tga counter kill_chpdc5 1 hidden
+achievement kill_chsdf5 hunting tetekitin.tga counter kill_chsdf5 1 hidden
+achievement kill_chwde5 hunting tetekitin.tga counter kill_chwde5 1 hidden
+achievement kill_ckdde5 hunting tetekitin.tga counter kill_ckdde5 1 hidden
+achievement kill_ckedf5 hunting tetekitin.tga counter kill_ckedf5 1 hidden
+achievement kill_ckfdf5 hunting tetekitin.tga counter kill_ckfdf5 1 hidden
+achievement kill_ckhdd5 hunting tetekitin.tga counter kill_ckhdd5 1 hidden
+achievement kill_ckhde5 hunting tetekitin.tga counter kill_ckhde5 1 hidden
+achievement kill_ckide5 hunting tetekitin.tga counter kill_ckide5 1 hidden
+achievement named_burning_desert hunting tetekitin.tga meta kill_ccbde5,kill_cchdd5,kill_cchde5,kill_ccidd5,kill_ccidf5,kill_cclde5,kill_cdcdd5,kill_cdcde5,kill_chgdb5,kill_chgde5,kill_chhdc5,kill_chhdd5,kill_chkde5,kill_chldf5,kill_chmdd5,kill_chpdc5,kill_chsdf5,kill_chwde5,kill_ckdde5,kill_ckedf5,kill_ckfdf5,kill_ckhdd5,kill_ckhde5,kill_ckide5 title=Title00128
+# verdant_heights: Skoff, Torrius, Wyac, Vispa, Lerang, Spurlah, Zatchel, Mahi, Hisserto, Raktol, Ora, Thompor, Sadichi, Quadon, Lobbin, Muncham, Kinitch, Kinagor, Tramo, Naka, Razoa
+achievement kill_ccafc5 hunting tetekitin.tga counter kill_ccafc5 1 hidden
+achievement kill_ccafd5 hunting tetekitin.tga counter kill_ccafd5 1 hidden
+achievement kill_ccdfe5 hunting tetekitin.tga counter kill_ccdfe5 1 hidden
+achievement kill_ccdff5 hunting tetekitin.tga counter kill_ccdff5 1 hidden
+achievement kill_ccjfd5 hunting tetekitin.tga counter kill_ccjfd5 1 hidden
+achievement kill_cckfe5 hunting tetekitin.tga counter kill_cckfe5 1 hidden
+achievement kill_cckff5 hunting tetekitin.tga counter kill_cckff5 1 hidden
+achievement kill_cdbfe5 hunting tetekitin.tga counter kill_cdbfe5 1 hidden
+achievement kill_chafc5 hunting tetekitin.tga counter kill_chafc5 1 hidden
+achievement kill_chafe5 hunting tetekitin.tga counter kill_chafe5 1 hidden
+achievement kill_chdfb5 hunting tetekitin.tga counter kill_chdfb5 1 hidden
+achievement kill_chlfe5 hunting tetekitin.tga counter kill_chlfe5 1 hidden
+achievement kill_chlff5 hunting tetekitin.tga counter kill_chlff5 1 hidden
+achievement kill_chnfd5 hunting tetekitin.tga counter kill_chnfd5 1 hidden
+achievement kill_chrfe5 hunting tetekitin.tga counter kill_chrfe5 1 hidden
+achievement kill_chvff5 hunting tetekitin.tga counter kill_chvff5 1 hidden
+achievement kill_ckdfe5 hunting tetekitin.tga counter kill_ckdfe5 1 hidden
+achievement kill_ckefe5 hunting tetekitin.tga counter kill_ckefe5 1 hidden
+achievement kill_ckffe5 hunting tetekitin.tga counter kill_ckffe5 1 hidden
+achievement kill_ckgff5 hunting tetekitin.tga counter kill_ckgff5 1 hidden
+achievement kill_ckife5 hunting tetekitin.tga counter kill_ckife5 1 hidden
+achievement named_verdant_heights hunting tetekitin.tga meta kill_ccafc5,kill_ccafd5,kill_ccdfe5,kill_ccdff5,kill_ccjfd5,kill_cckfe5,kill_cckff5,kill_cdbfe5,kill_chafc5,kill_chafe5,kill_chdfb5,kill_chlfe5,kill_chlff5,kill_chnfd5,kill_chrfe5,kill_chvff5,kill_ckdfe5,kill_ckefe5,kill_ckffe5,kill_ckgff5,kill_ckife5 title=Title00129
+# aeden_aqueous: Corrah, Zaber, Slucer, Toler, Dgambi, Fijoo, Doren, Tron, Runroy, Crimp, Norse, Niobi, Shinkah, Chaghan, Gerder, Lerching, Tooroy, Kritter
+achievement kill_cbcld5 hunting tetekitin.tga counter kill_cbcld5 1 hidden
+achievement kill_ccdle5 hunting tetekitin.tga counter kill_ccdle5 1 hidden
+achievement kill_ccdlf5 hunting tetekitin.tga counter kill_ccdlf5 1 hidden
+achievement kill_ccele5 hunting tetekitin.tga counter kill_ccele5 1 hidden
+achievement kill_ccfld5 hunting tetekitin.tga counter kill_ccfld5 1 hidden
+achievement kill_ccflf5 hunting tetekitin.tga counter kill_ccflf5 1 hidden
+achievement kill_cdalc5 hunting tetekitin.tga counter kill_cdalc5 1 hidden
+achievement kill_chale5 hunting tetekitin.tga counter kill_chale5 1 hidden
+achievement kill_chclc5 hunting tetekitin.tga counter kill_chclc5 1 hidden
+achievement kill_cheld5 hunting tetekitin.tga counter kill_cheld5 1 hidden
+achievement kill_chhle5 hunting tetekitin.tga counter kill_chhle5 1 hidden
+achievement kill_chrlf5 hunting tetekitin.tga counter kill_chrlf5 1 hidden
+achievement kill_chsle5 hunting tetekitin.tga counter kill_chsle5 1 hidden
+achievement kill_ckdle5 hunting tetekitin.tga counter kill_ckdle5 1 hidden
+achievement kill_ckdlf5 hunting tetekitin.tga counter kill_ckdlf5 1 hidden
+achievement kill_ckgle5 hunting tetekitin.tga counter kill_ckgle5 1 hidden
+achievement kill_ckglf5 hunting tetekitin.tga counter kill_ckglf5 1 hidden
+achievement kill_ckhle5 hunting tetekitin.tga counter kill_ckhle5 1 hidden
+achievement named_aeden_aqueous hunting tetekitin.tga meta kill_cbcld5,kill_ccdle5,kill_ccdlf5,kill_ccele5,kill_ccfld5,kill_ccflf5,kill_cdalc5,kill_chale5,kill_chclc5,kill_cheld5,kill_chhle5,kill_chrlf5,kill_chsle5,kill_ckdle5,kill_ckdlf5,kill_ckgle5,kill_ckglf5,kill_ckhle5 title=Title00130
+# witherings: Kim-Kol, Freneq, Maniah, Spinah, Fylish, Bajam, Gar-Lo, Jinbaï, Manda, Ferryni, Tin-Bok-Haï, Zoann, Dolak, Mombi, Daï-Den, Pankom, Staro, Tang-Ka, Razing
+achievement kill_cbajf5 hunting tetekitin.tga counter kill_cbajf5 1 hidden
+achievement kill_ccajd5 hunting tetekitin.tga counter kill_ccajd5 1 hidden
+achievement kill_ccaje5 hunting tetekitin.tga counter kill_ccaje5 1 hidden
+achievement kill_ccdjc5 hunting tetekitin.tga counter kill_ccdjc5 1 hidden
+achievement kill_ccdje5 hunting tetekitin.tga counter kill_ccdje5 1 hidden
+achievement kill_ccfjf5 hunting tetekitin.tga counter kill_ccfjf5 1 hidden
+achievement kill_ccijd5 hunting tetekitin.tga counter kill_ccijd5 1 hidden
+achievement kill_cdbje5 hunting tetekitin.tga counter kill_cdbje5 1 hidden
+achievement kill_chajf5 hunting tetekitin.tga counter kill_chajf5 1 hidden
+achievement kill_chcjd5 hunting tetekitin.tga counter kill_chcjd5 1 hidden
+achievement kill_cheje5 hunting tetekitin.tga counter kill_cheje5 1 hidden
+achievement kill_chfjb5 hunting tetekitin.tga counter kill_chfjb5 1 hidden
+achievement kill_chtjf5 hunting tetekitin.tga counter kill_chtjf5 1 hidden
+achievement kill_chuje5 hunting tetekitin.tga counter kill_chuje5 1 hidden
+achievement kill_ckdjf5 hunting tetekitin.tga counter kill_ckdjf5 1 hidden
+achievement kill_ckeje5 hunting tetekitin.tga counter kill_ckeje5 1 hidden
+achievement kill_ckfje5 hunting tetekitin.tga counter kill_ckfje5 1 hidden
+achievement kill_ckijc5 hunting tetekitin.tga counter kill_ckijc5 1 hidden
+achievement kill_ckije5 hunting tetekitin.tga counter kill_ckije5 1 hidden
+achievement named_witherings hunting tetekitin.tga meta kill_cbajf5,kill_ccajd5,kill_ccaje5,kill_ccdjc5,kill_ccdje5,kill_ccfjf5,kill_ccijd5,kill_cdbje5,kill_chajf5,kill_chcjd5,kill_cheje5,kill_chfjb5,kill_chtjf5,kill_chuje5,kill_ckdjf5,kill_ckeje5,kill_ckfje5,kill_ckijc5,kill_ckije5 title=Title00131
+# prime_roots: Raj, Slyk, Wylin, Vulca, Dhar-Teeh, Ryx, Gormac, Glump, Spyker, Budaï, Bukah, Mukah, Weebil, Harini, Rippa, Korzin, Roner, Wikkah, Zoonen, Lector, Dunka, Cetra, Voole, Zinch
+achievement kill_ccgpf5 hunting tetekitin.tga counter kill_ccgpf5 1 hidden
+achievement kill_cchpe5 hunting tetekitin.tga counter kill_cchpe5 1 hidden
+achievement kill_ccipd5 hunting tetekitin.tga counter kill_ccipd5 1 hidden
+achievement kill_ccmpf5 hunting tetekitin.tga counter kill_ccmpf5 1 hidden
+achievement kill_ccope5 hunting tetekitin.tga counter kill_ccope5 1 hidden
+achievement kill_ccopf5 hunting tetekitin.tga counter kill_ccopf5 1 hidden
+achievement kill_chbpd5 hunting tetekitin.tga counter kill_chbpd5 1 hidden
+achievement kill_chbpe5 hunting tetekitin.tga counter kill_chbpe5 1 hidden
+achievement kill_chgpd5 hunting tetekitin.tga counter kill_chgpd5 1 hidden
+achievement kill_chgpf5 hunting tetekitin.tga counter kill_chgpf5 1 hidden
+achievement kill_chhpf5 hunting tetekitin.tga counter kill_chhpf5 1 hidden
+achievement kill_chlpe5 hunting tetekitin.tga counter kill_chlpe5 1 hidden
+achievement kill_chlpf5 hunting tetekitin.tga counter kill_chlpf5 1 hidden
+achievement kill_chxpe5 hunting tetekitin.tga counter kill_chxpe5 1 hidden
+achievement kill_ckdpf5 hunting tetekitin.tga counter kill_ckdpf5 1 hidden
+achievement kill_ckepe5 hunting tetekitin.tga counter kill_ckepe5 1 hidden
+achievement kill_ckfpe5 hunting tetekitin.tga counter kill_ckfpe5 1 hidden
+achievement kill_ckfpf5 hunting tetekitin.tga counter kill_ckfpf5 1 hidden
+achievement kill_ckgpe5 hunting tetekitin.tga counter kill_ckgpe5 1 hidden
+achievement kill_ckgpf5 hunting tetekitin.tga counter kill_ckgpf5 1 hidden
+achievement kill_ckhpd5 hunting tetekitin.tga counter kill_ckhpd5 1 hidden
+achievement kill_ckhpf5 hunting tetekitin.tga counter kill_ckhpf5 1 hidden
+achievement kill_ckjpd5 hunting tetekitin.tga counter kill_ckjpd5 1 hidden
+achievement kill_ckjpf5 hunting tetekitin.tga counter kill_ckjpf5 1 hidden
+achievement named_prime_roots hunting tetekitin.tga meta kill_ccgpf5,kill_cchpe5,kill_ccipd5,kill_ccmpf5,kill_ccope5,kill_ccopf5,kill_chbpd5,kill_chbpe5,kill_chgpd5,kill_chgpf5,kill_chhpf5,kill_chlpe5,kill_chlpf5,kill_chxpe5,kill_ckdpf5,kill_ckepe5,kill_ckfpe5,kill_ckfpf5,kill_ckgpe5,kill_ckgpf5,kill_ckhpd5,kill_ckhpf5,kill_ckjpd5,kill_ckjpf5 title=Title00132
+achievement named_all hunting tetekitin.tga meta kill_ccbde5,kill_cchdd5,kill_cchde5,kill_ccidd5,kill_ccidf5,kill_cclde5,kill_cdcdd5,kill_cdcde5,kill_chgdb5,kill_chgde5,kill_chhdc5,kill_chhdd5,kill_chkde5,kill_chldf5,kill_chmdd5,kill_chpdc5,kill_chsdf5,kill_chwde5,kill_ckdde5,kill_ckedf5,kill_ckfdf5,kill_ckhdd5,kill_ckhde5,kill_ckide5,kill_ccafc5,kill_ccafd5,kill_ccdfe5,kill_ccdff5,kill_ccjfd5,kill_cckfe5,kill_cckff5,kill_cdbfe5,kill_chafc5,kill_chafe5,kill_chdfb5,kill_chlfe5,kill_chlff5,kill_chnfd5,kill_chrfe5,kill_chvff5,kill_ckdfe5,kill_ckefe5,kill_ckffe5,kill_ckgff5,kill_ckife5,kill_cbcld5,kill_ccdle5,kill_ccdlf5,kill_ccele5,kill_ccfld5,kill_ccflf5,kill_cdalc5,kill_chale5,kill_chclc5,kill_cheld5,kill_chhle5,kill_chrlf5,kill_chsle5,kill_ckdle5,kill_ckdlf5,kill_ckgle5,kill_ckglf5,kill_ckhle5,kill_cbajf5,kill_ccajd5,kill_ccaje5,kill_ccdjc5,kill_ccdje5,kill_ccfjf5,kill_ccijd5,kill_cdbje5,kill_chajf5,kill_chcjd5,kill_cheje5,kill_chfjb5,kill_chtjf5,kill_chuje5,kill_ckdjf5,kill_ckeje5,kill_ckfje5,kill_ckijc5,kill_ckije5,kill_ccgpf5,kill_cchpe5,kill_ccipd5,kill_ccmpf5,kill_ccope5,kill_ccopf5,kill_chbpd5,kill_chbpe5,kill_chgpd5,kill_chgpf5,kill_chhpf5,kill_chlpe5,kill_chlpf5,kill_chxpe5,kill_ckdpf5,kill_ckepe5,kill_ckfpe5,kill_ckfpf5,kill_ckgpe5,kill_ckgpf5,kill_ckhpd5,kill_ckhpf5,kill_ckjpd5,kill_ckjpf5 title=Title00133
+
+# Hunting: every boss (fauna sheet code 7) that spawns, one achievement per continent, then all (counters kill_<sheet>)
+# burning_desert: Izaketh, Clopperketh, Goaketh, Ocyketh, Fraketh, Capryketh, Raspaketh, Rendoketh, Shalaketh, Plodeketh, Aranaketh, Kipuketh, Kipeeketh
+achievement kill_cbbdd7 hunting tetekitin.tga counter kill_cbbdd7 1 hidden
+achievement kill_ccbdc7 hunting tetekitin.tga counter kill_ccbdc7 1 hidden
+achievement kill_cccdd7 hunting tetekitin.tga counter kill_cccdd7 1 hidden
+achievement kill_cclde7 hunting tetekitin.tga counter kill_cclde7 1 hidden
+achievement kill_cdcdd7 hunting tetekitin.tga counter kill_cdcdd7 1 hidden
+achievement kill_chcdb7 hunting tetekitin.tga counter kill_chcdb7 1 hidden
+achievement kill_chmdd7 hunting tetekitin.tga counter kill_chmdd7 1 hidden
+achievement kill_chpde7 hunting tetekitin.tga counter kill_chpde7 1 hidden
+achievement kill_chsdf7 hunting tetekitin.tga counter kill_chsdf7 1 hidden
+achievement kill_chtde7 hunting tetekitin.tga counter kill_chtde7 1 hidden
+achievement kill_chwde7 hunting tetekitin.tga counter kill_chwde7 1 hidden
+achievement kill_ckede7 hunting tetekitin.tga counter kill_ckede7 1 hidden
+achievement kill_ckhdf7 hunting tetekitin.tga counter kill_ckhdf7 1 hidden
+achievement bosses_burning_desert hunting tetekitin.tga meta kill_cbbdd7,kill_ccbdc7,kill_cccdd7,kill_cclde7,kill_cdcdd7,kill_chcdb7,kill_chmdd7,kill_chpde7,kill_chsdf7,kill_chtde7,kill_chwde7,kill_ckede7,kill_ckhdf7 title=Title00134
+# verdant_heights: Ginkin, Rakin, Javkin, Gibbakin, Bodokin, Rendokin, Bolkin, Madakin, Aranakin, Kizokin
+achievement kill_ccafe7 hunting tetekitin.tga counter kill_ccafe7 1 hidden
+achievement kill_cceff7 hunting tetekitin.tga counter kill_cceff7 1 hidden
+achievement kill_ccjfd7 hunting tetekitin.tga counter kill_ccjfd7 1 hidden
+achievement kill_cdbfe7 hunting tetekitin.tga counter kill_cdbfe7 1 hidden
+achievement kill_chbfb7 hunting tetekitin.tga counter kill_chbfb7 1 hidden
+achievement kill_chpfd7 hunting tetekitin.tga counter kill_chpfd7 1 hidden
+achievement kill_chrfe7 hunting tetekitin.tga counter kill_chrfe7 1 hidden
+achievement kill_chvfe7 hunting tetekitin.tga counter kill_chvfe7 1 hidden
+achievement kill_chwff7 hunting tetekitin.tga counter kill_chwff7 1 hidden
+achievement kill_ckiff7 hunting tetekitin.tga counter kill_ckiff7 1 hidden
+achievement bosses_verdant_heights hunting tetekitin.tga meta kill_ccafe7,kill_cceff7,kill_ccjfd7,kill_cdbfe7,kill_chbfb7,kill_chpfd7,kill_chrfe7,kill_chvfe7,kill_chwff7,kill_ckiff7 title=Title00135
+# aeden_aqueous: Yberkan, Goakan, Torkan, Cukan, Caprykan, Craykan, Messakan, Shakan, Womkan, Kincherkan
+achievement kill_cbclc7 hunting tetekitin.tga counter kill_cbclc7 1 hidden
+achievement kill_ccclf7 hunting tetekitin.tga counter kill_ccclf7 1 hidden
+achievement kill_ccdle7 hunting tetekitin.tga counter kill_ccdle7 1 hidden
+achievement kill_cdale7 hunting tetekitin.tga counter kill_cdale7 1 hidden
+achievement kill_chcld7 hunting tetekitin.tga counter kill_chcld7 1 hidden
+achievement kill_chele7 hunting tetekitin.tga counter kill_chele7 1 hidden
+achievement kill_chflb7 hunting tetekitin.tga counter kill_chflb7 1 hidden
+achievement kill_chsle7 hunting tetekitin.tga counter kill_chsle7 1 hidden
+achievement kill_chulf7 hunting tetekitin.tga counter kill_chulf7 1 hidden
+achievement kill_ckdld7 hunting tetekitin.tga counter kill_ckdld7 1 hidden
+achievement bosses_aeden_aqueous hunting tetekitin.tga meta kill_cbclc7,kill_ccclf7,kill_ccdle7,kill_cdale7,kill_chcld7,kill_chele7,kill_chflb7,kill_chsle7,kill_chulf7,kill_ckdld7 title=Title00136
+# witherings: Igakya, Najakya, Yetikya, Gibbakya, Timkya, Bawakya, Plodekya, Womkya, Kirokya
+achievement kill_cbajb7 hunting tetekitin.tga counter kill_cbajb7 1 hidden
+achievement kill_ccfjd7 hunting tetekitin.tga counter kill_ccfjd7 1 hidden
+achievement kill_ccpjf7 hunting tetekitin.tga counter kill_ccpjf7 1 hidden
+achievement kill_cdbje7 hunting tetekitin.tga counter kill_cdbje7 1 hidden
+achievement kill_chkjd7 hunting tetekitin.tga counter kill_chkjd7 1 hidden
+achievement kill_chnjc7 hunting tetekitin.tga counter kill_chnjc7 1 hidden
+achievement kill_chtjf7 hunting tetekitin.tga counter kill_chtjf7 1 hidden
+achievement kill_chuje7 hunting tetekitin.tga counter kill_chuje7 1 hidden
+achievement kill_ckfjf7 hunting tetekitin.tga counter kill_ckfjf7 1 hidden
+achievement bosses_witherings hunting tetekitin.tga meta kill_cbajb7,kill_ccfjd7,kill_ccpjf7,kill_cdbje7,kill_chkjd7,kill_chnjc7,kill_chtjf7,kill_chuje7,kill_ckfjf7 title=Title00137
+# prime_roots: Izakoo, Rakoo, Najakoo, Vorkoo, Varykoo, Zerkoo, Cuttlekin, Jugukoo, Hornkoo, Tyrakoo, Cukoo, Arkoo, Lumkoo, Mekoo, Yelkoo, Gnookin, Madakoo, Gubakoo, Kidikoo, Kinkoo, Kipukoo, Kibakoo, Kipeekoo, Kipeskoo
+achievement kill_cbbpe7 hunting tetekitin.tga counter kill_cbbpe7 1 hidden
+achievement kill_ccepf7 hunting tetekitin.tga counter kill_ccepf7 1 hidden
+achievement kill_ccfpe7 hunting tetekitin.tga counter kill_ccfpe7 1 hidden
+achievement kill_ccgpf7 hunting tetekitin.tga counter kill_ccgpf7 1 hidden
+achievement kill_cchpe7 hunting tetekitin.tga counter kill_cchpe7 1 hidden
+achievement kill_ccipd7 hunting tetekitin.tga counter kill_ccipd7 1 hidden
+achievement kill_cckfe7 hunting tetekitin.tga counter kill_cckfe7 1 hidden
+achievement kill_ccmpf7 hunting tetekitin.tga counter kill_ccmpf7 1 hidden
+achievement kill_ccnpd7 hunting tetekitin.tga counter kill_ccnpd7 1 hidden
+achievement kill_ccopf7 hunting tetekitin.tga counter kill_ccopf7 1 hidden
+achievement kill_cdapd7 hunting tetekitin.tga counter kill_cdapd7 1 hidden
+achievement kill_chape7 hunting tetekitin.tga counter kill_chape7 1 hidden
+achievement kill_chgpd7 hunting tetekitin.tga counter kill_chgpd7 1 hidden
+achievement kill_chhpf7 hunting tetekitin.tga counter kill_chhpf7 1 hidden
+achievement kill_chlpf7 hunting tetekitin.tga counter kill_chlpf7 1 hidden
+achievement kill_chqfe7 hunting tetekitin.tga counter kill_chqfe7 1 hidden
+achievement kill_chvpf7 hunting tetekitin.tga counter kill_chvpf7 1 hidden
+achievement kill_chxpe7 hunting tetekitin.tga counter kill_chxpe7 1 hidden
+achievement kill_ckape7 hunting tetekitin.tga counter kill_ckape7 1 hidden
+achievement kill_ckbpf7 hunting tetekitin.tga counter kill_ckbpf7 1 hidden
+achievement kill_ckepf7 hunting tetekitin.tga counter kill_ckepf7 1 hidden
+achievement kill_ckgpf7 hunting tetekitin.tga counter kill_ckgpf7 1 hidden
+achievement kill_ckhpe7 hunting tetekitin.tga counter kill_ckhpe7 1 hidden
+achievement kill_ckjpf7 hunting tetekitin.tga counter kill_ckjpf7 1 hidden
+achievement bosses_prime_roots hunting tetekitin.tga meta kill_cbbpe7,kill_ccepf7,kill_ccfpe7,kill_ccgpf7,kill_cchpe7,kill_ccipd7,kill_cckfe7,kill_ccmpf7,kill_ccnpd7,kill_ccopf7,kill_cdapd7,kill_chape7,kill_chgpd7,kill_chhpf7,kill_chlpf7,kill_chqfe7,kill_chvpf7,kill_chxpe7,kill_ckape7,kill_ckbpf7,kill_ckepf7,kill_ckgpf7,kill_ckhpe7,kill_ckjpf7 title=Title00138
+achievement bosses_all hunting tetekitin.tga meta kill_cbbdd7,kill_ccbdc7,kill_cccdd7,kill_cclde7,kill_cdcdd7,kill_chcdb7,kill_chmdd7,kill_chpde7,kill_chsdf7,kill_chtde7,kill_chwde7,kill_ckede7,kill_ckhdf7,kill_ccafe7,kill_cceff7,kill_ccjfd7,kill_cdbfe7,kill_chbfb7,kill_chpfd7,kill_chrfe7,kill_chvfe7,kill_chwff7,kill_ckiff7,kill_cbclc7,kill_ccclf7,kill_ccdle7,kill_cdale7,kill_chcld7,kill_chele7,kill_chflb7,kill_chsle7,kill_chulf7,kill_ckdld7,kill_cbajb7,kill_ccfjd7,kill_ccpjf7,kill_cdbje7,kill_chkjd7,kill_chnjc7,kill_chtjf7,kill_chuje7,kill_ckfjf7,kill_cbbpe7,kill_ccepf7,kill_ccfpe7,kill_ccgpf7,kill_cchpe7,kill_ccipd7,kill_cckfe7,kill_ccmpf7,kill_ccnpd7,kill_ccopf7,kill_cdapd7,kill_chape7,kill_chgpd7,kill_chhpf7,kill_chlpf7,kill_chqfe7,kill_chvpf7,kill_chxpe7,kill_ckape7,kill_ckbpf7,kill_ckepf7,kill_ckgpf7,kill_ckhpe7,kill_ckjpf7 title=Title00072

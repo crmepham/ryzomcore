@@ -474,6 +474,23 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 	mapFogChunkToHex(it->second),\
 	CMapFogChunk c; if (mapFogChunkFromHex(val, c)) _MapFog[key] = c; else nlwarning("<CCharacter::apply> invalid MapFog chunk %u skipped", key))\
 \
+	/* Classic+ achievements: additive, an old save loads empty. These per-character copies are legacy: read only to build the account record (account_<uid>_achievements_pdr) the first time. Achievements are "<progress> <doneDate>" by id (ids the definitions do not have are kept), counters and regions (date entered) by name */\
+	LPROP_MAP2(Achievements, string, string,\
+	for(CCharacterAchievements::TStates::const_iterator it = _Achievements.States.begin(); it != _Achievements.States.end(); ++it),\
+	it->first,\
+	NLMISC::toString("%u %u", it->second.Progress, it->second.DoneDate),\
+	CAchievementState achState; if (sscanf(val.c_str(), "%u %u", &achState.Progress, &achState.DoneDate) == 2) _Achievements.States[key] = achState; else nlwarning("<CCharacter::apply> invalid Achievements entry %s skipped", key.c_str()))\
+	LPROP_MAP2(AchievementCounters, string, uint32,\
+	for(CCharacterAchievements::TNamedValues::const_iterator it = _Achievements.Counters.begin(); it != _Achievements.Counters.end(); ++it),\
+	it->first,\
+	it->second,\
+	_Achievements.Counters[key] = val)\
+	LPROP_MAP2(AchievementRegions, string, uint32,\
+	for(CCharacterAchievements::TNamedValues::const_iterator it = _Achievements.Regions.begin(); it != _Achievements.Regions.end(); ++it),\
+	it->first,\
+	it->second,\
+	_Achievements.Regions[key] = val)\
+\
 	PROP2(DeclaredCult,string,PVP_CLAN::toString(_DeclaredCult),_DeclaredCult=PVP_CLAN::fromString(val))\
 	PROP2(DeclaredCiv,string,PVP_CLAN::toString(_DeclaredCiv),_DeclaredCiv=PVP_CLAN::fromString(val))\
 \
@@ -978,6 +995,34 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 //#pragma message( PERSISTENT_GENERATION_MESSAGE )
 #include "game_share/persistent_data_template.h"
 
+
+
+//-----------------------------------------------------------------------------
+// Persistent data for CAccountAchievements (Classic+): account_<uid>_achievements_pdr
+// States are "<progress> <doneDate> <doneByCharId> <doneByName>" by id (the name is the rest of the line)
+//-----------------------------------------------------------------------------
+
+static void accountAchievementStateFromString(const std::string &key, const std::string &val, CAccountAchievements &target)
+{
+	CAccountAchievementState state;
+	int used = 0;
+	if (sscanf(val.c_str(), "%u %u %n", &state.Progress, &state.DoneDate, &used) < 2 || used == 0)
+	{
+		nlwarning("<CAccountAchievements::apply> invalid state %s skipped", key.c_str());
+		return;
+	}
+	const std::string rest = val.substr(used);
+	const std::string::size_type space = rest.find(' ');
+	state.DoneByCharId.fromString(rest.substr(0, space).c_str());
+	if (space != std::string::npos)
+		state.DoneByName = rest.substr(space + 1);
+	target.States[key] = state;
+}
+
+#define PERSISTENT_CLASS CAccountAchievements
+
+#define PERSISTENT_DATA	FLAG0(CLEAR,clear())	LPROP_MAP2(States, string, string,	for(CAccountAchievements::TStates::const_iterator it = States.begin(); it != States.end(); ++it),	it->first,	NLMISC::toString("%u %u %s %s", it->second.Progress, it->second.DoneDate, it->second.DoneByCharId.toString().c_str(), it->second.DoneByName.c_str()),	accountAchievementStateFromString(key, val, *this))	LPROP_MAP2(Counters, string, uint32,	for(CAccountAchievements::TNamedValues::const_iterator it = Counters.begin(); it != Counters.end(); ++it),	it->first,	it->second,	Counters[key] = val)	LPROP_MAP2(Regions, string, uint32,	for(CAccountAchievements::TNamedValues::const_iterator it = Regions.begin(); it != Regions.end(); ++it),	it->first,	it->second,	Regions[key] = val)
+#include "game_share/persistent_data_template.h"
 
 
 //-----------------------------------------------------------------------------

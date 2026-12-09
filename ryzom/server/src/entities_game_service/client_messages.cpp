@@ -3015,7 +3015,7 @@ void cbClientGuildLiftTeleport( NLNET::CMessage& msgin, const std::string & serv
 void cbClientSetCharacterTitle( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
 {
 	CEntityId eId;
-	uint8 title;
+	uint16 title;
 	msgin.serial( eId );
 	msgin.serial( title );
 
@@ -3040,17 +3040,22 @@ void cbClientSetCharacterTitle( NLNET::CMessage& msgin, const std::string & serv
 		nlwarning("<cbClientSetCharacterTitle> user %s sent title %u, there are %u", eId.toString().c_str(), (uint)title, (uint)CHARACTER_TITLE::NB_CHARACTER_TITLE);
 		return;
 	}
-	else if ( title == uint8(CHARACTER_TITLE::FBT) )
+	else if ( title == uint16(CHARACTER_TITLE::FBT) )
 	{
 		if ( !p->isBetaTester() )
 			return;
 	}
-	else if ( title == uint8(CHARACTER_TITLE::WIND) )
+	else if ( title == uint16(CHARACTER_TITLE::WIND) )
 	{
 		if ( !p->isWindermeerCommunity() )
 			return;
 	}
-	else if ( title >= uint8(CHARACTER_TITLE::BeginGmTitle) && title <= uint8(CHARACTER_TITLE::EndGmTitle) )
+	else if ( title >= uint16(CHARACTER_TITLE::BeginGmTitle) && title <= uint16(CHARACTER_TITLE::EndGmTitle) )
+	{
+		return;
+	}
+	// Classic+ achievements: the Title000xx titles are won with an achievement, whatever the client claims
+	else if ( CAchievementManager::isAchievementTitle(title) && !CAchievementManager::getInstance().hasTitle(*c, title) )
 	{
 		return;
 	}
@@ -3110,6 +3115,21 @@ void cbClientAskRespawn( NLNET::CMessage& msgin, const std::string & serviceName
 		user->respawn( index );
 		user->setAfkState(false);
 	}
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+//		CLIENT:ACHIEVEMENTS:REQUEST (Classic+: the achievements window was opened)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+void cbClientAchievementsRequest( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	msgin.serial(userId);
+
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( user && user->getEnterFlag() && AchievementsEnabled )
+		CAchievementManager::getInstance().sendList( *user );
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -3893,6 +3913,9 @@ TUnifiedCallbackItem CbClientArray[]=
 
 	// teleporter destination chosen on the teleport map
 	{ "CLIENT:TELEPORTER:GO",					cbClientTeleporterGo },
+
+	// Classic+ achievements window opened
+	{ "CLIENT:ACHIEVEMENTS:REQUEST",			cbClientAchievementsRequest },
 
 	// set compass target
 	{ "CLIENT:TARGET:COMPASS_DYNAMIC",			cbClientCompassEnableDynamic },

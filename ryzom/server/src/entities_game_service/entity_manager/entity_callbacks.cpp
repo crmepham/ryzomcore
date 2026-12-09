@@ -234,7 +234,8 @@ void cbClientConnection(CMessage& msgin, const std::string &serviceName, NLNET::
 	const bool betaTester = (userExtended.find(":FBT:") != string::npos);
 	const bool preOrder = (userExtended.find(":PO:") != string::npos);
 	const bool windermeerCommunity = (userExtended.find(":WIND:") != string::npos);
-	const bool trialPlayer = (userExtended.find(":TRB:") != string::npos);
+	// Classic+: there are no trial accounts; every player has the full game whatever the account says (":TRB:")
+	const bool trialPlayer = false;
 
 	// load player infos
 	player = new CPlayer;

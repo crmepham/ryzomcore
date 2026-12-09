@@ -86,6 +86,9 @@ public:
 
 	/// Get the MaxSkillValue
 	uint32	getMaxSkillValue(SKILLS::ESkills eSkill);
+	/// Classic+: the level that really meets "eSkill at level value": a branch opens one level above its parent's
+	/// top (e.g. Offensive Magic opens at 21), so "Offensive Magic at level 20" really needs 21
+	uint32	getEffectiveRequiredLevel(SKILLS::ESkills eSkill, uint32 value);
 
 	/// Get the SkillValue in the database (BUFFED one)
 	uint32	getSkillValue(SKILLS::ESkills eSkill);
@@ -167,11 +170,11 @@ public:
 	bool isTitleReserved(CHARACTER_TITLE::ECharacterTitle ct) { return (uint)ct < CHARACTER_TITLE::NB_CHARACTER_TITLE && _UnblockTitle->TitlesUnblock[ct].Reserved; }
 
 	void setPlayerTitle(const std::string &name);
-	uint8 getPlayerTitle() const { return _CurrentTitle; }
+	uint16 getPlayerTitle() const { return _CurrentTitle; }
 
 protected:
 
-	void setCurrentTitle(uint8 title);
+	void setCurrentTitle(uint16 title);
 
 private:
 	// update parent skills max child value for given skill
@@ -247,7 +250,7 @@ private:
 	std::vector<SUnblockingTitle> _TitlesUnblocked;
 	void checkTitleUnblocked(CHARACTER_TITLE::ECharacterTitle i, bool show_message = true);
 
-	uint8	_CurrentTitle;
+	uint16	_CurrentTitle;
 	std::vector<sint32>	_UIUnblockedTitles;
 	CUnblockTitlesSheet *_UnblockTitle;
 

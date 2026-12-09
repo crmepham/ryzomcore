@@ -25,6 +25,7 @@
 #include "nel/misc/types_nl.h"
 #include "main_loop.h"
 #include "nel/gui/ctrl_text_button.h"
+#include <vector>
 #include "nel/gui/interface_group.h"
 #include "interface_v3/interface_pointer.h"
 #include "game_share/bot_chat_types.h"
@@ -51,6 +52,7 @@ namespace NLMISC{
 class CGameContextMenu
 {
 public:
+	static const uint NUM_EMOTE_FAVOURITES = 3;
 
 	/// Constructor
 	CGameContextMenu();
@@ -62,6 +64,12 @@ public:
 	void		update();
 
 	bool		isBuilding() const { return _OkTextTradeOutpostBuilding; }
+
+	// force the emote section (emotes + favourites) to be rebuilt the next time the menu is updated
+	void		invalidateEmoteSection() { _EmoteSectionSig = "?"; }
+
+	// add or remove an emote from the favourites (right-click in the emote menu). Never rebuilds the menu, only updates it in place.
+	void		toggleEmoteFavourite(uint32 emoteNb);
 
 private:
 
@@ -77,6 +85,8 @@ private:
 	void updateContextMenuOutpostState(uint options);
 	void updateContextMenuOutpostBanish();
 	void updateContextMenuMissionRing();
+	void updateEmoteSection(bool hasTarget);
+	void refreshEmoteChecks();
 
 	// talk.
 	void updateContextMenuTalkEntries(uint options);
@@ -91,6 +101,10 @@ private:
 	CCtrlTextButtonPtr	_MilkoAttDisBut2;
 
 	CGroupMenu		*_GroupMenu;
+	bool			_EmotesEnabled;
+	std::string		_EmoteSectionSig;
+	bool			_EmoteWasActive;
+	std::vector<std::pair<uint32, NLGUI::CViewTextMenu*> > _EmoteLines;
 	NLMISC::CCDBNodeLeaf	*_ContextVal;
 	NLMISC::CCDBNodeLeaf	*_AvailablePrograms;
 	NLMISC::CCDBNodeLeaf	*_ServerTeamPresent;

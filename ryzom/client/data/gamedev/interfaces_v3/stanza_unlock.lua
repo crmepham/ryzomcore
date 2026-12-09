@@ -5,9 +5,9 @@
 local SU_ROOT = "ui:interface:stanza_unlock"
 local SU_MAXCELLS = 6
 local SU_FADE_IN = 400      -- ms
-local SU_SHOW = 7000        -- ms shown, between the fades (like the level up text)
+local SU_SHOW = 10000       -- ms shown, between the fades
 local SU_FADE_OUT = 700     -- ms
-local SU_TOP = 100          -- distance of the top of the banner from the top of the screen (interface units)
+local SU_TOP = 180          -- distance of the top of the banner from the top of the screen (interface units)
 local SU_BAR_W = 34         -- width of the fill of the small bar
 
 local suEntries = {}

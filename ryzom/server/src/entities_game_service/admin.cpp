@@ -210,8 +210,11 @@ AdminCommandsInit[] =
 		"builderDelete",					true,
 		"builderName",					true,
 		"builderSheet",					true,
+		"builderLook",					true,
 		"builderChat",					true,
 		"builderList",					true,
+		"builderInfo",					true,
+		"builderTarget",				true,
 
 		// Web commands managment
 		"webExecCommand",					true,
@@ -248,6 +251,11 @@ AdminCommandsInit[] =
 		"resetPowerFlags",					true,
 		"setSkillsToMaxValue",				true,
 		"setSkillValue",					true,
+		"setDeathPenalty",					true,
+		"achievementList",					true,
+		"achievementGrant",					true,
+		"achievementRevoke",				true,
+		"achievementCounter",				true,
 		"displayForageRM",					true,
 		"setItemSapLoad",					true,
 		"showFBT",							true,
@@ -2702,6 +2710,18 @@ NLMISC_COMMAND(setSkillsToMaxValue, "Set skills character to max value of each s
 	return true;
 }
 
+NLMISC_COMMAND(setDeathPenalty, "Classic+ dev: give a player a death penalty (one death if none) with a percentage already removed","<eid> <percent removed 0..99>")
+{
+	if (args.size () != 2) return false;
+	GET_CHARACTER
+
+	float percent;
+	NLMISC::fromString(args[1], percent);
+	c->setDeathPenaltyPaidPercent(percent);
+	log.displayNL("Death penalty of player %s set with %.0f%% removed", eid.toString().c_str(), percent);
+	return true;
+}
+
 NLMISC_COMMAND(setSkillValue, "Classic+ dev: set one skill of a player to a level (up or down)","<eid> <skill> <level>")
 {
 	if (args.size () != 3) return false;
@@ -2717,6 +2737,107 @@ NLMISC_COMMAND(setSkillValue, "Classic+ dev: set one skill of a player to a leve
 	NLMISC::fromString(args[2], value);
 	c->setSkillValue(skill, value);
 	log.displayNL("Skill %s of player %s set to %d", SKILLS::toString(skill).c_str(), eid.toString().c_str(), value);
+	return true;
+}
+
+//-----------------------------------------------
+// Classic+ achievements: achievementList, achievementGrant, achievementRevoke, achievementCounter,
+// achievementReload, achievementDefs
+//-----------------------------------------------
+NLMISC_COMMAND(achievementList, "Classic+ achievements: display the progress, counters and regions of a player", "<eid>")
+{
+	if (args.size () != 1) return false;
+	if (!AchievementsEnabled) { log.displayNL("Achievements are disabled (AchievementsEnabled = 0)"); return true; }
+	GET_CHARACTER
+
+	CAchievementManager::getInstance().printState(*c, log);
+	return true;
+}
+
+NLMISC_COMMAND(achievementGrant, "Classic+ achievements: complete an achievement of a player (manual ones are only given this way)", "<eid> <achievement id>")
+{
+	if (args.size () != 2) return false;
+	if (!AchievementsEnabled) { log.displayNL("Achievements are disabled (AchievementsEnabled = 0)"); return true; }
+	GET_CHARACTER
+
+	if (CAchievementManager::getInstance().grant(*c, args[1]))
+		log.displayNL("Achievement %s granted to %s", args[1].c_str(), eid.toString().c_str());
+	else
+		log.displayNL("Unknown achievement '%s'", args[1].c_str());
+	return true;
+}
+
+NLMISC_COMMAND(achievementRevoke, "Classic+ achievements: take back an achievement of a player (one that a gauge or a counter satisfies is won again at the next evaluation)", "<eid> <achievement id>")
+{
+	if (args.size () != 2) return false;
+	if (!AchievementsEnabled) { log.displayNL("Achievements are disabled (AchievementsEnabled = 0)"); return true; }
+	GET_CHARACTER
+
+	if (CAchievementManager::getInstance().revoke(*c, args[1]))
+		log.displayNL("Achievement %s revoked from %s", args[1].c_str(), eid.toString().c_str());
+	else
+		log.displayNL("Achievement '%s' is not known to the player", args[1].c_str());
+	return true;
+}
+
+NLMISC_COMMAND(achievementCounter, "Classic+ achievements: set a counter of a player (kills, kills_boss, kills_family_<family>, digs, crafts, missions)", "<eid> <counter> <value>")
+{
+	if (args.size () != 3) return false;
+	if (!AchievementsEnabled) { log.displayNL("Achievements are disabled (AchievementsEnabled = 0)"); return true; }
+	GET_CHARACTER
+
+	uint32 value;
+	NLMISC::fromString(args[2], value);
+	CAchievementManager::getInstance().setCounter(*c, args[1], value);
+	log.displayNL("Counter %s of %s set to %u", args[1].c_str(), eid.toString().c_str(), value);
+	return true;
+}
+
+NLMISC_COMMAND(achievementReload, "Classic+ achievements: read the definitions file again (the characters online keep their state)", "")
+{
+	if (args.size () != 0) return false;
+	log.displayNL(CAchievementManager::getInstance().load() ? "Achievements loaded" : "Achievements not loaded, see the warnings");
+	return true;
+}
+
+static bool achievementFameFaction(const std::string &faction, sint32 &index)
+{
+	const uint i = CStaticFames::getInstance().getFactionIndex(faction);
+	if (i == CStaticFames::INVALID_FACTION_INDEX)
+		return false;
+	index = (sint32)i;
+	return true;
+}
+
+NLMISC_COMMAND(achievementDefs, "Classic+ achievements: parse a definitions file and display the result (the loaded definitions without argument; nothing is changed)", "[<file>]")
+{
+	if (args.size () > 1) return false;
+	if (args.empty())
+	{
+		CAchievementManager::getInstance().getDefs().dump(log);
+		return true;
+	}
+
+	const std::string path = CPath::lookup(args[0], false, false);
+	if (path.empty())
+	{
+		log.displayNL("File '%s' not found", args[0].c_str());
+		return true;
+	}
+	CIFile in;
+	if (!in.open(path))
+	{
+		log.displayNL("Cannot open '%s'", path.c_str());
+		return true;
+	}
+	std::string text;
+	text.resize(in.getFileSize());
+	if (!text.empty())
+		in.serialBuffer((uint8 *)&text[0], (uint)text.size());
+	CAchievementDefs defs;
+	const uint skipped = defs.parse(text, achievementFameFaction);
+	log.displayNL("%s: %u lines skipped", path.c_str(), skipped);
+	defs.dump(log);
 	return true;
 }
 

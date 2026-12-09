@@ -6137,6 +6137,9 @@ struct CBuilderClickState
 	bool Move = false;
 	std::string Sheet;
 	std::string Name; // the name to give, or the bot to move
+	std::string Look; // the look arguments (key=value) of the placement, sent as they are after the heading
+	bool HasHeading = false; // heading=<degrees> was given: it replaces the one that faces the player
+	float Heading = 0.f;     // in radians
 };
 CBuilderClickState BuilderClick;
 
@@ -6189,12 +6192,15 @@ void builderSendAdmin(const std::string &cmd, const std::string &arg)
 	NetMngr.push(out);
 }
 
-void builderArm(bool move, const std::string &sheet, const std::string &name)
+void builderArm(bool move, const std::string &sheet, const std::string &name, const std::string &look = std::string(), bool hasHeading = false, float heading = 0.f)
 {
 	BuilderClick.Armed = true;
 	BuilderClick.Move = move;
 	BuilderClick.Sheet = sheet;
 	BuilderClick.Name = name;
+	BuilderClick.Look = look;
+	BuilderClick.HasHeading = hasHeading;
+	BuilderClick.Heading = heading;
 	CInterfaceManager::getInstance()->displaySystemInfo(
 		move ? "Click the ground to move " + name + ", right-click or Escape to cancel"
 			 : "Click the ground to place " + sheet + ", right-click or Escape to cancel",
@@ -6209,14 +6215,29 @@ void builderDisarm(const char *why)
 
 } // anonymous namespace
 
-NLMISC_COMMAND(builderclick, "Dev builder tool: arm the placement of a merchant NPC, the next click on the ground places it", "<creature sheet> [<name>]")
+NLMISC_COMMAND(builderclick, "Dev builder tool: arm the placement of a merchant NPC, the next click on the ground places it", "<creature sheet> [<name>] [<sheet|vpa|vpb|vpc|ri|li|mode>=<value>...] [heading=<degrees>]")
 {
 	if (args.empty())
 		return false;
-	std::string name;
+	// the arguments after the sheet: key=value look arguments (sent to the server as they are, heading= stays here), the rest is the name
+	std::string name, look;
+	bool hasHeading = false;
+	float heading = 0.f;
 	for (uint i = 1; i < args.size(); ++i)
-		name += (i > 1 ? " " : "") + args[i];
-	builderArm(false, args[0], name.empty() ? args[0] : name);
+	{
+		const size_t eq = args[i].find('=');
+		const std::string key = eq == std::string::npos ? std::string() : NLMISC::toLowerAscii(args[i].substr(0, eq));
+		if (key == "heading")
+		{
+			hasHeading = NLMISC::fromString(args[i].substr(eq + 1), heading);
+			heading *= (float)(NLMISC::Pi / 180.0);
+		}
+		else if (key == "sheet" || key == "vpa" || key == "vpb" || key == "vpc" || key == "ri" || key == "li" || key == "mode")
+			look += " " + args[i];
+		else
+			name += (name.empty() ? "" : " ") + args[i];
+	}
+	builderArm(false, args[0], name.empty() ? args[0] : name, look, hasHeading, heading);
 	return true;
 }
 
@@ -6228,6 +6249,12 @@ NLMISC_COMMAND(buildermove, "Dev builder tool: arm the move of a builder NPC, th
 	for (uint i = 0; i < args.size(); ++i)
 		name += (i > 0 ? " " : "") + args[i];
 	builderArm(true, std::string(), name);
+	return true;
+}
+
+NLMISC_COMMAND(builder, "Dev builder tool: open the Builder window", "")
+{
+	CLuaManager::getInstance().executeLuaScript("game:builderOpen()", 0);
 	return true;
 }
 
@@ -6256,11 +6283,13 @@ bool builderToolClick(bool rightClick)
 	if ((player - hit).norm() < 0.05f)
 		heading = (float)atan2(UserEntity->front().y, UserEntity->front().x);
 
+	if (BuilderClick.HasHeading)
+		heading = BuilderClick.Heading;
 	const std::string where = NLMISC::toString("%.3f %.3f %.3f %.4f", hit.x, hit.y, hit.z, heading);
 	if (BuilderClick.Move)
 		builderSendAdmin("builderMove", builderQuote(BuilderClick.Name) + " " + where);
 	else
-		builderSendAdmin("builderPlaceAt", BuilderClick.Sheet + " " + builderQuote(BuilderClick.Name) + " " + where);
+		builderSendAdmin("builderPlaceAt", BuilderClick.Sheet + " " + builderQuote(BuilderClick.Name) + " " + where + BuilderClick.Look);
 	BuilderClick.Armed = false;
 	CInterfaceManager::getInstance()->displaySystemInfo("Builder: " + std::string(BuilderClick.Move ? "move" : "place") + " sent at " + where, "SYS");
 	return true;
@@ -6270,4 +6299,243 @@ void builderToolUpdate()
 {
 	if (BuilderClick.Armed && Driver && Driver->AsyncListener.isKeyPushed(NLMISC::KeyESCAPE))
 		builderDisarm("Builder click cancelled");
+}
+
+//
+// Dev builder tool, dragging a builder NPC with the left button while the Builder window is open: in rotate mode a drag turns
+// it (the heading follows the horizontal move of the mouse), in move mode it moves it over the ground. The mode is chosen in
+// the menu of a right click on the NPC (builderToolRightClick); Shift or Ctrl held at the start of a drag does the other one. The NPC is
+// shown at its new place at once (client side only) and the server gets one builderMove when the button is released. Escape
+// puts it back. builderToolDrag() is called by the user controls every frame and says whether it consumed the left button
+// (the camera does not turn, the click does not target).
+// The selected bot comes from builder.lua (builderDragBot); a click on another NPC selects it (builderTarget) first.
+//
+
+namespace
+{
+
+struct CBuilderDragState
+{
+	bool HasBot = false;
+	std::string Alias, Name;
+	NLMISC::CVectorD BotPos;
+	float BotHeading = 0.f;
+
+	enum TPhase { Idle, Pending, Active, Cancelled };
+	TPhase Phase = Idle;
+	bool Move = false;
+	sint32 StartX = 0, StartY = 0;
+	uint Slot = 0;
+	NLMISC::CVectorD StartPos, Pos;
+	NLMISC::CVector StartFront, StartDir;
+	float StartHeading = 0.f, Heading = 0.f;
+};
+CBuilderDragState BuilderDrag;
+
+bool builderWindowActive()
+{
+	CInterfaceGroup *g = dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:builder"));
+	return g != nullptr && g->getActive();
+}
+
+bool builderPointer(sint32 &x, sint32 &y)
+{
+	CViewPointer *cursor = static_cast<CViewPointer *>(CWidgetManager::getInstance()->getPointer());
+	if (!cursor)
+		return false;
+	cursor->getPointerPos(x, y);
+	return true;
+}
+
+void builderDragRestore(CEntityCL *e)
+{
+	CBuilderDragState &d = BuilderDrag;
+	if (!e)
+		return;
+	e->pos(d.StartPos);
+	e->front(d.StartFront, true, false, true);
+	e->dir(d.StartDir, true, false);
+}
+
+void builderDragLua(const std::string &script)
+{
+	CLuaManager::getInstance().executeLuaScript(script, 0);
+}
+
+} // anonymous namespace
+
+namespace
+{
+/// The NPC under the cursor while the Builder window is open (not over a window), nullptr if none. x, y: the cursor
+CEntityCL *builderEntityUnderCursor(sint32 &x, sint32 &y)
+{
+	if (!UserEntity || !builderWindowActive() || CWidgetManager::getInstance()->isMouseOverWindow())
+		return nullptr;
+	uint32 w, h;
+	CViewRenderer::getInstance()->getScreenSize(w, h);
+	if (!builderPointer(x, y) || x < 0 || y < 0 || x >= (sint32)w || y >= (sint32)h)
+		return nullptr;
+	bool isPlayerUnderCursor = false;
+	CEntityCL *e = EntitiesMngr.getEntityUnderPos((float)x / (float)w, (float)y / (float)h, ClientCfg.SelectionDist, isPlayerUnderCursor);
+	if (!e || e == UserEntity || isPlayerUnderCursor)
+		return nullptr;
+	return e;
+}
+
+/// true if e stands where the selected bot of the Builder is
+bool builderIsSelectedBot(CEntityCL *e)
+{
+	const CBuilderDragState &d = BuilderDrag;
+	const NLMISC::CVectorD delta = e->pos() - d.BotPos;
+	return d.HasBot && fabs(delta.x) < 1.5 && fabs(delta.y) < 1.5 && fabs(delta.z) < 4.0;
+}
+
+/// the drag mode chosen in the right click menu of the Builder NPC: false rotate, true move
+bool builderDragModeMove()
+{
+	CCDBNodeLeaf *node = NLGUI::CDBManager::getInstance()->getDbProp("UI:TEMP:BUILDER:DRAG_MOVE", false);
+	return node && node->getValue32() != 0;
+}
+} // anonymous namespace
+
+/// A short right click: on the selected NPC of the Builder it opens the drag mode menu (rotate / move) instead of the
+/// game context menu. True if it did.
+bool builderToolRightClick()
+{
+	sint32 x, y;
+	CEntityCL *e = builderEntityUnderCursor(x, y);
+	if (!e || !builderIsSelectedBot(e))
+		return false;
+	builderDragLua("game:builderDragMenu()");
+	return true;
+}
+
+/// The selected bot of the Builder window (alias "" for none), called by builder.lua
+void builderToolSetBot(const std::string &alias, const std::string &name, double x, double y, double z, double heading)
+{
+	CBuilderDragState &d = BuilderDrag;
+	d.HasBot = !alias.empty();
+	d.Alias = alias;
+	d.Name = name;
+	d.BotPos = NLMISC::CVectorD(x, y, z);
+	d.BotHeading = (float)heading;
+}
+
+bool builderToolDrag(bool pushed, bool down, bool released)
+{
+	CBuilderDragState &d = BuilderDrag;
+	if (!UserEntity)
+		return false;
+
+	if (d.Phase == CBuilderDragState::Idle)
+	{
+		if (!pushed)
+			return false;
+		sint32 x, y;
+		CEntityCL *e = builderEntityUnderCursor(x, y);
+		if (!e)
+			return false;
+		if (!builderIsSelectedBot(e))
+		{
+			// another NPC: it becomes the selected bot of the Builder (if it is one); the normal click goes on
+			UserEntity->selection(e->slot());
+			builderDragLua("game:builderSelectTarget()");
+			return false;
+		}
+		d.Slot = (uint)e->slot();
+		// the mode of the right click menu; Shift or Ctrl held at the start does the other one
+		const bool modifier = Driver && (Driver->AsyncListener.isKeyDown(NLMISC::KeySHIFT) || Driver->AsyncListener.isKeyDown(NLMISC::KeyCONTROL));
+		d.Move = builderDragModeMove() != modifier;
+		d.StartX = x;
+		d.StartY = y;
+		d.StartPos = d.Pos = e->pos();
+		d.StartFront = e->front();
+		d.StartDir = e->dir();
+		d.StartHeading = d.Heading = d.BotHeading;
+		d.Phase = CBuilderDragState::Pending;
+		return true; // the camera must not turn while the button is held on the NPC
+	}
+
+	CEntityCL *e = EntitiesMngr.entity(d.Slot);
+	const bool buttonGone = released || !down;
+	if (!e || !builderWindowActive())
+	{
+		if (e && d.Phase == CBuilderDragState::Active)
+			builderDragRestore(e);
+		d.Phase = CBuilderDragState::Idle;
+		return false;
+	}
+	if (d.Phase == CBuilderDragState::Cancelled)
+	{
+		if (buttonGone)
+			d.Phase = CBuilderDragState::Idle;
+		return true;
+	}
+	if (Driver && Driver->AsyncListener.isKeyPushed(NLMISC::KeyESCAPE))
+	{
+		builderDragRestore(e);
+		d.Phase = buttonGone ? CBuilderDragState::Idle : CBuilderDragState::Cancelled;
+		CInterfaceManager::getInstance()->displaySystemInfo("Builder: drag cancelled", "SYS");
+		return true;
+	}
+
+	sint32 x = d.StartX, y = d.StartY;
+	builderPointer(x, y);
+
+	if (buttonGone)
+	{
+		const bool wasActive = d.Phase == CBuilderDragState::Active;
+		d.Phase = CBuilderDragState::Idle;
+		if (!wasActive)
+			return false; // a plain click on the NPC: the normal click goes on
+		const NLMISC::CVectorD p = d.Move ? d.Pos : d.StartPos;
+		const float heading = d.Move ? d.StartHeading : d.Heading;
+		const std::string where = NLMISC::toString("%.3f %.3f %.3f %.4f", p.x, p.y, p.z, heading);
+		builderSendAdmin("builderMove", builderQuote(d.Alias) + " " + where);
+		const std::string name = d.Name;
+		std::string msg;
+		if (d.Move)
+			msg = NLMISC::toString("Moved %s to %.1f, %.1f, %.1f", name.c_str(), p.x, p.y, p.z);
+		else
+			msg = NLMISC::toString("Rotated %s to %.0f\xC2\xB0", name.c_str(), (double)(heading * 180.0 / NLMISC::Pi));
+		d.BotPos = p;
+		d.BotHeading = heading;
+		CInterfaceManager::getInstance()->displaySystemInfo(msg, "SYS");
+		std::string luaMsg = msg;
+		for (size_t i = 0; i < luaMsg.size(); ++i)
+			if (luaMsg[i] == '"' || luaMsg[i] == (char)92)
+				luaMsg[i] = ' ';
+		builderDragLua("game:builderDragStatus(\"" + luaMsg + "\")");
+		return true;
+	}
+
+	if (d.Phase == CBuilderDragState::Pending)
+	{
+		if (abs(x - d.StartX) <= 3 && abs(y - d.StartY) <= 3)
+			return true;
+		d.Phase = CBuilderDragState::Active;
+	}
+
+	if (d.Move)
+	{
+		NLMISC::CVector hit;
+		if (builderGroundUnderMouse(hit))
+		{
+			d.Pos = NLMISC::CVectorD(hit.x, hit.y, hit.z);
+			e->pos(d.Pos);
+		}
+	}
+	else
+	{
+		float h = d.StartHeading - (float)(x - d.StartX) * 0.012f;
+		h = fmodf(h, (float)(2.0 * NLMISC::Pi));
+		if (h < 0.f)
+			h += (float)(2.0 * NLMISC::Pi);
+		d.Heading = h;
+		const NLMISC::CVector v((float)cos(h), (float)sin(h), 0.f);
+		e->front(v, true, false, true);
+		e->dir(v, true, false);
+		builderDragLua(NLMISC::toString("game:builderDragHeading(%.0f)", (double)(h * 180.0 / NLMISC::Pi)));
+	}
+	return true;
 }

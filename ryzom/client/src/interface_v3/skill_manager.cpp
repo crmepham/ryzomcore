@@ -299,6 +299,16 @@ uint32	CSkillManager::getMinSkillValue(SKILLS::ESkills eSkill)
 }
 
 // ***************************************************************************
+uint32	CSkillManager::getEffectiveRequiredLevel(SKILLS::ESkills eSkill, uint32 value)
+{
+	if ((eSkill < 0) || (eSkill >= SKILLS::NUM_SKILLS) || getParent(eSkill) == SKILLS::unknown)
+		return value;
+	// the server opens a branch at its parent's top + 1
+	const uint32 opensAt = getMaxSkillValue(getParent(eSkill)) + 1;
+	return value < opensAt ? opensAt : value;
+}
+
+// ***************************************************************************
 uint32	CSkillManager::getMaxSkillValue(SKILLS::ESkills eSkill)
 {
 	nlassert(_Tree);
@@ -611,7 +621,7 @@ void CSkillManager::checkTitleUnblocked(CHARACTER_TITLE::ECharacterTitle i, bool
 					static const char *msgName = "GUILD:SET_PLAYER_TITLE";
 					if(GenericMsgHeaderMngr.pushNameToStream(msgName, out))
 					{
-						uint8 nNewTitle = uint8(CHARACTER_TITLE::Homin);
+						uint16 nNewTitle = uint16(CHARACTER_TITLE::Homin);
 						setCurrentTitle(nNewTitle);
 						out.serial(nNewTitle);
 						NetMngr.push(out);
@@ -1136,14 +1146,14 @@ public:
 	virtual void execute(CCtrlBase * /* pCaller */, const string &/* Params */) NL_OVERRIDE
 	{
 		CSkillManager *pSM = CSkillManager::getInstance();
-		uint8 nNewTitle = 0;
+		uint16 nNewTitle = 0;
 
 		CInterfaceManager *pIM = CInterfaceManager::getInstance();
 		CDBGroupComboBox *pCB = dynamic_cast<CDBGroupComboBox*>(CWidgetManager::getInstance()->getElementFromId(GROUP_TITLE_COMBO));
 		if (pCB == nullptr) return;
 		if ((pCB->getSelection() < 0) || (pCB->getSelection() >= (sint32)pSM->_UIUnblockedTitles.size())) return;
 
-		nNewTitle = (uint8)pSM->_UIUnblockedTitles[pCB->getSelection()];
+		nNewTitle = (uint16)pSM->_UIUnblockedTitles[pCB->getSelection()];
 
 		// If new title choosen is different from current title -> Send the message to the server
 		if (nNewTitle != pSM->_CurrentTitle)
@@ -1167,7 +1177,7 @@ public:
 REGISTER_ACTION_HANDLER( CHandlerTitleChanged, "title_combobox_changed");
 
 
-void CSkillManager::setCurrentTitle(uint8 title)
+void CSkillManager::setCurrentTitle(uint16 title)
 {
 	_CurrentTitle = title;
 	CNPCIconCache::getInstance().onEventForMissionAvailabilityForThisChar();

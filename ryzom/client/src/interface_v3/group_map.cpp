@@ -1363,6 +1363,39 @@ void CGroupMap::checkCoords()
 			else if (_MapMode == MapMode_SpawnSquad)
 				NLGUI::CDBManager::getInstance()->getDbProp("UI:TEMP:OUTPOST:SQUAD_RESPAWN_PT")->setValue32(_RespawnSelected);
 		}
+		// Classic+: on death only the closest respawn point can be used, it is always the selected one
+		if (_MapMode == MapMode_Death && !_RespawnLM.empty() && UserEntity)
+		{
+			const CVectorD &upos = UserEntity->pos();
+			sint32 closest = 0;
+			double bestDist = 0.0;
+			for (i = 0; i < _RespawnPos.size(); ++i)
+			{
+				const double dx = _RespawnPos[i].x * 0.001 - upos.x;
+				const double dy = _RespawnPos[i].y * 0.001 - upos.y;
+				const double dist = dx * dx + dy * dy;
+				if (i == 0 || dist < bestDist)
+				{
+					bestDist = dist;
+					closest = (sint32)i;
+				}
+			}
+			if (_RespawnSelected != closest)
+			{
+				_RespawnSelected = closest;
+				NLGUI::CDBManager::getInstance()->getDbProp("UI:SAVE:RESPAWN_PT")->setValue32(_RespawnSelected);
+			}
+			for (i = 0; i < _RespawnLM.size(); ++i)
+			{
+				if (_RespawnLM[i] == nullptr) continue;
+				const bool usable = ((sint32)i == closest);
+				const CRGBA col = usable ? CRGBA(255, 255, 255, 255) : CRGBA(128, 128, 128, 110);
+				_RespawnLM[i]->setColor(col);
+				_RespawnLM[i]->setColorOver(col);
+				_RespawnLM[i]->setColorPushed(col);
+				_RespawnLM[i]->HandleEvents = usable;
+			}
+		}
 		if (!_RespawnLM.empty())
 			_RespawnSelectedBitmap->setParentPos(_RespawnLM[_RespawnSelected]);
 	}

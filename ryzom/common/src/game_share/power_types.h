@@ -80,6 +80,13 @@ namespace POWERS
 			LightningWall,
 		EndAuras = LightningWall,
 
+		// Classic+: one cooldown per heal power family. Placed after the auras so no existing value shifts;
+		// outside the Begin/EndPower and Begin/EndAuras ranges, brick_flags maps them explicitly.
+		HealHp,
+		HealSap,
+		HealSta,
+		HealFocus,
+
 		NbTypes,
 		UnknownType = NbTypes,
 	};

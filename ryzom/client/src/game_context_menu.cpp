@@ -38,6 +38,11 @@
 #include "interface_v3/inventory_manager.h"
 #include "motion/user_controls.h"
 #include "sheet_manager.h"
+#include "misc.h"
+#include "nel/gui/db_manager.h"
+#include "nel/misc/cdb_leaf.h"
+#include "nel/misc/i18n.h"
+#include "nel/misc/time_nl.h"
 // GAME SHARE
 #include "game_share/constants.h"
 #include "game_share/properties.h"
@@ -62,6 +67,8 @@ static uint32 filterAvailablePrograms(uint32 src)
 CGameContextMenu::CGameContextMenu()
 {
 	_GroupMenu = nullptr;
+	_EmotesEnabled = false;
+	_EmoteWasActive = false;
 
 	_MilkoAttackDisengage = nullptr;
 	_ContextVal = nullptr;
@@ -86,6 +93,10 @@ void		CGameContextMenu::init(const std::string &srcMenuId)
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
 
 	_GroupMenu = dynamic_cast<CGroupMenu*>(CWidgetManager::getInstance()->getWindowFromId ("ui:interface:" + menuId + ""));
+	_EmotesEnabled = srcMenuId.empty();
+	_EmoteSectionSig = "?";
+	_EmoteWasActive = false;
+	_EmoteLines.clear();
 	_ContextVal = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:TARGET:CONTEXT_VAL", false);
 
 	if(_GroupMenu == nullptr)
@@ -244,9 +255,32 @@ void		CGameContextMenu::update()
 		}
 	}
 
+	// the chat emote menu: its favourite check marks are set each time it opens
+	{
+		static NLMISC::CRefPtr<CInterfaceElement> chatEmoteMenu;
+		static bool chatEmoteWasActive = false;
+		if (!chatEmoteMenu)
+			chatEmoteMenu = CWidgetManager::getInstance()->getElementFromId("ui:interface:user_chat_emote_menu");
+		const bool active = chatEmoteMenu && chatEmoteMenu->getActive();
+		if (active && !chatEmoteWasActive)
+			refreshEmoteChecks();
+		chatEmoteWasActive = active;
+	}
+
 	// Is the menu active
 	if(!_GroupMenu->getActive())
+	{
+		_EmoteWasActive = false;
 		return;
+	}
+
+	// The emote section is only rebuilt when the menu has just been opened, never while it is open
+	// (a right-click in its submenus must not find its lines deleted)
+	if (!_EmoteWasActive)
+	{
+		_EmoteWasActive = true;
+		updateEmoteSection(selection != nullptr);
+	}
 
 	updateContextMenuMissionsOptions( UserEntity->isRiding() );
 
@@ -812,6 +846,153 @@ void	CGameContextMenu::updateContextMenuOutpostBanish()
 	// validate text
 	if(_TextOutpostBanishPlayer)	_TextOutpostBanishPlayer->setActive(okForBanPlayer);
 	if(_TextOutpostBanishGuild)		_TextOutpostBanishGuild->setActive(okForBanGuild);
+}
+
+// ***************************************************************************
+// Emotes at the bottom of the menu: the favourite emotes and the "Emotes" submenu.
+// Rebuilt only when the menu is opened (see update()), and only if the target presence or a favourite changed
+// (or after the emote list was rebuilt). Lines are never removed while the menu is open.
+void CGameContextMenu::updateEmoteSection(bool hasTarget)
+{
+	if (!_EmotesEnabled || !_GroupMenu)
+		return;
+	CGroupSubMenu *root = _GroupMenu->getRootMenu();
+	if (!root)
+		return;
+
+	// favourites: 0 = none, else emote nb + 1
+	sint32 favs[NUM_EMOTE_FAVOURITES];
+	std::string sig = hasTarget ? "T" : "N";
+	for (uint i = 0; i < NUM_EMOTE_FAVOURITES; ++i)
+	{
+		CCDBNodeLeaf *leaf = NLGUI::CDBManager::getInstance()->getDbProp(toString("UI:SAVE:EMOTE_FAV%u", i), false);
+		favs[i] = leaf ? leaf->getValue32() : 0;
+		sig += toString(":%d", (int) favs[i]);
+	}
+	if (sig == _EmoteSectionSig)
+		return;
+	_EmoteSectionSig = sig;
+
+	// remove the previous section
+	_EmoteLines.clear();
+	for (sint i = (sint) root->getNumLine() - 1; i >= 0; --i)
+	{
+		if (root->getLineId((uint) i).compare(0, 6, "emote_") == 0)
+			root->removeLine((uint) i);
+	}
+
+	if (!hasTarget)
+		return;
+
+
+	root->addSeparator("emote_sep");
+
+	// favourite emotes: same handler as the chat emote menu, right-click removes them
+	for (uint i = 0; i < NUM_EMOTE_FAVOURITES; ++i)
+	{
+		std::string name, label;
+		uint8 behav = 255;
+		if (favs[i] > 0 && CInterfaceManager::getEmoteLine((uint32) (favs[i] - 1), name, label, behav))
+		{
+			root->addLine(label, "emote", "nb=" + toString(favs[i] - 1) + "|behav=" + toString((uint) behav), toString("emote_fav%u", i));
+			root->setRightClickHandler(root->getNumLine() - 1, "toggle_emote_favourite");
+			root->setRightClickHandlerParam(root->getNumLine() - 1, "nb=" + toString(favs[i] - 1));
+		}
+	}
+
+	// the emotes themselves are in the chat window's emote menu, where a right-click makes them favourites
+}
+
+// ***************************************************************************
+static bool isEmoteFavourite(uint32 nb)
+{
+	for (uint i = 0; i < CGameContextMenu::NUM_EMOTE_FAVOURITES; ++i)
+	{
+		CCDBNodeLeaf *leaf = NLGUI::CDBManager::getInstance()->getDbProp(toString("UI:SAVE:EMOTE_FAV%u", i), false);
+		if (leaf && leaf->getValue32() == (sint32) nb + 1)
+			return true;
+	}
+	return false;
+}
+
+// ***************************************************************************
+void CGameContextMenu::refreshEmoteChecks()
+{
+	const std::vector<std::pair<uint32, CViewTextMenu*> > &lines = CInterfaceManager::getInstance()->getChatEmoteLines();
+	for (uint i = 0; i < lines.size(); ++i)
+		lines[i].second->setChecked(isEmoteFavourite(lines[i].first));
+}
+
+// ***************************************************************************
+void CGameContextMenu::toggleEmoteFavourite(uint32 nb)
+{
+	// one right-click in a submenu reaches the handler twice (the submenu and the menu above it): toggle once
+	static uint32 lastNb = ~0u;
+	static NLMISC::TTime lastTime = 0;
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	if (nb == lastNb && now - lastTime < 300)
+		return;
+	lastNb = nb;
+	lastTime = now;
+
+	CCDBNodeLeaf *leaves[NUM_EMOTE_FAVOURITES];
+	sint32 favs[NUM_EMOTE_FAVOURITES];
+	for (uint i = 0; i < NUM_EMOTE_FAVOURITES; ++i)
+	{
+		leaves[i] = NLGUI::CDBManager::getInstance()->getDbProp(toString("UI:SAVE:EMOTE_FAV%u", i), false);
+		if (!leaves[i])
+			return;
+		favs[i] = leaves[i]->getValue32();
+	}
+
+	std::string msg;
+	std::string name, label;
+	uint8 behav = 255;
+	CInterfaceManager::getEmoteLine(nb, name, label, behav);
+
+	sint found = -1, freeSlot = -1;
+	for (uint i = 0; i < NUM_EMOTE_FAVOURITES; ++i)
+	{
+		if (favs[i] == (sint32) nb + 1)
+			found = (sint) i;
+		else if (favs[i] <= 0 && freeSlot < 0)
+			freeSlot = (sint) i;
+	}
+
+	if (found >= 0)
+	{
+		// remove and shift the others up to keep them in order
+		for (uint i = (uint) found; i + 1 < NUM_EMOTE_FAVOURITES; ++i)
+			favs[i] = favs[i + 1];
+		favs[NUM_EMOTE_FAVOURITES - 1] = 0;
+		msg = CI18N::get("uimGcmEmoteFavRemoved");
+		strFindReplace(msg, "%s", name);
+	}
+	else if (freeSlot >= 0)
+	{
+		favs[freeSlot] = (sint32) nb + 1;
+		msg = CI18N::get("uimGcmEmoteFavAdded");
+		strFindReplace(msg, "%s", name);
+	}
+	else
+	{
+		// full: the oldest favourite (the first) makes room for the new one, at the end
+		for (uint i = 0; i + 1 < NUM_EMOTE_FAVOURITES; ++i)
+			favs[i] = favs[i + 1];
+		favs[NUM_EMOTE_FAVOURITES - 1] = (sint32) nb + 1;
+		msg = CI18N::get("uimGcmEmoteFavAdded");
+		strFindReplace(msg, "%s", name);
+	}
+
+	for (uint i = 0; i < NUM_EMOTE_FAVOURITES; ++i)
+		leaves[i]->setValue32(favs[i]);
+
+	// only the check marks change in the open menu; the favourite lines at the root are rebuilt when it is next opened
+	refreshEmoteChecks();
+
+	CInterfaceManager *pIM = CInterfaceManager::getInstance();
+	std::string cat = getStringCategory(msg, msg);
+	pIM->displaySystemInfo(msg, cat);
 }
 
 // ***************************************************************************

@@ -13,8 +13,11 @@ builderMove			:DEV:					// Dev builder tool: move a builder NPC: <bot alias or n
 builderDelete			:DEV:					// Dev builder tool: delete a builder NPC: <bot alias or name>
 builderName			:DEV:					// Dev builder tool: rename a builder NPC: <bot alias or name> <name>
 builderSheet			:DEV:					// Dev builder tool: change the creature sheet of a builder NPC: <bot alias or name> <creature sheet>
+builderLook			:DEV:					// Dev builder tool: change the look of a builder NPC: <bot alias or name> sheet=.. vpa=.. vpb=.. vpc=.. ri=.. li=.. clear
 builderChat			:DEV:					// Dev builder tool: edit the chat parameters of a builder NPC: <bot> list|set <i> <text>|add <text>|del <i>|clear
 builderList			:DEV:					// Dev builder tool: list the builder NPCs near the player: [<radius>]
+builderInfo			:DEV:					// Dev builder tool: show a builder NPC and its chat parameters, selects it in the Builder window: <bot alias or name>
+builderTarget			:DEV:					// Dev builder tool: select the builder NPC that the player targets in the Builder window
 addGuildMember				:DEV:SGM:GM:EM:					// Add a new member to a guild: <guild name> <member name>
 addGuildXp					:DEV:SGM:GM:EM:					// Add xp to a guild: <guild name> <xp (positive or negative)>
 addPetAnimal				:DEV:SGM:GM:EM:					// Add pet animal to character: <PetTicket>
@@ -101,6 +104,13 @@ setFamePlayer				:DEV:SGM:GM:EM:					// Set the fame value of a player in the gi
 resetPVPTimers				:DEV:SGM:GM:EM:					// Reset the pvp timers of a player: <player name>
 setSkillsToMaxValue			:DEV:SGM:GM:EM:					// Set player skills to max value
 setSkillValue				:DEV:							// Classic+ dev: set one skill to a level, up or down: <skill> <level>
+setDeathPenalty				:DEV:							// Classic+ dev: a death penalty with a percentage already removed: <percent>
+achievementList				:DEV:SGM:GM:EM:					// Classic+ achievements: display the progress, counters and regions of the target player
+achievementGrant			:DEV:SGM:GM:EM:					// Classic+ achievements: complete an achievement of the target player (the heroic ones are only given this way): <achievement id>
+achievementRevoke			:DEV:SGM:GM:EM:					// Classic+ achievements: take back an achievement of the target player: <achievement id>
+achievementCounter			:DEV:SGM:GM:EM:					// Classic+ achievements: set a counter of the target player: <counter> <value>
+achievementReload			:DEV:SGM:						// Classic+ achievements: read the definitions file again
+achievementDefs				:DEV:SGM:						// Classic+ achievements: parse a definitions file and display it: [<file>]
 showCSR						:DEV:SGM:GM:VG:SG:G:EM:EG:		// Show CSR title if the player is a CSR
 showFBT						:DEV:SGM:GM:EM:					// Show Focus Beta Tester title if the player is a FBT
 startEvent					:DEV:SGM:GM:EM:					// Start an event with the given name: <event name>

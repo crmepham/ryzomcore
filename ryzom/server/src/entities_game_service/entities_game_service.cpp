@@ -1578,6 +1578,9 @@ nlassert(nodeLeaf->getType() == ICDBStructNode::TEXT);
 	if (!packingSheets) CBuildingManager::init();
 	if (!packingSheets) CMissionManager::init();
 
+	// Classic+ achievements (after the sheets: the fame factions are looked up by name)
+	if (!packingSheets) CAchievementManager::getInstance().load();
+
 	if (!packingSheets) CMissionQueueManager::getInstance()->init();
 	CConfigFile::CVar *varPtr = IService::getInstance()->ConfigFile.getVarPtr("ParseMissionsOnly");
 	if ( varPtr && varPtr->asInt() != 0)

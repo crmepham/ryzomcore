@@ -776,6 +776,9 @@ void CUserControls::commonMove()
 
 	// dev builder tool: Escape cancels an armed placement
 	builderToolUpdate();
+	// dev builder tool: a drag of a builder NPC with the left button (rotate, Shift or Ctrl: move) takes the button
+	const bool builderDragging = builderToolDrag(EventsListener.isMouseButtonPushed(leftButton), EventsListener.isMouseButtonDown(leftButton),
+		EventsListener.isMouseButtonReleased(leftButton));
 
 	_CurrentFrameFreeLookCalled= false;
 	if(_FreeLook)
@@ -809,6 +812,10 @@ void CUserControls::commonMove()
 				{
 					// dev builder tool: the right click cancelled the armed placement
 				}
+				else if((T1-_RightClickStart) <= _TimeLongClick && builderToolRightClick())
+				{
+					// dev builder tool: the right click on the selected NPC opened the drag mode menu
+				}
 				else if((T1-_RightClickStart) <= _TimeLongClick)
 				{
 					if(ClientCfg.SelectWithRClick || R2::isEditionCurrent())
@@ -837,7 +844,7 @@ void CUserControls::commonMove()
 				SetMouseCursor ();
 
 				// Short Left Click -> Check Action
-				if((T1-_LeftClickStart) <= _TimeLongClick)
+				if(!builderDragging && (T1-_LeftClickStart) <= _TimeLongClick)
 				{
 					// dev builder tool: the click places the armed NPC instead
 					if(!builderToolClick(false))
@@ -882,7 +889,7 @@ void CUserControls::commonMove()
 			else
 			{
 				// mouse camera look: when the user hold down the left button for a time, while the right button is up
-				if (EventsListener.isMouseButtonDown (leftButton))
+				if (EventsListener.isMouseButtonDown (leftButton) && !builderDragging)
 				{
 					// NB: start the freeLook sooner than a longclick
 					if((T1 -_LeftClickStart ) > _TimeBeforeMouseSlide)
