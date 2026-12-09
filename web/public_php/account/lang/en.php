@@ -275,8 +275,11 @@ return array(
 	'settings.update_email' => 'Update Email',
 
 	// clients
-	'clients.unavailable' => 'The Windows client is not available right now. Please try again later.',
+	'clients.unavailable' => 'The {name} client is not available right now. Please try again later.',
 	'clients.intro' => 'Download the installer ({size}) and run it: it fetches the rest of the game for you.',
+	'clients.intro_linux' => 'Download the AppImage ({size}), make it executable (chmod +x, or Properties, Permissions in your file manager) and run it. The first time you log in, the game downloads the rest of its data by itself (about 7 GB on disk).',
+	'clients.linux_requirements' => 'Needs a 64-bit Linux from 2024 or later (Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 39 or newer).',
+	'clients.updated_app' => 'Last updated on {date}.',
 	'clients.sizes' => 'Download size: {download} ({install} installed)',
 	'clients.sizes_install' => 'Installed size: {install}',
 	'clients.updated' => 'Installer last updated on {date}.',

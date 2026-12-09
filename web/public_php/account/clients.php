@@ -1,9 +1,9 @@
 <?php
 
 // Account Management Tool - Clients Page
-// Client downloads for signed-in accounts. The file is streamed from here:
-// the path comes from the client_windows_file setting only, never from the
-// request, and the download area of the web server is not linked.
+// Client downloads for signed-in accounts. Each file is streamed from here:
+// its path comes from a client_*_file setting only, never from the request,
+// and the download area of the web server is not linked.
 
 // run through index.php only: opened directly, a page stops here
 if (!defined('NEL_ACCOUNT_TOOL'))
@@ -12,9 +12,10 @@ if (!defined('NEL_ACCOUNT_TOOL'))
 $pageTitle = t('page.clients');
 
 /**
- * The installer path of the setting when it is usable as one, else ''.
+ * The file path of the setting when it is usable as one (absolute, no way up
+ * the tree, an extension matching $extPattern), else ''.
  */
-function clientsInstallerPath($value)
+function clientsInstallerPath($value, $extPattern)
 {
 	$value = trim((string)$value);
 	if ($value === '' || strlen($value) > 255 || strpos($value, '..') !== false || strpos($value, "\0") !== false) {
@@ -23,7 +24,7 @@ function clientsInstallerPath($value)
 	if (!preg_match('~^(/|[A-Za-z]:[\\/])~', $value)) {
 		return '';
 	}
-	if (!preg_match('/\.(zip|exe)$/i', $value)) {
+	if (!preg_match($extPattern, $value)) {
 		return '';
 	}
 	return $value;
@@ -69,39 +70,58 @@ function clientsInstallSizes($installerPath)
 	return $sizes;
 }
 
-$clients = array();
-$windowsPath = clientsInstallerPath(getSetting('client_windows_file', ''));
-$windowsLabel = trim((string)getSetting('client_windows_label', ''));
-if ($windowsLabel === '' || strlen($windowsLabel) > 255) {
-	$windowsLabel = 'Windows';
-}
+// The downloads the page can offer, in display order. 'sizes': client_sizes.json
+// next to the file describes this download (the Windows installer's full install).
+$clientKinds = array(
+	'windows' => array(
+		'file' => 'client_windows_file', 'label' => 'client_windows_label', 'default' => 'Windows',
+		'ext' => '/\.(zip|exe)$/i', 'intro' => 'clients.intro', 'updated' => 'clients.updated', 'note' => '', 'sizes' => true,
+	),
+	'linux' => array(
+		'file' => 'client_linux_file', 'label' => 'client_linux_label', 'default' => 'Linux',
+		'ext' => '/\.AppImage$/i', 'intro' => 'clients.intro_linux', 'updated' => 'clients.updated_app', 'note' => 'clients.linux_requirements', 'sizes' => false,
+	),
+);
 
-if ($windowsPath !== '') {
-	$readable = is_file($windowsPath) && is_readable($windowsPath);
-	$size = $readable ? @filesize($windowsPath) : false;
-	$mtime = $readable ? @filemtime($windowsPath) : false;
+$clients = array();
+foreach ($clientKinds as $kind => $def) {
+	$path = clientsInstallerPath(getSetting($def['file'], ''), $def['ext']);
+	if ($path === '') {
+		continue;
+	}
+	$label = trim((string)getSetting($def['label'], ''));
+	if ($label === '' || strlen($label) > 255) {
+		$label = $def['default'];
+	}
+	$readable = is_file($path) && is_readable($path);
+	$size = $readable ? @filesize($path) : false;
+	$mtime = $readable ? @filemtime($path) : false;
 	if (!$readable || $size === false) {
 		// the detail (with the path) is for the log, not the visitor
-		error_log('Account tool clients page: installer file is missing or unreadable: ' . $windowsPath);
-		$error = t('clients.unavailable');
-	} else {
-		$clients['windows'] = array(
-			'name' => $windowsLabel,
-			'path' => $windowsPath,
-			'size' => $size,
-			'mtime' => $mtime,
-		) + clientsInstallSizes($windowsPath);
+		error_log('Account tool clients page: client file is missing or unreadable: ' . $path);
+		$error = t('clients.unavailable', array('name' => $label));
+		continue;
 	}
+	$clients[$kind] = array(
+		'name' => $label,
+		'path' => $path,
+		'size' => $size,
+		'mtime' => $mtime,
+		'intro' => $def['intro'],
+		'updated' => $def['updated'],
+		'note' => $def['note'],
+	) + ($def['sizes'] ? clientsInstallSizes($path) : array());
 }
 
 // Download: only for a signed-in session (index.php sends everyone else to
-// the sign-in page before this file runs), only the configured file.
-if (isset($_GET['download']) && $_GET['download'] === 'windows' && $_SERVER['REQUEST_METHOD'] === 'GET' && isset($clients['windows'])) {
-	$file = $clients['windows']['path'];
+// the sign-in page before this file runs), only a configured file.
+$downloadKind = isset($_GET['download']) ? (string)$_GET['download'] : '';
+if ($downloadKind !== '' && $_SERVER['REQUEST_METHOD'] === 'GET' && isset($clients[$downloadKind])) {
+	$file = $clients[$downloadKind]['path'];
 	$fh = @fopen($file, 'rb');
 	if ($fh === false) {
-		error_log('Account tool clients page: cannot open installer file: ' . $file);
-		$error = t('clients.unavailable');
+		error_log('Account tool clients page: cannot open client file: ' . $file);
+		$error = t('clients.unavailable', array('name' => $clients[$downloadKind]['name']));
 	} else {
 		// let the session go: a long download must not block other requests
 		session_write_close();
@@ -109,7 +129,7 @@ if (isset($_GET['download']) && $_GET['download'] === 'windows' && $_SERVER['REQ
 		while (ob_get_level()) {
 			ob_end_clean();
 		}
-		$length = $clients['windows']['size'];
+		$length = $clients[$downloadKind]['size'];
 		$ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
 		$name = str_replace(array('"', "\r", "\n", chr(92)), '', basename($file));
 		header('Content-Type: ' . ($ext === 'zip' ? 'application/zip' : 'application/octet-stream'));
@@ -156,14 +176,17 @@ ob_start();
 	<?php foreach ($clients as $key => $client): ?>
 		<div class="card client-card client-<?php echo h($key); ?>">
 			<h2><?php echo h($client['name']); ?></h2>
-			<p><?php echo th('clients.intro', array('size' => clientsFormatSize($client['size']))); ?></p>
+			<p><?php echo th($client['intro'], array('size' => clientsFormatSize($client['size']))); ?></p>
+			<?php if ($client['note'] !== ''): ?>
+				<p><?php echo th($client['note']); ?></p>
+			<?php endif; ?>
 			<?php if (isset($client['install']) && isset($client['download'])): ?>
 				<p><?php echo th('clients.sizes', array('download' => clientsFormatSize($client['download']), 'install' => clientsFormatSize($client['install']))); ?></p>
 			<?php elseif (isset($client['install'])): ?>
 				<p><?php echo th('clients.sizes_install', array('install' => clientsFormatSize($client['install']))); ?></p>
 			<?php endif; ?>
 			<?php if ($client['mtime']): ?>
-				<p style="font-size:0.85rem; color:#8899a6; margin:0.75rem 0 1rem;"><?php echo th('clients.updated', array('date' => accountLangDate($client['mtime']))); ?></p>
+				<p style="font-size:0.85rem; color:#8899a6; margin:0.75rem 0 1rem;"><?php echo th($client['updated'], array('date' => accountLangDate($client['mtime']))); ?></p>
 			<?php endif; ?>
 			<a class="btn btn-primary" style="width:auto;" href="index.php?page=clients&amp;download=<?php echo h($key); ?>"><?php echo th('clients.download'); ?></a>
 		</div>

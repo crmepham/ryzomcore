@@ -261,8 +261,11 @@ return array(
 	'settings.confirm_password' => 'Подтвердите паролем',
 	'settings.update_email' => 'Сменить адрес',
 
-	'clients.unavailable' => 'Клиент для Windows сейчас недоступен. Повторите попытку позже.',
+	'clients.unavailable' => 'Клиент для {name} сейчас недоступен. Повторите попытку позже.',
 	'clients.intro' => 'Скачайте установщик ({size}) и запустите его: остальную часть игры он загрузит сам.',
+	'clients.intro_linux' => 'Скачайте AppImage ({size}), сделайте его исполняемым (chmod +x или «Свойства» → «Права» в файловом менеджере) и запустите. При первом входе игра сама загрузит остальные данные (около 7 ГБ на диске).',
+	'clients.linux_requirements' => 'Нужен 64-битный Linux 2024 года или новее (Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 39 или новее).',
+	'clients.updated_app' => 'Обновлено {date}',
 	'clients.sizes' => 'Размер загрузки: {download} ({install} после установки)',
 	'clients.sizes_install' => 'Размер после установки: {install}',
 	'clients.updated' => 'Установщик обновлён {date}',

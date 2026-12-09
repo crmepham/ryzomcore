@@ -260,8 +260,11 @@ return array(
 	'settings.confirm_password' => 'Passwort bestätigen',
 	'settings.update_email' => 'E-Mail-Adresse ändern',
 
-	'clients.unavailable' => 'Der Windows-Client ist derzeit nicht verfügbar. Bitte versuche es später erneut.',
+	'clients.unavailable' => 'Der {name}-Client ist derzeit nicht verfügbar. Bitte versuche es später erneut.',
 	'clients.intro' => 'Lade den Installer ({size}) herunter und starte ihn: Er holt den Rest des Spiels für dich.',
+	'clients.intro_linux' => 'Lade das AppImage ({size}) herunter, mache es ausführbar (chmod +x, oder Eigenschaften, Berechtigungen im Dateimanager) und starte es. Beim ersten Einloggen lädt das Spiel den Rest seiner Daten selbst herunter (etwa 7 GB auf der Festplatte).',
+	'clients.linux_requirements' => 'Benötigt ein 64-Bit-Linux von 2024 oder neuer (Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 39 oder neuer).',
+	'clients.updated_app' => 'Zuletzt aktualisiert am {date}.',
 	'clients.sizes' => 'Downloadgröße: {download} ({install} installiert)',
 	'clients.sizes_install' => 'Größe nach der Installation: {install}',
 	'clients.updated' => 'Installer zuletzt aktualisiert am {date}.',

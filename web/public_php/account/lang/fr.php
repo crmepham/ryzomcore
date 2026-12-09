@@ -260,8 +260,11 @@ return array(
 	'settings.confirm_password' => 'Confirmer avec le mot de passe',
 	'settings.update_email' => "Mettre à jour l'adresse e-mail",
 
-	'clients.unavailable' => "Le client Windows n'est pas disponible pour le moment. Veuillez réessayer plus tard.",
+	'clients.unavailable' => "Le client {name} n'est pas disponible pour le moment. Veuillez réessayer plus tard.",
 	'clients.intro' => 'Téléchargez l’installateur ({size}) et lancez-le : il récupère le reste du jeu pour vous.',
+	'clients.intro_linux' => 'Téléchargez l’AppImage ({size}), rendez-la exécutable (chmod +x, ou Propriétés, Permissions dans votre gestionnaire de fichiers) et lancez-la. À la première connexion, le jeu télécharge lui-même le reste de ses données (environ 7 Go sur le disque).',
+	'clients.linux_requirements' => 'Nécessite un Linux 64 bits de 2024 ou plus récent (Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 39 ou plus récent).',
+	'clients.updated_app' => 'Mis à jour le {date}.',
 	'clients.sizes' => 'Taille du téléchargement : {download} ({install} une fois installé)',
 	'clients.sizes_install' => 'Taille une fois installé : {install}',
 	'clients.updated' => 'Installateur mis à jour le {date}.',
