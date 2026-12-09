@@ -1480,6 +1480,13 @@ void CPatchManager::readDescFile(sint32 nVersion)
 		}
 	}
 
+#ifndef NL_OS_WINDOWS
+	// A patch that only carries Windows binaries (main_exedll, main_exedll_win32/64) has nothing for this
+	// platform: drop those categories too, or the client downloads .exe and .dll files it can't use.
+	// (Linux and macOS clients are updated by downloading a new app, not by the patcher.)
+	if (!foundPlatformPatchCategory) foundPlatformPatchCategory = true;
+#endif
+
 	if (foundPlatformPatchCategory)
 	{
 		std::set<std::string> forceRemovePatchCategories;
