@@ -2050,6 +2050,51 @@ void CUserEntity::checkMountAbleToRun()
 
 
 //-----------------------------------------------
+// Classic+: updateVisible
+//-----------------------------------------------
+void CUserEntity::updateVisible(const TTime &currentTimeInMs, CEntityCL *target)
+{
+	updateLinkSapDisplay();
+	CPlayerCL::updateVisible(currentTimeInMs, target);
+}
+
+//-----------------------------------------------
+// Classic+: updateLinkSapDisplay
+// A link that renews pays its upkeep: the server sets SAP_COST to the Sap paid and increments the COUNTER of its slot.
+// So a COUNTER that changes while the PHRASE of the slot stays the same and non-zero is a renewal (a new link or a
+// removed one changes the PHRASE, and a removal does not touch the COUNTER).
+// The Sap paid is shown in green over the head, like the quantity when harvesting.
+//-----------------------------------------------
+void CUserEntity::updateLinkSapDisplay()
+{
+	const uint nbSlots = sizeof(_LinkSapPhrase) / sizeof(_LinkSapPhrase[0]);
+	uint nbShown = 0;
+	for (uint i = 0; i < nbSlots; ++i)
+	{
+		CCDBNodeLeaf *phraseNode = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:EXECUTE_PHRASE:LINK:%u:PHRASE", i), false);
+		CCDBNodeLeaf *counterNode = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:EXECUTE_PHRASE:LINK:%u:COUNTER", i), false);
+		if (!phraseNode || !counterNode)
+			continue;
+		const sint32 phrase = phraseNode->getValue32();
+		const sint32 counter = counterNode->getValue32();
+		if (_LinkSapInit && phrase != 0 && phrase == _LinkSapPhrase[i] && counter != _LinkSapCounter[i])
+		{
+			CCDBNodeLeaf *costNode = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:EXECUTE_PHRASE:LINK:%u:SAP_COST", i), false);
+			const sint32 cost = costNode ? costNode->getValue32() : 0;
+			if (cost > 0)
+			{
+				// stack the numbers of the renewals of the same moment, so they do not overlap
+				addSlowFloatingText(toString("-%d", cost), CRGBA(0, 220, 0), 0.6f + 0.25f * (float)nbShown);
+				++nbShown;
+			}
+		}
+		_LinkSapPhrase[i] = phrase;
+		_LinkSapCounter[i] = counter;
+	}
+	_LinkSapInit = true;
+}
+
+//-----------------------------------------------
 // Update the position of the entity after the motion.
 // \param t : Time for the position of the entity after the motion.
 // \param target : pointer on the current target.

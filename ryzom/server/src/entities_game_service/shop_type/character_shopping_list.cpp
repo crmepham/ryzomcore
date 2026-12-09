@@ -410,9 +410,12 @@ uint32 CCharacterShoppingList::getSellPrice( const TItemTradePtr itemTrade, bool
 			case ITEMFAMILY::AMMO:
 			case ITEMFAMILY::SHIELD:
 			case ITEMFAMILY::JEWELRY:
-			case ITEMFAMILY::RAW_MATERIAL:
 			case ITEMFAMILY::CONSUMABLE:
 				priceFactor *= 4.0f;
+				break;
+			case ITEMFAMILY::RAW_MATERIAL:
+				// Classic+: the lower price only for quality 100 and below (the quality NPCs normally sell up to)
+				priceFactor *= (itemTrade->getLevel() <= 100) ? NPCRawMaterialPriceFactor.get() : 4.0f;
 				break;
 			case ITEMFAMILY::COSMETIC:
 				if( ( form->Type == ITEM_TYPE::HAIR_FEMALE || form->Type == ITEM_TYPE::HAIR_MALE ) && _Character->getHairCutDiscount() )

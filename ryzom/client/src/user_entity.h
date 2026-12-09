@@ -139,6 +139,9 @@ public:
 	 */
 	virtual void updatePos(const NLMISC::TTime &time, CEntityCL *target) NL_OVERRIDE;
 
+	/// Classic+: also watches the link slots, to show the Sap paid by each renewal over the head
+	virtual void updateVisible(const NLMISC::TTime &currentTimeInMs, CEntityCL *target) NL_OVERRIDE;
+
 	/**	Update the PACS position after the evalCollision. The entity position is set too. This is fast.
 	 *	If the entity position is too far from its PACS position, setGlobalPosition is called.
 	 *	After this call, the position.z is valid.
@@ -794,6 +797,12 @@ private:
 	CItemSnapshot			_PreviousLeftHandItem;
 
 	std::string _LoginName;
+
+	/// Classic+: last PHRASE and COUNTER seen in SERVER:EXECUTE_PHRASE:LINK:<slot>, to detect a link renewal
+	void updateLinkSapDisplay();
+	bool	_LinkSapInit = false;
+	sint32	_LinkSapPhrase[10];
+	sint32	_LinkSapCounter[10];
 };
 
 /// Out game received position

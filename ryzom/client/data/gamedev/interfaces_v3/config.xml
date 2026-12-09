@@ -1929,7 +1929,6 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:VARIABLES:ISACTIVE:ACTIONS" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:WINDOWSBAR" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:DEFENSE" type="sint32" value="0" />
-<variable entry="UI:VARIABLES:ISACTIVE:LINKS" type="sint32" value="0" />
 
 <!-- List Menu 2 -->
 <variable entry="UI:VARIABLES:ISACTIVE:ANIMAL_GLOBAL" type="sint32" value="0" />

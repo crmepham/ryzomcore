@@ -2082,8 +2082,8 @@ void CEntityBase::removeLink( CSLinkEffect *effect, float factorOnSurvivalTime )
 		{
 			CSLinkEffectPtr effectPtr = effect; // keep a ref
 
-			_SEffectLinks[i] = _SEffectLinks.back();
-			_SEffectLinks.pop_back();
+			// Classic+: keep the order, the client's link slots follow it
+			_SEffectLinks.erase(_SEffectLinks.begin() + i);
 			CEntityId targetId = CEntityBaseManager::getEntityId(effect->getTargetRowId());
 
 			SM_STATIC_PARAMS_1(params, STRING_MANAGER::entity);

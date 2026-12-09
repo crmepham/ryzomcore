@@ -172,6 +172,14 @@ bool CSLinkEffect::update(CTimerEvent * event, bool)
 			if ( score.Current >  price )
 			{
 				score.Current = score.Current - price;	
+
+				// Classic+: show the Sap paid over the head of the player
+				if (caster->getId().getType() == RYZOMID::player)
+				{
+					CCharacter *payer = dynamic_cast<CCharacter *> (caster);
+					if (payer)
+						payer->linkRenewed(this, price);
+				}
 			}
 			else
 				endEffect = true;

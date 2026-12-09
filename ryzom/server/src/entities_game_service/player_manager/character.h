@@ -1883,6 +1883,9 @@ public:
 	// remove a link cast by this player
 	virtual void removeLink( CSLinkEffect * effect, float factorOnSurvivalTime) NL_OVERRIDE;
 
+	// Classic+: a link of this player renewed and paid its upkeep (Sap). Tells the client, which shows the amount over the player's head.
+	void linkRenewed( CSLinkEffect * effect, sint32 sapPaid );
+
 	// stop all links (a broken link last a few more seconds before being deleted)
 	virtual void stopAllLinks(float factorOnSurvivalTime = 1.0f) NL_OVERRIDE;
 

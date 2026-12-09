@@ -309,7 +309,6 @@
   <key name="KeyU" shift="0" action="show_hide" params="game_config" /> 
   <key name="KeyN" shift="1" action="show_hide" params="connection" /> 
   <key name="N/A" action="show_hide" params="mp3_player" /> 
-  <key name="N/A" action="show_hide" params="links" /> 
 
 
  <!-- R2ED Test mode -->

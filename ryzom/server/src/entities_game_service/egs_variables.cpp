@@ -542,6 +542,7 @@ CVariable<float> ItemPriceCoeff0("egs","ItemPriceCoeff0", "polynom coeff of degr
 CVariable<float> ItemPriceCoeff1("egs","ItemPriceCoeff1", "polynom coeff of degree 1 in the price formula", 1.0f, 0, true );
 CVariable<float> ItemPriceCoeff2("egs","ItemPriceCoeff2", "polynom coeff of degree 2 in the price formula", 1.0f, 0, true );
 CVariable<float> ItemPriceFactor("egs","ItemPriceFactor", "factor to apply on non raw material items to compute their price", 1.0f, 0, true );
+CVariable<float> NPCRawMaterialPriceFactor("egs","NPCRawMaterialPriceFactor", "Classic+: multiplier on the base price of the raw materials that NPC merchants sell (4 = the original price)", 4.0f, 0, true );
 
 CVariable<float> AnimalSellFactor("egs","AnimalSellFactor", "factor to apply on animal price to get the price a user can buy them", 1.0f, 0, true );
 CVariable<float> TeleportSellFactor("egs","TeleportSellFactor", "factor to apply on teleport price to get the price a user can buy them", 1.0f, 0, true );

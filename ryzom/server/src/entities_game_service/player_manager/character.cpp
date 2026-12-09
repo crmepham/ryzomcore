@@ -14417,8 +14417,21 @@ void CCharacter::removeLink( CSLinkEffect * effect, float factorOnSurvivalTime)
 //	if ( node )
 //	{
 //		_PropertyDatabase.setProp( node, "PHRASE", 0 );
-	CBankAccessor_PLR::getEXECUTE_PHRASE().getLINK().getArray(0).setPHRASE(_PropertyDatabase, 0 );
 //	}
+	// Classic+: a phrase can hold several links (one per slot), so rewrite every slot from the links still held,
+	// not only slot 0 (a link broken for lack of upkeep, or whose target died, stayed in the Active Links window)
+	const uint nbLinks = (uint)_SEffectLinks.size();
+	for (uint i = 0; i < NB_LINK_SLOT; ++i)
+	{
+		CBankAccessor_PLR::TEXECUTE_PHRASE::TLINK::TArray &linkElem = CBankAccessor_PLR::getEXECUTE_PHRASE().getLINK().getArray(i);
+		if (i < nbLinks && _SEffectLinks[i] != NULL)
+		{
+			linkElem.setPHRASE(_PropertyDatabase, _SEffectLinks[i]->getPhraseBookIndex());
+			linkElem.setSAP_COST(_PropertyDatabase, checkedCast<uint16>(_SEffectLinks[i]->costPerUpdate()));
+		}
+		else
+			linkElem.setPHRASE(_PropertyDatabase, 0);
+	}
 
 	if ( _SEffectLinks.empty() )
 		_StaticActionInProgress = false;
@@ -14441,6 +14454,41 @@ void CCharacter::stopAllLinks(float factorOnSurvivalTime)
 //		}
 	}
 }
+
+//-----------------------------------------------
+// linkRenewed
+//-----------------------------------------------
+void CCharacter::linkRenewed( CSLinkEffect * effect, sint32 sapPaid )
+{
+	if (!effect)
+		return;
+
+	// Classic+: say in the chat what each renewal of the link costs
+	if (sapPaid > 0)
+	{
+		CEntityBase *target = CEntityBaseManager::getEntityBasePtr(effect->getTargetRowId());
+		if (target)
+		{
+			SM_STATIC_PARAMS_2(params, STRING_MANAGER::entity, STRING_MANAGER::integer);
+			params[0].setEIdAIAlias(target->getId(), CAIAliasTranslator::getInstance()->getAIAlias(target->getId()));
+			params[1].Int = sapPaid;
+			sendDynamicSystemMessage(_Id, "EGS_LINK_SAP_COST_EI", params);
+		}
+	}
+
+	// slot i of the DB is _SEffectLinks[i] (see removeLink)
+	for (uint i = 0; i < _SEffectLinks.size() && i < NB_LINK_SLOT; ++i)
+	{
+		if (_SEffectLinks[i] == effect)
+		{
+			// the client sees a renewal when the COUNTER of a slot changes while its PHRASE stays the same
+			CBankAccessor_PLR::TEXECUTE_PHRASE::TLINK::TArray &linkElem = CBankAccessor_PLR::getEXECUTE_PHRASE().getLINK().getArray(i);
+			linkElem.setSAP_COST(_PropertyDatabase, checkedCast<uint16>(sapPaid > 0 ? sapPaid : 0));
+			linkElem.setCOUNTER(_PropertyDatabase, (linkElem.getCOUNTER(_PropertyDatabase) + 1) & 0xf);
+			return;
+		}
+	}
+}// linkRenewed
 
 //-----------------------------------------------
 // applyDamageOnArmor

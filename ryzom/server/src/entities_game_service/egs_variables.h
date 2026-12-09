@@ -373,6 +373,7 @@ extern NLMISC::CVariable<float>					ItemPriceCoeff0;
 extern NLMISC::CVariable<float>					ItemPriceCoeff1;
 extern NLMISC::CVariable<float>					ItemPriceCoeff2;
 extern NLMISC::CVariable<float>					ItemPriceFactor;
+extern NLMISC::CVariable<float>					NPCRawMaterialPriceFactor;
 extern NLMISC::CVariable<float>					AnimalSellFactor;
 extern NLMISC::CVariable<float>					TeleportSellFactor;
 

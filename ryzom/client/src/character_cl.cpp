@@ -7887,8 +7887,8 @@ void CCharacterCL::displayModifiers()	// virtual
 	{
 		HPMD &mod = *it;
 		//
-		const	float totalDuration= 3.f;
-		const	float noFadeDuration= 1.f;
+		const	float totalDuration= mod.Duration;
+		const	float noFadeDuration= mod.Slow ? 0.f : 1.f;
 		const	float fadeDuration= totalDuration-noFadeDuration;
 		if(TimeInSec > (mod.Time+totalDuration))
 		{
@@ -7910,7 +7910,9 @@ void CCharacterCL::displayModifiers()	// virtual
 				mod.DeltaZ= currentDeltaZ;
 			// Compute the position for the Modifier.
 			float	dynT= sqrtf((float)t/totalDuration);		// a sqrt just so it looks much more "jumpy"
-			CVector		pos= groundPos + CVector(0.0f, 0.0f, mod.DeltaZ + dynT*1.f);
+			if(mod.Slow)
+				dynT= (float)t/totalDuration*0.6f;			// Classic+: slow linear rise
+			CVector		pos= groundPos + CVector(0.0f, 0.0f, mod.DeltaZ + mod.StartZ + dynT*1.f);
 			// fade
 			if(t<noFadeDuration)
 				mod.Color.A= 255;
