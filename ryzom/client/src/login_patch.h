@@ -256,6 +256,10 @@ public:
 	// But for external torrent downloader we must set "client_ryzom_rd.exe"
 	void setRyzomFilename(const std::string& ryzomFilename) { RyzomFilename = ryzomFilename; }
 
+	// Name of the running client process the update script waits for before it restarts the client
+	// (default: the file name of RyzomFilename). Differs when RyzomFilename is an AppImage.
+	void setRyzomProcessName(const std::string& processName) { RyzomProcessName = processName; }
+
 	// Used when client data is not located in current directory
 	void setClientRootPath(const std::string& clientRootPath);
 
@@ -493,6 +497,7 @@ private:
 
 	/// Now deprecated : the launcher is the client ryzom
 	std::string RyzomFilename;
+	std::string RyzomProcessName;
 	std::string UpdateBatchFilename;
 	std::string UpgradeBatchFilename;
 

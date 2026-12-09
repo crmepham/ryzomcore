@@ -428,6 +428,17 @@ int main(int argc, char **argv)
 	CPatchManager *pPM = CPatchManager::getInstance();
 	pPM->setRyzomFilename(Args.getProgramPath() + Args.getProgramName());
 
+#if defined(NL_OS_UNIX) && !defined(NL_OS_MAC)
+	// Run from an AppImage, the executable is in a mount that goes away when the client quits: a restart
+	// after a patch must start the AppImage file itself, and wait for this process by its own name.
+	const char *appImage = getenv("APPIMAGE");
+	if (appImage && *appImage && CFile::fileExists(appImage))
+	{
+		pPM->setRyzomFilename(appImage);
+		pPM->setRyzomProcessName(Args.getProgramName());
+	}
+#endif
+
 	/////////////////////////////////
 	// Initialize the application. //
 #ifndef TEST_CRASH_COUNTER

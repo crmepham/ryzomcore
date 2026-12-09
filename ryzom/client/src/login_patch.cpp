@@ -1123,7 +1123,8 @@ void CPatchManager::createBatchFile(CProductDescriptionForClient &descFile, bool
 		if (wantRyzomRestart)
 		{
 			// wait until client not in memory anymore
-			contentSuffix += toString("until ! pgrep -x \"%s\" > /dev/null; do sleep 1; done\n", CFile::getFilename(RyzomFilename).c_str());
+			std::string processName = RyzomProcessName.empty() ? CFile::getFilename(RyzomFilename) : RyzomProcessName;
+			contentSuffix += toString("until ! pgrep -x \"%s\" > /dev/null; do sleep 1; done\n", processName.c_str());
 		}
 
 		// launch upgrade script if present (it'll execute additional steps like moving or deleting files)
