@@ -402,10 +402,13 @@ uint CAchievementDefs::parse(const string &text, TFameResolver fameResolver)
 			}
 			else if (kind == "point")
 			{
-				// point <x> <y> <z> <radius>: metres, the radius is a distance in 3D
+				// point <x> <y> <z> <radius> [emote <EmoteId>]: metres, the radius is a distance in 3D; with an emote, done
+				// when the character does that text emote there (the EmoteId of list.text_emotes, e.g. Cheer)
 				def.Kind = AchPoint;
-				bad = args.size() != 4 || !toFloat(args[0], def.X) || !toFloat(args[1], def.Y) || !toFloat(args[2], def.Z)
+				bad = (args.size() != 4 && !(args.size() == 6 && args[4] == "emote")) || !toFloat(args[0], def.X) || !toFloat(args[1], def.Y) || !toFloat(args[2], def.Z)
 					|| !toFloat(args[3], def.Radius) || def.Radius <= 0.f || def.Radius > 1000.f;
+				if (!bad && args.size() == 6)
+					def.Arg = args[5];
 			}
 			else if (kind == "stay")
 			{

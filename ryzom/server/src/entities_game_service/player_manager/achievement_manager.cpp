@@ -1488,6 +1488,8 @@ void CAchievementManager::positionTick(CCharacter &character, TTime now)
 		{
 		case AchPoint:
 		{
+			if (!def.Arg.empty()) // done by an emote there (onEmote)
+				break;
 			const double dx = x - def.X, dy = y - def.Y, dz = z - def.Z;
 			done = dx * dx + dy * dy + dz * dz <= (double)def.Radius * (double)def.Radius;
 			break;
@@ -1531,6 +1533,30 @@ void CAchievementManager::positionTick(CCharacter &character, TTime now)
 			ach.Runs.erase(index);
 			setProgress(character, index, def.Target, true);
 		}
+	}
+}
+
+//-----------------------------------------------------------------------------
+// a text emote of the character: the points that are done by doing this emote there
+void CAchievementManager::onEmote(CCharacter &character, const std::string &emoteId)
+{
+	if (_Positional.empty() || character.isDead())
+		return;
+	const CAccountAchievements *acc = accountOf(character);
+	if (acc == NULL)
+		return;
+	const double x = character.getState().X / 1000.0, y = character.getState().Y / 1000.0, z = character.getState().Z / 1000.0;
+	for (uint i = 0; i < _Positional.size(); ++i)
+	{
+		const uint32 index = _Positional[i];
+		const CAchievementDef &def = _Defs.Achievements[index];
+		if (def.Kind != AchPoint || def.Arg.empty() || NLMISC::nlstricmp(def.Arg, emoteId) != 0)
+			continue;
+		if (accountState(_Defs, *acc, index).DoneDate != 0)
+			continue;
+		const double dx = x - def.X, dy = y - def.Y, dz = z - def.Z;
+		if (dx * dx + dy * dy + dz * dz <= (double)def.Radius * (double)def.Radius)
+			setProgress(character, index, def.Target, true);
 	}
 }
 

@@ -29,11 +29,6 @@
 #include "../sheet_manager.h"
 #include "nel/gui/ctrl_button.h"
 #include "nel/gui/view_text.h"
-#include "nel/gui/view_renderer.h"
-#include "nel/gui/interface_parser.h"
-#include "game_share/rm_family.h"
-#include "bot_chat_page_trade.h"
-#include "../client_sheets/sbrick_sheet.h"
 #include "nel/gui/action_handler.h"
 #include "sphrase_manager.h"
 #include "game_share/time_weather_season/time_and_season.h"
@@ -306,9 +301,6 @@ void CDBGroupListSheetTrade::CSheetChildTrade::updateViewText(CDBGroupListSheetT
 			colorTag= CI18N::get("uiItemCannotUseColor");
 	}
 
-	// Classic+: item part icons (before the text, which skips the "Can craft" list when icons show it)
-	updatePartIcons();
-
 	// For item, add some information
 	if(Ctrl->getType() == CCtrlSheetInfo::SheetType_Item)
 	{
@@ -327,8 +319,7 @@ void CDBGroupListSheetTrade::CSheetChildTrade::updateViewText(CDBGroupListSheetT
 					else
 						text+= "\n" + CI18N::get("uiItemMpNoCraft");
 				}
-				// Classic+: the icons show the parts; keep the text for the "all parts" case (no icons) or if no icon could be shown
-				else if(NbPartIcons == 0)
+				else
 					text+= "\n" + CI18N::get("uiItemMpCanCraft") + ipList;
 			}
 		}
@@ -464,204 +455,6 @@ void CDBGroupListSheetTrade::CSheetChildTrade::updateViewText(CDBGroupListSheetT
 	// setup color and text
 	text= colorTag + text;
 	Text->setTextFormatTaged(text);
-}
-
-// ***************************************************************************
-// Classic+: invisible ctrl laid over an item part icon, only there to give it a tooltip.
-// It is never capturable, so the widget manager skips it when choosing the ctrl that gets the mouse clicks
-// (CWidgetManager takes the top most *capturable* ctrl under the pointer): clicks go to the row button as before.
-// The context help lookup (getNewContextHelpCtrl) does not test capturability, so the tooltip still works.
-class CCtrlPartIconTip : public CCtrlBase
-{
-public:
-	CCtrlPartIconTip(const TCtorParam &param) : CCtrlBase(param) {}
-	virtual void draw() NL_OVERRIDE {}
-	virtual bool isCapturable() const NL_OVERRIDE { return false; }
-	virtual bool handleEvent(const NLGUI::CEventDescriptor &) NL_OVERRIDE { return false; }
-};
-
-// ***************************************************************************
-// Classic+: names of the item types (sorted, unique) whose craft plans need an item part, built once from the plan bricks
-static const std::string &getItemPartUsedIn(RM_FABER_TYPE::TRMFType faberType)
-{
-	static bool built = false;
-	static std::vector<std::string> usedIn(RM_FABER_TYPE::NUM_FABER_TYPE);
-	if (!built)
-	{
-		built = true;
-		std::vector<std::set<ITEM_TYPE::TItemType> > types(RM_FABER_TYPE::NUM_FABER_TYPE);
-		const CSheetManager::TEntitySheetMap &sheets = SheetMngr.getSheets();
-		for (CSheetManager::TEntitySheetMap::const_iterator it = sheets.begin(); it != sheets.end(); ++it)
-		{
-			const CEntitySheet *es = it->second.EntitySheet;
-			if (!es || es->Type != CEntitySheet::SBRICK)
-				continue;
-			const CSBrickSheet *brick = static_cast<const CSBrickSheet *>(es);
-			const CSBrickSheet::CFaberPlan &plan = brick->FaberPlan;
-			if (plan.ItemBuilt == CSheetId::Unknown)
-				continue;
-			const CEntitySheet *builtSheet = SheetMngr.get(plan.ItemBuilt);
-			if (!builtSheet || builtSheet->Type != CEntitySheet::ITEM)
-				continue;
-			ITEM_TYPE::TItemType itemType = static_cast<const CItemSheet *>(builtSheet)->ItemType;
-			if (itemType == ITEM_TYPE::UNDEFINED)
-				continue;
-			for (uint i = 0; i < plan.ItemPartMps.size(); i++)
-			{
-				RM_FABER_TYPE::TRMFType ft = plan.ItemPartMps[i].FaberTypeFilter;
-				if (ft < RM_FABER_TYPE::NUM_FABER_TYPE)
-					types[ft].insert(itemType);
-			}
-		}
-
-		// the item type filter of the buy page shows one reference item per item type: use its name
-		for (uint ft = 0; ft < RM_FABER_TYPE::NUM_FABER_TYPE; ft++)
-		{
-			std::set<std::string> names;
-			for (std::set<ITEM_TYPE::TItemType>::const_iterator it = types[ft].begin(); it != types[ft].end(); ++it)
-			{
-				std::string name;
-				CSheetId refSheet;
-				if (refSheet.buildSheetId(CBotChatPageTrade::getItemSheetNameForItemType(*it)))
-					name = STRING_MANAGER::CStringManagerClient::getItemLocalizedName(refSheet);
-				if (name.empty())
-					name = ITEM_TYPE::toString(*it);
-				names.insert(name);
-			}
-			for (std::set<std::string>::const_iterator it = names.begin(); it != names.end(); ++it)
-			{
-				if (!usedIn[ft].empty())
-					usedIn[ft] += ", ";
-				usedIn[ft] += *it;
-			}
-		}
-	}
-	return usedIn[faberType];
-}
-
-// ***************************************************************************
-void CDBGroupListSheetTrade::CSheetChildTrade::updatePartIcons()
-{
-	// Classic+: one small icon per item part a raw material can craft (nothing if it can craft them all, the text says it)
-	NbPartIcons = 0;
-	const CItemSheet *pIS = nullptr;
-	if (Ctrl->getType() == CCtrlSheetInfo::SheetType_Item)
-		pIS = Ctrl->asItemSheet();
-	if (pIS && pIS->Family == ITEMFAMILY::RAW_MATERIAL)
-	{
-		// same "all parts" test as CItemSheet::getItemPartListAsText
-		std::vector<RM_FABER_TYPE::TRMFType> parts;
-		bool all = true;
-		for (uint i = 0; i < RM_FABER_TYPE::NUM_FABER_TYPE; i++)
-		{
-			RM_FABER_TYPE::TRMFType faberType = RM_FABER_TYPE::TRMFType(i);
-			if (pIS->canBuildItemPart(faberType))
-				parts.push_back(faberType);
-			else if (faberType != RM_FABER_TYPE::MPBT && faberType != RM_FABER_TYPE::MPPES &&
-				faberType != RM_FABER_TYPE::MPSH && faberType != RM_FABER_TYPE::MPTK &&
-				faberType != RM_FABER_TYPE::MPJH && faberType != RM_FABER_TYPE::MPCF)
-				all = false;
-		}
-
-		if (!all)
-		{
-			CViewRenderer &rVR = *CViewRenderer::getInstance();
-			CInterfaceGroup *list = Text->getParent();
-			for (uint i = 0; i < parts.size(); i++)
-			{
-				// skip silently the types without icon
-				std::string tex = CWidgetManager::getInstance()->getParser()->getDefine(RM_FABER_TYPE::toIconDefineString(parts[i]));
-				if (tex.empty() || rVR.getTextureIdFromName(tex) == -1)
-					continue;
-
-				// create the view on demand, owned by the list group (like Text)
-				if (NbPartIcons >= PartIcons.size())
-				{
-					CViewBitmap *icon = new CViewBitmap(CViewBase::TCtorParam());
-					icon->setId(Text->getId() + ":partico" + toString(NbPartIcons));
-					icon->setParent(list);
-					icon->setParentPos(list);
-					icon->setParentPosRef(Hotspot_TL);
-					icon->setPosRef(Hotspot_TL);
-					icon->setScale(true);
-					icon->setModulateGlobalColor(false);
-					icon->setColor(CRGBA(255, 255, 255, 255));
-					icon->setW(PartIconSize);
-					icon->setH(PartIconSize);
-					list->addView(icon);
-					PartIcons.push_back(icon);
-
-					// tooltip ctrl on top of it
-					CCtrlPartIconTip *tip = new CCtrlPartIconTip(CViewBase::TCtorParam());
-					tip->setId(Text->getId() + ":partip" + toString(NbPartIcons));
-					tip->setParent(list);
-					tip->setParentPos(list);
-					tip->setParentPosRef(Hotspot_TL);
-					tip->setPosRef(Hotspot_TL);
-					tip->setW(PartIconSize);
-					tip->setH(PartIconSize);
-					tip->setInstantContextHelp(true);
-					list->addCtrl(tip);
-					PartTips.push_back(tip);
-				}
-				PartIcons[NbPartIcons]->setTexture(tex);
-
-				// tooltip: part name and the item types it is used in
-				std::string tipText = RM_FABER_TYPE::toLocalString(parts[i]);
-				const std::string &usedIn = getItemPartUsedIn(parts[i]);
-				if (!usedIn.empty())
-					tipText += "\n" + CI18N::get("uiItemPartUsedIn") + usedIn;
-				PartTips[NbPartIcons]->setDefaultContextHelp(tipText);
-				NbPartIcons++;
-			}
-		}
-	}
-
-	// hide the unused ones
-	for (uint i = NbPartIcons; i < PartIcons.size(); i++)
-	{
-		PartIcons[i]->setActive(false);
-		PartTips[i]->setActive(false);
-	}
-}
-
-// ***************************************************************************
-void CDBGroupListSheetTrade::CSheetChildTrade::updateLayout(CDBGroupListSheetText *pFather)
-{
-	// Classic+: right-align the icons in the row, vertically centred
-	sint32 x = Text->getParent()->getWReal() - PartIconMargin;
-	sint32 y = Button->getY() - (pFather->getHSlot() - PartIconSize) / 2; // the row's button covers the whole row
-	for (uint i = 0; i < PartIcons.size(); i++)
-	{
-		CViewBitmap *icon = PartIcons[i];
-		if (i < NbPartIcons)
-		{
-			x -= PartIconSize;
-			icon->setActive(true);
-			icon->setX(x);
-			icon->setY(y);
-			PartTips[i]->setActive(true);
-			PartTips[i]->setX(x);
-			PartTips[i]->setY(y);
-			x -= PartIconGap;
-		}
-		else
-		{
-			icon->setActive(false);
-			PartTips[i]->setActive(false);
-		}
-	}
-}
-
-// ***************************************************************************
-void CDBGroupListSheetTrade::CSheetChildTrade::hide(CDBGroupListSheetText *pFather)
-{
-	CSheetChild::hide(pFather);
-	for (uint i = 0; i < PartIcons.size(); i++)
-	{
-		PartIcons[i]->setActive(false);
-		PartTips[i]->setActive(false);
-	}
 }
 
 // ***************************************************************************

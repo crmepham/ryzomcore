@@ -602,8 +602,7 @@ achievement bejewelled occupations ico_jewel_stone.tga equip_set jewel 250 supre
 # Occupations: the first item crafted at quality 250
 achievement masters_touch occupations ico_quality.tga craft_quality 250 title=Title00182
 
-# General: every rite of the encyclopedia that can be completed (counters rite_<album>_<thema>, set when the rite is done; the list is in this file; the rites left out are not defined or do not build on the shard)
-achievement rite_00_01 general tb_encyclopedia.tga counter rite_00_01 1 hidden # rite R_00_01
+# General: every rite of the encyclopedia that can be completed (counters rite_<album>_<thema>, set when the rite is done; the list is in this file; the rites left out are not defined, do not build on the shard, or are never offered: R_00_01 is not_proposed and no mission starts it)
 achievement rite_01_06 general tb_encyclopedia.tga counter rite_01_06 1 hidden # rite R_01_06
 achievement rite_01_07 general tb_encyclopedia.tga counter rite_01_07 1 hidden # rite R_01_07
 achievement rite_01_13 general tb_encyclopedia.tga counter rite_01_13 1 hidden # rite R_01_13
@@ -659,21 +658,22 @@ achievement rite_11_10 general tb_encyclopedia.tga counter rite_11_10 1 hidden #
 achievement rite_11_17 general tb_encyclopedia.tga counter rite_11_17 1 hidden # rite R_11_17
 achievement rite_12_04 general tb_encyclopedia.tga counter rite_12_04 1 hidden # rite R_12_04
 achievement rite_12_10 general tb_encyclopedia.tga counter rite_12_10 1 hidden # rite R_12_10
-achievement ritualist_of_atys general tb_encyclopedia.tga meta rite_00_01,rite_01_06,rite_01_07,rite_01_13,rite_01_19,rite_01_27,rite_01_28,rite_02_01,rite_02_02,rite_02_03,rite_02_04,rite_02_05,rite_02_08,rite_02_12,rite_03_02,rite_03_03,rite_03_09,rite_03_38,rite_04_02,rite_04_06,rite_04_10,rite_04_12,rite_04_20,rite_04_22,rite_05_01,rite_05_02,rite_05_12,rite_05_21,rite_05_24,rite_05_29,rite_05_33,rite_05_34,rite_05_36,rite_05_39,rite_05_41,rite_05_44,rite_06_06,rite_06_08,rite_06_09,rite_06_13,rite_06_14,rite_06_18,rite_07_04,rite_07_05,rite_08_04,rite_08_11,rite_08_16,rite_09_01,rite_09_09,rite_09_19,rite_10_10,rite_10_11,rite_11_10,rite_11_17,rite_12_04,rite_12_10 title=Title00166
+achievement ritualist_of_atys general tb_encyclopedia.tga meta rite_01_06,rite_01_07,rite_01_13,rite_01_19,rite_01_27,rite_01_28,rite_02_01,rite_02_02,rite_02_03,rite_02_04,rite_02_05,rite_02_08,rite_02_12,rite_03_02,rite_03_03,rite_03_09,rite_03_38,rite_04_02,rite_04_06,rite_04_10,rite_04_12,rite_04_20,rite_04_22,rite_05_01,rite_05_02,rite_05_12,rite_05_21,rite_05_24,rite_05_29,rite_05_33,rite_05_34,rite_05_36,rite_05_39,rite_05_41,rite_05_44,rite_06_06,rite_06_08,rite_06_09,rite_06_13,rite_06_14,rite_06_18,rite_07_04,rite_07_05,rite_08_04,rite_08_11,rite_08_16,rite_09_01,rite_09_09,rite_09_19,rite_10_10,rite_10_11,rite_11_10,rite_11_17,rite_12_04,rite_12_10 title=Title00166
 
-# Exploration: the highest walkable point of each continent (point <x> <y> <z> <radius>, metres, 3D distance; from the AI walk maps), then Peaker
-achievement peak_fyros exploration ico_landmark_bonus.tga point 19545 -26443 37 20 hidden # highest point of Burning Desert
-achievement peak_matis exploration ico_landmark_bonus.tga point 1319 -692 89 10 hidden # highest point of Verdant Heights
-achievement peak_tryker exploration ico_landmark_bonus.tga point 16391 -33157 87 15 hidden # highest point of Aeden Aqueous
-achievement peak_zorai exploration ico_landmark_bonus.tga point 7411 -1733 63 12 hidden # highest point of Witherings
-achievement peak_route_gouffre exploration ico_landmark_bonus.tga point 5710 -10545 23 10 hidden # highest point of Lands of Umbra
-achievement peak_terre exploration ico_landmark_bonus.tga point 414 -13792 29 10 hidden # highest point of Wastelands
-achievement peak_bagne exploration ico_landmark_bonus.tga point 1374 -10688 29 10 hidden # highest point of Abyss of Ichor
-achievement peak_sources exploration ico_landmark_bonus.tga point 2943 -10268 21 10 hidden # highest point of Under Spring
-achievement peak_nexus exploration ico_landmark_bonus.tga point 8696 -7239 33 12 hidden # highest point of Nexus Minor
-achievement peak_corrupted_moor exploration ico_landmark_bonus.tga point 13213 -9718 195 10 hidden # highest point of Corrupted Moors
-achievement peak_old_lands exploration ico_landmark_bonus.tga point 25311 -24030 88 20 hidden # highest point of Old Lands, Aelius Dunes
-achievement peaker exploration ico_landmark_bonus.tga meta peak_fyros,peak_matis,peak_tryker,peak_zorai,peak_route_gouffre,peak_terre,peak_bagne,peak_sources,peak_nexus title=Title00163
+# Exploration: the highest walkable point of each continent, cheering there (point <x> <y> <z> <radius> emote Cheer; metres, 3D distance; from the AI walk maps), then Peaker
+achievement peak_fyros exploration ico_landmark_bonus.tga point 19545 -26443 37 20 emote Cheer hidden # highest point of Burning Desert
+achievement peak_matis exploration ico_landmark_bonus.tga point 1319 -692 89 10 emote Cheer hidden # highest point of Verdant Heights
+achievement peak_tryker exploration ico_landmark_bonus.tga point 16391 -33157 87 15 emote Cheer hidden # highest point of Aeden Aqueous
+achievement peak_zorai exploration ico_landmark_bonus.tga point 7411 -1733 63 12 emote Cheer hidden # highest point of Witherings
+achievement peak_route_gouffre exploration ico_landmark_bonus.tga point 5710 -10545 23 10 emote Cheer hidden # highest point of Lands of Umbra
+achievement peak_terre exploration ico_landmark_bonus.tga point 414 -13792 29 10 emote Cheer hidden # highest point of Wastelands
+achievement peak_bagne exploration ico_landmark_bonus.tga point 1374 -10688 29 10 emote Cheer hidden # highest point of Abyss of Ichor
+achievement peak_sources exploration ico_landmark_bonus.tga point 2943 -10268 21 10 emote Cheer hidden # highest point of Under Spring
+achievement peak_nexus exploration ico_landmark_bonus.tga point 8696 -7239 33 12 emote Cheer hidden # highest point of Nexus Minor
+achievement peak_corrupted_moor exploration ico_landmark_bonus.tga point 13213 -9718 195 10 emote Cheer hidden # highest point of Corrupted Moors
+achievement peak_old_lands exploration ico_landmark_bonus.tga point 25311 -24030 88 20 emote Cheer hidden # highest point of Old Lands, Aelius Dunes
+# Classic+: Peaker hidden for now (2026-12-10): the peaks need a shrine or marker so players can find them
+achievement peaker exploration ico_landmark_bonus.tga meta peak_fyros,peak_matis,peak_tryker,peak_zorai,peak_route_gouffre,peak_terre,peak_bagne,peak_sources,peak_nexus title=Title00163 hidden
 
 # Exploration: each dead end of the Heretic's Hovel (a maze in the Verdant Heights, region_hereticshovel), then Heretic's Cartographer
 achievement hovel_end_01 exploration ico_location.tga point 5494 -6474 -67 8 hidden # dead end 1 of the Heretic's Hovel

@@ -3159,6 +3159,53 @@ NLMISC_COMMAND(displayForageRM,"Display forageable raw materials near by or at t
 }
 
 
+// Classic+: give the armour, weapons and jewels of the bag the craft stat energy (the item class) of a crafted item,
+// to test what reads it (the supreme equipment set achievements). Items without craft parameters get the best ones.
+NLMISC_COMMAND(setItemStatEnergy, "Classic+: set the craft stat energy (0..1, 0.8+ = supreme) of an item of the bag, or of every armour, weapon and jewel of the bag", "<eid> <bag slot>|all <energy>")
+{
+	if (args.size() != 3)
+		return false;
+	GET_CHARACTER
+	const float energy = (float)atof(args[2].c_str());
+	CInventoryPtr bag = c->getInventory(INVENTORIES::bag);
+	if (bag == NULL)
+		return true;
+	uint first = 0, last = bag->getSlotCount();
+	if (args[1] != "all")
+	{
+		NLMISC::fromString(args[1], first);
+		if (first >= bag->getSlotCount())
+		{
+			log.displayNL("Invalid slot %u, max = %u", first, bag->getSlotCount() - 1);
+			return true;
+		}
+		last = first + 1;
+	}
+	uint nb = 0;
+	for (uint slot = first; slot < last; ++slot)
+	{
+		CGameItemPtr item = bag->getItem(slot);
+		if (item == NULL || item->getStaticForm() == NULL)
+			continue;
+		const ITEMFAMILY::EItemFamily family = item->getStaticForm()->Family;
+		if (family != ITEMFAMILY::ARMOR && family != ITEMFAMILY::MELEE_WEAPON && family != ITEMFAMILY::RANGE_WEAPON
+			&& family != ITEMFAMILY::SHIELD && family != ITEMFAMILY::JEWELRY)
+			continue;
+		CCraftParameters params;
+		params.Durability = 1.0f; params.nbDurability = 1;
+		params.Weight = 1.0f; params.nbWeight = 1;
+		params.SapLoad = 1.0f; params.nbSapLoad = 1;
+		params.StatEnergy = energy; params.nbStatEnergy = 1;
+		item->setCraftParameters(params);
+		// send the slot again: the client shows the item class the server sent when the item came in
+		bag->onItemChanged(slot, INVENTORIES::TItemChangeFlags(INVENTORIES::itc_enchant));
+		log.displayNL("slot %u %s: stat energy %.2f, class %u", slot, item->getSheetId().toString().c_str(), item->getStatEnergy(), (uint)item->getItemClass());
+		++nb;
+	}
+	log.displayNL("%u items changed", nb);
+	return true;
+}
+
 NLMISC_COMMAND(setItemSapLoad,"set an item sap load","<eId><slot index in bag (starts at 0)><float value>")
 {
 	if ( args.size() != 3)

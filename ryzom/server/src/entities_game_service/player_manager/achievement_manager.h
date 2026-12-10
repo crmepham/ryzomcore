@@ -118,6 +118,8 @@ public:
 
 	/// the character entered the game: send the list, then catch up quietly on what it already did
 	void onLogin(CCharacter &character);
+	/// a text emote of the character (the EmoteId of list.text_emotes): the points done by an emote
+	void onEmote(CCharacter &character, const std::string &emoteId);
 
 	/// send ACHIEVEMENTS:LIST (login, and the client asked for it)
 	void sendList(CCharacter &character) const;

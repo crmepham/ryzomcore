@@ -18730,6 +18730,9 @@ void CCharacter::sendEmote( const NLMISC::CEntityId& id, MBEHAV::EBehaviour beha
 	setEmote( behaviour );
 	setAfkState(false);
 
+	// Classic+: achievements done by an emote at a place (the peaks: cheer)
+	CAchievementManager::getInstance().onEmote(*this, phraseCont->EmoteId);
+
 	// emote is set for the user. We now have to send the text message
 	// get the emote phrases
 	const string * crowd = NULL;

@@ -26,8 +26,6 @@
 #include "nel/misc/types_nl.h"
 #include "dbgroup_list_sheet_text.h"
 #include "game_share/bot_chat_types.h"
-#include "nel/gui/view_bitmap.h"
-#include "nel/gui/ctrl_base.h"
 
 namespace NLGUI
 {
@@ -106,19 +104,6 @@ public:
 		virtual void update(CDBGroupListSheetText *pFather) NL_OVERRIDE;
 		virtual void updateViewText(CDBGroupListSheetText *pFather) NL_OVERRIDE;
 		virtual bool isSheetValid(CDBGroupListSheetText *pFather) NL_OVERRIDE;
-		virtual void updateLayout(CDBGroupListSheetText *pFather) NL_OVERRIDE;
-		virtual void hide(CDBGroupListSheetText *pFather) NL_OVERRIDE;
-
-		// Classic+: item part icons shown on raw material entries (views owned by the list group, created on demand)
-		std::vector<CViewBitmap *>	PartIcons;
-		// invisible ctrls over the icons, giving them a tooltip (never captured, so clicks reach the row button)
-		std::vector<CCtrlBase *>	PartTips;
-		// number of icons currently shown (the first NbPartIcons of PartIcons)
-		uint						NbPartIcons;
-		void updatePartIcons();
-		static const sint32 PartIconSize = 20; // 28 less 30%
-		static const sint32 PartIconGap = 3;
-		static const sint32 PartIconMargin = 8;
 
 		CSheetChildTrade() : CSheetChild()
 		{
@@ -129,7 +114,6 @@ public:
 			LastResaleTimeLeft = -1;
 			LastSellerType = -1;
 			LastVendorNameId = 0;
-			NbPartIcons = 0;
 		}
 	};
 

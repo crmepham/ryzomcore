@@ -54,8 +54,8 @@ local function achBuildEntries(data, cat)
 	for _, e in ipairs(data.entries) do
 		if e.category == cat.id then count = count + 1 end
 	end
-	local w = 458
-	if count <= 6 then w = 472 end
+	local w = 558
+	if count <= 6 then w = 572 end
 	-- the list clips its entries at max_w: it follows w
 	list.w = w
 	list.max_w = w
@@ -89,9 +89,11 @@ local function achBuildEntries(data, cat)
 					-- large amounts (money, HP healed, seconds) read better as a percentage; counts of things stay as numbers
 					-- (the percentage goes in the middle of the bar, as the category's)
 					local barText = nil
-					-- (and the trainer actions of the scholars and their meta, and the regions of the explorers, whose counts mean little)
+					-- (and the trainer actions of the scholars and their meta, the regions of the explorers, and the named creatures
+					-- and bosses to defeat, and the rites, whose counts mean little)
 					local id = e.id or ""
-					if e.target >= 100000 or string.find(id, "_scholar$") or id == "sage_of_atys" or string.find(id, "^explore") then
+					if e.target >= 100000 or string.find(id, "_scholar$") or id == "sage_of_atys" or string.find(id, "^explore")
+						or string.find(id, "^named_") or string.find(id, "^bosses_") or id == "ritualist_of_atys" then
 						local pct = achPercent(e.progress or 0, e.target)
 						if pct == 0 and (e.progress or 0) > 0 then
 							barText = "<1%"
