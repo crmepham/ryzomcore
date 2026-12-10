@@ -172,6 +172,8 @@ extern NLMISC::CVariable<float> AggroPrimaryGroupCoef;
 extern NLMISC::CVariable<float> AggroSecondaryGroupDist;
 extern NLMISC::CVariable<float> AggroSecondaryGroupCoef;
 extern NLMISC::CVariable<float> AggroPropagationRadius;
+extern NLMISC::CVariable<bool> CampNpcShareAggro;
+extern NLMISC::CVariable<std::string> CampNpcShareAggroContinents;
 
 extern NLMISC::CVariable<uint32> HealSpecificDowntime;
 extern NLMISC::CVariable<uint32> HealSpecificDowntimeSelf;

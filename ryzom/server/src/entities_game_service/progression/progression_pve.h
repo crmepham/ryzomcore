@@ -471,6 +471,12 @@ public:
 	// game system report an action
 	void actionReport( TReportAction& reportAction, bool incActionCounter = true, bool scaleForNewbies = true );
 
+	// Classic+: xp a simple action (craft...) would give, as simpleActionReported computes it (no newbie scaling)
+	double previewSimpleActionXp( CEntityBase * actor, sint32 deltaLvl, SKILLS::ESkills skill, float factor, SUCCESS_TABLE_TYPE::TSuccessTableType tableType )
+	{
+		return getXpGain( actor, deltaLvl, skill, factor, tableType, false );
+	}
+
 	// get progression factor
 	double getProgressionFactor( CEntityBase * actor, sint32 deltaLvl, SKILLS::ESkills skill, SUCCESS_TABLE_TYPE::TSuccessTableType tableType, bool scaleForNewbies = true );
 

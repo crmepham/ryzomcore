@@ -74,6 +74,9 @@ public:
 	// again. Nothing is sent before the client has the whole encyclopedia, which has the name then. true if it was sent.
 	bool botNameChanged(uint32 nAlbum, uint32 nThema, uint8 riteTasks);
 	
+	// return true if the rite of a thema (from 1) is done
+	bool isRiteDone(uint32 nAlbum, uint32 nThema);
+
 	// return true if all ritual tasks of a thema are done (we do not test the rite of course)
 	bool isAllTaskDone(uint32 nAlbum, uint32 nThema);
 

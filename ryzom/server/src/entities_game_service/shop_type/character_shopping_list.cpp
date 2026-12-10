@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "stdpch.h"
+#include "player_manager/achievement_manager.h"
 
 #include "game_share/bot_chat_types.h"
 #include "game_share/rm_family.h"
@@ -967,6 +968,9 @@ bool CCharacterShoppingList::addBoughtItemToBag( CGameItemPtr item, uint32 price
 				item.deleteItem();
 				return false;
 			}
+
+			// Classic+ achievements: a mektoub bought (a riding one, or a packer) at a stable of this continent
+			CAchievementManager::getInstance().onPetBought(*_Character, form->Type == ITEM_TYPE::MEKTOUB_MOUNT_TICKET, (sint)_Character->getCurrentContinent());
 		}
 		return true;
 	}

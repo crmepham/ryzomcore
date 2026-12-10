@@ -643,6 +643,7 @@ function game:skillTrackerRefresh()
 	-- the death penalty bar is grey-white, the skill progress one gold
 	wgGraph.color = dead and "200 200 200 255" or "214 170 40 255"
 	if dead then
+		wgName.hardtext = i18n.get("uiSkillTrackerDeathPenalty")
 		wgPct.hardtext = tostring(math.max(1, math.ceil(malus * 100 / 254))) .. "%"
 		wgJauge.w = math.floor(156 * malus / 254)
 	end

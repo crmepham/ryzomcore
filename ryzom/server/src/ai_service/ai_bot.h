@@ -38,7 +38,7 @@ class CGroup;
 template <class T> class CSpawnable;
 template <class T> class CPersistent;
 
-void sAggroLost(TDataSetRow playerBot, TDataSetRow targetBot);
+void sAggroLost(TDataSetRow playerBot, TDataSetRow targetBot, bool chaseAbandoned = false);
 void sAggroGain(TDataSetRow playerBot, TDataSetRow targetBot);
 
 class CSpawnGroup;

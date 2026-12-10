@@ -358,12 +358,14 @@ public:
 
 	TDataSetRow		PlayerRowId;
 	TDataSetRow		TargetRowId;
-	
+	bool			ChaseAbandoned = false; // Classic+: the creature gave up chasing the player (leash)
+
 	virtual void description () NL_OVERRIDE
 	{
 		className ("CAILostAggroMsg");
 		property ("PlayerRowId", PropDataSetRow, TDataSetRow(), PlayerRowId);
 		property ("TargetRowId", PropDataSetRow, TDataSetRow(), TargetRowId);
+		property ("ChaseAbandoned", PropBool, false, ChaseAbandoned); // Classic+
 	}
 	virtual void callback (const std::string &/* name */, NLNET::TServiceId /* id */) NL_OVERRIDE {}
 };

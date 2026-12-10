@@ -66,9 +66,9 @@ local function achBuildEntries(data, cat)
 			local g = createGroupInstance("ach_entry", ACH_CONTENT .. ":entries", { id = "e" .. n, w = tostring(w), maxw = tostring(w - 162) })
 			if g ~= nil then
 				g.icon.texture = e.icon
-				g.icon.color = e.done and ACH_WHITE or ACH_DIM
+				-- a completed one: its icon and description go grey, its title stays gold
+				g.icon.color = e.done and ACH_DIM or ACH_WHITE
 				g.desc.hardtext = e.description
-				-- a completed one goes grey; the one still to do stands out
 				g.desc.color = e.done and "150 150 150 255" or ACH_WHITE
 				if e.done then
 					g.status.hardtext = i18n.get("uiAchUnlocked")
@@ -86,12 +86,27 @@ local function achBuildEntries(data, cat)
 						g.title.hardtext = e.titleName
 					end
 				else
-					g.status.hardtext = achNum(e.progress) .. " / " .. achNum(e.target)
+					-- large amounts (money, HP healed, seconds) read better as a percentage; counts of things stay as numbers
+					-- (the percentage goes in the middle of the bar, as the category's)
+					local barText = nil
+					-- (and the trainer actions of the scholars and their meta, and the regions of the explorers, whose counts mean little)
+					local id = e.id or ""
+					if e.target >= 100000 or string.find(id, "_scholar$") or id == "sage_of_atys" or string.find(id, "^explore") then
+						local pct = achPercent(e.progress or 0, e.target)
+						if pct == 0 and (e.progress or 0) > 0 then
+							barText = "<1%"
+						else
+							barText = pct .. "%"
+						end
+						g.status.hardtext = ""
+					else
+						g.status.hardtext = achNum(e.progress) .. " / " .. achNum(e.target)
+					end
 					g.status.color = "190 190 190 255"
 					g.date.hardtext = ""
 					g.doneby.hardtext = ""
 					g.bar.active = true
-					achBar(g.bar, e.progress, e.target)
+					achBar(g.bar, e.progress, e.target, barText)
 				end
 				list:addChild(g)
 			end

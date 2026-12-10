@@ -26,6 +26,7 @@
 #include "egs_sheets/egs_sheets.h"
 
 class CFaberPhrase;
+class CCharacter;
 
 /// Macro used to declare a Sabrina Faber action ( i.e. : Sword Faber ) 
 #define FABER_ACTION_FACTORY(_class_,_type_) \
@@ -105,6 +106,9 @@ protected:
 
 	static std::vector< std::pair< ITEM_TYPE::TItemType , IFaberActionFactory* > > Factories;
 };
+
+/// Classic+: answer a craft window's ask for the XP a successful craft would give (FABER:XP_PREVIEW)
+void sendCraftXpPreview( CCharacter * character, const NLMISC::CSheetId & planSheet, uint32 recommendedLevel, uint32 lowestRmQuality );
 
 #endif // RYZOM_FABER_ACTION_H
 

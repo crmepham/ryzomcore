@@ -18,6 +18,28 @@ const char *AchCounterSupremePrefix = "supreme_";
 const char *AchCounterMissions = "missions";
 const char *AchCounterExcellentHarvest = "harvest_excellent";
 const char *AchCounterBestCraftQuality = "craft_best_quality";
+const char *AchCounterSupreme250Prefix = "supreme250_";
+const char *AchCounterRitePrefix = "rite_";
+const char *AchCounterDeathsGoo = "deaths_goo";
+const char *AchCounterDeathsForage = "deaths_forage";
+const char *AchCounterDeathsQuick = "deaths_quick";
+const char *AchCounterDeathPenaltyCap = "death_penalty_cap";
+const char *AchCounterResurrected = "resurrected";
+const char *AchCounterResurrections = "resurrections";
+const char *AchCounterHealedOthers = "healed_others_hp";
+const char *AchCounterKitinUnarmed = "deaths_kitin_unarmed";
+const char *AchCounterHumbled = "deaths_humbled";
+const char *AchCounterBossUnarmoured = "boss_unarmoured";
+const char *AchCounterPvpKills = "pvp_kills";
+const char *AchCounterKamiAnger = "kami_anger";
+const char *AchCounterPackersLost = "packers_lost";
+const char *AchCounterCraftFails = "craft_fails";
+const char *AchCounterTeleports = "teleports";
+const char *AchCounterAfkSeconds = "afk_seconds";
+const char *AchCounterGuildFounded = "guild_founded";
+const char *AchCounterMountBought = "mount_bought";
+const char *AchCounterStablePrefix = "stable_";
+const char *AchCounterSeasonPrefix = "season_";
 
 //-----------------------------------------------------------------------------
 const vector<string> &getAchievementFamilies()
@@ -35,7 +57,7 @@ const vector<string> &getAchievementFamilies()
 
 //-----------------------------------------------------------------------------
 CAchievementDef::CAchievementDef()
-	: Category(0), Kind(AchManual), Target(1), FameFaction(0), Title((uint16)CHARACTER_TITLE::NB_CHARACTER_TITLE), Hidden(false)
+	: Category(0), Kind(AchManual), Target(1), X(0.f), Y(0.f), Z(0.f), Radius(0.f), Param(0), Flags(0), FameFaction(0), Title((uint16)CHARACTER_TITLE::NB_CHARACTER_TITLE), Hidden(false)
 {
 }
 
@@ -68,10 +90,31 @@ static bool validCounter(const string &name)
 	if (name == AchCounterKills || name == AchCounterKillsBoss || name == AchCounterDigs
 		|| name == AchCounterCrafts || name == AchCounterMissions)
 		return true;
+	if (name == AchCounterDeathsGoo || name == AchCounterDeathsForage || name == AchCounterDeathsQuick
+		|| name == AchCounterDeathPenaltyCap || name == AchCounterResurrected || name == AchCounterResurrections
+		|| name == AchCounterHealedOthers || name == AchCounterKitinUnarmed || name == AchCounterHumbled
+		|| name == AchCounterBossUnarmoured || name == AchCounterPvpKills || name == AchCounterKamiAnger
+		|| name == AchCounterPackersLost || name == AchCounterCraftFails || name == AchCounterTeleports
+		|| name == AchCounterAfkSeconds || name == AchCounterGuildFounded || name == AchCounterMountBought)
+		return true;
+	{
+		// the continents with a stable, the seasons
+		static const char *stables[] = { "fyros", "matis", "tryker", "zorai" };
+		static const char *seasons[] = { "spring", "summer", "autumn", "winter" };
+		for (uint i = 0; i < 4; ++i)
+			if (name == string(AchCounterStablePrefix) + stables[i] || name == string(AchCounterSeasonPrefix) + seasons[i])
+				return true;
+	}
 	if (name == "npcboss_aen" || name == "npcboss_sirgio" || name == "npcboss_lixie" || name == "npcboss_pei")
 		return true;
 	const string kill = AchCounterKillPrefix;
 	if (name.size() > kill.size() && name.compare(0, kill.size(), kill) == 0)
+		return true;
+	const string rite = AchCounterRitePrefix;
+	if (name.size() > rite.size() && name.compare(0, rite.size(), rite) == 0)
+		return true;
+	const string supreme250 = AchCounterSupreme250Prefix;
+	if (name.size() > supreme250.size() && name.compare(0, supreme250.size(), supreme250) == 0)
 		return true;
 	const string supreme = AchCounterSupremePrefix;
 	if (name.size() > supreme.size() && name.compare(0, supreme.size(), supreme) == 0)
@@ -100,6 +143,14 @@ static bool toTarget(const string &text, uint32 &value)
 		return false;
 	value = (uint32)v;
 	return true;
+}
+
+//-----------------------------------------------------------------------------
+static bool toFloat(const string &text, float &value)
+{
+	if (text.empty() || text.size() > 16)
+		return false;
+	return NLMISC::fromString(text, value);
 }
 
 //-----------------------------------------------------------------------------
@@ -293,6 +344,15 @@ uint CAchievementDefs::parse(const string &text, TFameResolver fameResolver)
 				def.Kind = AchApartments;
 				bad = args.size() != 1 || !toTarget(args[0], def.Target) || def.Target == 0;
 			}
+			else if (kind == "scholar")
+			{
+				// the target is the number of bricks of the tree that a trainer teaches: the manager sets it from the sheets
+				def.Kind = AchScholar;
+				if (args.size() != 1 || (args[0] != "SF" && args[0] != "SM" && args[0] != "SC" && args[0] != "SH"))
+					bad = true;
+				else
+					def.Arg = args[0];
+			}
 			else if (kind == "region")
 			{
 				def.Kind = AchRegion;
@@ -324,6 +384,56 @@ uint CAchievementDefs::parse(const string &text, TFameResolver fameResolver)
 				// the quality to reach is kept in Arg, the target of the achievement itself is 1
 				uint32 quality;
 				bad = args.size() != 1 || !toTarget(args[0], quality) || quality == 0;
+				if (!bad)
+					def.Arg = args[0];
+			}
+			else if (kind == "equip_set")
+			{
+				// equip_set <heavy|medium|light|jewel> <quality> <supreme|any> <plan_high|plan_any>
+				def.Kind = AchEquipSet;
+				bad = args.size() != 4 || !toTarget(args[1], def.Param) || def.Param == 0
+					|| (args[0] != "heavy" && args[0] != "medium" && args[0] != "light" && args[0] != "jewel")
+					|| (args[2] != "supreme" && args[2] != "any") || (args[3] != "plan_high" && args[3] != "plan_any");
+				if (!bad)
+				{
+					def.Arg = args[0];
+					def.Flags = (args[2] == "supreme" ? AchFlagSupreme : 0) | (args[3] == "plan_high" ? AchFlagPlanHigh : 0);
+				}
+			}
+			else if (kind == "point")
+			{
+				// point <x> <y> <z> <radius>: metres, the radius is a distance in 3D
+				def.Kind = AchPoint;
+				bad = args.size() != 4 || !toFloat(args[0], def.X) || !toFloat(args[1], def.Y) || !toFloat(args[2], def.Z)
+					|| !toFloat(args[3], def.Radius) || def.Radius <= 0.f || def.Radius > 1000.f;
+			}
+			else if (kind == "stay")
+			{
+				// stay <region|place> <name> <seconds>
+				def.Kind = AchStay;
+				bad = args.size() != 3 || (args[0] != "region" && args[0] != "place") || !toTarget(args[2], def.Param) || def.Param == 0;
+				if (!bad)
+				{
+					def.Arg = args[1];
+					def.Flags = args[0] == "place" ? AchFlagPlace : 0;
+				}
+			}
+			else if (kind == "ride")
+			{
+				// ride <place to start in> <place to arrive in>
+				def.Kind = AchRide;
+				bad = args.size() != 2;
+				if (!bad)
+				{
+					def.Arg = args[0];
+					def.Arg2 = args[1];
+				}
+			}
+			else if (kind == "low_visit")
+			{
+				// low_visit <place> <highest skill level allowed>
+				def.Kind = AchLowVisit;
+				bad = args.size() != 2 || !toTarget(args[1], def.Param) || def.Param == 0;
 				if (!bad)
 					def.Arg = args[0];
 			}
@@ -473,12 +583,18 @@ static const char *kindName(TAchievementKind kind)
 	case AchPlayedHours: return "played_hours";
 	case AchGuild: return "guild";
 	case AchApartments: return "apartments";
+	case AchScholar: return "scholar";
 	case AchRegion: return "region";
 	case AchCounter: return "counter";
 	case AchHarvestExcellent: return "harvest_excellent";
 	case AchCraftQuality: return "craft_quality";
 	case AchMeta: return "meta";
 	case AchManual: return "manual";
+	case AchEquipSet: return "equip_set";
+	case AchPoint: return "point";
+	case AchStay: return "stay";
+	case AchRide: return "ride";
+	case AchLowVisit: return "low_visit";
 	}
 	return "?";
 }
@@ -502,6 +618,12 @@ void CAchievementDefs::dump(CLog &log) const
 			string detail = def.Arg.empty() ? string() : (" arg=" + def.Arg);
 			if (def.Kind == AchMeta)
 				detail += toString(" members=%u", (uint)def.Members.size());
+			else if (def.Kind == AchPoint)
+				detail += toString(" at=%.0f,%.0f,%.0f radius=%.0f", def.X, def.Y, def.Z, def.Radius);
+			else if (def.Kind == AchEquipSet || def.Kind == AchStay || def.Kind == AchLowVisit)
+				detail += toString(" param=%u flags=%u", def.Param, def.Flags);
+			if (!def.Arg2.empty())
+				detail += " arg2=" + def.Arg2;
 			if (def.Title != (uint16)CHARACTER_TITLE::NB_CHARACTER_TITLE)
 				detail += " title=" + CHARACTER_TITLE::toString((CHARACTER_TITLE::ECharacterTitle)def.Title);
 			log.displayNL("  %s kind=%s target=%u%s", def.Id.c_str(), kindName(def.Kind), def.Target, detail.c_str());

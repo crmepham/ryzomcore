@@ -131,6 +131,7 @@ CCreature::CCreature() : CEntityBase(true)
 	_Form = 0;
 
 	_IsAPet = false;
+	_KilledByForage = false;
 
 	_DespawnRequested = false;
 	_DespawnSentToAI = false;

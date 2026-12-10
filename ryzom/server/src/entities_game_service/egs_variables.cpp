@@ -554,6 +554,8 @@ CVariable<sint32> MinFameToTrade("egs","MinFameToTrade", "minimum fame value tak
 CVariable<NLMISC::TGameCycle> MaxGameCycleSaleStore("egs", "MaxGameCycleSaleStore", "maximum time game cycle an item stay in sale store before been destroyed", 7*24*60*60*10, 0, true );
 
 CVariable<sint32>	MaxLevelNpcItemInStore("egs","MaxLevelNpcItemInStore", "Maximum level for item solded by NPC", 250, 0, true );
+NLMISC::CVariable<bool> BonusMalusShowLinks("egs","BonusMalusShowLinks", "Classic+: the bonus/malus window shows links (cast and received, with their icon) and the goo", false, 0, true);
+CVariable<sint32>	MaxLevelNpcJewelInStore("egs","MaxLevelNpcJewelInStore", "Classic+: maximum quality of the jewels sold by NPC jewellers", 100, 0, true );
 
 CVariable<bool>		VerboseShopParsing("egs","VerboseShopParsing", "activate verbose mode for shop category parsing", false, 0, true );
 

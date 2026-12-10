@@ -146,6 +146,9 @@ public:
 		// test is that sheet is valid (is it displayed)
 		virtual bool isSheetValid(CDBGroupListSheetText *pFather);
 
+		// Classic+: called at updateCoords for each displayed child, after its ctrl/text/button are placed (default: nothing)
+		virtual void updateLayout(CDBGroupListSheetText * /* pFather */) { }
+
 		// Hide the child (when not valid). Opptortunity to hide other elements
 		virtual void hide(CDBGroupListSheetText *pFather);
 

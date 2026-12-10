@@ -17,6 +17,7 @@
 
 
 #include "stdpch.h"
+#include "player_manager/achievement_manager.h"
 #include "s_link_effect_hot.h"
 #include "entity_manager/entity_manager.h"
 #include "player_manager/character.h"
@@ -103,6 +104,10 @@ sint32 CSLinkEffectHot::applyOnScore( CEntityBase * caster, CEntityBase * target
 	}
 	else
 		PHRASE_UTILITIES::sendScoreModifierSpellMessage( caster->getId(), target->getId(), value, value,scoreType ,ACTNATURE::CURATIVE_MAGIC);
+
+	// Classic+ achievements: other homins healed, resurrections
+	if ( scoreType == SCORES::hit_points )
+		CAchievementManager::getInstance().onHealed( caster, target, realHeal );
 
 	// send  Ai event report
 	CAiEventReport aiReport;

@@ -4116,9 +4116,9 @@ void CUserEntity::extractRM()
 		if ( autoFindPhrase )
 		{
 			// decide now if cyclic or not
+			// Classic+: an extraction is always the cyclic action on the server (AvoidCyclic does not apply), the
+			// client counters must follow it
 			_MoveToPhraseCyclic= true;
-			if(pm->avoidCyclicForPhrase(pm->getMemorizedPhrase(memoryLine, index)))
-				_MoveToPhraseCyclic= false;
 
 			// execute on client now
 			pm->clientExecute( memoryLine, index, _MoveToPhraseCyclic);

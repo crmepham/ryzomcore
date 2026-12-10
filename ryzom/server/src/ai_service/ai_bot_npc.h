@@ -81,6 +81,7 @@ public:
 	virtual	bool isBotAttackable() const NL_OVERRIDE;
 	
 	virtual void propagateAggro() const NL_OVERRIDE;
+	bool campSharesAggroHere() const; // Classic+
 	
 	float getReturnDistCheck() const NL_OVERRIDE;
 

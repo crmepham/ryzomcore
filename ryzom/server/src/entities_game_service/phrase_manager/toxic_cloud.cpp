@@ -25,6 +25,7 @@
 #include "range_selector.h"
 #include "game_share/mode_and_behaviour.h"
 #include "egs_variables.h"
+#include "player_manager/achievement_manager.h"
 
 #include "server_share/r2_vision.h"
 
@@ -134,6 +135,9 @@ bool CToxicCloud::update()
 					if ( killed )
 					{
 						PHRASE_UTILITIES::sendDeathMessages( TDataSetRow(), entity->getEntityRowId() );
+						// Classic+ achievements: a player killed by the cloud of the source it was extracting from, a packer killed by any
+						if ( _ForageSource )
+							CAchievementManager::getInstance().onForageAnomalyKill( entity, find( _Foragers.begin(), _Foragers.end(), entity->getEntityRowId() ) != _Foragers.end() );
 					}
 				}
 			}

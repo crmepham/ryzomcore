@@ -151,6 +151,9 @@ void CGuildInventoryView::updateClientSlot(uint32 slot)
 	itemSlot.setItemProp( INVENTORIES::PrerequisitValid, 1 ); // TODO: can we send prereq per user?
 	itemSlot.setItemProp( INVENTORIES::Price, 0 );
 	itemSlot.setItemProp( INVENTORIES::ResaleFlag, 0 );
+	// Classic+: CItemSlot(slot) does not reset its values: without this the client got whatever was in memory, and
+	// showed the red cross of a worn item on random slots
+	itemSlot.setItemProp( INVENTORIES::Worned, (item->getItemWornState()==ITEM_WORN_STATE::Worned) );
 	_GuildInvUpdater.setItemProps( INVENTORIES::CInventoryCategoryForGuild::GuildInvId, itemSlot );
 }
 

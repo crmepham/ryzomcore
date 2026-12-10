@@ -430,6 +430,9 @@ void CDBGroupListSheetText::updateCoords ()
 			child.Button->setY(-child.YItem*_HSlot);
 			child.Button->setW(_List->getWReal());
 			child.Button->setH(_HSlot);
+
+			// Classic+: let the child place its extra views
+			child.updateLayout(this);
 		}
 		else
 		{

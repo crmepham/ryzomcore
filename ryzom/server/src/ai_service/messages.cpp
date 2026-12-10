@@ -1262,7 +1262,7 @@ void	CAIPlayerRespawnMsgImp::callback (const std::string &name, NLNET::TServiceI
 
 
 
-void	sAggroLost(TDataSetRow playerBot, TDataSetRow targetBot)
+void	sAggroLost(TDataSetRow playerBot, TDataSetRow targetBot, bool chaseAbandoned)
 {
 	CAIEntityPhysical	*entity=CAIS::instance().getEntityPhysical(playerBot);	//	necessary ?
 	if	(	!entity
@@ -1270,6 +1270,7 @@ void	sAggroLost(TDataSetRow playerBot, TDataSetRow targetBot)
 		return;
 
 	CAILostAggroMsg	msg(targetBot, playerBot);
+	msg.ChaseAbandoned = chaseAbandoned; // Classic+
 	msg.send("EGS");
 
 	CBotPlayer	*player=NLMISC::safe_cast<CBotPlayer*>(entity);

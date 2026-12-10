@@ -17,6 +17,7 @@
 
 
 #include "stdpch.h"
+#include "player_manager/achievement_manager.h"
 #include "magic_action.h"
 #include "phrase_manager/magic_phrase.h"
 #include "creature_manager/creature.h"
@@ -265,6 +266,7 @@ protected:
 				}
 
 				target->changeCurrentHp(realHealHp);
+				CAchievementManager::getInstance().onHealed(actor, target, realHealHp); // Classic+ achievements: other homins healed, resurrections
 				if ( target->currentHp() >= target->maxHp() )
 				{
 					if ( realHealHp > 0)

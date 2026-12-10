@@ -21,6 +21,9 @@
 #define RY_S_EFFECT_H
 
 #include "nel/misc/class_registry.h"
+#include "nel/misc/variable.h"
+
+extern NLMISC::CVariable<bool> BonusMalusShowLinks; // Classic+ (egs_variables.cpp)
 #include "game_share/effect_families.h"
 #include "game_share/damage_types.h"
 #include "game_share/base_types.h"
@@ -164,9 +167,16 @@ public:
 	{
 		if (_IsFromConsumable)
 			return NLMISC::CSheetId("hatred.sbrick");
-		else
-			return EFFECT_FAMILIES::getAssociatedSheetId(_Family);
+
+		// Classic+: families without an icon of their own (links, heal/damage over time...) show the sbrick of the
+		// spell that cast them, when the spell gave it with setEffectSheetId()
+		const NLMISC::CSheetId familySheet = EFFECT_FAMILIES::getAssociatedSheetId(_Family);
+		if (familySheet != NLMISC::CSheetId::Unknown || !BonusMalusShowLinks.get())
+			return familySheet;
+		return _EffectSheetId;
 	}
+	/// Classic+: sbrick shown in the bonus/malus window for a family that has no icon of its own
+	inline void setEffectSheetId(const NLMISC::CSheetId &sheetId) { _EffectSheetId = sheetId; }
 	//@}
 
 	///\name write accessors

@@ -89,6 +89,64 @@ extern CTeamManager			TeamManager;
 //----------------------------------------------------------------------------
 // CAILostAggroMsgImp::callback creature lost agro
 //----------------------------------------------------------------------------
+// Classic+: tell the player a creature gave up chasing him (leash), without flooding him when a pack does
+static bool sendStopsChasingMessage(const TDataSetRow &playerRowId, const TDataSetRow &creatureRowId, CCreature *creature)
+{
+	// at most one line per creature every 10 s, at most 3 lines per second per player
+	static const TGameCycle perCreatureCycles = 100;
+	static const TGameCycle windowCycles = 10;
+	static const uint32 maxPerWindow = 3;
+	struct CThrottle
+	{
+		TGameCycle WindowStart;
+		uint32 Count;
+		std::map<TDataSetRow, TGameCycle> Creatures;
+		CThrottle() : WindowStart(0), Count(0) {}
+	};
+	static std::map<TDataSetRow, CThrottle> throttles;
+
+	CCharacter *character = PlayerManager.getChar(playerRowId);
+	if (!character || !creature)
+		return false;
+
+	const TGameCycle now = CTickEventHandler::getGameCycle();
+	CThrottle &throttle = throttles[playerRowId];
+	if (now - throttle.WindowStart >= windowCycles)
+	{
+		throttle.WindowStart = now;
+		throttle.Count = 0;
+	}
+	if (throttle.Count >= maxPerWindow)
+		return false;
+	std::map<TDataSetRow, TGameCycle>::iterator it = throttle.Creatures.find(creatureRowId);
+	if (it != throttle.Creatures.end() && now - it->second < perCreatureCycles)
+		return false;
+	// forget old creature entries so the map stays small
+	if (throttle.Creatures.size() > 64)
+	{
+		for (it = throttle.Creatures.begin(); it != throttle.Creatures.end();)
+		{
+			if (now - it->second >= perCreatureCycles)
+				throttle.Creatures.erase(it++);
+			else
+				++it;
+		}
+	}
+	if (throttles.size() > 512)
+	{
+		// players seen long ago: drop the whole table, it only holds throttling state
+		throttles.clear();
+		return false;
+	}
+	throttle.Count++;
+	throttle.Creatures[creatureRowId] = now;
+
+	SM_STATIC_PARAMS_1(params, STRING_MANAGER::entity);
+	params[0].setEIdAIAlias(creature->getId(), CAIAliasTranslator::getInstance()->getAIAlias(creature->getId()));
+	PHRASE_UTILITIES::sendDynamicSystemMessage(character->getEntityRowId(), "EGS_CREATURE_STOPS_CHASING_E", params);
+	return true;
+}
+
 void CAILostAggroMsgImp::callback (const std::string &name, NLNET::TServiceId id)
 {
 	CCreature *creature = CreatureManager.getCreature( TargetRowId );
@@ -99,6 +157,9 @@ void CAILostAggroMsgImp::callback (const std::string &name, NLNET::TServiceId id
 
 //		creature->getCreatureOpponent().aggroLost( PlayerRowId );
 		creature->removeAggressivenessAgainstPlayerCharacter( PlayerRowId );
+		// Classic+: the creature gave up chasing the player
+		if (ChaseAbandoned)
+			sendStopsChasingMessage(PlayerRowId, TargetRowId, creature);
 	}
 }
 

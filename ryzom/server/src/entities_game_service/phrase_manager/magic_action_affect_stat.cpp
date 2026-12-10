@@ -435,6 +435,8 @@ protected:
 						}
 						
 						effect->setPhraseBookIndex(phrase->phraseBookIndex());
+						// Classic+: the spell's brick is the icon of the link in the bonus/malus windows
+						effect->setEffectSheetId(_ActionBrickSheetId);
 						effect->setSpellPower(phrase->getBrickMaxSabrinaCost());
 
 						if (phrase->breakNewLink())

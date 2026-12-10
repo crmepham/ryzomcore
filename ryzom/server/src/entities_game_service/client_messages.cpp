@@ -47,6 +47,7 @@
 #include "team_manager/team_manager.h"
 #include "creature_manager/creature_manager.h"
 #include "egs_sheets/egs_sheets.h"
+#include "phrase_manager/faber_action.h"
 #include "pvp_manager/pvp_manager.h"
 #include "pvp_manager/pvp_manager_2.h"
 #include "pvp_manager/pvp.h"
@@ -3134,6 +3135,24 @@ void cbClientAchievementsRequest( NLNET::CMessage& msgin, const std::string & se
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
+//		CLIENT:FABER:XP_PREVIEW_ASK (Classic+: the craft window asks the XP a successful craft would give)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+void cbClientFaberXpPreviewAsk( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	uint32		planSheetId;
+	uint16		recommendedLevel, lowestRmQuality;
+	msgin.serial(userId, planSheetId, recommendedLevel, lowestRmQuality);
+
+	// the values are the client's: sendCraftXpPreview rate limits, checks the plan and clamps the levels
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( user )
+		sendCraftXpPreview( user, CSheetId(planSheetId), recommendedLevel, lowestRmQuality );
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
 //		CLIENT:TELEPORTER:GO (no longer used: a teleport goes through the ticket)
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -3916,6 +3935,9 @@ TUnifiedCallbackItem CbClientArray[]=
 
 	// Classic+ achievements window opened
 	{ "CLIENT:ACHIEVEMENTS:REQUEST",			cbClientAchievementsRequest },
+
+	// Classic+ craft window: XP a successful craft would give
+	{ "CLIENT:FABER:XP_PREVIEW_ASK",			cbClientFaberXpPreviewAsk },
 
 	// set compass target
 	{ "CLIENT:TARGET:COMPASS_DYNAMIC",			cbClientCompassEnableDynamic },

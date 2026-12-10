@@ -1070,6 +1070,10 @@ void CCharacter::equipCharacter(INVENTORIES::TInventory dstInvId, uint32 dstSlot
 		CPhraseManager::getInstance().disengage(_EntityRowId, true);
 	}
 
+	// Classic+ achievements: the sets of armour and jewels worn
+	if (dstInvId == INVENTORIES::equipment)
+		CAchievementManager::getInstance().onEquipmentChanged(*this);
+
 	// output stats
 //	EGSPD::equipItem(_Id, item->getSheetId().toString(), item->quality(), INVENTORIES::toString(dstInvId), SLOT_EQUIPMENT::toString((SLOT_EQUIPMENT::TSlotEquipment)dstSlot));
 }
@@ -3114,6 +3118,7 @@ void CCharacter::useTeleport(const CStaticItem & form)
 		float theta;
 		zone->getRandomPoint( x,y,z,theta );
 		forbidNearPetTp(); // tickets must no teleport mektoubs
+		CAchievementManager::getInstance().onTeleport(*this); // Classic+ achievements: a teleport taken
 		tpWanted(x,y,z,true,theta);
 	}
 }

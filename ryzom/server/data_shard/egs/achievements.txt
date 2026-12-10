@@ -1,7 +1,8 @@
 # Classic+ achievements, version 1 (data slice).
 # Grammar: category <categoryId> <icon.tga>
 #          achievement <id> <categoryId> <icon.tga> <kind> [args...] [title=<TitleEnumString>]
-#          [hidden] (before any title): tracked and saved, not shown in the window: the region steps of the continents
+#          [hidden] (last, after any title): tracked and saved, not shown in the window: the region steps of the continents
+#          kinds: ... scholar <SF|SM|SC|SH> (bricks that a trainer teaches in a tree, the target comes from the sheets)
 # Order in this file is the order in the window. Texts (uiAchCat_<id>, uiAch_<id>, uiAchDesc_<id>) are in the uxt files.
 # Region args are the region names exactly as written in the region_*.primitive files (the CPlace name of the region zone);
 # the trailing comment is the English place name. Titles are Reserved Title000xx placeholders in unblock.titles.
@@ -13,6 +14,7 @@ category skills ico_cataliseur_xp.tga
 category occupations ico_hammer.tga
 category fame tb_faction.tga
 category hunting r2ed_feature_bandit_camp.tga
+category death mp_skull.tga
 
 # ================ general ================
 # General: wealth (money held, a gauge)
@@ -116,17 +118,17 @@ achievement explore_hopeforest exploration ico_location.tga region region_hopefo
 achievement explore_northspire exploration ico_location.tga region region_northspire hidden # Northern Peaks
 achievement explore_fyreruins exploration ico_location.tga region region_fyreruins hidden # Fyros Old City
 achievement explore_mistvalley exploration ico_location.tga region region_mistvalley hidden # Valley of Mists
-achievement explore_continent_corrupted_moors exploration ico_location.tga meta explore_karavanexclusionzone,explore_hopeforest,explore_northspire,explore_fyreruins,explore_mistvalley title=Title00103
+achievement explore_continent_corrupted_moors exploration ico_location.tga meta explore_karavanexclusionzone,explore_hopeforest,explore_northspire,explore_fyreruins,explore_mistvalley title=Title00103 hidden
 
 # Exploration: Old Lands (continent old_lands); regions first, then the continent meta
 achievement explore_fyros_island3 exploration ico_location.tga region region_fyros_island3 hidden # Aelius Dunes
 achievement explore_tryker_island4 exploration ico_location.tga region region_tryker_island4 hidden # Olkern Lake
 achievement explore_matis_island1 exploration ico_location.tga region region_matis_island1 hidden # Almati Wood
 achievement explore_matis_island2 exploration ico_location.tga region region_matis_island2 hidden # Dante's Camp
-achievement explore_continent_old_lands exploration ico_location.tga meta explore_fyros_island3,explore_tryker_island4,explore_matis_island1,explore_matis_island2 title=Title00104
+achievement explore_continent_old_lands exploration ico_location.tga meta explore_fyros_island3,explore_tryker_island4,explore_matis_island1,explore_matis_island2 title=Title00104 hidden
 
 # Exploration: Explorer of Atys, the meta over all continent metas (title)
-achievement explorer_of_atys exploration ico_atys.tga meta explore_continent_burning_desert,explore_continent_verdant_heights,explore_continent_matis_island,explore_continent_aeden_aqueous,explore_continent_witherings,explore_continent_lands_of_umbra,explore_continent_wastelands,explore_continent_abyss_of_ichor,explore_continent_under_spring,explore_continent_nexus_minor,explore_continent_corrupted_moors,explore_continent_old_lands title=Title00070
+achievement explorer_of_atys exploration ico_atys.tga meta explore_continent_burning_desert,explore_continent_verdant_heights,explore_continent_matis_island,explore_continent_aeden_aqueous,explore_continent_witherings,explore_continent_lands_of_umbra,explore_continent_wastelands,explore_continent_abyss_of_ichor,explore_continent_under_spring,explore_continent_nexus_minor title=Title00070
 
 # ================ skills ================
 # Skills: every final skill (the ones without a child, that go to 250) of a tree at its max value; the target is set from the skills tree
@@ -490,3 +492,221 @@ achievement kill_ckhpe7 hunting tetekitin.tga counter kill_ckhpe7 1 hidden
 achievement kill_ckjpf7 hunting tetekitin.tga counter kill_ckjpf7 1 hidden
 achievement bosses_prime_roots hunting tetekitin.tga meta kill_cbbpe7,kill_ccepf7,kill_ccfpe7,kill_ccgpf7,kill_cchpe7,kill_ccipd7,kill_cckfe7,kill_ccmpf7,kill_ccnpd7,kill_ccopf7,kill_cdapd7,kill_chape7,kill_chgpd7,kill_chhpf7,kill_chlpf7,kill_chqfe7,kill_chvpf7,kill_chxpe7,kill_ckape7,kill_ckbpf7,kill_ckepf7,kill_ckgpf7,kill_ckhpe7,kill_ckjpf7 title=Title00138
 achievement bosses_all hunting tetekitin.tga meta kill_cbbdd7,kill_ccbdc7,kill_cccdd7,kill_cclde7,kill_cdcdd7,kill_chcdb7,kill_chmdd7,kill_chpde7,kill_chsdf7,kill_chtde7,kill_chwde7,kill_ckede7,kill_ckhdf7,kill_ccafe7,kill_cceff7,kill_ccjfd7,kill_cdbfe7,kill_chbfb7,kill_chpfd7,kill_chrfe7,kill_chvfe7,kill_chwff7,kill_ckiff7,kill_cbclc7,kill_ccclf7,kill_ccdle7,kill_cdale7,kill_chcld7,kill_chele7,kill_chflb7,kill_chsle7,kill_chulf7,kill_ckdld7,kill_cbajb7,kill_ccfjd7,kill_ccpjf7,kill_cdbje7,kill_chkjd7,kill_chnjc7,kill_chtjf7,kill_chuje7,kill_ckfjf7,kill_cbbpe7,kill_ccepf7,kill_ccfpe7,kill_ccgpf7,kill_cchpe7,kill_ccipd7,kill_cckfe7,kill_ccmpf7,kill_ccnpd7,kill_ccopf7,kill_cdapd7,kill_chape7,kill_chgpd7,kill_chhpf7,kill_chlpf7,kill_chqfe7,kill_chvpf7,kill_chxpe7,kill_ckape7,kill_ckbpf7,kill_ckepf7,kill_ckgpf7,kill_ckhpe7,kill_ckjpf7 title=Title00072
+
+# ================ phase 2 (death, hunting, occupations, general, skills) ================
+# Hooks: see CAchievementManager (achievement_manager.h). herder (Title00165, name every pet) is not defined: pets cannot be named in this build.
+
+# Death and life
+achievement goo_fodder death ico_goo.tga counter deaths_goo 100 title=Title00145
+achievement node_fodder death ico_explosif.tga counter deaths_forage 100 title=Title00167
+achievement back_too_soon death ico_time.tga counter deaths_quick 1 title=Title00159
+achievement deaths_bane death mp_skull.tga counter death_penalty_cap 1 title=Title00156
+achievement frequent_flyer death ico_over_homin.tga counter resurrected 100 title=Title00160
+achievement lifegiver death ico_heal.tga counter resurrections 100 title=Title00171
+achievement lifegiver_of_atys death ico_atysian.tga counter healed_others_hp 1000000 title=Title00172
+
+# Hunting: killed by a kitin with no weapon, killed by a creature 200 levels below, a boss with no armour, faction PvP kills
+achievement kitin_snack hunting ico_over_kitin.tga counter deaths_kitin_unarmed 1 title=Title00157
+achievement humbled hunting ico_taunt.tga counter deaths_humbled 1 title=Title00158
+achievement bare_brawler hunting ico_armor_penalty.tga counter boss_unarmoured 1 title=Title00164
+achievement duellist hunting ico_task_fight.tga counter pvp_kills 1 title=Title00169
+achievement warmonger hunting ico_war_cry.tga counter pvp_kills 100 title=Title00170
+
+# Occupations: the Kami punish the forager, a packer killed by a source, crafts that failed
+achievement kamis_displeasure occupations faction_kami.tga counter kami_anger 1 title=Title00144
+achievement packers_bane occupations mektoub_pack.tga counter packers_lost 1 title=Title00146
+achievement clumsy_hands occupations ico_task_failed.tga counter craft_fails 100 title=Title00161
+
+# Occupations: one harvest at quality 250 of each material of the 10 supreme nodes (counters supreme250_<type>_<raw material family>)
+achievement supreme250_sap_m0109 occupations ico_prospecting.tga counter supreme250_sap_m0109 1 hidden # redhot_sap_109
+achievement supreme250_sap_m0142 occupations ico_prospecting.tga counter supreme250_sap_m0142 1 hidden # visc_sap_142
+achievement supreme250_sap_m0533 occupations ico_prospecting.tga counter supreme250_sap_m0533 1 hidden # dante_sap_533
+achievement supreme250_sap_m0535 occupations ico_prospecting.tga counter supreme250_sap_m0535 1 hidden # enola_sap_535
+achievement supreme250_sap_m0119 occupations ico_prospecting.tga counter supreme250_sap_m0119 1 hidden # silverweed_sap_119
+achievement supreme250_bark_m0101 occupations ico_prospecting.tga counter supreme250_bark_m0101 1 hidden # perfling_bark_101
+achievement supreme250_bark_m0014 occupations ico_prospecting.tga counter supreme250_bark_m0014 1 hidden # beckers_bark_14
+achievement supreme250_bark_m0630 occupations ico_prospecting.tga counter supreme250_bark_m0630 1 hidden # oath_bark_630
+achievement supreme250_bark_m0623 occupations ico_prospecting.tga counter supreme250_bark_m0623 1 hidden # mitexi_bark_623
+achievement supreme250_bark_m0497 occupations ico_prospecting.tga counter supreme250_bark_m0497 1 hidden # adriel_bark_497
+achievement supreme250_seed_m0023 occupations ico_prospecting.tga counter supreme250_seed_m0023 1 hidden # caprice_seed_23
+achievement supreme250_seed_m0113 occupations ico_prospecting.tga counter supreme250_seed_m0113 1 hidden # sarina_seed_113
+achievement supreme250_seed_m0115 occupations ico_prospecting.tga counter supreme250_seed_m0115 1 hidden # saurona_seed_115
+achievement supreme250_seed_m0659 occupations ico_prospecting.tga counter supreme250_seed_m0659 1 hidden # silvio_seed_659
+achievement supreme250_fiber_m0021 occupations ico_prospecting.tga counter supreme250_fiber_m0021 1 hidden # buo_fiber_21
+achievement supreme250_fiber_m0118 occupations ico_prospecting.tga counter supreme250_fiber_m0118 1 hidden # shu_fiber_118
+achievement supreme250_fiber_m0006 occupations ico_prospecting.tga counter supreme250_fiber_m0006 1 hidden # anete_fiber_6
+achievement supreme250_fiber_m0037 occupations ico_prospecting.tga counter supreme250_fiber_m0037 1 hidden # dzao_fiber_37
+achievement supreme250_resin_m0046 occupations ico_prospecting.tga counter supreme250_resin_m0046 1 hidden # glue_resin_46
+achievement supreme250_resin_m0624 occupations ico_prospecting.tga counter supreme250_resin_m0624 1 hidden # moon_resin_624
+achievement supreme250_resin_m0541 occupations ico_prospecting.tga counter supreme250_resin_m0541 1 hidden # fung_resin_541
+achievement supreme250_resin_m0534 occupations ico_prospecting.tga counter supreme250_resin_m0534 1 hidden # dung_resin_534
+achievement supreme250_oil_m0103 occupations ico_prospecting.tga counter supreme250_oil_m0103 1 hidden # pilan_oil_103
+achievement supreme250_oil_m0049 occupations ico_prospecting.tga counter supreme250_oil_m0049 1 hidden # gulatch_oil_49
+achievement supreme250_oil_m0565 occupations ico_prospecting.tga counter supreme250_oil_m0565 1 hidden # irin_oil_565
+achievement supreme250_oil_m0610 occupations ico_prospecting.tga counter supreme250_oil_m0610 1 hidden # koorin_oil_610
+achievement supreme250_shell_m0053 occupations ico_prospecting.tga counter supreme250_shell_m0053 1 hidden # horny_shell_53
+achievement supreme250_shell_m0123 occupations ico_prospecting.tga counter supreme250_shell_m0123 1 hidden # smart_shell_123
+achievement supreme250_shell_m0016 occupations ico_prospecting.tga counter supreme250_shell_m0016 1 hidden # big_shell_16
+achievement supreme250_shell_m0031 occupations ico_prospecting.tga counter supreme250_shell_m0031 1 hidden # cuty_shell_31
+achievement supreme250_shell_m0125 occupations ico_prospecting.tga counter supreme250_shell_m0125 1 hidden # splinter_shell_125
+achievement supreme250_woodnode_m0662 occupations ico_prospecting.tga counter supreme250_woodnode_m0662 1 hidden # tansy_wood_node_662
+achievement supreme250_woodnode_m0100 occupations ico_prospecting.tga counter supreme250_woodnode_m0100 1 hidden # patee_wood_node_100
+achievement supreme250_woodnode_m0679 occupations ico_prospecting.tga counter supreme250_woodnode_m0679 1 hidden # yana_wood_node_679
+achievement supreme250_woodnode_m0629 occupations ico_prospecting.tga counter supreme250_woodnode_m0629 1 hidden # nita_wood_node_629
+achievement supreme250_woodnode_m0652 occupations ico_prospecting.tga counter supreme250_woodnode_m0652 1 hidden # scrath_wood_node_652
+achievement supreme250_wood_m0001 occupations ico_prospecting.tga counter supreme250_wood_m0001 1 hidden # abhaya_wood_1
+achievement supreme250_wood_m0093 occupations ico_prospecting.tga counter supreme250_wood_m0093 1 hidden # motega_wood_93
+achievement supreme250_wood_m0040 occupations ico_prospecting.tga counter supreme250_wood_m0040 1 hidden # eyota_wood_40
+achievement supreme250_wood_m0128 occupations ico_prospecting.tga counter supreme250_wood_m0128 1 hidden # tama_wood_128
+achievement supreme250_wood_m0064 occupations ico_prospecting.tga counter supreme250_wood_m0064 1 hidden # kachine_wood_64
+achievement supreme250_amber_m0102 occupations ico_prospecting.tga counter supreme250_amber_m0102 1 hidden # pha_amber_102
+achievement supreme250_amber_m0155 occupations ico_prospecting.tga counter supreme250_amber_m0155 1 hidden # zun_amber_155
+achievement supreme250_amber_m0117 occupations ico_prospecting.tga counter supreme250_amber_m0117 1 hidden # sha_amber_117
+achievement supreme250_amber_m0124 occupations ico_prospecting.tga counter supreme250_amber_m0124 1 hidden # soo_amber_124
+achievement supreme250_amber_m0050 occupations ico_prospecting.tga counter supreme250_amber_m0050 1 hidden # hash_amber_50
+achievement supreme250_amber_m0015 occupations ico_prospecting.tga counter supreme250_amber_m0015 1 hidden # beng_amber_15
+achievement supreme_gatherer occupations ico_prospecting.tga meta supreme250_sap_m0109,supreme250_sap_m0142,supreme250_sap_m0533,supreme250_sap_m0535,supreme250_sap_m0119,supreme250_bark_m0101,supreme250_bark_m0014,supreme250_bark_m0630,supreme250_bark_m0623,supreme250_bark_m0497,supreme250_seed_m0023,supreme250_seed_m0113,supreme250_seed_m0115,supreme250_seed_m0659,supreme250_fiber_m0021,supreme250_fiber_m0118,supreme250_fiber_m0006,supreme250_fiber_m0037,supreme250_resin_m0046,supreme250_resin_m0624,supreme250_resin_m0541,supreme250_resin_m0534,supreme250_oil_m0103,supreme250_oil_m0049,supreme250_oil_m0565,supreme250_oil_m0610,supreme250_shell_m0053,supreme250_shell_m0123,supreme250_shell_m0016,supreme250_shell_m0031,supreme250_shell_m0125,supreme250_woodnode_m0662,supreme250_woodnode_m0100,supreme250_woodnode_m0679,supreme250_woodnode_m0629,supreme250_woodnode_m0652,supreme250_wood_m0001,supreme250_wood_m0093,supreme250_wood_m0040,supreme250_wood_m0128,supreme250_wood_m0064,supreme250_amber_m0102,supreme250_amber_m0155,supreme250_amber_m0117,supreme250_amber_m0124,supreme250_amber_m0050,supreme250_amber_m0015 title=Title00155
+
+# General: teleports taken, seconds spent AFK (100 hours)
+achievement teleporter general tp_kami.tga counter teleports 1000 title=Title00150
+achievement daydreamer general ico_source_time.tga counter afk_seconds 360000 title=Title00151
+
+# General: a mektoub bought on each continent that has a stable (Fyros, Matis, Tryker, Zorai)
+achievement stable_fyros general mektoub_pack.tga counter stable_fyros 1 hidden
+achievement stable_matis general mektoub_pack.tga counter stable_matis 1 hidden
+achievement stable_tryker general mektoub_pack.tga counter stable_tryker 1 hidden
+achievement stable_zorai general mektoub_pack.tga counter stable_zorai 1 hidden
+achievement stable_master general mektoub_pack.tga meta stable_fyros,stable_matis,stable_tryker,stable_zorai title=Title00147
+
+# General: online in each season of the game calendar
+achievement season_spring general ico_over_spring.tga counter season_spring 1 hidden
+achievement season_summer general ico_over_summer.tga counter season_summer 1 hidden
+achievement season_autumn general ico_over_autumn.tga counter season_autumn 1 hidden
+achievement season_winter general ico_over_winter.tga counter season_winter 1 hidden
+achievement seasoned_homin general ico_over_summer.tga meta season_spring,season_summer,season_autumn,season_winter title=Title00180
+
+# Skills: every brick that a trainer teaches in a tree (gauge, the target is their number from the sheets), then the four trees
+achievement battle_scholar skills ico_task_fight.tga scholar SF title=Title00173
+achievement sap_scholar skills ico_task_generic.tga scholar SM title=Title00174
+achievement forge_scholar skills ico_task_craft.tga scholar SC title=Title00175
+achievement root_scholar skills ico_task_forage.tga scholar SH title=Title00176
+achievement sage_of_atys skills ico_atys.tga meta battle_scholar,sap_scholar,forge_scholar,root_scholar title=Title00177
+
+# ================ phase 2, second pass ================
+# Equipment sets: every piece (heavy armour 6, medium and light 5, jewels 10) of quality 250, supreme class (item class from the stat energy), from the high quality plan for armour (the craft plan "_3", jewel plans are not checked)
+achievement ironclad occupations ico_armor_heavy.tga equip_set heavy 250 supreme plan_high title=Title00152
+achievement swiftguard occupations ico_armor_medium.tga equip_set medium 250 supreme plan_high title=Title00153
+achievement swiftstep occupations ico_armor_light.tga equip_set light 250 supreme plan_high title=Title00154
+achievement bejewelled occupations ico_jewel_stone.tga equip_set jewel 250 supreme plan_high title=Title00178
+
+# Occupations: the first item crafted at quality 250
+achievement masters_touch occupations ico_quality.tga craft_quality 250 title=Title00182
+
+# General: every rite of the encyclopedia that can be completed (counters rite_<album>_<thema>, set when the rite is done; the list is in this file; the rites left out are not defined or do not build on the shard)
+achievement rite_00_01 general tb_encyclopedia.tga counter rite_00_01 1 hidden # rite R_00_01
+achievement rite_01_06 general tb_encyclopedia.tga counter rite_01_06 1 hidden # rite R_01_06
+achievement rite_01_07 general tb_encyclopedia.tga counter rite_01_07 1 hidden # rite R_01_07
+achievement rite_01_13 general tb_encyclopedia.tga counter rite_01_13 1 hidden # rite R_01_13
+achievement rite_01_19 general tb_encyclopedia.tga counter rite_01_19 1 hidden # rite R_01_19
+achievement rite_01_27 general tb_encyclopedia.tga counter rite_01_27 1 hidden # rite R_01_27
+achievement rite_01_28 general tb_encyclopedia.tga counter rite_01_28 1 hidden # rite R_01_28
+achievement rite_02_01 general tb_encyclopedia.tga counter rite_02_01 1 hidden # rite R_02_01
+achievement rite_02_02 general tb_encyclopedia.tga counter rite_02_02 1 hidden # rite R_02_02
+achievement rite_02_03 general tb_encyclopedia.tga counter rite_02_03 1 hidden # rite R_02_03
+achievement rite_02_04 general tb_encyclopedia.tga counter rite_02_04 1 hidden # rite R_02_04
+achievement rite_02_05 general tb_encyclopedia.tga counter rite_02_05 1 hidden # rite R_02_05
+achievement rite_02_08 general tb_encyclopedia.tga counter rite_02_08 1 hidden # rite R_02_08
+achievement rite_02_12 general tb_encyclopedia.tga counter rite_02_12 1 hidden # rite R_02_12
+achievement rite_03_02 general tb_encyclopedia.tga counter rite_03_02 1 hidden # rite R_03_02
+achievement rite_03_03 general tb_encyclopedia.tga counter rite_03_03 1 hidden # rite R_03_03
+achievement rite_03_09 general tb_encyclopedia.tga counter rite_03_09 1 hidden # rite R_03_09
+achievement rite_03_38 general tb_encyclopedia.tga counter rite_03_38 1 hidden # rite R_03_38
+achievement rite_04_02 general tb_encyclopedia.tga counter rite_04_02 1 hidden # rite R_04_02
+achievement rite_04_06 general tb_encyclopedia.tga counter rite_04_06 1 hidden # rite R_04_06
+achievement rite_04_10 general tb_encyclopedia.tga counter rite_04_10 1 hidden # rite R_04_10
+achievement rite_04_12 general tb_encyclopedia.tga counter rite_04_12 1 hidden # rite R_04_12
+achievement rite_04_20 general tb_encyclopedia.tga counter rite_04_20 1 hidden # rite R_04_20
+achievement rite_04_22 general tb_encyclopedia.tga counter rite_04_22 1 hidden # rite R_04_22
+achievement rite_05_01 general tb_encyclopedia.tga counter rite_05_01 1 hidden # rite R_05_01
+achievement rite_05_02 general tb_encyclopedia.tga counter rite_05_02 1 hidden # rite R_05_02
+achievement rite_05_12 general tb_encyclopedia.tga counter rite_05_12 1 hidden # rite R_05_12
+achievement rite_05_21 general tb_encyclopedia.tga counter rite_05_21 1 hidden # rite R_05_21
+achievement rite_05_24 general tb_encyclopedia.tga counter rite_05_24 1 hidden # rite R_05_24
+achievement rite_05_29 general tb_encyclopedia.tga counter rite_05_29 1 hidden # rite R_05_29
+achievement rite_05_33 general tb_encyclopedia.tga counter rite_05_33 1 hidden # rite R_05_33
+achievement rite_05_34 general tb_encyclopedia.tga counter rite_05_34 1 hidden # rite R_05_34
+achievement rite_05_36 general tb_encyclopedia.tga counter rite_05_36 1 hidden # rite R_05_36
+achievement rite_05_39 general tb_encyclopedia.tga counter rite_05_39 1 hidden # rite R_05_39
+achievement rite_05_41 general tb_encyclopedia.tga counter rite_05_41 1 hidden # rite R_05_41
+achievement rite_05_44 general tb_encyclopedia.tga counter rite_05_44 1 hidden # rite R_05_44
+achievement rite_06_06 general tb_encyclopedia.tga counter rite_06_06 1 hidden # rite R_06_06
+achievement rite_06_08 general tb_encyclopedia.tga counter rite_06_08 1 hidden # rite R_06_08
+achievement rite_06_09 general tb_encyclopedia.tga counter rite_06_09 1 hidden # rite R_06_09
+achievement rite_06_13 general tb_encyclopedia.tga counter rite_06_13 1 hidden # rite R_06_13
+achievement rite_06_14 general tb_encyclopedia.tga counter rite_06_14 1 hidden # rite R_06_14
+achievement rite_06_18 general tb_encyclopedia.tga counter rite_06_18 1 hidden # rite R_06_18
+achievement rite_07_04 general tb_encyclopedia.tga counter rite_07_04 1 hidden # rite R_07_04
+achievement rite_07_05 general tb_encyclopedia.tga counter rite_07_05 1 hidden # rite R_07_05
+achievement rite_08_04 general tb_encyclopedia.tga counter rite_08_04 1 hidden # rite R_08_04
+achievement rite_08_11 general tb_encyclopedia.tga counter rite_08_11 1 hidden # rite R_08_11
+achievement rite_08_16 general tb_encyclopedia.tga counter rite_08_16 1 hidden # rite R_08_16
+achievement rite_09_01 general tb_encyclopedia.tga counter rite_09_01 1 hidden # rite R_09_01
+achievement rite_09_09 general tb_encyclopedia.tga counter rite_09_09 1 hidden # rite R_09_09
+achievement rite_09_19 general tb_encyclopedia.tga counter rite_09_19 1 hidden # rite R_09_19
+achievement rite_10_10 general tb_encyclopedia.tga counter rite_10_10 1 hidden # rite R_10_10
+achievement rite_10_11 general tb_encyclopedia.tga counter rite_10_11 1 hidden # rite R_10_11
+achievement rite_11_10 general tb_encyclopedia.tga counter rite_11_10 1 hidden # rite R_11_10
+achievement rite_11_17 general tb_encyclopedia.tga counter rite_11_17 1 hidden # rite R_11_17
+achievement rite_12_04 general tb_encyclopedia.tga counter rite_12_04 1 hidden # rite R_12_04
+achievement rite_12_10 general tb_encyclopedia.tga counter rite_12_10 1 hidden # rite R_12_10
+achievement ritualist_of_atys general tb_encyclopedia.tga meta rite_00_01,rite_01_06,rite_01_07,rite_01_13,rite_01_19,rite_01_27,rite_01_28,rite_02_01,rite_02_02,rite_02_03,rite_02_04,rite_02_05,rite_02_08,rite_02_12,rite_03_02,rite_03_03,rite_03_09,rite_03_38,rite_04_02,rite_04_06,rite_04_10,rite_04_12,rite_04_20,rite_04_22,rite_05_01,rite_05_02,rite_05_12,rite_05_21,rite_05_24,rite_05_29,rite_05_33,rite_05_34,rite_05_36,rite_05_39,rite_05_41,rite_05_44,rite_06_06,rite_06_08,rite_06_09,rite_06_13,rite_06_14,rite_06_18,rite_07_04,rite_07_05,rite_08_04,rite_08_11,rite_08_16,rite_09_01,rite_09_09,rite_09_19,rite_10_10,rite_10_11,rite_11_10,rite_11_17,rite_12_04,rite_12_10 title=Title00166
+
+# Exploration: the highest walkable point of each continent (point <x> <y> <z> <radius>, metres, 3D distance; from the AI walk maps), then Peaker
+achievement peak_fyros exploration ico_landmark_bonus.tga point 19545 -26443 37 20 hidden # highest point of Burning Desert
+achievement peak_matis exploration ico_landmark_bonus.tga point 1319 -692 89 10 hidden # highest point of Verdant Heights
+achievement peak_tryker exploration ico_landmark_bonus.tga point 16391 -33157 87 15 hidden # highest point of Aeden Aqueous
+achievement peak_zorai exploration ico_landmark_bonus.tga point 7411 -1733 63 12 hidden # highest point of Witherings
+achievement peak_route_gouffre exploration ico_landmark_bonus.tga point 5710 -10545 23 10 hidden # highest point of Lands of Umbra
+achievement peak_terre exploration ico_landmark_bonus.tga point 414 -13792 29 10 hidden # highest point of Wastelands
+achievement peak_bagne exploration ico_landmark_bonus.tga point 1374 -10688 29 10 hidden # highest point of Abyss of Ichor
+achievement peak_sources exploration ico_landmark_bonus.tga point 2943 -10268 21 10 hidden # highest point of Under Spring
+achievement peak_nexus exploration ico_landmark_bonus.tga point 8696 -7239 33 12 hidden # highest point of Nexus Minor
+achievement peak_corrupted_moor exploration ico_landmark_bonus.tga point 13213 -9718 195 10 hidden # highest point of Corrupted Moors
+achievement peak_old_lands exploration ico_landmark_bonus.tga point 25311 -24030 88 20 hidden # highest point of Old Lands, Aelius Dunes
+achievement peaker exploration ico_landmark_bonus.tga meta peak_fyros,peak_matis,peak_tryker,peak_zorai,peak_route_gouffre,peak_terre,peak_bagne,peak_sources,peak_nexus title=Title00163
+
+# Exploration: each dead end of the Heretic's Hovel (a maze in the Verdant Heights, region_hereticshovel), then Heretic's Cartographer
+achievement hovel_end_01 exploration ico_location.tga point 5494 -6474 -67 8 hidden # dead end 1 of the Heretic's Hovel
+achievement hovel_end_02 exploration ico_location.tga point 5206 -6548 -69 8 hidden # dead end 2 of the Heretic's Hovel
+achievement hovel_end_03 exploration ico_location.tga point 5358 -6566 -69 8 hidden # dead end 3 of the Heretic's Hovel
+achievement hovel_end_04 exploration ico_location.tga point 5108 -6646 -71 8 hidden # dead end 4 of the Heretic's Hovel
+achievement hovel_end_05 exploration ico_location.tga point 4880 -6760 -71 8 hidden # dead end 5 of the Heretic's Hovel
+achievement hovel_end_06 exploration ico_location.tga point 5342 -6964 -67 8 hidden # dead end 6 of the Heretic's Hovel
+achievement hovel_end_07 exploration ico_location.tga point 5028 -6966 -69 8 hidden # dead end 7 of the Heretic's Hovel
+achievement hovel_end_08 exploration ico_location.tga point 5164 -6998 -73 8 hidden # dead end 8 of the Heretic's Hovel
+achievement hovel_end_09 exploration ico_location.tga point 5358 -7010 -73 8 hidden # dead end 9 of the Heretic's Hovel
+achievement hovel_end_10 exploration ico_location.tga point 5688 -7028 -69 8 hidden # dead end 10 of the Heretic's Hovel
+achievement hovel_end_11 exploration ico_location.tga point 5360 -7210 -69 8 hidden # dead end 11 of the Heretic's Hovel
+achievement hovel_end_12 exploration ico_location.tga point 5858 -7246 -73 8 hidden # dead end 12 of the Heretic's Hovel
+achievement hovel_end_13 exploration ico_location.tga point 5562 -7318 -69 8 hidden # dead end 13 of the Heretic's Hovel
+achievement hovel_end_14 exploration ico_location.tga point 5682 -7370 -69 8 hidden # dead end 14 of the Heretic's Hovel
+achievement hovel_end_15 exploration ico_location.tga point 5600 -7440 -69 8 hidden # dead end 15 of the Heretic's Hovel
+achievement hovel_end_16 exploration ico_location.tga point 5764 -7440 -69 8 hidden # dead end 16 of the Heretic's Hovel
+achievement hovel_end_17 exploration ico_location.tga point 5402 -7558 -69 8 hidden # dead end 17 of the Heretic's Hovel
+achievement hovel_end_18 exploration ico_location.tga point 5612 -7602 -69 8 hidden # dead end 18 of the Heretic's Hovel
+achievement hovel_end_19 exploration ico_location.tga point 5528 -7736 -69 8 hidden # dead end 19 of the Heretic's Hovel
+achievement hovel_end_20 exploration ico_location.tga point 5640 -7802 -69 8 hidden # dead end 20 of the Heretic's Hovel
+achievement heretics_cartographer exploration ico_location.tga meta hovel_end_01,hovel_end_02,hovel_end_03,hovel_end_04,hovel_end_05,hovel_end_06,hovel_end_07,hovel_end_08,hovel_end_09,hovel_end_10,hovel_end_11,hovel_end_12,hovel_end_13,hovel_end_14,hovel_end_15,hovel_end_16,hovel_end_17,hovel_end_18,hovel_end_19,hovel_end_20 title=Title00149
+
+# Exploration: 20 minutes without a break in the Kitin lair (region kitiniere; dying, leaving or a teleport starts it again)
+achievement lair_walker exploration ico_over_kitin.tga stay region kitiniere 1200 title=Title00181 # Kitin lair
+
+# Exploration: mounted from Fairhaven to Pyr without dismounting, dying or a teleport (ride <place to start in> <place to arrive in>)
+achievement long_hauler exploration mektoub_steed.tga ride place_fairhaven place_pyr title=Title00162 # Fairhaven to Pyr
+
+# Exploration: a visit to each of Pyr, Yrkanis, Fairhaven and Zora with no skill above level 1 (low_visit <place> <highest level>), then Nimble Pilgrim
+achievement pilgrim_pyr exploration ico_move.tga low_visit place_pyr 1 hidden # Pyr
+achievement pilgrim_yrkanis exploration ico_move.tga low_visit place_yrkanis 1 hidden # Yrkanis
+achievement pilgrim_fairhaven exploration ico_move.tga low_visit place_fairhaven 1 hidden # Fairhaven
+achievement pilgrim_zora exploration ico_move.tga low_visit place_zora 1 hidden # Zora
+achievement nimble_pilgrim exploration ico_move.tga meta pilgrim_pyr,pilgrim_yrkanis,pilgrim_fairhaven,pilgrim_zora title=Title00148

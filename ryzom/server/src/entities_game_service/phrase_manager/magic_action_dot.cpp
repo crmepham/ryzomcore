@@ -425,6 +425,24 @@ protected:
 					}
 					
 					dot->setPhraseBookIndex(phrase->phraseBookIndex());
+					// Classic+: the icon of the link in the bonus/malus windows is its damage type's (as the combat damage
+					// over time), else the spell's brick
+					{
+						const char *dmgIcon = NULL;
+						switch (_DmgType)
+						{
+						case DMGTYPE::ROT:			dmgIcon = "rot.sbrick"; break;
+						case DMGTYPE::ACID:			dmgIcon = "acid.sbrick"; break;
+						case DMGTYPE::COLD:			dmgIcon = "cold.sbrick"; break;
+						case DMGTYPE::FIRE:			dmgIcon = "fire.sbrick"; break;
+						case DMGTYPE::POISON:		dmgIcon = "poison.sbrick"; break;
+						case DMGTYPE::ELECTRICITY:	dmgIcon = "electric.sbrick"; break;
+						case DMGTYPE::SHOCK:		dmgIcon = "shockwave.sbrick"; break;
+						default: break;
+						}
+						const NLMISC::CSheetId dmgSheet = dmgIcon ? NLMISC::CSheetId(dmgIcon) : NLMISC::CSheetId::Unknown;
+						dot->setEffectSheetId(dmgSheet != NLMISC::CSheetId::Unknown ? dmgSheet : _ActionBrickSheetId);
+					}
 					dot->setSpellPower(phrase->getBrickMaxSabrinaCost());
 
 					if (phrase->breakNewLink())

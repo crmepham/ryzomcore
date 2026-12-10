@@ -226,8 +226,8 @@
 
 
 		<!-- Classic+: the points the player has to spend in the selected skill's tree (fight, magic, craft or harvest):
-		     the tree's icon and the number in a box, as the money of the bag, at the top right of the list under the tabs -->
-		<group id="skill_points" posref="TR TR" x="-10" y="-40" w="74" h="16">
+		     the tree's icon and the number in a box, as the money of the bag, at the right of the tab row (the lists scroll below it) -->
+		<group id="skill_points" posref="TR TR" x="-10" y="-12" w="74" h="16">
 			<view type="bitmap" id="ico0" posref="ML ML" texture="asc_rolemasterfight.tga" scale="true" w="12" h="12" global_color="false" />
 			<view type="bitmap" id="ico1" posref="ML ML" texture="asc_rolemastermagic.tga" scale="true" w="12" h="12" global_color="false" />
 			<view type="bitmap" id="ico2" posref="ML ML" texture="asc_rolemastercraft.tga" scale="true" w="12" h="12" global_color="false" />
@@ -722,6 +722,11 @@
 		<view type="text" id="success_text" posparent="back" posref="TL TL" x="8" y="-36" color="255 255 255 255" shadow="true" fontsize="12"
 			multi_line="true" line_maxw="350" multi_line_space="0" hardtext="" />
 		<link expr="ne(@UI:PHRASE:FABER:FABER_PLAN:SHEET, 0)" target="success_text:active" />
+
+		<!-- Classic+: the XP a successful craft would give with the materials set (asked to the server, see action_phrase_faber.cpp) -->
+		<view type="text" id="xp_text" posparent="back" posref="TL TL" x="16" y="-374" color="255 255 255 255" shadow="true" fontsize="12"
+			multi_line="true" line_maxw="350" multi_line_space="0" hardtext="" />
+		<link expr="ne(@UI:PHRASE:FABER:FABER_PLAN:SHEET, 0)" target="xp_text:active" />
 
 
 		<!-- The 10 item_req (itemParts and specific Formula items) -->

@@ -94,6 +94,10 @@
     <leaf name="SET_TOOL" sendto="EGS" format="u16 u16" />
     <leaf name="RESET_TOOL" sendto="EGS" format="" />
     <leaf name="INTERRUPT" />
+    <!-- Classic+ craft XP preview: the client asks (plan sheet id, lowest recommended level of the phrase, lowest raw material quality) -->
+    <leaf name="XP_PREVIEW_ASK" sendto="EGS" format="u32 u16 u16" description="the client asks the XP a successful craft of plan $u32 would give: recommended level $u16, lowest raw material quality $u16" />
+    <!-- Classic+ craft XP preview answer: u32 XP in display units (hundredths), u16 per-mille of the skill level it represents, u16 skill (SKILLS::ESkills) -->
+    <leaf name="XP_PREVIEW" description="the server gives the XP a successful craft would give (u32 xp x100, u16 per-mille of a level, u16 skill)" />
   </branch>
   <branch name="COMBAT">
     <leaf name="ENGAGE" sendto="EGS" format="" />

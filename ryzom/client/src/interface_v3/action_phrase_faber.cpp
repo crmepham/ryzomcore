@@ -71,6 +71,104 @@ const std::string	FaberPhraseFpSuccessText= FaberPhraseWindow + ":header_opened:
 const std::string	FaberPhraseMpListModal= "ui:interface:phrase_faber_mp_selection";
 const std::string	FaberPhraseMpQuantityModal= "ui:interface:phrase_faber_mp_quantity";
 const std::string	FaberPhraseItemResultGroup= FaberPhraseWindow + ":header_opened:item_result";
+const std::string	FaberPhraseXpText= FaberPhraseWindow + ":header_opened:xp_text";
+
+// ***************************************************************************
+// Classic+: craft XP preview. The server computes the XP a successful craft would give with the materials set (the
+// client has no XP table): the craft window asks it when the plan, the lowest level or the lowest quality change.
+// ***************************************************************************
+namespace
+{
+	struct SXpPreviewAsk
+	{
+		bool	Valid;
+		uint32	Plan;			// sheet id of the faber plan
+		uint32	Recommended;	// lowest recommended level of the phrase bricks
+		uint32	LowestQuality;	// lowest quality of the materials set
+
+		SXpPreviewAsk() : Valid(false), Plan(0), Recommended(0), LowestQuality(0) {}
+		bool operator==(const SXpPreviewAsk &o) const
+		{
+			return Valid == o.Valid && Plan == o.Plan && Recommended == o.Recommended && LowestQuality == o.LowestQuality;
+		}
+	};
+
+	// what the window shows now, and what was asked last
+	SXpPreviewAsk	XpPreviewWanted;
+	SXpPreviewAsk	XpPreviewSent;
+	NLMISC::TTime	XpPreviewSentTime = 0;
+	// the last answer of the server
+	bool			XpPreviewHasAnswer = false;
+	uint32			XpPreviewXp100 = 0;
+	uint16			XpPreviewPerMille = 0;
+	uint16			XpPreviewSkill = 0;
+	// the server answers at most 5 times a second
+	const NLMISC::TTime	XpPreviewMinDelay = 250;
+
+	void xpPreviewRefreshText()
+	{
+		CViewText *view = dynamic_cast<CViewText*>(CWidgetManager::getInstance()->getElementFromId(FaberPhraseXpText));
+		if (view == nullptr)
+			return;
+
+		string text = "@{FFF9}" + CI18N::get("uiPhraseFaberXpLabel") + " @{FFFF}";
+		if (!XpPreviewWanted.Valid || !XpPreviewHasAnswer)
+		{
+			text += "-";
+		}
+		else if (XpPreviewXp100 == 0)
+		{
+			text += CI18N::get("uiPhraseFaberXpNone");
+		}
+		else
+		{
+			string gain = CI18N::get("uiPhraseFaberXpGain");
+			strFindReplace(gain, "%xp", toString("%u", XpPreviewXp100));
+			strFindReplace(gain, "%skill", STRING_MANAGER::CStringManagerClient::getSkillLocalizedName((SKILLS::ESkills)XpPreviewSkill));
+			// same rounding as the server's "You gain" message
+			double pct = XpPreviewPerMille / 10.0;
+			string pctStr;
+			if (pct >= 10.0)
+				pctStr = toString("%.0f", pct);
+			else
+				pctStr = toString("%.1f", max(pct, 0.1));
+			string level = CI18N::get("uiPhraseFaberXpLevel");
+			strFindReplace(level, "%pct", pctStr);
+			text += gain + "\n@{FFF9}" + level;
+		}
+		view->setTextFormatTaged(text);
+	}
+
+	// send the ask if the window wants something new and the delay since the last one has passed
+	void xpPreviewSendIfNeeded()
+	{
+		if (!XpPreviewWanted.Valid || XpPreviewWanted == XpPreviewSent)
+			return;
+		const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+		if (XpPreviewSent.Valid && now - XpPreviewSentTime < XpPreviewMinDelay)
+			return;
+		NLMISC::CBitMemStream out;
+		if (GenericMsgHeaderMngr.pushNameToStream("FABER:XP_PREVIEW_ASK", out))
+		{
+			uint32 plan = XpPreviewWanted.Plan;
+			uint16 recommended = (uint16)min(XpPreviewWanted.Recommended, uint32(250));
+			uint16 lowest = (uint16)min(XpPreviewWanted.LowestQuality, uint32(250));
+			out.serial(plan);
+			out.serial(recommended);
+			out.serial(lowest);
+			NetMngr.push(out);
+			XpPreviewSent = XpPreviewWanted;
+			XpPreviewSentTime = now;
+		}
+	}
+
+	void xpPreviewReset()
+	{
+		XpPreviewWanted = SXpPreviewAsk();
+		XpPreviewSent = SXpPreviewAsk();
+		XpPreviewHasAnswer = false;
+	}
+}
 
 
 #define MAX_MP_SELECTION_ENTRIES	256
@@ -183,6 +281,10 @@ void		CActionPhraseFaber::launchFaberCastWindow(sint32 memoryLine, uint memoryIn
 		groupMp->setActive(false);
 
 
+	// Classic+: nothing asked nor known about the XP yet
+	xpPreviewReset();
+	xpPreviewRefreshText();
+
 	// **** Open the window!
 	CGroupContainer		*window= dynamic_cast<CGroupContainer*>(CWidgetManager::getInstance()->getElementFromId(FaberPhraseWindow));
 	if(window)
@@ -276,6 +378,9 @@ void			CActionPhraseFaber::onCloseFaberCastWindow()
 	}
 
 	pSM->removeSkillChangeCallback(&_SkillObserver);
+
+	// Classic+: no more XP preview asks
+	xpPreviewReset();
 
 
 	// remove mod_craft_success.sbrick observer
@@ -1291,6 +1396,25 @@ void		validateFaberPlanSelection(CSBrickSheet *itemPlanBrick)
 }
 
 // ***************************************************************************
+void		updateFaberXpPreview()
+{
+	// called every frame: sends the ask that was held back by the delay
+	if (ActionPhraseFaber == nullptr || !XpPreviewWanted.Valid || XpPreviewWanted == XpPreviewSent)
+		return;
+	xpPreviewSendIfNeeded();
+}
+
+// ***************************************************************************
+void		onFaberXpPreview(uint32 xp100, uint16 perMille, uint16 skill)
+{
+	XpPreviewHasAnswer= true;
+	XpPreviewXp100= xp100;
+	XpPreviewPerMille= perMille;
+	XpPreviewSkill= skill;
+	xpPreviewRefreshText();
+}
+
+// ***************************************************************************
 void		closeFaberCastWindow()
 {
 	if (ActionPhraseFaber == nullptr) return;
@@ -1550,6 +1674,9 @@ void	CActionPhraseFaber::updateItemResult()
 
 	// level is the min level of MP
 	sint32	minLevel= INT_MAX;
+	// Classic+: for the XP preview, the lowest level the phrase recommends and the lowest quality of the MPs set
+	sint32	recommendedLevel= INT_MAX;
+	sint32	lowestMpQuality= INT_MAX;
 	// Stat is computed like server
 	float	statArray[RM_FABER_STAT_TYPE::NumRMStatType];
 	float	statCount[RM_FABER_STAT_TYPE::NumRMStatType];
@@ -1596,6 +1723,8 @@ void	CActionPhraseFaber::updateItemResult()
 	}
 
 
+	recommendedLevel= minLevel;
+
 	// **** Parse all MPs setuped, to compute level and stats
 	uint	totalItemPartMPReq= 0;
 	uint	totalItemPartMPSetuped= 0;
@@ -1624,6 +1753,7 @@ void	CActionPhraseFaber::updateItemResult()
 				{
 					// minimize level
 					minLevel= min(_InventoryMirror[mpBuild.Id[j]].Quality, minLevel);
+					lowestMpQuality= min(_InventoryMirror[mpBuild.Id[j]].Quality, lowestMpQuality);
 
 					// Increment stat for each of this MP selected
 					const CItemSheet::CMpItemPart	&mpIP= mp->getItemPart(mpBuild.FaberTypeRequired);
@@ -1683,6 +1813,7 @@ void	CActionPhraseFaber::updateItemResult()
 				{
 					// minimize level
 					minLevel= min(_InventoryMirror[mpBuild.Id[j]].Quality, minLevel);
+					lowestMpQuality= min(_InventoryMirror[mpBuild.Id[j]].Quality, lowestMpQuality);
 
 					// Formula 's Specific MPs don't impact on stats.
 				}
@@ -1761,6 +1892,23 @@ void	CActionPhraseFaber::updateItemResult()
 		}
 		strFindReplace(text, "%success", successStr );
 		successView->setTextFormatTaged(text);
+	}
+
+
+	// **** Classic+: ask the server the XP a successful craft would give, once something is set
+	if(_ExecuteFromItemPlanBrick)
+	{
+		SXpPreviewAsk	wanted;
+		wanted.Valid= lowestMpQuality!=INT_MAX;
+		if(wanted.Valid)
+		{
+			wanted.Plan= _ExecuteFromItemPlanBrick->Id.asInt();
+			wanted.Recommended= recommendedLevel==INT_MAX ? 250 : (uint32)max(recommendedLevel, sint32(0));
+			wanted.LowestQuality= (uint32)max(lowestMpQuality, sint32(0));
+		}
+		XpPreviewWanted= wanted;
+		xpPreviewSendIfNeeded();
+		xpPreviewRefreshText();
 	}
 
 
@@ -1901,6 +2049,8 @@ void CActionPhraseFaber::CSkillObserver::onSkillChange()
 	// Dont update if the plan has not yet been selected
 	if(ActionPhraseFaber->_ExecuteFromItemPlanBrick == nullptr)
 		return;
+	// Classic+: the base skill changed: the XP preview must be asked again
+	XpPreviewSent= SXpPreviewAsk();
 	ActionPhraseFaber->updateItemResult();
 }
 

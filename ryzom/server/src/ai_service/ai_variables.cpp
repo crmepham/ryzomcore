@@ -129,6 +129,10 @@ CVariable<float> AggroPrimaryGroupCoef("ai_aggro", "AggroPrimaryGroupCoef", "%ag
 CVariable<float> AggroSecondaryGroupDist("ai_aggro", "AggroSecondaryGroupDist", "en m", 0.f, 0, true);
 CVariable<float> AggroSecondaryGroupCoef("ai_aggro", "AggroSecondaryGroupCoef", "%age, entre 0 et 1", 0.f, 0, true);
 CVariable<float> AggroPropagationRadius("ai_aggro", "AggroPropagationRadius", "en m", 60.f, 0, true);
+// Classic+: a hit on a bandit or tribe NPC is no longer given to the rest of its group (the camp does not all come at once)
+CVariable<bool> CampNpcShareAggro("ai_aggro", "CampNpcShareAggro", "Give the aggro of a hit on a bandit or tribe NPC to its whole group", false, 0, true);
+// Classic+: the continents where the camps still fight as one group (space separated; terre = the Wastelands)
+CVariable<std::string> CampNpcShareAggroContinents("ai_aggro", "CampNpcShareAggroContinents", "Continents where a hit on a bandit or tribe NPC still aggroes its whole group", "terre", 0, true);
 
 CVariable<uint32> HealSpecificDowntime("ai_heal", "HealSpecificDowntime", "", 100, 0, true);
 CVariable<uint32> HealSpecificDowntimeSelf("ai_heal", "HealSpecificDowntimeSelf", "", 100, 0, true);

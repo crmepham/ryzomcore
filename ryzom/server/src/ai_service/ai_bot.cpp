@@ -331,7 +331,7 @@ void CSpawnBot::selfHealTriggered()
 
 void CSpawnBot::aggroLost(TDataSetRow const& aggroBot) const
 {
-	sAggroLost(aggroBot, dataSetRow());
+	sAggroLost(aggroBot, dataSetRow(), isChaseAbandoned()); // Classic+
 }
 
 void CSpawnBot::aggroGain(TDataSetRow const& aggroBot) const

@@ -36,7 +36,7 @@ class CToxicCloud : public CEnvironmentalEffect
 	NL_INSTANCE_COUNTER_DECL(CToxicCloud);
 public:
 
-	CToxicCloud() {}
+	CToxicCloud() : _ForageSource(false) {}
 
 	/// Init
 	inline void		init( const NLMISC::CVector& pos, float radius, sint32 dmgPerHit, NLMISC::TGameCycle updateFrequency, NLMISC::TGameCycle lifetime=ToxicCloudDefaultLifetime) 
@@ -54,6 +54,9 @@ public:
 
 	/// Tick update. Return false if the source's life is ended.
 	virtual bool		update() NL_OVERRIDE;
+
+	/// Classic+ achievements: the cloud comes from a forage source that these entities were extracting from
+	void setForageForagers( const std::vector<TDataSetRow> &foragers ) { _ForageSource = true; _Foragers = foragers; }
 
 	static NLMISC::TGameCycle	ToxicCloudDefaultLifetime;
 
@@ -85,6 +88,10 @@ private:
 
 	/// update frequency
 	NLMISC::TGameCycle	_UpdateFrequency;
+
+	/// Classic+ achievements: spawned by a forage source, and the entities that were extracting from it
+	bool					_ForageSource;
+	std::vector<TDataSetRow>	_Foragers;
 };
 
 

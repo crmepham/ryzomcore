@@ -461,6 +461,10 @@ public:
 
 	void setIsAPet(bool isAPet) { _IsAPet = isAPet; }
 
+	/// Classic+ achievements: a forage source (explosion, toxic cloud) killed this pet
+	bool getKilledByForage() const { return _KilledByForage; }
+	void setKilledByForage(bool killed) { _KilledByForage = killed; }
+
 	// Display shop selectors
 	void displayShopSelectors( NLMISC::CLog& log );
 
@@ -660,6 +664,9 @@ private:
 
 	/// Flag : this creature is a pet
 	bool							_IsAPet;
+
+	/// Classic+ achievements: killed by a forage source
+	bool							_KilledByForage;
 
 	/// if true the next time this creature is looted money will not be given to looter
 	bool							_MoneyHasBeenLooted;

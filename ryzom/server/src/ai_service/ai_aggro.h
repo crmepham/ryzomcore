@@ -96,7 +96,8 @@ public:
 	void addAggroFor(TDataSetRow const& bot, float aggro, bool forceReturnAggro, NLMISC::CSmartPtr<CAIPlace const> place = NLMISC::CSmartPtr<CAIPlace const>(NULL), bool transferAggro = true);
 	// Sets the minimum value the aggro can have in [0;1]
 	void setAggroMinimumFor(TDataSetRow const& bot, float aggro, bool forceReturnAggro, NLMISC::CSmartPtr<CAIPlace const> place = NLMISC::CSmartPtr<CAIPlace const>(NULL), bool transferAggro = true);
-	void forgetAggroFor(TDataSetRow const& bot, bool forgetDamages = false);
+	// Classic+: chaseAbandoned = the bot gives up the chase because of distance/leash, tell the player
+	void forgetAggroFor(TDataSetRow const& bot, bool forgetDamages = false, bool chaseAbandoned = false);
 	bool isAggroValid(TDataSetRow const& bot);
 	bool isNewAggroValid(TDataSetRow const& bot);
 	bool haveAggro() const { return !_BotAggroList.empty(); }
@@ -132,6 +133,8 @@ public:
 	void setCanAggro(bool canAggro);
 	
 	bool getSendAggroLostToEGS() const { return _SendAggroLostToEGS; }
+	// Classic+: true while an aggro entry is erased because the bot gave up the chase (leash)
+	bool isChaseAbandoned() const { return _ChaseAbandoned; }
 
 	/// @name Accessors
 	//@{
@@ -159,6 +162,7 @@ private:
 	bool			_ReturnAggroIgnored;
 	bool			_DontAggro;
 	bool			_SendAggroLostToEGS;
+	bool			_ChaseAbandoned; // Classic+
 	CAITimer		_AggroBlockTimer;
 	RYAI_MAP_CRUNCH::CWorldPosition		_ReturnPos;
 	NLMISC::CSmartPtr<CAIPlace const>	_FirstHitPlace;

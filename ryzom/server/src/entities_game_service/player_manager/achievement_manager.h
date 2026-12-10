@@ -13,9 +13,11 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 class CCharacter;
 class CCreature;
+class CEntityBase;
 class CGameItem;
 namespace NLMISC { class CLog; }
 
@@ -73,7 +75,12 @@ public:
 	TNamedValues	Counters;	///< counter name -> value
 	TNamedValues	Regions;	///< region place name -> date it was entered first
 
-	CCharacterAchievements() : NextGauge(0), NextFlush(0), Started(false) {}
+	CCharacterAchievements() : NextGauge(0), NextFlush(0), Started(false), LastReviveMs(0), GooKillMs(0), NextSlow(0), LastSlow(0),
+		LastSeason(-1), ScholarKnownBricks(0xffffffffu), NextPos(0), HasLastPos(false), LastX(0), LastY(0)
+	{
+		for (uint i = 0; i < 4; ++i)
+			Scholar[i] = 0;
+	}
 
 	/// ids changed since the last UPDATE, split by whether the client tells the player about the completions
 	std::set<std::string>	PendingAnnounce;
@@ -81,6 +88,22 @@ public:
 	NLMISC::TTime			NextGauge;	///< when the gauges are evaluated next (ms)
 	NLMISC::TTime			NextFlush;	///< when the pending changes are sent (ms)
 	bool					Started;	///< the login evaluation was done
+
+	// what the hooks need to remember between two events (not saved)
+	NLMISC::TTime			LastReviveMs;	///< when the character last came back to life (resurrected or respawned), 0 if not since login
+	NLMISC::CEntityId		ResurrectorId;	///< the homin whose heal last raised the hit points of this character while it was dead
+	NLMISC::TTime			GooKillMs;		///< when the goo last took the last hit points of the character, 0 if never
+	NLMISC::TTime			NextSlow;		///< when the slow checks (AFK time, season) are made next (ms)
+	NLMISC::TTime			LastSlow;		///< up to when the AFK time was counted (ms)
+	sint8					LastSeason;		///< the season that was last recorded, -1 if none
+	uint32					ScholarKnownBricks;	///< the number of known bricks the scholar counts below were made for
+	uint32					Scholar[4];		///< known bricks of the trainer set of SF, SM, SC, SH
+	NLMISC::TTime			NextPos;		///< when the position checks (points, stays, rides, visits) are made next (ms)
+	bool					HasLastPos;		///< LastX, LastY are the position at the previous position check
+	sint32					LastX;			///< position (mm) at the previous position check, to see a teleport as a jump
+	sint32					LastY;
+	/// stay and ride achievements (index in the definitions): when the current uninterrupted run began (ms); absent if there is none
+	std::map<uint32, NLMISC::TTime>	Runs;
 };
 
 class CAchievementManager
@@ -109,11 +132,46 @@ public:
 	/// the character (or its team) got the credit of a creature kill
 	void onKill(CCharacter &character, const CCreature &creature);
 	/// the character took the result of a forage extraction (a dig); excellent is true if the material is of the excellent class or better
-	void onHarvest(CCharacter &character, bool excellent, const std::string &supremeNode, const NLMISC::CSheetId &material);
+	/// (quality is the quality of the harvested material)
+	void onHarvest(CCharacter &character, bool excellent, const std::string &supremeNode, const NLMISC::CSheetId &material, uint32 quality);
 	/// the character crafted an item of this quality
 	void onCraft(CCharacter &character, uint32 quality, uint32 nbItems);
 	/// the character completed a mission
 	void onMissionDone(CCharacter &character);
+	/// the character died (killer is the entity that gave the last blow, NULL for none, like the goo)
+	void onDeath(CCharacter &character, const CEntityBase *killer);
+	/// the goo took the last hit points of the character (the death follows in the same tick)
+	void onGooKill(CCharacter &character);
+	/// the character came back to life: respawned at a respawn point (a heal that resurrects ends in onResurrected)
+	void onRespawned(CCharacter &character);
+	/// the character came back to life because its hit points went above 0 while it was in a coma
+	void onResurrected(CCharacter &character);
+	/// healer restored hp hit points to target (both can be of any kind; only a player healing another player counts)
+	void onHealed(CEntityBase *healer, CEntityBase *target, sint32 hp);
+	/// the death penalty of the character reached its maximum
+	void onDeathPenaltyCap(CCharacter &character);
+	/// a forage source (explosion, toxic cloud, life absorber) killed victim; victimIsForager if it was extracting from that source
+	void onForageAnomalyKill(CEntityBase *victim, bool victimIsForager);
+	/// the Kami of a deposit punished this entity for the harvest
+	void onKamiAnger(CEntityBase *forager);
+	/// a pack animal of the character was found dead after a forage source hit it
+	void onPackerKilled(CCharacter &owner);
+	/// a craft failed (no item)
+	void onCraftFailed(CCharacter &character);
+	/// the character takes a teleport (ticket, altar)
+	void onTeleport(CCharacter &character);
+	/// the character gets the credit of the defeat of a homin in faction PvP
+	void onPvpKill(CCharacter &character);
+	/// the character founded a guild
+	void onGuildFounded(CCharacter &character);
+	/// the character bought a mektoub (continent is a CONTINENT::TContinent)
+	void onPetBought(CCharacter &character, bool mount, sint continent);
+	/// the character learned a brick
+	void onBrickLearned(CCharacter &character);
+	/// the character put an item on (armour, jewels): the equipment sets are looked at again
+	void onEquipmentChanged(CCharacter &character);
+	/// the rite of a thema of the encyclopedia was completed (album from 0, thema from 1, as in the sheets)
+	void onRiteDone(CCharacter &character, uint32 album, uint32 thema);
 	//@}
 
 	/// true if the character unlocked this title (CHARACTER_TITLE::ECharacterTitle) with a done achievement
@@ -133,6 +191,8 @@ public:
 	/// returns false if the id is unknown
 	bool grant(CCharacter &character, const std::string &id);
 	bool revoke(CCharacter &character, const std::string &id);
+	/// the bricks of a tree (SF, SM, SC, SH) that a trainer teaches and the character does not know, for the scholars
+	std::vector<NLMISC::CSheetId> scholarMissing(const CCharacter &character, const std::string &prefix) const;
 	void setCounter(CCharacter &character, const std::string &counter, uint32 value);
 	//@}
 
@@ -144,6 +204,14 @@ private:
 
 	/// evaluate the achievements that read the state of the character (only the gauges when gaugesOnly)
 	void evaluate(CCharacter &character, bool announce, bool gaugesOnly);
+	/// add to a counter of the account and bring the achievements that read it up to date
+	void count(CCharacter &character, const std::string &name, uint32 add = 1);
+	/// set a 0 or 1 counter to 1 (once only)
+	void flag(CCharacter &character, const std::string &name);
+	/// the slow checks: AFK time and season
+	void slowCheck(CCharacter &character, NLMISC::TTime now);
+	/// the position checks: points, stays, rides, visits at low skill level
+	void positionTick(CCharacter &character, NLMISC::TTime now);
 	/// bring one achievement's progress to value (the metas that count it follow); returns true if the state changed
 	bool setProgress(CCharacter &character, uint32 index, uint32 value, bool announce);
 	/// recompute the achievements that read a counter or a region, after it changed
@@ -160,6 +228,9 @@ private:
 	std::multimap<std::string, uint32>	_ByRegion;
 	/// achievement -> metas that count it
 	std::multimap<uint32, uint32>		_MetasOf;
+	/// the achievements that the position checks look at (point, stay, ride, low_visit) and the equipment sets
+	std::vector<uint32>					_Positional;
+	std::vector<uint32>					_EquipSets;
 };
 
 #endif // RY_ACHIEVEMENT_MANAGER_H

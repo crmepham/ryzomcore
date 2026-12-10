@@ -384,6 +384,8 @@ extern NLMISC::CVariable<sint32>				MinFameToTrade;
 extern NLMISC::CVariable<NLMISC::TGameCycle>	MaxGameCycleSaleStore;
 
 extern NLMISC::CVariable<sint32>				MaxLevelNpcItemInStore;
+extern NLMISC::CVariable<sint32>				MaxLevelNpcJewelInStore; // Classic+
+extern NLMISC::CVariable<bool>				BonusMalusShowLinks; // Classic+
 
 extern NLMISC::CVariable<uint32>				NBMaxItemPlayerSellDisplay;
 extern NLMISC::CVariable<uint32>				NBMaxItemNpcSellDisplay;

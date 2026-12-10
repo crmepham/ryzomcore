@@ -568,6 +568,8 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_StartingCharacteristicValues.resize(CHARACTERISTICS::NUM_CHARACTERISTICS);
 
 	_NbAuras = 0;
+	_GooModifierIndex = -1;
+	_GooModifierEndCycle = 0;
 
 	_WearEquipmentMalus = 0.0f;
 
@@ -589,6 +591,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_ConsumedItemSlot		= -1;
 	_ConsumedItemInventory	= INVENTORIES::UNDEFINED;
 
+	_LastCraftXpPreviewTime	= 0;
 	_XpCatalyserSlot		= INVENTORIES::INVALID_INVENTORY_SLOT;
 	_RingXpCatalyserSlot	= INVENTORIES::INVALID_INVENTORY_SLOT;
 
@@ -789,6 +792,9 @@ void CCharacter::clear()
 	_IneffectiveAuras.clear();
 	_ConsumableOverdoseEndDates.clear();
 	_ModifiersInDB.clear();
+	_LinkModifierSheets.clear();
+	_GooModifierIndex = -1;
+	_GooModifierEndCycle = 0;
 	_DeathPenalties->clear();
 	_Missions->clear();
 	_PlayerRoom->clear();
@@ -1476,6 +1482,10 @@ uint32 CCharacter::tickUpdate()
 		_ModifiersInDB.update(_PropertyDatabase);
 		if( !checkCharacterStillValide("<CCharacter::tickUpdate> Character corrupted : after _ModifiersInDB.update() !!!") )
 			return (uint32)-1;
+
+		// Classic+: end of the goo entry of the malus window
+		if (_GooModifierIndex >= 0 && (isDead() || CTickEventHandler::getGameCycle() >= _GooModifierEndCycle))
+			clearGooModifier();
 	}
 
 	{
@@ -1798,6 +1808,9 @@ void CCharacter::kill(TDataSetRow killerRowId)
 			}
 		}
 	}
+	// Classic+ achievements: what killed the character (e is NULL for the goo and the like)
+	CAchievementManager::getInstance().onDeath(*this, e);
+
 	//Bsi.append( StatPath, NLMISC::toString("[PJM] %s %s %s %s %s %s", _Id.toString().c_str(), CONTINENT::toString(_CurrentContinent).c_str(), regionName.c_str(), placeName.c_str(), KillerId.toString().c_str(), KillerSheet.toString().c_str()) );
 	//EgsStat.displayNL("[PJM] %s %s %s %s %s %s", _Id.toString().c_str(), CONTINENT::toString(_CurrentContinent).c_str(), regionName.c_str(), placeName.c_str(), KillerId.toString().c_str(), KillerSheet.toString().c_str());
 //	EGSPD::pCDead(_Id, CONTINENT::toString(_CurrentContinent), regionName, placeName, killerId, killerSheet.toString());
@@ -1964,15 +1977,6 @@ void CCharacter::respawn( uint16 index )
 		vector<uint16> points;
 		getRespawnPoints().getUsableRespawnPoints(getCurrentContinent(), points);
 
-		// Classic+: only the respawn point closest to where the player died can be used
-		uint16 closestIndex = 0;
-		if (getRespawnPoints().getClosestUsableRespawnPoint(getCurrentContinent(), getState().X(), getState().Y(), closestIndex))
-		{
-			if (index != closestIndex)
-				nlinfo("<RESPAWN_POINT> user %s asked point %u, using the closest point %u", _Id.toString().c_str(), index, closestIndex);
-			index = closestIndex;
-		}
-
 		if ( index >= points.size() )
 		{
 			nlwarning("<RESPAWN_POINT> invalid point %u for user %s ( count = %u)",index,_Id.toString().c_str(),points.size());
@@ -2041,6 +2045,9 @@ void CCharacter::applyRespawnEffects()
 	_IsDead = false;
 	_IsInAComa = false;
 	m_ComaStartDate = 0;
+
+	// Classic+ achievements: back to life by a respawn
+	CAchievementManager::getInstance().onRespawned(*this);
 }
 
 //---------------------------------------------------
@@ -2055,6 +2062,9 @@ void CCharacter::resurrected()
 	_IsInAComa = false;
 	m_ComaStartDate = 0;
 	resetNextDeathPenaltyFactor();
+
+	// Classic+ achievements: back to life, resurrected by the homin whose heal did it
+	CAchievementManager::getInstance().onResurrected(*this);
 
 	PROGRESSIONPVP::CCharacterProgressionPVP::getInstance()->playerResurrected(this);
 
@@ -4533,6 +4543,7 @@ void CCharacter::addKnownBrick( const CSheetId& brickId )
 
 		log_Character_AddKnownBrick(brickId);
 		_KnownBricks.insert( brickId );
+		CAchievementManager::getInstance().onBrickLearned(*this); // Classic+ achievements: the scholar gauges
 
 		// if the brick is a training brick, then apply charac increase
 		if ( BRICK_FAMILIES::brickType(brickForm->Family) == BRICK_TYPE::TRAINING)
@@ -6622,6 +6633,10 @@ void CCharacter::updatePetCoordinateAndDatabase()
 							_PlayerPets[ i ].PetStatus = CPetAnimal::death;
 							_PlayerPets[ i ].DeathTick = CTickEventHandler::getGameCycle();
 
+							// Classic+ achievements: a packer killed by a forage source
+							if (c->getKilledByForage())
+								CAchievementManager::getInstance().onPackerKilled(*this);
+
 							updateAnimalDespawnDb(i);
 
 							SM_STATIC_PARAMS_1(params, STRING_MANAGER::integer);
@@ -7260,6 +7275,116 @@ static void refillScoresOnLevelUp(CPhysicalScores &scores)
 	scores._PhysicalScores[SCORES::sap].Current = scores._PhysicalScores[SCORES::sap].Max;
 	scores._PhysicalScores[SCORES::focus].Current = scores._PhysicalScores[SCORES::focus].Max;
 }
+
+//---------------------------------------------------
+// Classic+: previewXpToSkill: dry run of addXpToSkillInternal (single mode), nothing is changed or consumed.
+// Keep the conditions in step with addXpToSkillInternal.
+//---------------------------------------------------
+bool CCharacter::previewXpToSkill( double xpGain, SKILLS::ESkills skillEnum, double &totalGain, double &xpForLevel, SKILLS::ESkills &usedSkill )
+{
+	totalGain = 0.0;
+	xpForLevel = 0.0;
+	usedSkill = skillEnum;
+	if( xpGain <= 0.0 || skillEnum == SKILLS::unknown )
+		return false;
+
+	CSheetId sheet("skills.skill_tree");
+	const CStaticSkillsTree * SkillsTree = CSheets::getSkillsTreeForm( sheet );
+	if( SkillsTree == NULL )
+		return false;
+
+	// find compatible unlocked skill, as the real gain does
+	string skillName = SKILLS::toString( skillEnum );
+	while( _Skills.getSkillStruct( skillName )->Base == 0 && SkillsTree->SkillsTree[ skillEnum ].ParentSkill != SKILLS::unknown )
+	{
+		skillEnum = SkillsTree->SkillsTree[ skillEnum ].ParentSkill;
+		skillName = SKILLS::toString( skillEnum );
+	}
+	usedSkill = skillEnum;
+	SSkill * skill = _Skills.getSkillStruct( skillName );
+	if( skill == NULL )
+		return false;
+
+	// ring shard without XP: reward points instead
+	if( IsRingShard && !RingXpEnabled.get() )
+		return false;
+
+	// skill already maxed
+	if( skill->MaxLvlReached > skill->Base )
+		return false;
+
+	CPlayer * p = PlayerManager.getPlayer( PlayerManager.getPlayerId( getId() ) );
+	if( p == NULL )
+		return false;
+	if( p->isTrialPlayer() && skill->Base >= (sint32)(uint32)FreeTrialSkillLimit )
+		return false;
+
+	// the catalysers' bonus, as addCatalyserXpBonus would give it, without removing anything
+	const double xpGainBase = xpGain;
+	struct SCatalyserBonus
+	{
+		static double get( CCharacter &c, uint32 slot, const SSkill *skill, double xpGain )
+		{
+			if( slot == INVENTORIES::INVALID_INVENTORY_SLOT )
+				return 0.0;
+			CGameItemPtr item = c._Inventory[INVENTORIES::bag]->getItem( slot );
+			if( item == NULL )
+				return 0.0;
+			const CStaticItem * form = item->getStaticForm();
+			if( form == NULL || form->XpCatalyser == NULL || form->XpCatalyser->XpBonus <= 0 )
+				return 0.0;
+			if( item->quality() <= (uint32)skill->Base )
+				return 0.0;
+			uint32 stackSizeFromSheet = (uint32)((xpGain*100)/form->XpCatalyser->XpBonus);
+			uint32 stackSize = min( stackSizeFromSheet, item->getStackSize() );
+			return (stackSize * form->XpCatalyser->XpBonus) / 100.;
+		}
+	};
+	double xpBonus = SCatalyserBonus::get( *this, _XpCatalyserSlot, skill, xpGainBase );
+	double ringXpBonus = SCatalyserBonus::get( *this, _RingXpCatalyserSlot, skill, xpGainBase );
+	// every gain doubles, except for free trial players (see addXpToSkillInternal)
+	if( !p->isTrialPlayer() )
+		xpBonus = xpGainBase;
+	xpGain += xpBonus + ringXpBonus;
+
+	// xp needed by the next level
+	sheet = CSheetId("xptable.xp_table");
+	const CStaticXpStagesTable* XpStageTable = CSheets::getXpStageTableForm( sheet );
+	if( XpStageTable == NULL )
+		return false;
+	const CStaticXpStagesTable::SXpStage * stage = XpStageTable->getXpStage( skill->Base, SkillsTree->SkillsTree[ skillEnum ].StageType );
+	if( stage == 0 )
+		return false;
+
+	// skills limiters
+	string skillTypeName = SKILLS::toString( skillEnum ).substr(1,1);
+	switch( skillTypeName.empty() ? ' ' : skillTypeName[0] )
+	{
+	case 'F': if( skill->Base >= (sint32)SkillFightValueLimiter ) return false; break;
+	case 'M': if( skill->Base >= (sint32)SkillMagicValueLimiter ) return false; break;
+	case 'C': if( skill->Base >= (sint32)SkillCraftValueLimiter ) return false; break;
+	case 'H': if( skill->Base >= (sint32)SkillHarvestValueLimiter ) return false; break;
+	default: return false;
+	}
+
+	totalGain = xpGain;
+	xpForLevel = stage->XpForPointSkill;
+	return true;
+}
+
+
+//---------------------------------------------------
+// Classic+: allowCraftXpPreview: at most one craft XP preview every 200 ms per character
+//---------------------------------------------------
+bool CCharacter::allowCraftXpPreview()
+{
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	if( now - _LastCraftXpPreviewTime < 200 )
+		return false;
+	_LastCraftXpPreviewTime = now;
+	return true;
+}
+
 
 //---------------------------------------------------
 // addXpToSkillInternal : Add amount of xp gain to a skill
@@ -14403,6 +14528,9 @@ void CCharacter::addLink( CSLinkEffect * effect, bool newStaticAction)
 	// in case the effect cannot be added, set the flag to false again
 	if ( _SEffectLinks.empty() )
 		staticActionInProgress(false);
+
+	// Classic+: show the link in the bonus window
+	updateLinkModifiersInDB();
 }// addLink
 
 //-----------------------------------------------
@@ -14435,25 +14563,10 @@ void CCharacter::removeLink( CSLinkEffect * effect, float factorOnSurvivalTime)
 
 	if ( _SEffectLinks.empty() )
 		_StaticActionInProgress = false;
+
+	// Classic+: take the link out of the bonus window, unless another link of the same spell is still held
+	updateLinkModifiersInDB();
 }// removeLink
-
-//-----------------------------------------------
-// stopAllLinks
-//-----------------------------------------------
-void CCharacter::stopAllLinks(float factorOnSurvivalTime)
-{
-	CEntityBase::stopAllLinks(factorOnSurvivalTime);
-
-	for (uint i = 0; i < NB_LINK_SLOT ; ++i)
-	{
-//		ICDBStructNode *node = _PropertyDatabase.getICDBStructNodeFromName( NLMISC::toString( "EXECUTE_PHRASE:LINK:%u", i ) );
-//		if ( node )
-//		{
-//			_PropertyDatabase.setProp( node, "PHRASE", 0);
-			CBankAccessor_PLR::getEXECUTE_PHRASE().getLINK().getArray(i).setPHRASE(_PropertyDatabase, 0);
-//		}
-	}
-}
 
 //-----------------------------------------------
 // linkRenewed
@@ -14489,6 +14602,114 @@ void CCharacter::linkRenewed( CSLinkEffect * effect, sint32 sapPaid )
 		}
 	}
 }// linkRenewed
+
+//-----------------------------------------------
+// stopAllLinks
+//-----------------------------------------------
+void CCharacter::stopAllLinks(float factorOnSurvivalTime)
+{
+	CEntityBase::stopAllLinks(factorOnSurvivalTime);
+
+	for (uint i = 0; i < NB_LINK_SLOT ; ++i)
+	{
+//		ICDBStructNode *node = _PropertyDatabase.getICDBStructNodeFromName( NLMISC::toString( "EXECUTE_PHRASE:LINK:%u", i ) );
+//		if ( node )
+//		{
+//			_PropertyDatabase.setProp( node, "PHRASE", 0);
+			CBankAccessor_PLR::getEXECUTE_PHRASE().getLINK().getArray(i).setPHRASE(_PropertyDatabase, 0);
+//		}
+	}
+
+	// Classic+: no more link in the bonus window
+	updateLinkModifiersInDB();
+}
+
+//-----------------------------------------------
+// updateLinkModifiersInDB
+//-----------------------------------------------
+// Classic+: the bonus window shows one entry per kind of link (sheet) the player maintains: two links of the same spell
+// share a slot, which is freed only when the last one ends.
+void CCharacter::updateLinkModifiersInDB()
+{
+	// switched off: nothing new is shown (what an earlier switch on showed goes as the links end)
+	if (!BonusMalusShowLinks.get() && _LinkModifierSheets.empty())
+		return;
+	// the sheets of the links held now
+	std::vector<CSheetId> wanted;
+	for (uint i = 0; i < _SEffectLinks.size(); ++i)
+	{
+		if (_SEffectLinks[i] == NULL)
+			continue;
+		CSheetId sheet = _SEffectLinks[i]->getAssociatedSheetId();
+		// the caster's entry: the "link_" version of the icon when there is one (a power background, as the
+		// target's is a malus), e.g. link_rot.sbrick for rot.sbrick
+		if (sheet != CSheetId::Unknown)
+		{
+			CSheetId linkSheet;
+			if (linkSheet.buildSheetId("link_" + sheet.toString()))	// quiet when there is none
+				sheet = linkSheet;
+		}
+		if (sheet != CSheetId::Unknown && std::find(wanted.begin(), wanted.end(), sheet) == wanted.end())
+			wanted.push_back(sheet);
+	}
+
+	// remove the entries of links that ended
+	for (uint i = (uint)_LinkModifierSheets.size(); i > 0; --i)
+	{
+		const CSheetId sheet = _LinkModifierSheets[i-1];
+		if (std::find(wanted.begin(), wanted.end(), sheet) != wanted.end())
+			continue;
+		for (uint slot = 0; slot < _ModifiersInDB.Bonus.size(); ++slot)
+		{
+			if (_ModifiersInDB.Bonus[slot].SheetId == sheet && !_ModifiersInDB.Bonus[slot].Disabled)
+			{
+				removeEffectInDB((uint8)slot, true);
+				break;
+			}
+		}
+		_LinkModifierSheets.erase(_LinkModifierSheets.begin() + (i-1));
+	}
+
+	// add the entries of new links (a full window is tried again at the next link change)
+	for (uint i = 0; i < wanted.size(); ++i)
+	{
+		if (std::find(_LinkModifierSheets.begin(), _LinkModifierSheets.end(), wanted[i]) == _LinkModifierSheets.end())
+		{
+			if (addEffectInDB(wanted[i], true) >= 0)
+				_LinkModifierSheets.push_back(wanted[i]);
+		}
+	}
+}
+
+//-----------------------------------------------
+// gooHit
+//-----------------------------------------------
+// Classic+: goo damage (the goo zones) shows a malus until 5 seconds after the last hit
+void CCharacter::gooHit()
+{
+	if (!BonusMalusShowLinks.get())
+		return;
+	const TGameCycle duration = (TGameCycle)(5.0f / CTickEventHandler::getGameTimeStep());
+	_GooModifierEndCycle = CTickEventHandler::getGameCycle() + duration;
+	if (_GooModifierIndex < 0)
+	{
+		// goo.sbrick may be missing from the sheet ids until the sheets are rebuilt: Unknown shows nothing (addEffectInDB returns -1)
+		// (an empty slot holds Unknown too, so never write Unknown: it would take an empty slot and show nothing)
+		static const CSheetId gooSheet("goo.sbrick");
+		if (gooSheet != CSheetId::Unknown)
+			_GooModifierIndex = addEffectInDB(gooSheet, false);
+	}
+}
+
+//-----------------------------------------------
+// clearGooModifier
+//-----------------------------------------------
+void CCharacter::clearGooModifier()
+{
+	if (_GooModifierIndex >= 0)
+		removeEffectInDB((uint8)_GooModifierIndex, false);
+	_GooModifierIndex = -1;
+}
 
 //-----------------------------------------------
 // applyDamageOnArmor
@@ -15411,9 +15632,10 @@ bool CCharacter::pickUpRawMaterial( uint32 indexInTempInv, bool * lastMaterial )
 					return false;
 				// Classic+ achievements: the class is read before the item is stacked, which can delete it
 				const bool excellentMaterial = item->getItemClass() >= RM_CLASS_TYPE::Excellent && item->getItemClass() < RM_CLASS_TYPE::NumTRMClassType;
+				const uint32 harvestedQuality = _ForageProgress->quality();
 				if (!addItemToInventory(INVENTORIES::bag, item)) // Autostack the item in the bag
 					return false;
-				CAchievementManager::getInstance().onHarvest(*this, excellentMaterial, _ForageProgress->SupremeNode, _ForageProgress->material());
+				CAchievementManager::getInstance().onHarvest(*this, excellentMaterial, _ForageProgress->SupremeNode, _ForageProgress->material(), harvestedQuality);
 
 				// Send event to the mission : we have harvested some item !
 				const CStaticItem *itemForm = CSheets::getForm( _ForageProgress->material() );
@@ -18406,6 +18628,8 @@ void CCharacter::applyGooDamage( float gooDistance )
 				if( damageRatio > 0.0f )
 				{
 					_LastTickSufferGooDamage = CTickEventHandler::getGameCycle();
+					// Classic+: show the goo in the malus window while it hurts
+					gooHit();
 
 					// Apply damage corresponding to distance from goo if not dead
 					if( _PhysScores._PhysicalScores[ SCORES::hit_points ].Current > 0 )
@@ -18415,7 +18639,11 @@ void CCharacter::applyGooDamage( float gooDistance )
 						if( hpLost > _PhysScores._PhysicalScores[ SCORES::hit_points ].Current )
 						{
 							_PhysScores._PhysicalScores[ SCORES::hit_points ].Current = 0;	
-							
+
+							// Classic+ achievements: the death that follows is the goo's (a god mode character does not die)
+							if (!_GodMode && !_Invulnerable)
+								CAchievementManager::getInstance().onGooKill(*this);
+
 							// send message to player for inform is dead by goo or other
 							if (_CurrentContinent == CONTINENT::FYROS)
 								sendDynamicSystemMessage(_EntityRowId, "KILLED_BY_FIRE");

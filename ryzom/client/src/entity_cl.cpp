@@ -61,6 +61,7 @@
 #include "interface_v3/interface_manager.h"
 #include "nel/gui/group_container.h"
 #include "interface_v3/guild_manager.h"
+#include "sheet_manager.h" // Classic+: SheetMngr for the selection brackets colour
 #include "interface_v3/skill_manager.h"
 #include "user_entity.h"
 #include "interface_v3/people_interraction.h"
@@ -3168,7 +3169,26 @@ void	CEntityCL::updateVisiblePostPos(const NLMISC::TTime &/* currentTimeInMs */,
 			{
 				CRGBA col = CRGBA(0,0,0);
 				uint8 nForce = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:TARGET:FORCE_RATIO")->getValue8();
-				_SelectionFX.setUserParam(0, 0.1f*nForce + 0.1f);
+				float fxParam = 0.1f*nForce + 0.1f;
+				// Classic+: red brackets when a creature/NPC is more than 10 levels above the player
+				// (same levels as the target window: getTargetLevel / getPlayerLevel in lua_ihm_ryzom.cpp).
+				// The colour gradient has 10 keys of 5 stages (45 samples); red is key 6 = sample 30,
+				// t = 0.675 -> floor(0.675 * 45) = 30.
+				if (UserEntity && !isPlayer() && this != UserEntity)
+				{
+					CCharacterSheet *pCS = dynamic_cast<CCharacterSheet*>(SheetMngr.get(sheetId()));
+					if (pCS && pCS->Attackable && properties().attackable())
+					{
+						CSkillManager *pSM = CSkillManager::getInstance();
+						uint32 maxskill = pSM->getBestSkillValue(SKILLS::SC);
+						maxskill = std::max(maxskill, pSM->getBestSkillValue(SKILLS::SF));
+						maxskill = std::max(maxskill, pSM->getBestSkillValue(SKILLS::SH));
+						maxskill = std::max(maxskill, pSM->getBestSkillValue(SKILLS::SM));
+						if (sint32(pCS->Level) - sint32(maxskill) > 10)
+							fxParam = 0.675f;
+					}
+				}
+				_SelectionFX.setUserParam(0, fxParam);
 			}
 		}
 		if (!_MouseOverFX.empty())

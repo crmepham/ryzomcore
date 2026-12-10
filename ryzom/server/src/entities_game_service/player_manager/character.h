@@ -1889,6 +1889,11 @@ public:
 	// stop all links (a broken link last a few more seconds before being deleted)
 	virtual void stopAllLinks(float factorOnSurvivalTime = 1.0f) NL_OVERRIDE;
 
+	// Classic+: the player took goo (toxic cloud) damage: show it in the malus window until a few seconds after the last hit
+	void gooHit();
+	// Classic+: remove the goo entry of the malus window now (death...)
+	void clearGooModifier();
+
 	/**
 	 * apply the effect of the armor/shield on damage. Update the armor items if necessary
 	 * \return the remaining damages
@@ -3139,6 +3144,20 @@ private:
 	 */
 	double addXpToSkillInternal( double XpGain, const std::string& ContSkill, TAddXpToSkillMode addXpMode, std::map<SKILLS::ESkills,CXpProgressInfos> &gainBySkill );
 
+public:
+	/**
+	 * Classic+: dry run of addXpToSkillInternal (AddXpToSkillSingle) for the craft window XP preview. Changes nothing
+	 * (no XP, no catalyser used, no message): gives the total XP the gain would really add (bonuses included) and the XP
+	 * a level of the skill it would go to needs.
+	 * eturn false when the gain would add nothing (skill at its limit, no XP...)
+	 */
+	bool previewXpToSkill( double xpGain, SKILLS::ESkills skill, double &totalGain, double &xpForLevel, SKILLS::ESkills &usedSkill );
+
+	/// Classic+: true (and starts the delay) if the character may ask a craft XP preview now: asks are rate limited
+	bool allowCraftXpPreview();
+
+private:
+
 	/// Initialize the specified pet inventory, if it is valid
 	bool initPetInventory(uint8 index);
 
@@ -3560,6 +3579,14 @@ private:
 	/// disabled modifiers (such as ineffective auras)
 	CModifiersInDB				_ModifiersInDB;
 
+	// Classic+: bonus window entries shown for the links this player maintains (not persistent)
+	std::vector<NLMISC::CSheetId>	_LinkModifierSheets;
+	// Classic+: goo entry of the malus window: slot (-1 = not shown) and tick at which it is removed
+	sint8						_GooModifierIndex;
+	NLMISC::TGameCycle			_GooModifierEndCycle;
+	// Classic+: rewrite the bonus window entries of the links from the links still held
+	void updateLinkModifiersInDB();
+
 	/// nb of auras affecting this player
 	uint8						_NbAuras;
 
@@ -3734,6 +3761,9 @@ private:
 	sint32							_ConsumedItemSlot;
 	/// currently consumed item inventory
 	INVENTORIES::TInventory			_ConsumedItemInventory;
+
+	/// Classic+: when the last craft XP preview was asked (ms), to rate limit the asks
+	NLMISC::TTime					_LastCraftXpPreviewTime;
 
 	/// slot of xp catalyser used
 	uint32							_XpCatalyserSlot;

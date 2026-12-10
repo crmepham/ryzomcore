@@ -21,8 +21,12 @@
 #include "game_share/character_title.h"
 #include "game_share/gender.h"
 #include "interface_v3/interface_manager.h"
+#include "interface_v3/group_in_scene_bubble.h"
 #include "string_manager_client.h"
 #include "user_entity.h"
+#include "fx_manager.h"
+#include "client_cfg.h"
+#include "nel/gui/action_handler.h"
 
 #include "nel/gui/lua_manager.h"
 #include "nel/gui/widget_manager.h"
@@ -175,18 +179,39 @@ namespace CAchievements
 			CInterfaceManager *pIM = CInterfaceManager::getInstance();
 			if (msg.Announce)
 			{
+				// Classic+: the level up effect, and a message in the middle of the screen as for a level up
+				bool fx = false;
 				for (uint i = 0; i < done.size(); ++i)
 				{
-					std::string line = CI18N::get("uiAchAnnounce");
-					strFindReplace(line, "%1", name(done[i].Id));
-					pIM->displaySystemInfo(line, "SYS");
-					const CAchievementMsg::SEntry *e = find(done[i].Id);
-					if (e != NULL && e->Title < CHARACTER_TITLE::NB_CHARACTER_TITLE)
+					const std::string desc = description(done[i].Id);
+					if (find(done[i].Id) != NULL && !desc.empty())
 					{
-						std::string tline = CI18N::get("uiAchTitleAnnounce");
-						strFindReplace(tline, "%1", titleName(e->Title));
-						pIM->displaySystemInfo(tline, "SYS");
+						std::string popup = CI18N::get("uiAchCompletedPopup");
+						strFindReplace(popup, "%1", desc);
+						InSceneBubbleManager.addMessagePopup(popup, CRGBA(214, 170, 40),
+							CWidgetManager::getInstance()->getSystemOption(CWidgetManager::OptionTimeoutMessages).getValSInt32());
+						if (!fx && UserEntity != NULL)
+						{
+							// Classic+: the level-up sparkle without its own sound, and the quest completion jingle
+							NL3D::UParticleSystemInstance achFX = FXMngr.instantFX(ClientCfg.SkillUpFXName);
+							if (!achFX.empty())
+							{
+								achFX.stopSound(); // also applies when the system is created later
+								achFX.setClusterSystem(UserEntity->getClusterSystem());
+								achFX.setPos(UserEntity->pos());
+							}
+							CAHManager::getInstance()->runActionHandler("play_event_music", NULL, "music=Quest End.ogg|loop=0|xfade=0");
+							fx = true;
+						}
 					}
+				}
+				for (uint i = 0; i < done.size(); ++i)
+				{
+					// one line: the achievement by what was done (its description), or its name if it has none
+					const std::string desc = description(done[i].Id);
+					std::string line = CI18N::get("uiAchAnnounce");
+					strFindReplace(line, "%1", desc.empty() ? name(done[i].Id) : desc);
+					pIM->displaySystemInfo(line, "SYS");
 				}
 			}
 			else

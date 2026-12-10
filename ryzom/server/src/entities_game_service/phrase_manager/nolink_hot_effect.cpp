@@ -17,6 +17,7 @@
 
 
 #include "stdpch.h"
+#include "player_manager/achievement_manager.h"
 // net
 #include "nel/net/message.h"
 //
@@ -65,8 +66,13 @@ bool CNoLinkHoTEffect::update(CTimerEvent * event, bool applyEffect)
 		switch(_AffectedScore)
 		{
 		case SCORES::hit_points:
+		{
+			// Classic+ achievements: the hit points really restored (not the ones above the maximum)
+			const sint32 missing = _TargetEntity->maxHp() - _TargetEntity->currentHp();
 			_TargetEntity->changeCurrentHp(heal, _CreatorRowId);
+			CAchievementManager::getInstance().onHealed(CEntityBaseManager::getEntityBasePtr(_CreatorRowId), _TargetEntity, min(heal, missing));
 			break;
+		}
 		default:
 			_TargetEntity->changeScore(_AffectedScore, heal);
 		};

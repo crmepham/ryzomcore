@@ -578,7 +578,7 @@ static void s_updateProfile(
 	if (norm>CBotProfileFightHeal::giveUpDistance)
 	{
 		s_disengage(_Bot, _RangeCalculated, _Engaged, heal);
-		_Bot->forgetAggroFor(target->dataSetRow(), true);
+		_Bot->forgetAggroFor(target->dataSetRow(), true, true); // Classic+: chase abandoned (target too far)
 		return;
 	}
 	
@@ -596,7 +596,7 @@ static void s_updateProfile(
 	// Ignore players that go out of authorized zones
 	if (!heal && !_Bot->isAggroValid(target->dataSetRow()))
 	{
-		_Bot->forgetAggroFor(target->dataSetRow(), true);
+		_Bot->forgetAggroFor(target->dataSetRow(), true, true); // Classic+: chase abandoned (target left the authorized zone)
 		s_disengage(_Bot, _RangeCalculated, _Engaged, heal);
 		_Bot->setTarget(NULL);
 		return;

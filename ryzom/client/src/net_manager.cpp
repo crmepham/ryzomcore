@@ -44,6 +44,7 @@
 // Client.
 #include "nel/gui/group_list.h"
 #include "interface_v3/interface_manager.h"
+#include "interface_v3/action_phrase_faber.h"
 #include "net_manager.h"
 #include "client_cfg.h"
 #include "entities.h"
@@ -3308,6 +3309,20 @@ void impulseAchievementsUpdate(NLMISC::CBitMemStream &impulse)
 
 //-----------------------------------------------
 //-----------------------------------------------
+// impulseFaberXpPreview : Classic+: the XP a successful craft would give, for the craft window
+//-----------------------------------------------
+void impulseFaberXpPreview(NLMISC::CBitMemStream &impulse)
+{
+	uint32 xp100;
+	uint16 perMille, skill;
+	impulse.serial(xp100);
+	impulse.serial(perMille);
+	impulse.serial(skill);
+	if (PermanentlyBanned) return;
+	onFaberXpPreview(xp100, perMille, skill);
+}
+
+//-----------------------------------------------
 void impulseDeathRespawnPoint (NLMISC::CBitMemStream &impulse)
 {
 	CRespawnPointsMsg msg;
@@ -4041,6 +4056,7 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("TELEPORTER:LIST", impulseTeleporterList);
 	GenericMsgHeaderMngr.setCallback("ACHIEVEMENTS:LIST", impulseAchievementsList);
 	GenericMsgHeaderMngr.setCallback("ACHIEVEMENTS:UPDATE", impulseAchievementsUpdate);
+	GenericMsgHeaderMngr.setCallback("FABER:XP_PREVIEW", impulseFaberXpPreview);
 	GenericMsgHeaderMngr.setCallback("DEATH:RESPAWN",		impulseDeathRespawn);
 
 	GenericMsgHeaderMngr.setCallback("DUEL:INVITATION",			impulseDuelInvitation);

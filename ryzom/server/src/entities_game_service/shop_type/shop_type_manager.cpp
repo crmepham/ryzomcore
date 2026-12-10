@@ -716,6 +716,9 @@ void CShopTypeManager::mountItemShopBase( const std::string& type )
 								NLMISC::fromString(_CategoryName[ _LevelStart + level + 1 ].substr(1), l);
 								if( l > MaxLevelNpcItemInStore )
 									continue;
+								// Classic+: NPC jewels stop at their own maximum quality (jewellers resell player jewels of any quality)
+								if( itemForm->Family == ITEMFAMILY::JEWELRY && (sint32)l > MaxLevelNpcJewelInStore )
+									continue;
 
 								IShopUnit * shopUnit = shop->getShopUnit( itemForm->Origin, quality, level, IShopUnit::StaticShop );
 								if( shopUnit == 0 )

@@ -30,7 +30,7 @@
 		<!-- what to do (the description alone, in the font the name had) -->
 		<view type="text" id="desc" posref="TL TL" x="40" y="-5" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" multi_line="true" multi_line_space="0" line_maxw="#maxw" />
 		<!-- the title it gave, shown once it is unlocked, just under the description (one line or two) -->
-		<view type="text" id="title" posparent="desc" posref="BL TL" x="0" y="-3" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
+		<view type="text" id="title" posparent="desc" posref="BL TL" x="0" y="-3" fontsize="9" fontweight="bold" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
 		<!-- right side: unlocked and its date, or the progress and its bar -->
 		<view type="text" id="status" posref="TR TR" x="-8" y="-5" fontsize="10" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
 		<view type="text" id="date" posref="TR TR" x="-8" y="-19" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />

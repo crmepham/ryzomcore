@@ -1394,7 +1394,10 @@ public:
 				cyclic= true;
 
 			// even for extraction, if AvoidCyclic in any bricks, no cyclic!
-			if( pPM->avoidCyclicForPhrase(phraseCom) )
+			// Classic+: except for forage extraction: the server always runs it as the cyclic action (it repeats and
+			// replaces any combat cycle), so the client must too, else the replaced combat cycle stays displayed as
+			// the next action (the cycle counters would not follow the server's)
+			if( !rootBrick->isForageExtraction() && pPM->avoidCyclicForPhrase(phraseCom) )
 				cyclic= false;
 
 			if (UserEntity)

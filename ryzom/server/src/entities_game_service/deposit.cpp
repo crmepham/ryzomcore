@@ -19,6 +19,7 @@
 
 
 #include "stdpch.h"
+#include "player_manager/achievement_manager.h"
 #include "deposit.h"
 #include "player_manager/character.h"
 #include "player_manager/player_manager.h"
@@ -1565,6 +1566,9 @@ float CDeposit::incKamiAnger( float delta, const std::vector<TDataSetRow>& forag
 
 						// tmp nico : stats about projectiles
 						projStatsIncrement();
+
+						// Classic+ achievements: the Kami punished this forager
+						CAchievementManager::getInstance().onKamiAnger( entity );
 
 						// Damage
 						CHarvestSource::hitEntity( RYZOMID::creature, entity, ForageKamiAngerPunishDamage.get(), ForageKamiAngerPunishDamage.get(), false );

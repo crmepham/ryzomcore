@@ -38,6 +38,7 @@
 #include "interface_config.h"
 #include "task_bar_manager.h"
 #include "guild_manager.h"
+#include "action_phrase_faber.h"
 #include "../client_cfg.h"
 #include "encyclopedia_manager.h"
 // Expr
@@ -1636,6 +1637,9 @@ void CInterfaceManager::updateFrameEvents()
 
 		// Update guild handling (check if we have to rebuild)
 		CGuildManager::getInstance()->update();
+
+		// Classic+: craft window XP preview ask held back by the delay between two asks
+		updateFaberXpPreview();
 
 		// Room apartment tabs (confirmation of the switch asked by the user, cache of the apartments)
 		getInventory().updateRoomView();

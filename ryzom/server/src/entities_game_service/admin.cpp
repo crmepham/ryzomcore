@@ -2780,6 +2780,18 @@ NLMISC_COMMAND(achievementRevoke, "Classic+ achievements: take back an achieveme
 	return true;
 }
 
+NLMISC_COMMAND(achievementScholarMissing, "Classic+ achievements: the bricks that a trainer teaches in a tree and the player does not know (the scholars)", "<eid> <SF|SM|SC|SH>")
+{
+	if (args.size () != 2) return false;
+	GET_CHARACTER
+
+	const vector<CSheetId> missing = CAchievementManager::getInstance().scholarMissing(*c, args[1]);
+	for (uint i = 0; i < missing.size(); ++i)
+		log.displayNL("missing %s", missing[i].toString().c_str());
+	log.displayNL("%u brick(s) missing in %s", (uint)missing.size(), args[1].c_str());
+	return true;
+}
+
 NLMISC_COMMAND(achievementCounter, "Classic+ achievements: set a counter of a player (kills, kills_boss, kills_family_<family>, digs, crafts, missions)", "<eid> <counter> <value>")
 {
 	if (args.size () != 3) return false;

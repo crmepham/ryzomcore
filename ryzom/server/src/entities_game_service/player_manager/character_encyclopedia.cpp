@@ -28,6 +28,7 @@
 #include "mission_manager/mission_manager.h"
 #include "player_manager/character_encyclopedia.h"
 #include "player_manager/character.h"
+#include "player_manager/achievement_manager.h"
 #include "phrase_manager/phrase_utilities_functions.h"
 
 //-----------------------------------------------------------------------------
@@ -128,6 +129,10 @@ void CCharacterEncyclopedia::updateTask(uint32 nAlbum, uint32 nThema, uint32 nTa
 	checkIfThemaCompleted(nAlbum, nThema, bSendMsg);
 	checkIfAlbumCompleted(nAlbum);
 
+	// Classic+ achievements: a rite completed
+	if (nTask == 0 && nNewState == 2)
+		CAchievementManager::getInstance().onRiteDone(_Char, nAlbum, nThema + 1);
+
 	if (bSendMsg)
 	{
 		// Create update album message
@@ -182,6 +187,15 @@ void CCharacterEncyclopedia::unlockThema(uint32 nAlbum, uint32 nThema, bool bSen
 		// and send a message to the client
 		CCharacter::sendDynamicSystemMessage(_Char.getEntityRowId(), "EGS_UNLOCK_ENCYCLO");
 	}
+}
+
+//-----------------------------------------------------------------------------
+
+bool CCharacterEncyclopedia::isRiteDone(uint32 nAlbum, uint32 nThema)
+{
+	if (nAlbum >= _EncyCharAlbums.size() || nThema == 0 || nThema > _EncyCharAlbums[nAlbum].Themas.size())
+		return false;
+	return _EncyCharAlbums[nAlbum].Themas[nThema - 1].getTaskState(0) == 2;
 }
 
 //-----------------------------------------------------------------------------

@@ -269,6 +269,8 @@ protected:
 
 			// the link slot of the database names the phrase, and focus items scale the cost by the spell's level
 			hot->setPhraseBookIndex(phrase->phraseBookIndex());
+			// Classic+: the spell's brick is the icon of the link in the bonus/malus windows
+			hot->setEffectSheetId(_ActionBrickSheetId);
 			hot->setSpellPower(phrase->getBrickMaxSabrinaCost());
 
 			if (phrase->breakNewLink())

@@ -883,7 +883,13 @@ void CHarvestSource::extractMaterial( float *reqPosProps, float *absPosProps, fl
 				float dmgRatio = impactOnHP * ForageHPRatioPerSourceLifeImpact.get();
 				sint32 dmg = (sint32)((float)entity->maxHp() * dmgRatio);
 				if ( dmg != 0 )
+				{
+					const bool wasDead = entity->isDead();
 					CHarvestSource::hitEntity( RYZOMID::forageSource, entity, dmg, dmg, true );
+					// Classic+ achievements: killed by its own harvest
+					if ( !wasDead && entity->isDead() )
+						CAchievementManager::getInstance().onForageAnomalyKill( entity, true );
+				}
 			}
 		}
 		if ( (_TargetRTProps[i-D] < CommonRiskThreshold*0.90f) && (_TargetRTProps[i-D] + impact > CommonRiskThreshold) )
@@ -1009,6 +1015,7 @@ void CHarvestSource::spawnToxicCloud()
 	// Spawn the toxic cloud
 	CToxicCloud *tc = new CToxicCloud();
 	tc->init( cloudPos, radius, (sint32)(dmgFactor * ToxicCloudDamage.get()), ToxicCloudUpdateFrequency );
+	tc->setForageForagers( _Foragers ); // Classic+ achievements: the ones this source was foraged by
 
 	CSheetId sheet( toString( "toxic_cloud_%d.fx", iRadius ));
 	if ( tc->spawn( sheet ) )
@@ -1082,7 +1089,13 @@ void CHarvestSource::explode()
 			if ( entity && isAffectedByForageDamage( entity ) )
 			{
 				sint32 dmg = (sint32)(entity->getActualDamageFromExplosionWithArmor( fDmg ));
+				// Classic+ achievements: asked before the hit, a death ends the harvest and takes the entity out of the foragers
+				const bool wasDead = entity->isDead();
+				const bool isForager = find( _Foragers.begin(), _Foragers.end(), entity->getEntityRowId() ) != _Foragers.end();
 				CHarvestSource::hitEntity( RYZOMID::forageSource, entity, dmg, (sint32)(fDmg+dmgAvoided), false, (sint32)dmgAvoided );  // is not blocked by any armor
+				// a player killed by the explosion of the source it was extracting from, a packer killed by any
+				if ( !wasDead && entity->isDead() )
+					CAchievementManager::getInstance().onForageAnomalyKill( entity, isForager );
 
 				if ( wereAllEventsMissed && (entity->getId().getType() == RYZOMID::player) )
 				{
