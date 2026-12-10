@@ -54,6 +54,7 @@
 			<ctrl style="tab_button_new" id="tab3" posparent="tab2" group="content:page3" hardtext="uiAchCat_occupations" onclick_l="lua" params_l="game:achTabChanged(3)" />
 			<ctrl style="tab_button_new" id="tab4" posparent="tab3" group="content:page4" hardtext="uiAchCat_fame" onclick_l="lua" params_l="game:achTabChanged(4)" />
 			<ctrl style="tab_button_new" id="tab5" posparent="tab4" group="content:page5" hardtext="uiAchCat_hunting" onclick_l="lua" params_l="game:achTabChanged(5)" />
+			<ctrl style="tab_button_new" id="tab6" posparent="tab5" group="content:page6" hardtext="uiAchCat_death" onclick_l="lua" params_l="game:achTabChanged(6)" />
 		</group>
 		<view type="bitmap" id="sep" posparent="tabs" posref="BR BL" sizeparent="parent" sizeref="w" w="0" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
 	</group>
@@ -70,6 +71,7 @@
 		<group id="page3" posref="TL TL" x="0" y="0" w="1" h="1" />
 		<group id="page4" posref="TL TL" x="0" y="0" w="1" h="1" />
 		<group id="page5" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page6" posref="TL TL" x="0" y="0" w="1" h="1" />
 		<!-- the selected category: how many are unlocked, and its bar -->
 		<view type="text" id="cat_count" posref="TL TL" x="8" y="-6" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 		<instance template="ach_bar" id="cat" posref="TR TR" x="-8" y="-7" />

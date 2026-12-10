@@ -112,6 +112,8 @@ public:
 	};
 
 	void sortGuildMembers(TSortOrder order = sort_grade);
+	/// Classic+: the region of each online member in the member list of the guild window (from the online list)
+	void updateMemberLocations();
 
 	/// Check if the guild is a proxified guild (not managed on the actual shard)
 	bool isProxy();

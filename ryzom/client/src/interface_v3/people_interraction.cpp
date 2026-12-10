@@ -1319,6 +1319,7 @@ void CPeopleInterraction::initOnlineList(const std::vector<ucstring> &names, con
 {
 	// replaces the list of a previous connection; the AFK players follow (TEAM:ONLINE_AFK)
 	AfkPlayers.clear();
+	OnlineRegions.clear();
 	for (uint i = 0; i < FriendList.getNumPeople(); ++i)
 		FriendList.setNamePrefix(i, std::string());
 	OnlineList.removeAllPeoples();
@@ -1327,6 +1328,8 @@ void CPeopleInterraction::initOnlineList(const std::vector<ucstring> &names, con
 		string name = CEntityCL::removeShardFromName(names[i].toUtf8());
 		if (name.empty() || OnlineList.getIndexFromName(name) != -1)
 			continue;
+		if (i < regions.size())
+			OnlineRegions[toLowerAscii(name)] = regions[i];
 		sint index = OnlineList.addPeople(name);
 		if (index != -1)
 		{
@@ -1336,6 +1339,14 @@ void CPeopleInterraction::initOnlineList(const std::vector<ucstring> &names, con
 		}
 	}
 	OnlineList.sortEx(CPeopleList::sort_name);
+	CGuildManager::getInstance()->updateMemberLocations();
+}
+
+//=================================================================================================================
+std::string CPeopleInterraction::getOnlinePlayerRegion(const std::string &nameIn) const
+{
+	std::map<std::string, std::string>::const_iterator it = OnlineRegions.find(toLowerAscii(CEntityCL::removeShardFromName(nameIn)));
+	return it == OnlineRegions.end() ? std::string() : onlineRegionText(it->second);
 }
 
 //=================================================================================================================
@@ -1344,6 +1355,8 @@ void CPeopleInterraction::addOnlinePlayer(const std::string &nameIn, const std::
 	string name = CEntityCL::removeShardFromName(nameIn);
 	if (name.empty())
 		return;
+	OnlineRegions[toLowerAscii(name)] = region;
+	CGuildManager::getInstance()->updateMemberLocations();
 	sint index = OnlineList.getIndexFromName(name);
 	if (index != -1)
 	{
@@ -1366,6 +1379,8 @@ void CPeopleInterraction::addOnlinePlayer(const std::string &nameIn, const std::
 void CPeopleInterraction::removeOnlinePlayer(const std::string &nameIn)
 {
 	const string name = CEntityCL::removeShardFromName(nameIn);
+	OnlineRegions.erase(toLowerAscii(name));
+	CGuildManager::getInstance()->updateMemberLocations();
 	sint index = OnlineList.getIndexFromName(name);
 	if (index != -1)
 		OnlineList.removePeople(index);

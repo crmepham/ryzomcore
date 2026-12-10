@@ -146,6 +146,23 @@ static inline bool lt_member_online(const SGuildMember &m1, const SGuildMember &
 
 
 // ***************************************************************************
+void CGuildManager::updateMemberLocations()
+{
+	// the rows m<i> of the member list follow _GuildMembers (rebuilt in this order by guild_sheet_open)
+	CWidgetManager *wm = CWidgetManager::getInstance();
+	for (uint i = 0; i < _GuildMembers.size(); ++i)
+	{
+		CInterfaceGroup *line = dynamic_cast<CInterfaceGroup*>(wm->getElementFromId(std::string(LIST_GUILD_MEMBERS ":m") + toString(i)));
+		if (line == nullptr)
+			continue;
+		CViewText *location = dynamic_cast<CViewText*>(line->getView("location"));
+		if (location == nullptr)
+			continue;
+		location->setText(_GuildMembers[i].Online == ccs_offline ? std::string() : PeopleInterraction.getOnlinePlayerRegion(_GuildMembers[i].Name));
+	}
+}
+
+//-----------------------------------------------
 void CGuildManager::sortGuildMembers(TSortOrder order)
 {
 	if (_GuildMembers.size() < 2) return;
@@ -898,6 +915,8 @@ class CAHGuildSheetOpen : public IActionHandler
 				pLine->setParent (pParent);
 				pParent->addChild (pLine);
 			}
+			// Classic+: where the online members are
+			pGM->updateMemberLocations();
 		}
 	}
 };

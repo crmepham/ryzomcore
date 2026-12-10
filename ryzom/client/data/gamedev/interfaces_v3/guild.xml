@@ -41,11 +41,13 @@
   <action id="bear" name="uimGuildBearer" handler="guild_member_chg_to_bearer" />
 -->
 <template name="member_template" keep="true" posparent="parent" posref="TL TL" h="16" id="">
-	<group id="#id" w="294" h="#h" posparent="#posparent" posref="#posref"
+	<group id="#id" w="434" h="#h" posparent="#posparent" posref="#posref"
 		group_onclick_l="proc" group_params_l="guild_tell_member_proc"
 		group_onclick_r="active_menu" group_params_r="menu=ui:interface:menu_member">
 		<view type="text" id="name" x="4" y="0" fontsize="12" shadow="true" case_mode="%case_normal" />
 		<view type="text" id="grade" x="158" y="0" fontsize="10" shadow="true" />
+		<!-- Classic+: the region of an online member (from the online list) -->
+		<view type="text" id="location" x="240" y="0" fontsize="10" shadow="true" color="200 200 200 255" global_color="false" />
 
 		<view type="bitmap" id="online" x="-10" y="0" posref="MR MR" texture="w_online.tga" global_color="false" />
 		<ctrl type="tooltip" id="tt_online" posparent="online" posref="MR MR" x="0" y="0" sizeref="wh" w="0" h="0" tooltip="uittFriendsOnline" tooltip_parent="win" />
@@ -58,7 +60,7 @@
 <!-- **************** -->
 
 <group type="container" id="guild" title="uiGuildTitle"
-	w="330" h="350" pop_max_h="700"
+	w="470" h="350" pop_max_h="700"
 	resizer="false" global_color="false" header_color="UI:SAVE:WIN:COLORS:MEM"
 	openable="false" opened="true" movable="true" active="false" savable="false"
 	on_active="proc" on_active_params="guild_proc_active"
@@ -72,7 +74,7 @@
 		group_params_r="menu=ui:interface:base_menu_with_color">
 		
 		<group type="tab" id="guild_select" child_resize_w="true" h="24" posref="TL TL" x="0" y="-24">
-			<ctrl style="tab_button_new" id="tab0" x="0" posref="TL TL" group="content:tab_guild" hardtext="uiGuildTabGuild" onclick_r="" params_r="" onclick_l="set" params_l="target='ui:interface:guild:w'|value=330" />
+			<ctrl style="tab_button_new" id="tab0" x="0" posref="TL TL" group="content:tab_guild" hardtext="uiGuildTabGuild" onclick_r="" params_r="" onclick_l="set" params_l="target='ui:interface:guild:w'|value=470" />
 			<ctrl style="tab_button_new" id="tab1" posparent="tab0" group="content:tab_outpost" hardtext="uiGuildTabOutpost" onclick_r="" params_r="" onclick_l="set" params_l="target='ui:interface:guild:w'|value=450" />
 		</group>
 
@@ -122,9 +124,10 @@
 			<group id="list_member" posparent="money" posref="BL TL" x="0" y="-8" sizeparent="parent" sizeref="w" w="-8" h="208">
 				<view type="text" id="title" posref="TL TL" x="0" y="-5" fontsize="12" shadow="true" global_color="false" hardtext="uiGuildMembers" />
 				<view type="text" id="rank" posref="TL TL" x="170" y="-8" fontsize="10" shadow="true" global_color="false" hardtext="uiGuildMemberRank" />
+				<view type="text" id="location" posref="TL TL" x="252" y="-8" fontsize="10" shadow="true" global_color="false" hardtext="uiGuildMemberLocation" />
 				<view type="text" id="online" posref="TR TR" x="-10" y="-8" fontsize="10" shadow="true" global_color="false" hardtext="uiGuildMemberOnline" />
 
-				<group type="list" id="guild_members" posref="TL TL" x="12" y="-24" sizeref="h" h="-30" w="310" over="true" child_resize_hmargin="2"></group>
+				<group type="list" id="guild_members" posref="TL TL" x="12" y="-24" sizeref="h" h="-30" w="450" over="true" child_resize_hmargin="2"></group>
 
 				<ctrl style="skin_scroll" id="scroll_bar_guild" posref="TL TL" x="0" y="-24" target="guild_members" target_stepy="16" />
 
