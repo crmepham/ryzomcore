@@ -1603,6 +1603,10 @@ static float roundWeatherValue(float weatherValue)
 	return weatherValue;
 }
 
+// Classic+: repeating emotes (action_handler_game.cpp)
+void setRepeatEmoteMenuLine(NLGUI::CViewTextMenu *line);
+void updateRepeatEmote();
+
 // ------------------------------------------------------------------------------------------------
 void CInterfaceManager::updateFrameEvents()
 {
@@ -1637,6 +1641,9 @@ void CInterfaceManager::updateFrameEvents()
 
 		// Update guild handling (check if we have to rebuild)
 		CGuildManager::getInstance()->update();
+
+		// Classic+: replay the repeated emote
+		updateRepeatEmote();
 
 		// Classic+: craft window XP preview ask held back by the delay between two asks
 		updateFaberXpPreview();
@@ -3550,6 +3557,12 @@ void CInterfaceManager::fillEmoteMenu(CGroupSubMenu *pRoot, bool chatMenu, std::
 					// Create a line
 					CViewTextMenu *pLine = pMenu->addLine (sTranslatedName + " (/" + sCommandName + ")", "emote",
 						"nb="+toString(nEmoteNb)+"|behav="+toString(nBehav), sTmp, "", "", pLines != nullptr);
+					// Classic+: emotes without an animation (only a chat line) are dimmed (the menu redraws lines in OldColor)
+					if (pLine != nullptr && nBehav == 255)
+					{
+						pLine->OldColor = pLine->OldColorGrayed;
+						pLine->setColor(pLine->OldColor);
+					}
 					// (not the chat menu's quick emotes at its root: they are replaced below)
 					if (pLines != nullptr && !(chatMenu && pMenu == pRoot))
 					{
@@ -3635,6 +3648,15 @@ void CInterfaceManager::fillEmoteMenu(CGroupSubMenu *pRoot, bool chatMenu, std::
 		pFirstMenu->addSeparatorAtIndex (base + 0, "Positive");
 		pFirstMenu->addSeparatorAtIndex (base + 4, "Neutral");
 		pFirstMenu->addSeparatorAtIndex (base + 8, "Negative");
+	}
+
+	// Classic+: the "Repeat emotes" toggle at the top of the chat emote menu
+	// (the chat menu keeps its lines when the emotes are rebuilt: add the toggle once, the line pointer stays valid)
+	if (chatMenu && pRoot->getLineFromId("repeat_emotes") < 0)
+	{
+		CViewTextMenu *pRepeat = pRoot->addLineAtIndex(0, CI18N::get("uiRepeatEmotes"), "repeat_emotes", "", "repeat_emotes", "", "", true, false);
+		pRoot->addSeparatorAtIndex(1);
+		setRepeatEmoteMenuLine(pRepeat);
 	}
 
 }

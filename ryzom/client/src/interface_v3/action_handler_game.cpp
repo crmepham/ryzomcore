@@ -96,6 +96,11 @@
 #include "nel/gui/ctrl_button.h"
 #include "nel/gui/ctrl_scroll.h"
 #include "../global.h"
+#include "../animation_set.h"
+#include "../animation_state.h"
+#include "../animation_misc.h"
+#include "../entity_animation_manager.h"
+#include "../user_entity.h"
 
 #include "nel/sound/u_audio_mixer.h"
 
@@ -5005,6 +5010,162 @@ static bool isDead()
 }
 
 // ***************************************************************************
+// Classic+: repeating emotes.
+// When the option is on, an animated emote that was played from the client is replayed (animation only, as a
+// custom emote with the text "none") every <animation length + a pause> until the player does something else.
+// Driven by CInterfaceManager::updateFrameEvents() through updateRepeatEmote().
+// ***************************************************************************
+static bool RepeatEmotesOption = false;		// the "Repeat emotes" toggle (kept for the session)
+static bool RepeatEmoteActive = false;		// an emote is being repeated
+static bool RepeatEmoteResending = false;	// true while the repeater itself sends (the handler must not restart it)
+static uint8 RepeatEmoteBehav = 255;
+static NLMISC::TTime RepeatEmoteNextTime = 0;
+static NLMISC::TTime RepeatEmoteInterval = 0;
+static CVectorD RepeatEmoteStartPos;
+static const CCharacterCL *RepeatEmoteEntity = nullptr;
+static bool RepeatEmoteSeenBehav = false;	// the emote behaviour came back from the server
+static NLMISC::CRefPtr<CViewTextMenu> RepeatEmoteMenuLine;
+
+static const double RepeatEmoteMoveEpsilon = 0.25;	// metres
+static const double RepeatEmotePause = -0.25;		// seconds added to the animation length: sent a little early, so the round trip to the server leaves no gap
+static const double RepeatEmoteMinInterval = 1.0;	// seconds
+static const double RepeatEmoteDefaultInterval = 5.0;	// seconds, when the animation length is unknown
+
+// Length (s) of the longest animation of the emote for the user's character, 0 if not found
+static double getUserEmoteAnimLength(uint8 behaviour)
+{
+	if (UserEntity == nullptr || EAM == nullptr)
+		return 0.0;
+	TAnimStateId emot;
+	if (!EAM->getEmot(behaviour, emot))
+		return 0.0;
+	const std::vector<const CAnimationSet *> &sets = UserEntity->currentAnimSet();
+	if (sets.size() <= (size_t) MOVE || sets[MOVE] == nullptr)
+		return 0.0;
+	const CAnimationState *state = sets[MOVE]->getAnimationState(emot);
+	NL3D::UAnimationSet *uas = EAM->getAnimationSet();
+	if (state == nullptr || uas == nullptr)
+		return 0.0;
+	double best = 0.0;
+	for (uint i = 0; i < state->getNumAnimation(); ++i)
+	{
+		const CAnimation *anim = state->getAnimation((CAnimation::TAnimId) i);
+		if (anim != nullptr && anim->id() != CAnimation::UnknownAnim)
+			best = std::max(best, CAnimationMisc::getAnimationLength(uas, anim->id()));
+	}
+	return best;
+}
+
+static void refreshRepeatEmoteMenuLine()
+{
+	if (RepeatEmoteMenuLine != nullptr)
+		RepeatEmoteMenuLine->setChecked(RepeatEmotesOption);
+}
+
+// Stop repeating (the option stays as it is)
+void stopRepeatEmote()
+{
+	RepeatEmoteActive = false;
+}
+
+// Start repeating the emote that has just been played
+static void startRepeatEmote(uint8 behaviour)
+{
+	RepeatEmoteActive = false;
+	if (!RepeatEmotesOption || behaviour == 255 || UserEntity == nullptr || UserEntity->mode() != MBEHAV::NORMAL)
+		return;
+	double length = getUserEmoteAnimLength(behaviour);
+	double interval = RepeatEmoteDefaultInterval;
+	if (length > 0.0)
+		interval = std::max(RepeatEmoteMinInterval, length + RepeatEmotePause);
+	RepeatEmoteBehav = behaviour;
+	RepeatEmoteInterval = (NLMISC::TTime) (interval * 1000.0);
+	RepeatEmoteNextTime = NLMISC::CTime::getLocalTime() + RepeatEmoteInterval;
+	RepeatEmoteStartPos = UserEntity->pos();
+	RepeatEmoteEntity = UserEntity;
+	RepeatEmoteSeenBehav = false;
+	RepeatEmoteActive = true;
+}
+
+// Chat menu line / /repeat command
+void toggleRepeatEmotes()
+{
+	RepeatEmotesOption = !RepeatEmotesOption;
+	if (!RepeatEmotesOption)
+		stopRepeatEmote();
+	refreshRepeatEmoteMenuLine();
+	string msg = CI18N::get(RepeatEmotesOption ? "uiRepeatEmotesOn" : "uiRepeatEmotesOff");
+	CInterfaceManager::getInstance()->displaySystemInfo(msg, getStringCategory(msg, msg));
+}
+
+// The check line of the chat emote menu (kept in sync with the option)
+void setRepeatEmoteMenuLine(CViewTextMenu *line)
+{
+	RepeatEmoteMenuLine = line;
+	refreshRepeatEmoteMenuLine();
+}
+
+// Called every frame
+void updateRepeatEmote()
+{
+	if (!RepeatEmoteActive)
+		return;
+
+	// disconnected / another character, left the normal mode (combat, sit, mount, swim, death, rest...)
+	if (UserEntity == nullptr || UserEntity != RepeatEmoteEntity || UserEntity->mode() != MBEHAV::NORMAL)
+	{
+		stopRepeatEmote();
+		return;
+	}
+
+	// moved (move keys or position change, which also covers teleports and continent changes)
+	if (UserControls.isMoving() || (UserEntity->pos() - RepeatEmoteStartPos).norm() > RepeatEmoteMoveEpsilon)
+	{
+		stopRepeatEmote();
+		return;
+	}
+
+	// started an action (cast, craft, forage, attack...): the behaviour is neither idle nor the emote
+	const MBEHAV::EBehaviour behav = UserEntity->behaviour();
+	// (only once this emote came back: until then the behaviour can still be an earlier emote, which walking does not reset)
+	const MBEHAV::EBehaviour repeatedBehav = (MBEHAV::EBehaviour) (MBEHAV::EMOTE_BEGIN + RepeatEmoteBehav);
+	if (behav == repeatedBehav)
+		RepeatEmoteSeenBehav = true;
+	if (RepeatEmoteSeenBehav && behav != MBEHAV::IDLE && behav != repeatedBehav)
+	{
+		stopRepeatEmote();
+		return;
+	}
+
+	if (NLMISC::CTime::getLocalTime() < RepeatEmoteNextTime)
+		return;
+
+	// replay the animation only
+	RepeatEmoteNextTime = NLMISC::CTime::getLocalTime() + RepeatEmoteInterval;
+	RepeatEmoteResending = true;
+	CAHManager::getInstance()->runActionHandler("emote", nullptr, "nb=0|behav=" + toString((uint) RepeatEmoteBehav) + "|custom_phrase=none");
+	RepeatEmoteResending = false;
+}
+
+// "/repeat": toggle the repeating of emotes
+NLMISC_COMMAND(repeat, "Toggle the automatic repeat of animated emotes", "")
+{
+	toggleRepeatEmotes();
+	return true;
+}
+
+// Toggle line of the chat emote menu
+class CHandlerRepeatEmotes : public IActionHandler
+{
+public:
+	void execute (CCtrlBase * /* pCaller */, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		toggleRepeatEmotes();
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerRepeatEmotes, "repeat_emotes");
+
+// ***************************************************************************
 
 class CHandlerEmote : public IActionHandler
 {
@@ -5045,6 +5206,11 @@ public:
 		{
 			return;
 		}
+
+		// Classic+: an emote played by the player replaces the repeated one (the repeater's own resend does not)
+		const bool playedByUser = !RepeatEmoteResending;
+		if (playedByUser)
+			stopRepeatEmote();
 
 		if( sCustomPhrase.empty() )
 		{
@@ -5097,6 +5263,10 @@ public:
 			else
 				nlwarning("command 'emote': unknown message named '%s'.", msgName);
 		}
+
+		// Classic+: repeat the animation of an animated emote
+		if (playedByUser && behavToSend != MBEHAV::IDLE)
+			startRepeatEmote(behaviour);
 	}
 };
 REGISTER_ACTION_HANDLER( CHandlerEmote, "emote");
