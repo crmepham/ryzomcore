@@ -90,6 +90,7 @@ void CMissionSolo::clearJournalEntry( CCharacter & user, uint8 clientIndex )
 	{
 		missionItem.getGOALS().getArray(i).setTEXT(user._PropertyDatabase, 0);
 	}
+	CMissionBaseBehaviour::clearJournalExtras(user, clientIndex);
 }
 
 

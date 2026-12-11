@@ -186,6 +186,8 @@ private:
 	void compose(double timeSeconds);
 	std::vector<float> Mask;		// explored mask with ragged edge (0 cloud .. 1 map visible), MapWidth * MapHeight
 	std::vector<float> Glow;		// warm rim strength, same layout
+	std::vector<uint8> Land;		// 1 where the texel is in a landscape zone of the game (empty: no mask); the void outside stays fogged
+	void buildLandMask();
 	float CloudDark[3], CloudLight[3], CloudRim[3];	// the cloud colours of this continent (set by load)
 	NLMISC::TTime LastComposeTime;
 

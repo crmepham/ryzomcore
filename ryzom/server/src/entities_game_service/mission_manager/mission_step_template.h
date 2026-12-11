@@ -88,6 +88,25 @@ public:
 	virtual uint32	sendStepText(CCharacter * user,const std::vector<uint32>& stepStates,const NLMISC::CEntityId & giver);
 	///\return the alias of the NPC/bot involved in the step, or CAIAliasTranslator::Invalid if there is none (or if specified as "giver", in which case invalidIsGiver is set to true)
 	virtual TAIAlias getInvolvedBot(bool& invalidIsGiver) const { invalidIsGiver=false; return CAIAliasTranslator::Invalid; }
+	/// Classic+: an item the step needs, with its progress, to show it in the mission journal
+	struct CNeededItem
+	{
+		NLMISC::CSheetId	Sheet;
+		uint32				Quantity;	// total needed
+		uint32				Done;		// already done
+		uint16				Quality;	// minimum quality (0 = any)
+	};
+	/// Classic+: append the items the step needs (all its sub steps, also the ones already done), to show them in the mission journal
+	virtual void getNeededItems(const std::vector<uint32>& subStepStates, std::vector<CNeededItem>& items) const {}
+	/// Classic+: progress of the step for the mission journal (sum over the sub steps, quantity done / quantity total).
+	/// Return false if the step has no counter.
+	virtual bool getProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total) { return false; }
+	/// Classic+: add the rewards given by the actions of the step (recv_money, recv_fame, recv_item, ...) to the info
+	void addRewardsTo(CMissionRewardInfo& info) const;
+	/// Classic+: true if one action of the step changes the flow of the mission (jump, end, fail...)
+	bool hasFlowChangeAction() const;
+	/// Classic+: one of the actions of the step jumps to another step
+	bool hasJumpAction() const;
 	/// check if the current player gift is ok for the active step it is given to
 	virtual bool checkPlayerGift(CMission *instance, const EGSPD::CActiveStepPD &step, CCharacter *user);
 	/// callback called when the step is activated by a player (mission beginning or later when character comes back to game). stepIndex starts at 0 here.
@@ -140,6 +159,8 @@ public:
 	virtual bool checkTextConsistency()	{ return true;}
 		
 protected:
+	/// Classic+: progress of a step whose sub step states are quantities left (done = initial quantities - states)
+	bool getCountProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total);
 	///\fill the text parameters. Callled by sendStepText
 	virtual void getTextParams( uint & nbSubSteps, const std::string* & textPtr,TVectorParamCheck& retParams, const std::vector<uint32>& subStepStates) = 0;
 	/// allocate a new step
@@ -270,11 +291,20 @@ public:
 	/// Return the properties of the requested items
 	const std::vector< CSubStep >&	getRequestedItems() const { return _SubSteps; }
 
+	void getNeededItems(const std::vector<uint32>& subStepStates, std::vector<CNeededItem>& items) const NL_OVERRIDE;
+	// Classic+: one counter for several different items (0/8 for 4 + 4) reads as nonsense; the journal shows
+	// each item's own count next to its icon, so a goal with several items has no counter of its own
+	bool getProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total) NL_OVERRIDE { return _SubSteps.size() == 1 && getCountProgress(subStepStates, done, total); }
+
 protected:
 
 	virtual bool	buildStep( uint32 line, const std::vector< std::string > & script, CMissionGlobalParsingData & globalData, CMissionSpecificParsingData & missionData ) NL_OVERRIDE;
 	void			getInitState( std::vector<uint32>& ret ) NL_OVERRIDE;
 	void			getTextParams(uint & nbSubSteps, TVectorParamCheck& retParams, const std::vector<uint32>& subStepStates);
+
+	/// Classic+: for the steps that count loots (loot_mp, loot_item, forage): queue the event(s) that count the matching
+	/// items the main entity already carries in its bag, so the step starts at what the player already has
+	void			queueBagItems(CMission* inst, uint32 stepIndex, std::list< CMissionEvent * > & eventList, CMissionEvent::TMissionEventType type);
 
 	std::vector< CSubStep > _SubSteps;
 };
@@ -285,6 +315,7 @@ protected:
  */
 class CMissionStepLootRm : public IMissionStepItem
 {
+	void					onActivation(CMission* inst,uint32 stepIndex, std::list< CMissionEvent * > & eventList) NL_OVERRIDE { queueBagItems(inst, stepIndex, eventList, CMissionEvent::LootRm); }
 	uint					processEvent( const TDataSetRow & userRow, const CMissionEvent & event,uint subStepIndex,const TDataSetRow & giverRow ) NL_OVERRIDE;
 	virtual void			getTextParams( uint & nbSubSteps, const std::string* & textPtr,TVectorParamCheck& retParams, const std::vector<uint32>& subStepStates) NL_OVERRIDE;
 

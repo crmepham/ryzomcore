@@ -227,6 +227,9 @@
     <style style="dynchat_desc" type="text" fontsize="12" justification="dont_clip_word" color="0 0 0 255" global_color="false" multi_line="true" multi_line_space="0" line_maxw="320" multi_line_maxw_only="true" />
     <style style="dynchat_option" type="text_id" dynamic_string="true" format_taged="true" fontsize="10" justification="dont_clip_word" color="0 0 64 255" underlined="true" global_color="false" multi_line="true" multi_line_space="0" line_maxw="320" multi_line_maxw_only="true" />
     <style style="dynchat_option_but" type="button_link" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" onclick_l="dynchat_click_option" />
+    <!-- item help "Used in": a mission the player could take that needs the item, with a link to its giver (text view under a transparent button_link) -->
+    <style style="item_used_in_link" type="text" fontsize="10" justification="dont_clip_word" color="140 200 255 255" underlined="true" global_color="false" multi_line="true" multi_line_space="0" line_maxw="212" multi_line_maxw_only="true" active="false" />
+    <style style="item_used_in_link_but" type="button_link" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" onclick_l="item_used_in_click" tooltip="uittItemUsedIn" active="false" />
     <template name="dyn_3dbulle_L" id="" keep="true">
         <group id="#id" type="in_scene_bubble" header_active="false" options="no_bordure" openable="false" savable="false" resizer="true" movable="false" right_button="false" opened="true" child_resize_w="true" w="0" max_w="512" min_w="48" child_resize_h="true" in_scene_offset_x="-95" win_priority="%win_priority_world_space" posref="BL BR" use_cursor="true">
             <group id="header_opened" x="0" y="0" child_resize_w="true" w="0" child_resize_h="true" h="0" max_w="512" min_w="48" max_h="512" min_h="48" posref="TL TL">
@@ -1243,6 +1246,7 @@
                         <view type="bitmap" id="ico" texture="W_user_info.tga" posref="ML ML" x="0" y="0" global_color="false" />
                         -->
                 <!-- The "PUNAISE" button -->
+                <view type="bitmap" id="title_mission_icon" posref="ML ML" x="3" y="1" w="14" h="14" scale="true" texture="radar_mission_16.tga" global_color="false" active="false" />
                 <ctrl type="button" button_type="toggle_button" id="keep" posref="MR MR" x="-16" y="0" tx_normal="pin_off.tga" tx_pushed="pin_on.tga" tx_over="W_button_16_over.tga" global_color_normal="false" global_color_pushed="false" global_color_over="false" tooltip="uittKeepInfo" onclick_l="help_keep" params_l="#index" />
                 <!--
                         <ctrl style="text_button_16" button_type="toggle_button" id="keep" posref="MR MR" x="-16" y="1" wmargin="8" hardtext="uiKeepInfoButton" tooltip="uittKeepInfo" onclick_l="help_keep" params_l="#index" />
@@ -1298,6 +1302,20 @@
                         </group>
 
                     </group>
+                    <!-- item help only: opens the first active mission that needs the item, under the text (shown by the help code) -->
+                    <ctrl style="text_button_16" button_type="push_button" id="open_mission" posparent="text_list" posref="BR TR" x="-8" y="-6" active="false" hardtext="uiOpenMissionInJournal" onclick_l="open_mission_in_journal" params_l="" />
+                    <!-- item help only: the missions the player could take that need the item, links to their giver (shown by the help code, under the text and the open mission button) -->
+                    <view type="text" id="used_in_header" posparent="text_list" posref="BL TL" x="4" y="-6" fontsize="10" hardtext="uiItemUsedInHeader" multi_line="true" multi_line_space="0" line_maxw="212" multi_line_maxw_only="true" active="false" />
+                    <view style="item_used_in_link" id="used_in_1" posparent="used_in_header" posref="BL TL" x="8" y="-2" />
+                    <ctrl style="item_used_in_link_but" id="used_in_but_1" posparent="used_in_1" params_l="" />
+                    <view style="item_used_in_link" id="used_in_2" posparent="used_in_1" posref="BL TL" x="0" y="-3" />
+                    <ctrl style="item_used_in_link_but" id="used_in_but_2" posparent="used_in_2" params_l="" />
+                    <view style="item_used_in_link" id="used_in_3" posparent="used_in_2" posref="BL TL" x="0" y="-3" />
+                    <ctrl style="item_used_in_link_but" id="used_in_but_3" posparent="used_in_3" params_l="" />
+                    <view style="item_used_in_link" id="used_in_4" posparent="used_in_3" posref="BL TL" x="0" y="-3" />
+                    <ctrl style="item_used_in_link_but" id="used_in_but_4" posparent="used_in_4" params_l="" />
+                    <view style="item_used_in_link" id="used_in_5" posparent="used_in_4" posref="BL TL" x="0" y="-3" />
+                    <ctrl style="item_used_in_link_but" id="used_in_but_5" posparent="used_in_5" params_l="" />
                     <ctrl style="skin_scroll" id="sv" posref="TL TL" x="4" y="-4" target_stepy="14" target="text_list" />
                 </group>
                 <!-- the scroll text id (use for missions) -->

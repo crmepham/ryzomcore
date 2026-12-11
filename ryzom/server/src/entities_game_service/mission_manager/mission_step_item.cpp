@@ -26,6 +26,8 @@
 #include "egs_mirror.h"
 #include "primitives_parser.h"
 #include "egs_sheets/egs_sheets.h"
+#include "player_manager/character.h"
+#include "game_item_manager/game_item.h"
 
 
 using namespace std;
@@ -111,6 +113,21 @@ void IMissionStepItem::getInitState( std::vector<uint32>& ret )
 	}
 }
 	
+void IMissionStepItem::getNeededItems(const std::vector<uint32>& subStepStates, std::vector<CNeededItem>& items) const
+{
+	for ( uint i = 0; i < _SubSteps.size() && i < subStepStates.size(); i++ )
+	{
+		if ( _SubSteps[i].Sheet == CSheetId::Unknown )
+			continue;
+		CNeededItem item;
+		item.Sheet = _SubSteps[i].Sheet;
+		item.Quantity = _SubSteps[i].Quantity;
+		item.Done = subStepStates[i] < item.Quantity ? item.Quantity - subStepStates[i] : 0;
+		item.Quality = _SubSteps[i].Quality;
+		items.push_back( item );
+	}
+}
+
 inline void IMissionStepItem::getTextParams(uint & nbSubSteps, TVectorParamCheck& retParams, const std::vector<uint32>& subStepStates)
 {
 	nlassert( _SubSteps.size() == subStepStates.size() );
@@ -138,9 +155,68 @@ inline void IMissionStepItem::getTextParams(uint & nbSubSteps, TVectorParamCheck
 }
 	
 
+// Classic+: a loot_mp / loot_item / forage step only counts the loot events, so a player who already carries the
+// items would be stuck at 0. When the step is activated (mission taken, previous step done, login), the items of
+// the main entity's bag (sheet equal, quality high enough) count as done: the remaining count of each sub step goes
+// down to (quantity needed - items in the bag), never up, so a login with some progress already made does not count
+// the same items again. The count goes through events, so the normal completion path runs (next step, journal,
+// give_item). Items are not consumed. A team or guild mission only counts the bag of its main entity.
+void IMissionStepItem::queueBagItems(CMission* inst, uint32 stepIndex, std::list< CMissionEvent * > & eventList, CMissionEvent::TMissionEventType type)
+{
+	if ( !inst )
+		return;
+	CCharacter * user = inst->getMainEntity();
+	if ( !user )
+		return;
+	CInventoryPtr bag = user->getInventory( INVENTORIES::bag );
+	if ( bag == NULL )
+		return;
+	const EGSPD::CActiveStepPD * step = inst->getSteps( stepIndex + 1 );
+	if ( !step )
+		return;
+
+	uint subIdx = 0;
+	for ( std::map<uint32, EGSPD::CActiveStepStatePD>::const_iterator it = step->getStates().begin(); it != step->getStates().end() && subIdx < _SubSteps.size(); ++it, ++subIdx )
+	{
+		const CSubStep & sub = _SubSteps[subIdx];
+		const uint32 state = (*it).second.getState();
+		if ( state == 0 || sub.Sheet == CSheetId::Unknown )
+			continue;
+
+		uint32 inBag = 0;
+		for ( uint32 j = 0; j < bag->getSlotCount(); j++ )
+		{
+			CGameItemPtr item = bag->getItem( j );
+			if ( item != NULL && item->getSheetId() == sub.Sheet && item->quality() >= sub.Quality )
+				inBag += item->getStackSize();
+		}
+
+		const uint32 wanted = sub.Quantity > inBag ? sub.Quantity - inBag : 0;
+		if ( state <= wanted )
+			continue;
+		const uint32 count = state - wanted;
+		switch ( type )
+		{
+		case CMissionEvent::LootRm:
+			eventList.push_back( new CMissionEventLootRm( sub.Sheet, count, sub.Quality ) );
+			break;
+		case CMissionEvent::LootItem:
+			eventList.push_back( new CMissionEventLootItem( sub.Sheet, count, sub.Quality ) );
+			break;
+		case CMissionEvent::Forage:
+			eventList.push_back( new CMissionEventForage( sub.Sheet, count, sub.Quality ) );
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+
 // ----------------------------------------------------------------------------
 class CMissionStepForage : public IMissionStepItem
 {
+	void onActivation(CMission* inst,uint32 stepIndex, std::list< CMissionEvent * > & eventList) NL_OVERRIDE { queueBagItems(inst, stepIndex, eventList, CMissionEvent::Forage); }
 
 	uint processEvent( const TDataSetRow & userRow, const CMissionEvent & event,uint subStepIndex,const TDataSetRow & giverRow ) NL_OVERRIDE
 	{
@@ -171,6 +247,7 @@ MISSION_REGISTER_STEP(CMissionStepForage,"forage")
 // ----------------------------------------------------------------------------
 class CMissionStepLootItem : public IMissionStepItem
 {
+	void onActivation(CMission* inst,uint32 stepIndex, std::list< CMissionEvent * > & eventList) NL_OVERRIDE { queueBagItems(inst, stepIndex, eventList, CMissionEvent::LootItem); }
 	uint processEvent( const TDataSetRow & userRow, const CMissionEvent & event,uint subStepIndex,const TDataSetRow & giverRow ) NL_OVERRIDE
 	{
 		if ( event.Type == CMissionEvent::LootItem )

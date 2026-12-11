@@ -3161,6 +3161,28 @@ NLMISC_COMMAND(displayForageRM,"Display forageable raw materials near by or at t
 
 // Classic+: give the armour, weapons and jewels of the bag the craft stat energy (the item class) of a crafted item,
 // to test what reads it (the supreme equipment set achievements). Items without craft parameters get the best ones.
+//-----------------------------------------------
+// Classic+: set a base characteristic of a character (as the characteristic upgrades raise it: kept when saved,
+// scores follow), capped by MaxCharacteristicValue
+NLMISC_COMMAND(setCharacteristic, "Classic+: set a base characteristic (strength, constitution, dexterity, intelligence, ...) of a character", "<eid> <characteristic> <value>")
+{
+	if (args.size() != 3)
+		return false;
+	GET_CHARACTER
+	CHARACTERISTICS::TCharacteristics charac = CHARACTERISTICS::toCharacteristic(args[1]);
+	if (charac >= CHARACTERISTICS::NUM_CHARACTERISTICS)
+	{
+		log.displayNL("unknown characteristic '%s'", args[1].c_str());
+		return true;
+	}
+	sint32 value;
+	NLMISC::fromString(args[2], value);
+	const sint32 base = c->getCharacteristics()._PhysicalCharacteristics[charac].Base;
+	c->adminChangeCharacteristic(charac, (sint16)(value - base));
+	log.displayNL("%s of %s: %d -> %d", CHARACTERISTICS::toString(charac).c_str(), c->getId().toString().c_str(), base, c->getCharacteristics()._PhysicalCharacteristics[charac].Base);
+	return true;
+}
+
 NLMISC_COMMAND(setItemStatEnergy, "Classic+: set the craft stat energy (0..1, 0.8+ = supreme) of an item of the bag, or of every armour, weapon and jewel of the bag", "<eid> <bag slot>|all <energy>")
 {
 	if (args.size() != 3)

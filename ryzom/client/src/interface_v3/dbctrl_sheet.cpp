@@ -379,6 +379,8 @@ CCtrlSheetInfo::CCtrlSheetInfo()
 	_UseQuality = true;
 	_DisplayItemQuality = true;
 	_UseQuantity = true;
+	_MissionMarker = true;
+	_IconSize = 0;
 	_DuplicateOnDrag = false;
 	_ItemSlot= SLOTTYPE::UNDEFINED;
 	_AutoGrayed= false;
@@ -481,6 +483,10 @@ bool CCtrlSheetInfo::parseCtrlInfo(xmlNodePtr cur, CInterfaceGroup * /* parentGr
 	else _SheetSelectionGroup = -1;
 	prop = (char*) xmlGetProp( cur, (xmlChar*)"use_quantity" );
 	if (prop) _UseQuantity = CInterfaceElement::convertBool(prop);
+	prop = (char*) xmlGetProp( cur, (xmlChar*)"icon_size" );
+	if (prop) fromString((const char*)prop, _IconSize);
+	prop = (char*) xmlGetProp( cur, (xmlChar*)"mission_marker" );
+	if (prop) _MissionMarker = CInterfaceElement::convertBool(prop);
 	prop = (char*) xmlGetProp( cur, (xmlChar*)"read_quantity_from_sheet" );
 	if (prop) _ReadQuantityFromSheet = CInterfaceElement::convertBool(prop);
 	prop = (char*) xmlGetProp( cur, (xmlChar*)"use_quality" );
@@ -1130,6 +1136,8 @@ void CDBCtrlSheet::initSheetSize()
 		}
 	}
 	rVR.getTextureSizeFromId (_DispSlotBmpId, _W, _H);
+	// scaled item icons (icon_size): the control is the icon plus the 2 pixels of the slot border
+	if (_IconSize > 0) { _W = _IconSize + 2; _H = _IconSize + 2; }
 }
 
 // ----------------------------------------------------------------------------
@@ -1461,6 +1469,7 @@ void CDBCtrlSheet::setupItem ()
 		}
 		else
 		{
+			_ItemSheet = nullptr;
 			resetAllTexIDs();
 		}
 	}
@@ -2607,6 +2616,27 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 			}
 			else
 			{
+				// Scaled icon (icon_size): only the bitmaps, scaled, without the numbers, letters, buff icons and overlays
+				if (_IconSize > 0)
+				{
+					rVR.drawRotFlipBitmap (_RenderLayer, x, y, _IconSize, _IconSize, 0, false, _DispBackBmpId, fastMulRGB(curSheetColor, _IconBackColor));
+					rVR.drawRotFlipBitmap (_RenderLayer, x, y, _IconSize, _IconSize, 0, false, _DispSheetBmpId, fastMulRGB(curSheetColor, _IconColor));
+					if (_PackedArmourColor != 0)
+					{
+						CRGBA armourCol;
+						armourCol.setPacked(_PackedArmourColor);
+						armourCol.modulateFromColor(curSheetColor, armourCol);
+						rVR.drawRotFlipBitmap (_RenderLayer, x, y, _IconSize, _IconSize, 0, false, _DispOverBmpId, armourCol);
+						rVR.drawRotFlipBitmap (_RenderLayer+1, x, y, _IconSize, _IconSize, 0, false, _DispOver2BmpId, fastMulRGB(curSheetColor, _IconOverColor));
+					}
+					else
+					{
+						rVR.drawRotFlipBitmap (_RenderLayer+1, x, y, _IconSize, _IconSize, 0, false, _DispOverBmpId, fastMulRGB(curSheetColor, _IconOverColor));
+						rVR.drawRotFlipBitmap (_RenderLayer+1, x, y, _IconSize, _IconSize, 0, false, _DispOver2BmpId, fastMulRGB(curSheetColor, _IconOver2Color));
+					}
+					break;
+				}
+
 				// Background and icon
 				rVR.draw11RotFlipBitmap (_RenderLayer, x, y, 0, false, _DispBackBmpId, fastMulRGB(curSheetColor, _IconBackColor));
 				rVR.draw11RotFlipBitmap (_RenderLayer, x, y, 0, false, _DispSheetBmpId, fastMulRGB(curSheetColor, _IconColor));
@@ -2732,6 +2762,29 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 				if (getLockedByOwner())
 				{
 					rVR.draw11RotFlipBitmap (_RenderLayer+1, x - 2, y + 8, 0, false, rVR.getSystemTextureId(CViewRenderer::ItemLockedByOwnerTexture), curSheetColor);
+				}
+
+				// Mission marker (a scroll) in the top right corner of the items only of use for missions, with a slight shadow
+				if (_MissionMarker && _SheetId.getSInt32() != 0)
+				{
+					// _ItemSheet is set by setupItem when the sheet changes: no sheet lookup per frame
+					const CItemSheet *missionItemSheet = _ItemSheet;
+					if (missionItemSheet && missionItemSheet->isMissionItem())
+					{
+						static sint32 missionTextureId = -2;
+						if (missionTextureId == -2)
+							missionTextureId = rVR.getTextureIdFromName("radar_mission_16.tga");
+						if (missionTextureId >= 0)
+						{
+							const sint32 markerSize = std::min((sint32)12, std::min(wSheet, hSheet) / 2);
+							const sint32 xMarker = x + wSheet - markerSize - 1;
+							const sint32 yMarker = y + hSheet - markerSize - 1;
+							// shadow: the same scroll in black, half transparent, 1 pixel down and right
+							CRGBA shadowColor(0, 0, 0, (uint8)(curSheetColor.A / 2));
+							rVR.drawRotFlipBitmap(_RenderLayer + 2, xMarker + 1, yMarker - 1, markerSize, markerSize, 0, false, missionTextureId, shadowColor);
+							rVR.drawRotFlipBitmap(_RenderLayer + 2, xMarker, yMarker, markerSize, markerSize, 0, false, missionTextureId, curSheetColor);
+						}
+					}
 				}
 			}
 			break;
@@ -3947,6 +4000,10 @@ void	CDBCtrlSheet::getContextHelpToolTip(std::string &help) const
 			}
 		}
 	}
+
+	// Classic+: extra line set by the interface (the quality the mission journal needs)
+	if (!_ExtraTooltip.empty())
+		help += "\n" + _ExtraTooltip;
 }
 
 #ifndef RYZOM_FORGE
@@ -4658,6 +4715,8 @@ void CDBCtrlSheet::setSlot(const std::string &textureName)
 	CViewRenderer &rVR = *CViewRenderer::getInstance();
 	_DispSlotBmpId = rVR.getTextureIdFromName (textureName);
 	rVR.getTextureSizeFromId (_DispSlotBmpId, _W, _H);
+	// scaled item icons (icon_size): the control is the icon plus the 2 pixels of the slot border
+	if (_IconSize > 0) { _W = _IconSize + 2; _H = _IconSize + 2; }
 	_DrawSlot = true;
 }
 

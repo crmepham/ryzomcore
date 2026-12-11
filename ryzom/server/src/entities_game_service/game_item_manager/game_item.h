@@ -709,6 +709,11 @@ public :
 	uint8 getPetIndex() const { return _PetIndex; }
 	void setPetIndex(uint8 val) { _PetIndex = val; }
 
+	/// Classic+: alias of the mission that handed out this item (recv_item of a mission item), 0 if none. Such an item is
+	/// taken back when the mission is abandoned or fails, and does not stack with items of another origin.
+	uint32 getMissionAlias() const { return _MissionAlias; }
+	void setMissionAlias(uint32 alias) { _MissionAlias = alias; }
+
 protected:
 	friend class CFaberPhrase;
 	// set Default Color (for craft only)
@@ -903,6 +908,9 @@ private:
 	bool                _UnMovable;
 	bool                _Movable;
 	uint8               _PetIndex;
+
+	/// alias of the mission that handed out the item, 0 if none
+	uint32              _MissionAlias;
 
 	/// true if the object is destroyable
 	bool				_Destroyable;

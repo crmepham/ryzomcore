@@ -731,6 +731,18 @@ void CGuild::removeMission( uint idx, TMissionResult result)
 		_Missions[idx]->clearUsersJournalEntry();
 	}
 
+	// Classic+: the items that the mission handed out are taken back from the online members when it is abandoned or fails
+	if (result == mr_abandon || result == mr_fail)
+	{
+		const TAIAlias alias = _Missions[idx]->getTemplateId();
+		for (std::map<EGSPD::TCharacterId, EGSPD::CGuildMemberPD*>::iterator it = getMembersBegin(); it != getMembersEnd(); ++it)
+		{
+			CCharacter *member = PlayerManager.getChar(it->first);
+			if (member)
+				member->takeBackMissionItems(alias);
+		}
+	}
+
 	// an abandoned mission is removed without a failure, which would take the entity waiting for it out of its queue
 	_Missions[idx]->leaveWaitingQueue();
 

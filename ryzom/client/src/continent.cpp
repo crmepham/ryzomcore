@@ -220,6 +220,7 @@ void CFogOfWar::load(const std::string &contName)
 	LastComposeTime = 0;
 	Mask.clear();
 	Glow.clear();
+	Land.clear();
 
 	CWorldSheet *pWS = dynamic_cast<CWorldSheet*>(SheetMngr.get(CSheetId("ryzom.world")));
 	if (pWS == nullptr) return;
@@ -262,7 +263,57 @@ void CFogOfWar::load(const std::string &contName)
 		MinY = minY - texelSize;
 		MaxX = MinX + w * texelSize;
 		MaxY = MinY + h * texelSize;
+		buildLandMask();
 		return;
+	}
+}
+
+//===================================================================================
+// Classic+: the playable land is the set of landscape zones (160 m) the client has a .zonel for; the map
+// rectangle covers whole zones but the continent is not a full rectangle (the corners beyond the cliffs have
+// no zone), and the explored circle around the player must not uncover that void. Computed once per load().
+void CFogOfWar::buildLandMask()
+{
+	Land.clear();
+	const sint32 w = MapWidth, h = MapHeight;
+	if (Tx == nullptr || w < 3 || h < 3) return;
+	const float texelW = (MaxX - MinX) / w;
+	const float texelH = (MaxY - MinY) / h;
+
+	// zone index of each texel column and row, then one lookup per zone in a flat table
+	std::vector<sint32> colZone(w), rowZone(h);
+	for (sint32 x = 0; x < w; ++x) colZone[x] = (sint32)std::floor((MinX + (x + 0.5f) * texelW) / 160.f);
+	for (sint32 y = 0; y < h; ++y) rowZone[y] = (sint32)std::floor((MinY + (y + 0.5f) * texelH) / 160.f);
+	const sint32 zxMin = colZone[0], zxMax = colZone[w - 1];
+	const sint32 zyMin = rowZone[0], zyMax = rowZone[h - 1];
+	const sint32 zw = zxMax - zxMin + 1, zh = zyMax - zyMin + 1;
+	if (zw <= 0 || zh <= 0) return;
+	std::vector<uint8> zones((size_t)zw * zh, 0);
+	uint32 nbZones = 0;
+	for (sint32 zy = zyMin; zy <= zyMax; ++zy)
+	{
+		for (sint32 zx = zxMin; zx <= zxMax; ++zx)
+		{
+			// same naming as NL3D::CZoneManager / CZoneSearch: "<-y>_<AA>.zonel" with letters of x
+			if (zx < 0 || zx >= 26 * 26 || zy >= 0) continue;
+			std::string name = NLMISC::toString("%d_%c%c.zonel", -zy, (char)('A' + zx / 26), (char)('A' + zx % 26));
+			if (!CPath::lookup(name, false, false, false).empty())
+			{
+				zones[(size_t)(zy - zyMin) * zw + (zx - zxMin)] = 1;
+				++nbZones;
+			}
+		}
+	}
+	// no zone found at all (zones not reachable from here): do not mask anything
+	if (nbZones == 0) return;
+
+	Land.assign((size_t)w * h, 0);
+	for (sint32 y = 1; y < h - 1; ++y)
+	{
+		const uint8 *zrow = &zones[(size_t)(rowZone[y] - zyMin) * zw];
+		uint8 *dst = &Land[(size_t)y * w];
+		for (sint32 x = 1; x < w - 1; ++x)
+			dst[x] = zrow[colZone[x] - zxMin];
 	}
 }
 
@@ -397,7 +448,7 @@ void CFogOfWar::rebuild()
 		for (sint32 x = 1; x < w - 1; ++x)
 		{
 			sint32 cellX = mapFogCell(MinX + (x + 0.5f) * texelW);
-			if (ClientMapFog.isExplored(cellX, cellY, cache))
+			if ((Land.empty() || Land[(size_t)y * w + x]) && ClientMapFog.isExplored(cellX, cellY, cache))
 				src[(size_t)y * w + x] = 255;
 		}
 	}

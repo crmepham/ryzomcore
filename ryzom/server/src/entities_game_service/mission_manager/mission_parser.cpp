@@ -18,6 +18,7 @@
 
 #include "stdpch.h"
 #include "nel/misc/algo.h"
+#include <algorithm>
 #include "mission_manager/mission_parser.h"
 #include "mission_log.h"
 
@@ -389,7 +390,10 @@ bool CMissionParser::addItemPrice(uint32 line, const vector<string>& args, uint 
 		MISLOG("<MISSIONS> line %u: syntax error quality is 0 ('%s')", line, args[1].c_str() ) ;
 		ret = false;
 	}
-	float factor = (float) atof( args[2].c_str() );
+	// Classic+: many mission scripts write the factor with a decimal comma ("20,08"); atof (C locale) stopped at it
+	std::string factorStr = args[2];
+	std::replace( factorStr.begin(), factorStr.end(), ',', '.' );
+	float factor = (float) atof( factorStr.c_str() );
 	amount += uint32 ( factor * CShopTypeManager::computeBasePrice( sheet, quality ) );
 	return ret;
 }

@@ -461,6 +461,9 @@
     <leaf name="CLOSE_ENTER_CRITICAL" description="EGS tell client to close the 'enter critical' proposal window" />
     <leaf name="WAKE" sendto="EGS" format="u8" description="client wakes up for mission $u8 (mission same as in database)" />
     <leaf name="GROUP_WAKE" sendto="EGS" format="u8" description="client wakes up for group mission $u8 (mission same as in database)" />
+    <!-- Classic+ item window "Used in": the client asks, the server answers with vectors of dynamic string ids (mission title, giver name), region name ids, x and y (mm) -->
+    <leaf name="ITEM_USED_IN" sendto="EGS" format="u32" description="the client asks the missions it could take that need the item of sheet $u32" />
+    <leaf name="ITEM_USED_IN_RESULT" description="the server answers (u32 sheet, vector uint32 title dyn string ids, vector uint32 giver name dyn string ids, vector string region name ids, vector sint32 x, vector sint32 y)" />
   </branch>
   <branch name="DUEL">
     <leaf name="ASK" sendto="EGS" format="" description="client wants to duel its target" />

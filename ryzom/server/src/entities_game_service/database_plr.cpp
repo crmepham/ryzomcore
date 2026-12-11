@@ -956,6 +956,26 @@ void CBankAccessor_PLR::TGROUP::TMISSIONS::TArray::init(ICDBStructNode *parent, 
 	nlassert(node != NULL);
 	_SLEEP = node;
 	
+	node  = parent->getNode( ICDBStructNode::CTextId("NEXT_TEXT"), false );
+	nlassert(node != NULL);
+	_NEXT_TEXT = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("GIVER"), false );
+	nlassert(node != NULL);
+	_GIVER = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("GIVER_PLACE"), false );
+	nlassert(node != NULL);
+	_GIVER_PLACE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("STEPS_DONE"), false );
+	nlassert(node != NULL);
+	_STEPS_DONE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("STEPS_TOTAL"), false );
+	nlassert(node != NULL);
+	_STEPS_TOTAL = node;
+	
 
 	// branch init
 	
@@ -973,6 +993,18 @@ void CBankAccessor_PLR::TGROUP::TMISSIONS::TArray::init(ICDBStructNode *parent, 
 	node  = parent->getNode( ICDBStructNode::CTextId("HISTO"), false );
 	nlassert(node != NULL);
 	_HISTO.init(node);
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("ITEMS"), false );
+	nlassert(node != NULL);
+	_ITEMS.init(node);
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("NEXT_TARGET"), false );
+	nlassert(node != NULL);
+	_NEXT_TARGET.init(node);
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("REWARDS"), false );
+	nlassert(node != NULL);
+	_REWARDS.init(node);
 	
 }
 
@@ -1013,6 +1045,14 @@ void CBankAccessor_PLR::TGROUP::TMISSIONS::TArray::TGOALS::TArray::init(ICDBStru
 	node  = parent->getNode( ICDBStructNode::CTextId("NPC_ALIAS"), false );
 	nlassert(node != NULL);
 	_NPC_ALIAS = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("DONE"), false );
+	nlassert(node != NULL);
+	_DONE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("TOTAL"), false );
+	nlassert(node != NULL);
+	_TOTAL = node;
 	
 
 	// branch init
@@ -1078,6 +1118,203 @@ void CBankAccessor_PLR::TGROUP::TMISSIONS::TArray::THISTO::TArray::init(ICDBStru
 	node  = parent->getNode( ICDBStructNode::CTextId("TEXT"), false );
 	nlassert(node != NULL);
 	_TEXT = node;
+	
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TGROUP::TMISSIONS::TArray::TITEMS::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+
+	// branch init
+	
+	for (uint i=0; i<4; ++i)
+	{
+		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
+		nlassert(node != NULL);
+		_Array[i].init(node, i);
+	}
+	
+}
+
+
+void CBankAccessor_PLR::TGROUP::TMISSIONS::TArray::TITEMS::TArray::init(ICDBStructNode *parent, uint index)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("SHEET"), false );
+	nlassert(node != NULL);
+	_SHEET = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("QUANTITY"), false );
+	nlassert(node != NULL);
+	_QUANTITY = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("DONE"), false );
+	nlassert(node != NULL);
+	_DONE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("QUALITY"), false );
+	nlassert(node != NULL);
+	_QUALITY = node;
+	
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TGROUP::TMISSIONS::TArray::TNEXT_TARGET::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("TITLE"), false );
+	nlassert(node != NULL);
+	_TITLE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("X"), false );
+	nlassert(node != NULL);
+	_X = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("Y"), false );
+	nlassert(node != NULL);
+	_Y = node;
+	
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TGROUP::TMISSIONS::TArray::TREWARDS::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("MONEY"), false );
+	nlassert(node != NULL);
+	_MONEY = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("XP"), false );
+	nlassert(node != NULL);
+	_XP = node;
+	
+
+	// branch init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("FAME"), false );
+	nlassert(node != NULL);
+	_FAME.init(node);
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("ITEMS"), false );
+	nlassert(node != NULL);
+	_ITEMS.init(node);
+	
+}
+
+
+void CBankAccessor_PLR::TGROUP::TMISSIONS::TArray::TREWARDS::TFAME::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+
+	// branch init
+	
+	for (uint i=0; i<2; ++i)
+	{
+		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
+		nlassert(node != NULL);
+		_Array[i].init(node, i);
+	}
+	
+}
+
+
+void CBankAccessor_PLR::TGROUP::TMISSIONS::TArray::TREWARDS::TFAME::TArray::init(ICDBStructNode *parent, uint index)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("FACTION"), false );
+	nlassert(node != NULL);
+	_FACTION = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("VALUE"), false );
+	nlassert(node != NULL);
+	_VALUE = node;
+	
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TGROUP::TMISSIONS::TArray::TREWARDS::TITEMS::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+
+	// branch init
+	
+	for (uint i=0; i<4; ++i)
+	{
+		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
+		nlassert(node != NULL);
+		_Array[i].init(node, i);
+	}
+	
+}
+
+
+void CBankAccessor_PLR::TGROUP::TMISSIONS::TArray::TREWARDS::TITEMS::TArray::init(ICDBStructNode *parent, uint index)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("SHEET"), false );
+	nlassert(node != NULL);
+	_SHEET = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("QUANTITY"), false );
+	nlassert(node != NULL);
+	_QUANTITY = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("QUALITY"), false );
+	nlassert(node != NULL);
+	_QUALITY = node;
 	
 
 	// branch init
@@ -2425,6 +2662,26 @@ void CBankAccessor_PLR::TMISSIONS::TArray::init(ICDBStructNode *parent, uint ind
 	nlassert(node != NULL);
 	_SLEEP = node;
 	
+	node  = parent->getNode( ICDBStructNode::CTextId("NEXT_TEXT"), false );
+	nlassert(node != NULL);
+	_NEXT_TEXT = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("GIVER"), false );
+	nlassert(node != NULL);
+	_GIVER = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("GIVER_PLACE"), false );
+	nlassert(node != NULL);
+	_GIVER_PLACE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("STEPS_DONE"), false );
+	nlassert(node != NULL);
+	_STEPS_DONE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("STEPS_TOTAL"), false );
+	nlassert(node != NULL);
+	_STEPS_TOTAL = node;
+	
 
 	// branch init
 	
@@ -2442,6 +2699,18 @@ void CBankAccessor_PLR::TMISSIONS::TArray::init(ICDBStructNode *parent, uint ind
 	node  = parent->getNode( ICDBStructNode::CTextId("HISTO"), false );
 	nlassert(node != NULL);
 	_HISTO.init(node);
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("ITEMS"), false );
+	nlassert(node != NULL);
+	_ITEMS.init(node);
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("NEXT_TARGET"), false );
+	nlassert(node != NULL);
+	_NEXT_TARGET.init(node);
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("REWARDS"), false );
+	nlassert(node != NULL);
+	_REWARDS.init(node);
 	
 }
 
@@ -2482,6 +2751,14 @@ void CBankAccessor_PLR::TMISSIONS::TArray::TGOALS::TArray::init(ICDBStructNode *
 	node  = parent->getNode( ICDBStructNode::CTextId("NPC_ALIAS"), false );
 	nlassert(node != NULL);
 	_NPC_ALIAS = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("DONE"), false );
+	nlassert(node != NULL);
+	_DONE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("TOTAL"), false );
+	nlassert(node != NULL);
+	_TOTAL = node;
 	
 
 	// branch init
@@ -2547,6 +2824,203 @@ void CBankAccessor_PLR::TMISSIONS::TArray::THISTO::TArray::init(ICDBStructNode *
 	node  = parent->getNode( ICDBStructNode::CTextId("TEXT"), false );
 	nlassert(node != NULL);
 	_TEXT = node;
+	
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TMISSIONS::TArray::TITEMS::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+
+	// branch init
+	
+	for (uint i=0; i<4; ++i)
+	{
+		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
+		nlassert(node != NULL);
+		_Array[i].init(node, i);
+	}
+	
+}
+
+
+void CBankAccessor_PLR::TMISSIONS::TArray::TITEMS::TArray::init(ICDBStructNode *parent, uint index)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("SHEET"), false );
+	nlassert(node != NULL);
+	_SHEET = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("QUANTITY"), false );
+	nlassert(node != NULL);
+	_QUANTITY = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("DONE"), false );
+	nlassert(node != NULL);
+	_DONE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("QUALITY"), false );
+	nlassert(node != NULL);
+	_QUALITY = node;
+	
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TMISSIONS::TArray::TNEXT_TARGET::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("TITLE"), false );
+	nlassert(node != NULL);
+	_TITLE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("X"), false );
+	nlassert(node != NULL);
+	_X = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("Y"), false );
+	nlassert(node != NULL);
+	_Y = node;
+	
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TMISSIONS::TArray::TREWARDS::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("MONEY"), false );
+	nlassert(node != NULL);
+	_MONEY = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("XP"), false );
+	nlassert(node != NULL);
+	_XP = node;
+	
+
+	// branch init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("FAME"), false );
+	nlassert(node != NULL);
+	_FAME.init(node);
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("ITEMS"), false );
+	nlassert(node != NULL);
+	_ITEMS.init(node);
+	
+}
+
+
+void CBankAccessor_PLR::TMISSIONS::TArray::TREWARDS::TFAME::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+
+	// branch init
+	
+	for (uint i=0; i<2; ++i)
+	{
+		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
+		nlassert(node != NULL);
+		_Array[i].init(node, i);
+	}
+	
+}
+
+
+void CBankAccessor_PLR::TMISSIONS::TArray::TREWARDS::TFAME::TArray::init(ICDBStructNode *parent, uint index)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("FACTION"), false );
+	nlassert(node != NULL);
+	_FACTION = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("VALUE"), false );
+	nlassert(node != NULL);
+	_VALUE = node;
+	
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TMISSIONS::TArray::TREWARDS::TITEMS::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+
+	// branch init
+	
+	for (uint i=0; i<4; ++i)
+	{
+		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
+		nlassert(node != NULL);
+		_Array[i].init(node, i);
+	}
+	
+}
+
+
+void CBankAccessor_PLR::TMISSIONS::TArray::TREWARDS::TITEMS::TArray::init(ICDBStructNode *parent, uint index)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("SHEET"), false );
+	nlassert(node != NULL);
+	_SHEET = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("QUANTITY"), false );
+	nlassert(node != NULL);
+	_QUANTITY = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("QUALITY"), false );
+	nlassert(node != NULL);
+	_QUALITY = node;
 	
 
 	// branch init

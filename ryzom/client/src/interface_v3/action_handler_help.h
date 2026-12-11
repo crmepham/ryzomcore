@@ -67,6 +67,8 @@ void setupSheetHelp(CSheetHelpSetup &setup);
 void refreshItemHelp(CSheetHelpSetup &setup);
 // refresh help for a mission
 void refreshMissionHelp(CSheetHelpSetup &setup, const CPrerequisitInfos &infos);
+// Classic+: MISSION:ITEM_USED_IN_RESULT, the missions the player could take that need an item
+void impulseItemUsedInResult(NLMISC::CBitMemStream &impulse);
 
 class CPetAnimalItemInfoWaiter : public IItemInfoWaiter
 {
@@ -109,6 +111,9 @@ public:
 
 	// update SPhrase Text of all opened windows
 	static void				updateWindowSPhraseTexts();
+
+	// Classic+: refresh the opened item windows of a sheet (all the item windows if sheetId is 0)
+	static void				refreshItemWindows(uint32 sheetId);
 
 	// release the manager
 	static void				release();

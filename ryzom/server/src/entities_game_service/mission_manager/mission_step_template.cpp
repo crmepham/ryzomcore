@@ -209,6 +209,43 @@ uint32 IMissionStepTemplate::sendStepText(CCharacter * user,const std::vector<ui
 	}
 }// IMissionStepTemplate::sendStepText
 
+bool IMissionStepTemplate::getCountProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total)
+{
+	std::vector<uint32> initStates;
+	getInitState( initStates );
+	total = 0;
+	uint32 left = 0;
+	for ( uint i = 0; i < initStates.size() && i < subStepStates.size(); i++ )
+	{
+		total += initStates[i];
+		left += min( subStepStates[i], initStates[i] );
+	}
+	done = total - left;
+	return total != 0;
+}
+
+void IMissionStepTemplate::addRewardsTo(CMissionRewardInfo& info) const
+{
+	for ( uint i = 0; i < _Actions.size(); i++ )
+		_Actions[i]->addRewardTo( info );
+}
+
+bool IMissionStepTemplate::hasFlowChangeAction() const
+{
+	for ( uint i = 0; i < _Actions.size(); i++ )
+		if ( _Actions[i]->changesFlow() )
+			return true;
+	return false;
+}
+
+bool IMissionStepTemplate::hasJumpAction() const
+{
+	for ( uint i = 0; i < _Actions.size(); i++ )
+		if ( _Actions[i]->isJump() )
+			return true;
+	return false;
+}
+
 void IMissionStepTemplate::addAction(IMissionAction * action)
 {
 	_Actions.push_back( action );

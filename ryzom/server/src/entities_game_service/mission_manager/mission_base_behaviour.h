@@ -140,6 +140,8 @@ public:
 	virtual void clearUsersJournalEntry() = 0;
 	/// clear one entry of a user's team and guild missions (GROUP:MISSIONS), for a mission or for a user who leaves
 	static void clearGroupJournalEntry(CCharacter &user, uint8 clientIndex);
+	/// Classic+: clear what the journal shows of a personal mission besides the basic fields (progress, items, next step, giver, rewards)
+	static void clearJournalExtras(CCharacter &user, uint8 clientIndex);
 	/// update the users journal entry corresponding to this mission
 	virtual void updateUsersJournalEntry() = 0;
 	/// stop all children missions that have the same taker
@@ -201,6 +203,17 @@ protected:
 	EGSPD::CMissionPD*	_Mission;
 	TProcessingState	_ProcessingState;
 	uint8				_ClientIndex;
+	/// Classic+: what the journal of each user shows of the step after the active ones, to send it again only when
+	/// it changes (not saved). Key = highest active step index; HadText/Retry tell if a text was sent and if the NPC
+	/// of that step was not spawned yet.
+	struct CNextStepCache
+	{
+		uint32	Key;
+		bool	HadText;
+		bool	Retry;
+		TAIAlias NextBot; // bot looked up again while Retry is set (the text is kept)
+	};
+	std::map<NLMISC::CEntityId, CNextStepCache> _NextStepCache;
 };
 
 #endif // RY_MISSION_BASE_BEHAVIOUR_H

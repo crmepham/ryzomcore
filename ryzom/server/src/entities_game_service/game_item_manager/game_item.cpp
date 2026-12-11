@@ -687,6 +687,10 @@ bool CGameItem::areStackable(const CGameItemPtr item1, const CGameItemPtr item2)
 	// test quality/recommanded level
 	if (item1->_Recommended != item2->_Recommended)
 		return false;
+
+	// an item handed out by a mission does not stack with items of another origin (it is taken back with the mission)
+	if (item1->_MissionAlias != item2->_MissionAlias)
+		return false;
 	
 	// for craftable items test craft params
 	if (item1->_Form != NULL && item1->_Form->CraftPlan != NLMISC::CSheetId::Unknown)
@@ -1320,6 +1324,7 @@ void CGameItem::clear()
 	_PhraseId = NULL;
 	_CustomText = NULL;
 	_PhraseLiteral = false;
+	_MissionAlias = 0;
 }
 
 void CGameItem::setStackSize(uint32 size)

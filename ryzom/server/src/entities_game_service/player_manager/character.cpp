@@ -12934,6 +12934,10 @@ void CCharacter::removeMission(TAIAlias alias, /*TMissionResult*/ uint32 result)
 		mission->clearUsersJournalEntry();
 	}
 
+	// Classic+: the items that the mission handed out are taken back when it is abandoned or fails (not when it succeeds)
+	if (result == mr_abandon || result == mr_fail)
+		takeBackMissionItems(alias);
+
 	// a mission removed without a failure (a success before its queue_end step, a command) leaves its queue too; the
 	// character is given, the missions that failed while it was offline are removed before it is their taker
 	mission->leaveWaitingQueue(_Id);

@@ -910,6 +910,18 @@ void CTeam::removeMission( uint idx, TMissionResult result)
 		_Missions[idx]->clearUsersJournalEntry();
 	}
 
+	// Classic+: the items that the mission handed out are taken back from the members when it is abandoned or fails
+	if (result == mr_abandon || result == mr_fail)
+	{
+		const TAIAlias alias = _Missions[idx]->getTemplateId();
+		for (std::list<CEntityId>::const_iterator it = _TeamMembers.begin(); it != _TeamMembers.end(); ++it)
+		{
+			CCharacter *member = PlayerManager.getChar(*it);
+			if (member)
+				member->takeBackMissionItems(alias);
+		}
+	}
+
 	// an abandoned mission is removed without a failure, which would take the entity waiting for it out of its queue
 	_Missions[idx]->leaveWaitingQueue();
 

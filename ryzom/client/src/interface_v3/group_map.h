@@ -25,6 +25,8 @@
 
 #include "nel/misc/vector_2f.h"
 #include "nel/misc/ucstring.h"
+#include "nel/misc/quad.h"
+#include "nel/misc/triangle.h"
 
 #include "../client_sheets/world_sheet.h"
 
@@ -93,6 +95,70 @@ struct CMapBuildingMark
 };
 extern std::vector<CMapBuildingMark> MapBuildingMarks;
 extern uint32 MapBuildingMarksGeneration; // changes each time MapBuildingMarks does
+
+/**
+ * Classic+: where to hunt the items a mission asks for (items looted from creatures).
+ * Data: mission_loot_zones.bin, made by ryzom/tools/scripts/gen_mission_loot_zones.py: per item, the creatures
+ * that drop it, per creature its level (the quality of what it drops, as the EGS does) and its spawn zones.
+ * The nearest zones of the creatures able to drop the item at the quality asked are chosen for the mission selected
+ * in the journal; the choice is only recomputed when the mission, its items or the 100 m cell of the player change.
+ */
+class CMissionLootZones
+{
+public:
+	struct CChosen
+	{
+		std::string					Continent;
+		std::vector<NLMISC::CVector2f>	Pts;		// world coordinates
+		NLMISC::CVector2f			Center;
+		std::vector<NLMISC::CVector2f>	Tris;		// triangles of the fill, world coordinates
+	};
+	static CMissionLootZones &getInstance();
+	/// the mission selection or its items may have changed (cheap)
+	void markDirty() { _Dirty = true; }
+	/// recompute the chosen zones if needed (loads the data file the first time it is needed)
+	void update();
+	/// changes each time the chosen zones change
+	uint32 version() const { return _Version; }
+	const std::vector<CChosen> &chosen() const { return _Chosen; }
+	const NLMISC::CRGBA &color() const { return _Color; }
+	/// DB path of the title of the mission the zones are for (empty if none)
+	const std::string &titlePath() const { return _TitlePath; }
+	/// sheets of the needed items that have a chosen zone containing this world position
+	void itemsAt(const NLMISC::CVector2f &world, std::vector<uint32> &sheets) const;
+	/// the centre of the nearest chosen zone
+	bool getNearest(NLMISC::CVector2f &pos) const;
+	static bool continentMatches(const std::string &a, const std::string &b);
+
+private:
+	CMissionLootZones() : _Dirty(true), _Version(0), _CellX(0x7fffffff), _CellY(0x7fffffff), _Loaded(false), _Color(200, 50, 150, 255) {}
+	void load();
+	struct CZone
+	{
+		uint8			Continent;
+		sint32			MinX, MinY, MaxX, MaxY;
+		std::vector<NLMISC::CVector2f> Pts;
+	};
+	struct CCreature
+	{
+		uint16					Level;
+		std::vector<uint32>		Zones;
+	};
+	bool						_Dirty;
+	uint32						_Version;
+	sint32						_CellX, _CellY;
+	bool						_Loaded;
+	std::vector<std::string>	_Continents;
+	std::vector<CZone>			_Zones;
+	std::vector<CCreature>		_Creatures;
+	std::map<std::string, std::vector<uint16> > _Items;
+	std::vector<CChosen>		_Chosen;
+	std::vector<uint32>			_ChosenIds;
+	std::string					_TitlePath;
+	std::vector<uint32>			_ItemSheets;
+	std::vector<std::vector<uint32> > _ItemZoneIds;
+	NLMISC::CRGBA				_Color;
+};
 
 /**
  * Display of map and landmarks.
@@ -207,6 +273,8 @@ public:
 	// target the given landmark
 	void				targetLandmark(CCtrlButton *lm);
 	void				targetLandmarkResult(uint32 index);
+	// center the map on a world position (on the smallest map of the continent that holds it) and set the compass there
+	void				showWorldPos(const std::string &name, const NLMISC::CVector2f &pos);
 	// search matching landmark and target it. return true if landmark was targeted
 	bool				targetLandmarkByName(const ucstring &search, bool startsWith) const;
 	// get the world position of a landmark or return vector Null if not found
@@ -300,6 +368,14 @@ private:
 			static NL3D::UMaterial LineMat;
 		};
 		typedef std::vector<CPolyButton*> TPolyButtonVect;
+		// invisible control that only carries the tooltip of a spawn zone under the pointer
+		class CLootZoneTip : public CCtrlBase
+		{
+		public:
+			CLootZoneTip() : CCtrlBase(TCtorParam()) {}
+			virtual void draw () NL_OVERRIDE {}
+			virtual bool wantInstantContextHelp() const { return true; }
+		};
 		// a button representing a location on the map
 		class CLandMarkButton : public CCtrlButton
 		{
@@ -403,6 +479,18 @@ private:
 		// player pos map texture
 		NL3D::UTextureFile	*_PlayerPosTF;
 		NL3D::UMaterial		_FrustumMaterial;
+		// Classic+: outlines of the zones of the creatures dropping the items of the selected mission
+		NL3D::UMaterial		_LootZoneMaterial;
+		uint32				_LootZonesVersion;
+		std::vector<NLMISC::CVector2f>	_LootZonesBMin, _LootZonesBMax;	// bounding boxes of the contours, screen
+		CLootZoneTip		*_LootZoneTip;		// follows the pointer over a zone, gives its tooltip
+		sint32				_LootZoneTipX, _LootZoneTipY;
+		std::vector<std::vector<NLMISC::CVector2f> >	_LootZonesScreen;
+		std::vector<std::vector<NLMISC::CVector2f> >	_LootZonesTrisScreen;
+		// geometry of the outlines and of the fill, built when the map view changes, drawn with two calls
+		std::vector<NLMISC::CQuadColorUV>		_LootZoneQuads;
+		std::vector<NLMISC::CTriangleColorUV>	_LootZoneFill;
+		std::vector<uint32>	_LootZoneTipKey, _LootZoneTipScratch;	// what the tooltip text was built for	// screen coordinates, updated with the map view
 
 		// continent map dimensions
 		uint32				_MapTexW;			// map texture width in pixels
@@ -461,6 +549,8 @@ private:
 		TLandMarkButtonVect	_UserLM;
 		// landmarks for mission (one for each db entry)
 		TLandMarkButtonVect	_MissionLM;
+		// name of the target (npc) beside each mission landmark, only when its text has arrived
+		TLandMarkTextVect	_MissionLMText;
 		// landmark for target
 		CLandMarkButton		*_TargetLM;
 		// landmark for home (user flat)
@@ -500,6 +590,7 @@ private:
 		std::vector<NLMISC::CSmartPtr<CTeammatePositionState> >	_TeammatePosStates;
 		// Mission State for landMarks
 		std::vector<NLMISC::CSmartPtr<CNamedEntityPositionState> >	_MissionPosStates;
+		std::vector<NLMISC::CCDBNodeLeaf *>					_MissionNextTargetY;	// NEXT_TARGET:Y of the missions (personal and group, interleaved)
 
 		// ui id  of compass for targetting
 		std::string		_CompassId;
@@ -573,6 +664,10 @@ private:
 	void unloadMap();
 	//
 	void updateContinentInfo();
+	void updateLootZones();
+	void updateLootZoneHover(sint32 x, sint32 y);
+	void setMissionLMText(uint k, const std::string &text);
+	void drawLootZones();
 	/** update a list of landmarks
 	  * This update their position on the map depending on offset and scale
 	  */

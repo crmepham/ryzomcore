@@ -44,6 +44,7 @@
 // Client.
 #include "nel/gui/group_list.h"
 #include "interface_v3/interface_manager.h"
+#include "interface_v3/action_handler_help.h"
 #include "interface_v3/action_phrase_faber.h"
 #include "net_manager.h"
 #include "client_cfg.h"
@@ -3997,6 +3998,7 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("MAP_FOG:INIT",			impulseMapFogInit);
 	GenericMsgHeaderMngr.setCallback("MAP_FOG:ADD",				impulseMapFogAdd);
 	GenericMsgHeaderMngr.setCallback("MAP_MARKS:SET",			impulseMapMarksSet);
+	GenericMsgHeaderMngr.setCallback("MISSION:ITEM_USED_IN_RESULT",	impulseItemUsedInResult);
 	GenericMsgHeaderMngr.setCallback("TARGET_WEAKNESS:SET",		impulseTargetWeaknessSet);
 	GenericMsgHeaderMngr.setCallback("BUILDER:STATE",			impulseBuilderState);
 

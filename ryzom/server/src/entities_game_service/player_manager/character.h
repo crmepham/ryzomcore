@@ -103,6 +103,12 @@ typedef EGSPD::CMissionPD CMission;
 // max number of historics in a mission
 #define NB_HISTO_PER_MISSION	30
 
+// Classic+: max number of needed item sheets sent to the client in the journal of a mission (MISSIONS:i:ITEMS)
+#define NB_MISSION_NEEDED_ITEMS	4
+// Classic+: max number of fame rewards and of item rewards sent to the client in the journal of a mission (MISSIONS:i:REWARDS)
+#define NB_MISSION_REWARD_FAME	2
+#define NB_MISSION_REWARD_ITEMS	4
+
 #define INVALID_POSITION_ID		0
 
 // Max number of pact character can be have
@@ -2701,6 +2707,13 @@ public:
 	 */
 	uint destroyItems(const std::vector<CItemSlotId> &itemSlots, uint32 maxQuantity=-1);
 
+	/** Classic+: take back the items that the mission of the alias handed out (CGameItem::getMissionAlias), from the
+	 *	temporary inventory, the bag and the pack animals. The items the character found, crafted or bought are not touched.
+	 *	Tells the character what was taken back.
+	 *	eturn the number of items taken back
+	 */
+	uint takeBackMissionItems(uint32 missionAlias);
+
 	/**
 	 * Move an item from an inventory to another (with autostack support).
 	 * \param srcInvId : source inventory
@@ -3166,6 +3179,8 @@ private:
 	///////////////////
 	/// Property database, it's a mirror of client database
 public:
+	/// Classic+ (setCharacteristic command): change a base characteristic as an upgrade does
+	void adminChangeCharacteristic( CHARACTERISTICS::TCharacteristics charac, sint16 mod ) { changeCharacteristic(charac, mod); }
 
 	/// Player-bank database
 //	CCDBSynchronised				_PropertyDatabase;

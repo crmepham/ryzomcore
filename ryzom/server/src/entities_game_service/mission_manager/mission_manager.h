@@ -226,6 +226,9 @@ public:
 	void removeMissionDynChat(CCharacter * user, CMission * instance);
 	/// player selected a dyn chat answer
 	void dynChatChoice( CCharacter * user, const TDataSetRow & botRow,uint8 choice );	
+	/// Classic+: answer the item window of a client (MISSION:ITEM_USED_IN): the missions that need the item, that the
+	/// character could take now, with the name and place of their giver (MISSION:ITEM_USED_IN_RESULT)
+	void sendItemUsedIn( CCharacter * user, const NLMISC::CSheetId & sheet );
 	/// const access to the template pool
 	const CHashMap< uint,CMissionTemplate* > &getMissionTemplates()	{ return _MissionTemplates;}
 	/// number of reference missions that were kept when the missions were built
@@ -301,6 +304,12 @@ private:
 	static CMissionManager*							_Instance;
 	/// The mission templates, mapped by alias
 	CHashMap< uint,CMissionTemplate* >			_MissionTemplates;
+	/// Classic+: the missions (aliases) that have a step that needs an item sheet, built when first asked. Only the
+	/// missions a bot proposes in the mission list: not the automatic ones, the hidden ones, the encyclopedia ones, nor the
+	/// group and guild ones.
+	std::map< uint32, std::vector< TAIAlias > >	_ItemMissionIndex;
+	bool											_ItemMissionIndexBuilt;
+	void buildItemMissionIndex();
 	/// the mission timers
 	std::list< CMission* >							_TimedMissions;
 	/// the mono missions

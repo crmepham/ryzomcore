@@ -503,7 +503,7 @@ achievement back_too_soon death ico_time.tga counter deaths_quick 1 title=Title0
 achievement deaths_bane death mp_skull.tga counter death_penalty_cap 1 title=Title00156
 achievement frequent_flyer death ico_over_homin.tga counter resurrected 100 title=Title00160
 achievement lifegiver death ico_heal.tga counter resurrections 100 title=Title00171
-achievement lifegiver_of_atys death ico_atysian.tga counter healed_others_hp 1000000 title=Title00172
+achievement lifegiver_of_atys death ico_atysian.tga counter healed_others_hp 25000000 title=Title00172
 
 # Hunting: killed by a kitin with no weapon, killed by a creature 200 levels below, a boss with no armour, faction PvP kills
 achievement kitin_snack hunting ico_over_kitin.tga counter deaths_kitin_unarmed 1 title=Title00157

@@ -751,12 +751,22 @@
 <variable entry="UI:TEMP:MISSION_ABANDON_BUTTON" type="bool" value="1"/>
 <variable entry="UI:TEMP:MISSION_WAKE_BUTTON" type="bool" value="0"/>
 <variable entry="UI:SAVE:MISSION_SELECTED" type="sint32" value="-1"/>
+<!-- needed items of the selected mission (mission_items_refresh) -->
+<variable entry="UI:TEMP:MISSION_ITEMS:$i:SHEET" type="sint32" value="0" size="4" />
+<variable entry="UI:TEMP:MISSION_ITEMS:$i:QUALITY" type="sint32" value="0" size="4" />
+<variable entry="UI:TEMP:MISSION_ITEMS:$i:QUANTITY" type="sint32" value="0" size="4" />
+<!-- reward items of the selected mission (mission_rewards_refresh) -->
+<variable entry="UI:TEMP:MISSION_REWARD_ITEMS:$i:SHEET" type="sint32" value="0" size="4" />
+<variable entry="UI:TEMP:MISSION_REWARD_ITEMS:$i:QUALITY" type="sint32" value="0" size="4" />
+<variable entry="UI:TEMP:MISSION_REWARD_ITEMS:$i:QUANTITY" type="sint32" value="0" size="4" />
 
 <!-- On Active -->
 <proc id="mission_proc_active">
 	<action handler="set" params="dblink=UI:VARIABLES:ISACTIVE:MISSIONS|value=1" />
 	<action handler="mission_choose_next_valid" />
 	<action handler="lua:game:onMissionJournalOpened()" />
+	<action handler="mission_items_refresh" />
+	<action handler="mission_rewards_refresh" />
 </proc>
 
 
@@ -765,6 +775,14 @@
 	<action handler="set" params="target_property=ui:interface:info_player_journal:content:desc:step#nb:textid_dblink|value='SERVER:MISSIONS:@0:GOALS:#nb:TEXT'" />	
 	<action handler="remove_link" params="id=mission_link_step#nb" />
 	<action handler="add_link" params="id=mission_link_step#nb|expr=ne(@SERVER:MISSIONS:@0:GOALS:#nb:TEXT,0)|target=ui:interface:info_player_journal:content:desc:step#nb:active|action=lua|params=game:onNewMissionStepAdded(#nb)" />
+	<action handler="remove_link" params="id=mission_ctr#nb" />
+	<action handler="remove_link" params="id=mission_ctrtxt#nb" />
+	<action handler="remove_link" params="id=mission_tick#nb" />
+	<action handler="remove_link" params="id=mission_stepcol#nb" />
+	<action handler="add_link" params="id=mission_ctr#nb|expr=and(ne(@SERVER:MISSIONS:@0:GOALS:#nb:TEXT,0),and(gt(@SERVER:MISSIONS:@0:GOALS:#nb:TOTAL,0),lt(@SERVER:MISSIONS:@0:GOALS:#nb:DONE,@SERVER:MISSIONS:@0:GOALS:#nb:TOTAL)))|target=ui:interface:info_player_journal:content:desc:ctr_step#nb:active" />
+	<action handler="add_link" params="id=mission_ctrtxt#nb|expr=str(@SERVER:MISSIONS:@0:GOALS:#nb:DONE,'/',@SERVER:MISSIONS:@0:GOALS:#nb:TOTAL)|target=ui:interface:info_player_journal:content:desc:ctr_step#nb:hardtext" />
+	<action handler="add_link" params="id=mission_tick#nb|expr=and(ne(@SERVER:MISSIONS:@0:GOALS:#nb:TEXT,0),and(gt(@SERVER:MISSIONS:@0:GOALS:#nb:TOTAL,0),ge(@SERVER:MISSIONS:@0:GOALS:#nb:DONE,@SERVER:MISSIONS:@0:GOALS:#nb:TOTAL)))|target=ui:interface:info_player_journal:content:desc:tick_step#nb:active" />
+	<action handler="add_link" params="id=mission_stepcol#nb|expr=ifthenelse(and(ne(@SERVER:MISSIONS:@0:GOALS:#nb:TEXT,0),and(gt(@SERVER:MISSIONS:@0:GOALS:#nb:TOTAL,0),ge(@SERVER:MISSIONS:@0:GOALS:#nb:DONE,@SERVER:MISSIONS:@0:GOALS:#nb:TOTAL))),'150 150 150 255','255 255 255 255')|target=ui:interface:info_player_journal:content:desc:step#nb:color" />
 </template>
 
 <template name="t_mission_proc_title_histo" nb="">
@@ -798,6 +816,28 @@
 	<action handler="remove_link" params="id=mission_time2_link" />
 	<action handler="add_link" params="id=mission_timer_link|expr=secondsToTimeString(div(sub(@SERVER:MISSIONS:@0:END_DATE,@UI:VARIABLES:CURRENT_SERVER_TICK),10))|target=ui:interface:info_player_journal:content:desc:timer:t:hardtext" />
 	<action handler="add_link" params="id=mission_time2_link|expr=ne(@SERVER:MISSIONS:@0:END_DATE,0)|target=ui:interface:info_player_journal:content:desc:timer:active" />
+
+	<!-- Classic+: steps complete bar -->
+	<action handler="set" params="target_property=ui:interface:info_player_journal:content:desc:steps:b:value_dblink|value='SERVER:MISSIONS:@0:STEPS_DONE'" />
+	<action handler="set" params="target_property=ui:interface:info_player_journal:content:desc:steps:b:range_dblink|value='SERVER:MISSIONS:@0:STEPS_TOTAL'" />
+	<action handler="remove_link" params="id=mission_steps_txt" />
+	<action handler="remove_link" params="id=mission_steps_active" />
+	<action handler="add_link" params="id=mission_steps_txt|expr=str(localize('uiMissionStepsComplete'),': ',@SERVER:MISSIONS:@0:STEPS_DONE,'/',@SERVER:MISSIONS:@0:STEPS_TOTAL)|target=ui:interface:info_player_journal:content:desc:steps:t:hardtext" />
+	<action handler="add_link" params="id=mission_steps_active|expr=and(ne(@UI:SAVE:MISSION_SELECTED,-1),gt(@SERVER:MISSIONS:@0:STEPS_TOTAL,0))|target=ui:interface:info_player_journal:content:desc:steps:active" />
+
+	<!-- Classic+: next step line, giver header (rewards are filled by mission_rewards_refresh) -->
+	<action handler="set" params="target_property=ui:interface:info_player_journal:content:giver_a:textid_dblink|value='SERVER:MISSIONS:@0:GIVER'" />
+	<action handler="set" params="target_property=ui:interface:info_player_journal:content:giver_b:textid_dblink|value='SERVER:MISSIONS:@0:GIVER_PLACE'" />
+	<action handler="remove_link" params="id=mission_next_link" />
+	<action handler="remove_link" params="id=mission_next_y" />
+	<action handler="remove_link" params="id=mission_next_btn" />
+	<action handler="remove_link" params="id=mission_giver_a" />
+	<action handler="remove_link" params="id=mission_giver_b" />
+	<action handler="remove_link" params="id=mission_giver_fix" />
+	<action handler="add_link" params="id=mission_next_btn|expr=or(ne(@SERVER:MISSIONS:@0:NEXT_TARGET:X,0),ne(@SERVER:MISSIONS:@0:NEXT_TARGET:Y,0))|target=ui:interface:info_player_journal:content:desc:next_compass:active" />
+	<action handler="add_link" params="id=mission_giver_a|expr=and(ne(@UI:SAVE:MISSION_SELECTED,-1),ne(@SERVER:MISSIONS:@0:GIVER,0))|target=ui:interface:info_player_journal:content:giver_a:active" />
+	<action handler="add_link" params="id=mission_giver_b|expr=and(ne(@UI:SAVE:MISSION_SELECTED,-1),and(ne(@SERVER:MISSIONS:@0:GIVER,0),ne(@SERVER:MISSIONS:@0:GIVER_PLACE,0)))|target=ui:interface:info_player_journal:content:giver_sep:active,ui:interface:info_player_journal:content:giver_b:active" />
+	<action handler="add_link" params="id=mission_giver_fix|expr=ifthenelse(and(ne(@UI:SAVE:MISSION_SELECTED,-1),ne(@SERVER:MISSIONS:@0:GIVER,0)),0,255)|target=ui:interface:info_player_journal:content:mission_fixed_entry:alpha" />
 
 	<vector template="t_mission_proc_title_histo" _size="%ipj_nb_histo" nb="$i" />
 	<vector template="t_mission_proc_title_step"  _size="%ipj_nb_goal"  nb="$i" />
@@ -856,6 +896,14 @@
 	<action handler="set" params="target_property=ui:interface:info_player_journal:content:desc:step#nb:textid_dblink|value='SERVER:GROUP:MISSIONS:@0:GOALS:#nb:TEXT'" />
 	<action handler="remove_link" params="id=mission_link_step#nb" />
 	<action handler="add_link" params="id=mission_link_step#nb|expr=ne(@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:TEXT,0)|target=ui:interface:info_player_journal:content:desc:step#nb:active|action=lua|params=game:onNewMissionStepAdded(#nb)" />
+	<action handler="remove_link" params="id=mission_ctr#nb" />
+	<action handler="remove_link" params="id=mission_ctrtxt#nb" />
+	<action handler="remove_link" params="id=mission_tick#nb" />
+	<action handler="remove_link" params="id=mission_stepcol#nb" />
+	<action handler="add_link" params="id=mission_ctr#nb|expr=and(ne(@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:TEXT,0),and(gt(@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:TOTAL,0),lt(@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:DONE,@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:TOTAL)))|target=ui:interface:info_player_journal:content:desc:ctr_step#nb:active" />
+	<action handler="add_link" params="id=mission_ctrtxt#nb|expr=str(@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:DONE,'/',@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:TOTAL)|target=ui:interface:info_player_journal:content:desc:ctr_step#nb:hardtext" />
+	<action handler="add_link" params="id=mission_tick#nb|expr=and(ne(@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:TEXT,0),and(gt(@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:TOTAL,0),ge(@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:DONE,@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:TOTAL)))|target=ui:interface:info_player_journal:content:desc:tick_step#nb:active" />
+	<action handler="add_link" params="id=mission_stepcol#nb|expr=ifthenelse(and(ne(@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:TEXT,0),and(gt(@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:TOTAL,0),ge(@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:DONE,@SERVER:GROUP:MISSIONS:@0:GOALS:#nb:TOTAL))),'150 150 150 255','255 255 255 255')|target=ui:interface:info_player_journal:content:desc:step#nb:color" />
 </template>
 
 <template name="t_group_mission_proc_title_histo" nb="">
@@ -887,6 +935,28 @@
 	<action handler="remove_link" params="id=mission_time2_link" />
 	<action handler="add_link" params="id=mission_timer_link|expr=secondsToTimeString(div(sub(@SERVER:GROUP:MISSIONS:@0:END_DATE,@UI:VARIABLES:CURRENT_SERVER_TICK),10))|target=ui:interface:info_player_journal:content:desc:timer:t:hardtext" />
 	<action handler="add_link" params="id=mission_time2_link|expr=ne(@SERVER:GROUP:MISSIONS:@0:END_DATE,0)|target=ui:interface:info_player_journal:content:desc:timer:active" />
+
+	<!-- Classic+: steps complete bar -->
+	<action handler="set" params="target_property=ui:interface:info_player_journal:content:desc:steps:b:value_dblink|value='SERVER:GROUP:MISSIONS:@0:STEPS_DONE'" />
+	<action handler="set" params="target_property=ui:interface:info_player_journal:content:desc:steps:b:range_dblink|value='SERVER:GROUP:MISSIONS:@0:STEPS_TOTAL'" />
+	<action handler="remove_link" params="id=mission_steps_txt" />
+	<action handler="remove_link" params="id=mission_steps_active" />
+	<action handler="add_link" params="id=mission_steps_txt|expr=str(localize('uiMissionStepsComplete'),': ',@SERVER:GROUP:MISSIONS:@0:STEPS_DONE,'/',@SERVER:GROUP:MISSIONS:@0:STEPS_TOTAL)|target=ui:interface:info_player_journal:content:desc:steps:t:hardtext" />
+	<action handler="add_link" params="id=mission_steps_active|expr=and(ne(@UI:SAVE:MISSION_SELECTED,-1),gt(@SERVER:GROUP:MISSIONS:@0:STEPS_TOTAL,0))|target=ui:interface:info_player_journal:content:desc:steps:active" />
+
+	<!-- Classic+: next step line, giver header (rewards are filled by mission_rewards_refresh) -->
+	<action handler="set" params="target_property=ui:interface:info_player_journal:content:giver_a:textid_dblink|value='SERVER:GROUP:MISSIONS:@0:GIVER'" />
+	<action handler="set" params="target_property=ui:interface:info_player_journal:content:giver_b:textid_dblink|value='SERVER:GROUP:MISSIONS:@0:GIVER_PLACE'" />
+	<action handler="remove_link" params="id=mission_next_link" />
+	<action handler="remove_link" params="id=mission_next_y" />
+	<action handler="remove_link" params="id=mission_next_btn" />
+	<action handler="remove_link" params="id=mission_giver_a" />
+	<action handler="remove_link" params="id=mission_giver_b" />
+	<action handler="remove_link" params="id=mission_giver_fix" />
+	<action handler="add_link" params="id=mission_next_btn|expr=or(ne(@SERVER:GROUP:MISSIONS:@0:NEXT_TARGET:X,0),ne(@SERVER:GROUP:MISSIONS:@0:NEXT_TARGET:Y,0))|target=ui:interface:info_player_journal:content:desc:next_compass:active" />
+	<action handler="add_link" params="id=mission_giver_a|expr=and(ne(@UI:SAVE:MISSION_SELECTED,-1),ne(@SERVER:GROUP:MISSIONS:@0:GIVER,0))|target=ui:interface:info_player_journal:content:giver_a:active" />
+	<action handler="add_link" params="id=mission_giver_b|expr=and(ne(@UI:SAVE:MISSION_SELECTED,-1),and(ne(@SERVER:GROUP:MISSIONS:@0:GIVER,0),ne(@SERVER:GROUP:MISSIONS:@0:GIVER_PLACE,0)))|target=ui:interface:info_player_journal:content:giver_sep:active,ui:interface:info_player_journal:content:giver_b:active" />
+	<action handler="add_link" params="id=mission_giver_fix|expr=ifthenelse(and(ne(@UI:SAVE:MISSION_SELECTED,-1),ne(@SERVER:GROUP:MISSIONS:@0:GIVER,0)),0,255)|target=ui:interface:info_player_journal:content:mission_fixed_entry:alpha" />
 
 	<vector template="t_group_mission_proc_title_histo" _size="%ipj_nb_histo" nb="$i" />
 	<vector template="t_group_mission_proc_title_step"  _size="%ipj_nb_goal"  nb="$i" />
@@ -941,7 +1011,10 @@
 
 <template name="t_mission_step" id="" stepindex="" x="0" posref="BL TL" posparent="parent" >
 	<view type="text_id" id="#id" x="#x" posref="#posref" posparent="#posparent" global_color="false"
-		multi_line="true" multi_line_space="0" fontsize="10" />
+		multi_line="true" multi_line_space="0" fontsize="10" sizeref="w" w="-40" />
+	<!-- Classic+: progress counter (DONE/TOTAL) and done tick, at the right of the last line of the goal (links in mission_proc_title) -->
+	<view type="text" id="ctr_#id" posparent="#id" posref="BR BL" x="4" y="0" active="false" fontsize="10" shadow="true" global_color="false" color="255 220 120 255" hardtext="" />
+	<view type="bitmap" id="tick_#id" posparent="#id" posref="BR BL" x="4" y="0" active="false" texture="Small_Task_Done.tga" global_color="false" inherit_gc_alpha="false" />
 </template>
 
 <template name="t_mission_histo" id="" stepindex="" x="0" posref="BL TL" posparent="parent" >
@@ -1068,6 +1141,8 @@
 			  onclick_l="lua:game:expandMissionList()"
 		/>
 				
+		<!-- Classic+: the expanded mission list follows the number of missions -->
+		<link expr="depends(@SERVER:MISSIONS,@SERVER:GROUP:MISSIONS)" action="lua" params="game:refreshMissionListHeight()" />
 		<group id="fake" posref="TL TL" x="0" y="-8" sizeref="wh5" w="0" h="-42" >
 		</group>
 		<!--
@@ -1086,6 +1161,11 @@
 	     auto_clamp="true"
 		/>
 
+		<!-- Classic+: giver of the selected mission, drawn over the fixed entry (which is made transparent while the giver is known) -->
+		<view type="text_id" id="giver_a" posparent="mission_fixed_entry" posref="TL TL" x="0" y="0" active="false" fontsize="10" textid="SERVER:MISSIONS:0:GIVER" />
+		<view type="text" id="giver_sep" posparent="giver_a" posref="TR TL" x="0" y="0" active="false" fontsize="10" hardtext=", " />
+		<view type="text_id" id="giver_b" posparent="giver_sep" posref="TR TL" x="0" y="0" active="false" fontsize="10" textid="SERVER:MISSIONS:0:GIVER_PLACE" />
+
 		<group id="separator" posref="BL TL" posparent="mission_fixed_entry" sizeparent="parent" sizeref="w" w="0" h="8" x="0" y="0" >
 			<view type="bitmap" id="sep_lef" posref="TL TL" texture="Skin_Sep_L.tga" inherit_gc_alpha="false" />
 			<view type="bitmap" id="sep_mid" posref="MM MM" scale="true" sizeref="w" w="-16" h="4" texture="Skin_Sep_M.tga" inherit_gc_alpha="false" />
@@ -1097,21 +1177,81 @@
 
 			<group id="uppart" x="0" y="-4" sizeref="w" w="0" h="0" child_resize_h="true" posref="TL TL" >
 
-				<ctrl type="sheet" id="icon" nature="mission" posref="TL TL" x="0" y="0" value="SERVER:MISSIONS:0" global_color="false" />
+				<ctrl type="sheet" id="icon" nature="mission" posref="TL TL" x="0" y="0" active="false" value="SERVER:MISSIONS:0" global_color="false" />
 
-				<view type="bitmap" id="over_icon" render_layer="1" posref="MM MM" x="0" y="0" posparent="icon" texture="blank2.tga" global_color="false" color="255 255 255 255" />
+				<view type="bitmap" id="over_icon" render_layer="1" active="false" posref="MM MM" x="0" y="0" posparent="icon" texture="blank2.tga" global_color="false" color="255 255 255 255" />
 
-				<view type="text_id" id="logic" posref="TL TL" x="44" y="0" textid="SERVER:MISSIONS:0:DETAIL_TEXT"
+				<view type="text_id" id="logic" posref="TL TL" x="0" y="0" textid="SERVER:MISSIONS:0:DETAIL_TEXT"
 												multi_line="true" multi_line_space="0" fontsize="10" />
 
+
+				<!-- Classic+: items the mission needs (filled by mission_items_refresh); later rows (progress, rewards, next step) go below -->
+				<!-- Classic+: first line of the next step text (filled by mission_items_refresh), the items go under it -->
+				<group id="nhead" posparent="logic" posref="BL TL" x="0" y="-8" sizeparent="parent" sizeref="w" w="0" child_resize_h="true" >
+					<view type="text" id="t" posref="TL TL" x="0" y="0" active="false" multi_line="true" multi_line_space="0" fontsize="10" global_color="false" color="210 210 210 255" hardtext="" />
+				</group>
+
+				<group id="items" posparent="nhead" posref="BL TL" x="0" y="-4" active="false" child_resize_h="true" child_resize_w="true">
+					<group id="c0" posref="TL TL" x="0" y="0" child_resize_h="true" child_resize_w="true" >
+						<ctrl type="sheet" id="s" nature="auto" dragable="false" use_quantity="false" use_quality="false" mission_marker="false" icon_size="20" slot="false" posref="TL TL" value="UI:TEMP:MISSION_ITEMS:0" onclick_l="open_help_auto" />
+						<view type="text" id="n" posparent="s" posref="MR ML" x="3" fontsize="10" shadow="true" global_color="false" hardtext="" />
+					</group>
+					<group id="c1" posparent="c0" posref="TR TL" x="8" y="0" child_resize_h="true" child_resize_w="true" >
+						<ctrl type="sheet" id="s" nature="auto" dragable="false" use_quantity="false" use_quality="false" mission_marker="false" icon_size="20" slot="false" posref="TL TL" value="UI:TEMP:MISSION_ITEMS:1" onclick_l="open_help_auto" />
+						<view type="text" id="n" posparent="s" posref="MR ML" x="3" fontsize="10" shadow="true" global_color="false" hardtext="" />
+					</group>
+					<group id="c2" posparent="c1" posref="TR TL" x="8" y="0" child_resize_h="true" child_resize_w="true" >
+						<ctrl type="sheet" id="s" nature="auto" dragable="false" use_quantity="false" use_quality="false" mission_marker="false" icon_size="20" slot="false" posref="TL TL" value="UI:TEMP:MISSION_ITEMS:2" onclick_l="open_help_auto" />
+						<view type="text" id="n" posparent="s" posref="MR ML" x="3" fontsize="10" shadow="true" global_color="false" hardtext="" />
+					</group>
+					<group id="c3" posparent="c2" posref="TR TL" x="8" y="0" child_resize_h="true" child_resize_w="true" >
+						<ctrl type="sheet" id="s" nature="auto" dragable="false" use_quantity="false" use_quality="false" mission_marker="false" icon_size="20" slot="false" posref="TL TL" value="UI:TEMP:MISSION_ITEMS:3" onclick_l="open_help_auto" />
+						<view type="text" id="n" posparent="s" posref="MR ML" x="3" fontsize="10" shadow="true" global_color="false" hardtext="" />
+					</group>
+				</group>
+
+				<!-- Classic+: the other lines of the next step text, under the items -->
+				<group id="nbody" posparent="items" posref="BL TL" x="0" y="0" sizeparent="parent" sizeref="w" w="0" child_resize_h="true" >
+					<view type="text" id="t" posref="TL TL" x="0" y="0" active="false" multi_line="true" multi_line_space="0" fontsize="10" global_color="false" color="210 210 210 255" hardtext="" />
+				</group>
+
+				<!-- Classic+: reward line (filled by mission_rewards_refresh) -->
+				<group id="rewards" posparent="nbody" posref="BL TL" x="0" y="0" sizeparent="parent" sizeref="w" w="-44" child_resize_h="true" child_resize_hmargin="8" >
+					<view type="text" id="r" posref="TL TL" x="0" y="0" active="false" fontsize="10" shadow="true" global_color="false" multi_line="true" multi_line_space="0" hardtext="" />
+					<group id="ri" posparent="r" posref="BL TL" x="0" y="-2" active="false" child_resize_h="true" child_resize_w="true" >
+						<group id="c0" posref="TL TL" x="0" y="0" child_resize_h="true" child_resize_w="true" >
+							<ctrl type="sheet" id="s" nature="auto" dragable="false" use_quantity="false" use_quality="false" mission_marker="false" icon_size="20" slot="false" posref="TL TL" value="UI:TEMP:MISSION_REWARD_ITEMS:0" onclick_l="open_help_auto" />
+							<view type="text" id="n" posparent="s" posref="MR ML" x="3" fontsize="10" shadow="true" global_color="false" hardtext="" />
+						</group>
+						<group id="c1" posparent="c0" posref="TR TL" x="8" y="0" child_resize_h="true" child_resize_w="true" >
+							<ctrl type="sheet" id="s" nature="auto" dragable="false" use_quantity="false" use_quality="false" mission_marker="false" icon_size="20" slot="false" posref="TL TL" value="UI:TEMP:MISSION_REWARD_ITEMS:1" onclick_l="open_help_auto" />
+							<view type="text" id="n" posparent="s" posref="MR ML" x="3" fontsize="10" shadow="true" global_color="false" hardtext="" />
+						</group>
+						<group id="c2" posparent="c1" posref="TR TL" x="8" y="0" child_resize_h="true" child_resize_w="true" >
+							<ctrl type="sheet" id="s" nature="auto" dragable="false" use_quantity="false" use_quality="false" mission_marker="false" icon_size="20" slot="false" posref="TL TL" value="UI:TEMP:MISSION_REWARD_ITEMS:2" onclick_l="open_help_auto" />
+							<view type="text" id="n" posparent="s" posref="MR ML" x="3" fontsize="10" shadow="true" global_color="false" hardtext="" />
+						</group>
+						<group id="c3" posparent="c2" posref="TR TL" x="8" y="0" child_resize_h="true" child_resize_w="true" >
+							<ctrl type="sheet" id="s" nature="auto" dragable="false" use_quantity="false" use_quality="false" mission_marker="false" icon_size="20" slot="false" posref="TL TL" value="UI:TEMP:MISSION_REWARD_ITEMS:3" onclick_l="open_help_auto" />
+							<view type="text" id="n" posparent="s" posref="MR ML" x="3" fontsize="10" shadow="true" global_color="false" hardtext="" />
+						</group>
+					</group>
+				</group>
+
 			</group>
 
-			<group id="timer" posparent="uppart" posref="BL TL" x="5" y="-5" child_resize_h="true" child_resize_w="true">								
-				<view type="bar" id="b" ultra_mini="true" posref="TL TL" color="255 255 255 255" value="UI:VARIABLES:CURRENT_SERVER_TICK" range="SERVER:MISSIONS:0:END_DATE" reference="SERVER:MISSIONS:0:BEGIN_DATE" /> 
-				<view type="text" id="t" posparent="b" posref="TR TL" x="4" color="255 255 255 255" fontsize="8" shadow="true" hardtext="" />
+			<group id="timer" posparent="uppart" posref="BL TL" x="5" y="-5" h="12" child_resize_w="true">								
+				<view type="bar" id="b" ultra_mini="true" posref="ML ML" color="255 255 255 255" value="UI:VARIABLES:CURRENT_SERVER_TICK" range="SERVER:MISSIONS:0:END_DATE" reference="SERVER:MISSIONS:0:BEGIN_DATE" /> 
+				<view type="text" id="t" posparent="b" posref="MR ML" x="4" color="255 255 255 255" fontsize="8" shadow="true" hardtext="" />
 			</group>
 
-			<view type="bitmap" id="bottom_sizer" posparent="uppart" posref="BL TL" x="0" y="-20" texture="blank.tga" color="0 0 0 0" scale="false" global_color="false" />
+			<!-- Classic+: steps complete bar (under the timer, laid out like it); filled by mission_proc_title / group_mission_proc_title -->
+			<group id="steps" posparent="timer" posref="BL TL" x="0" y="-2" h="12" active="false" child_resize_w="true">
+				<view type="bar" id="b" ultra_mini="true" posref="ML ML" color="255 255 255 255" value="SERVER:MISSIONS:0:STEPS_DONE" range="SERVER:MISSIONS:0:STEPS_TOTAL" />
+				<view type="text" id="t" posparent="b" posref="MR ML" x="4" color="255 255 255 255" fontsize="8" shadow="true" hardtext="" />
+			</group>
+
+			<view type="bitmap" id="bottom_sizer" posparent="uppart" posref="BL TL" x="0" y="-56" texture="blank.tga" color="0 0 0 0" scale="false" global_color="false" />
 			<view type="bitmap" id="mid_sep" posref="BL BL" y="4" posparent="bottom_sizer" sizeparent="parent" scale="true" sizeref="w" w="0" h="2" texture="W_line_hor.tga" />
 
 
@@ -1128,6 +1268,8 @@
 
 			<ctrl style="text_button_16" id="close" posparent="mid_sep" posref="TR BR" x="0" y="2" hardtext="uittMissionAbandon" onclick_l="mission_abandon" params_l="0" global_color="true" />
 			<ctrl style="text_button_16" id="wake" posparent="close" posref="BL BR" x="-5" y="0" hardtext="uittMissionWake" onclick_l="mission_wake" params_l="0" global_color="true" />
+			<ctrl style="text_button_16" id="next_compass" posparent="areas" posref="BL BR" x="-4" y="0" active="false" hardtext="uimwCompas" tooltip="uittMissionNextCompass" onclick_l="mission_next_target" params_l="compass" global_color="true" />
+			<ctrl style="text_button_16" id="areas" posparent="close" posref="BL BR" x="-5" y="0" active="false" hardtext="uimwMap" tooltip="uittMissionNextMap" onclick_l="mission_loot_zones" global_color="true" />
 		</group>
 		
 		<ctrl style="skin_scroll" id="sv_desc" posparent="separator" posref="BL TL" x="0" y="2" target="desc" />
@@ -1136,6 +1278,8 @@
 		<link expr="depends(@SERVER:MISSIONS,@SERVER:GROUP:MISSIONS)" action="set" params="dblink=UI:TEMP:MISSION_ABANDON_BUTTON|value=1" />
 		<link expr="depends(@SERVER:MISSIONS,@SERVER:GROUP:MISSIONS)" action="set" params="dblink=UI:TEMP:MISSION_WAKE_BUTTON|value=1" />
 		<link expr="depends(@SERVER:MISSIONS,@SERVER:GROUP:MISSIONS)" action="mission_choose_next_valid" />
+		<link expr="depends(@UI:SAVE:MISSION_SELECTED,@SERVER:MISSIONS,@SERVER:GROUP:MISSIONS,@LOCAL:INVENTORY:BAG)" action="mission_items_refresh" />
+		<link expr="depends(@UI:SAVE:MISSION_SELECTED,@SERVER:MISSIONS,@SERVER:GROUP:MISSIONS)" action="mission_rewards_refresh" />
 
 	</group>
 

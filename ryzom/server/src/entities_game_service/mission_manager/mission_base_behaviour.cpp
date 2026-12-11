@@ -129,6 +129,9 @@ void CMissionBaseBehaviour::putInGame()
 		{
 			list<CMissionEvent*> eventList;
 			missionStepTemplate->onActivation( _Mission, idx, eventList );
+			// the events are not processed here (a step can queue the count of the items already in the bag)
+			for ( list<CMissionEvent*>::iterator itEvent = eventList.begin(); itEvent != eventList.end(); ++itEvent )
+				delete *itEvent;
 		}
 	}
 
@@ -1110,6 +1113,45 @@ bool CMissionBaseBehaviour::itemGiftDone( CCharacter * user,const std::vector< C
 }
 
 //----------------------------------------------------------------------------
+// Classic+: clear what the mission journal shows besides the title, texts and targets: goal progress, items, next step, giver, rewards
+template <class ArrayType>
+static void _clearJournalExtras(CCharacter &user, ArrayType &missionItem)
+{
+	for (uint i = 0; i < NB_STEP_PER_MISSION; i++)
+	{
+		missionItem.getGOALS().getArray(i).setDONE(user._PropertyDatabase, 0);
+		missionItem.getGOALS().getArray(i).setTOTAL(user._PropertyDatabase, 0);
+	}
+	for (uint i = 0; i < NB_MISSION_NEEDED_ITEMS; i++)
+	{
+		missionItem.getITEMS().getArray(i).setSHEET(user._PropertyDatabase, CSheetId::Unknown);
+		missionItem.getITEMS().getArray(i).setQUANTITY(user._PropertyDatabase, 0);
+		missionItem.getITEMS().getArray(i).setDONE(user._PropertyDatabase, 0);
+		missionItem.getITEMS().getArray(i).setQUALITY(user._PropertyDatabase, 0);
+	}
+	missionItem.setNEXT_TEXT(user._PropertyDatabase, 0);
+	missionItem.getNEXT_TARGET().setTITLE(user._PropertyDatabase, 0);
+	missionItem.getNEXT_TARGET().setX(user._PropertyDatabase, 0);
+	missionItem.getNEXT_TARGET().setY(user._PropertyDatabase, 0);
+	missionItem.setGIVER(user._PropertyDatabase, 0);
+	missionItem.setGIVER_PLACE(user._PropertyDatabase, 0);
+	missionItem.setSTEPS_DONE(user._PropertyDatabase, 0);
+	missionItem.setSTEPS_TOTAL(user._PropertyDatabase, 0);
+	missionItem.getREWARDS().setMONEY(user._PropertyDatabase, 0);
+	missionItem.getREWARDS().setXP(user._PropertyDatabase, 0);
+	for (uint i = 0; i < NB_MISSION_REWARD_FAME; i++)
+	{
+		missionItem.getREWARDS().getFAME().getArray(i).setFACTION(user._PropertyDatabase, 0);
+		missionItem.getREWARDS().getFAME().getArray(i).setVALUE(user._PropertyDatabase, 0);
+	}
+	for (uint i = 0; i < NB_MISSION_REWARD_ITEMS; i++)
+	{
+		missionItem.getREWARDS().getITEMS().getArray(i).setSHEET(user._PropertyDatabase, CSheetId::Unknown);
+		missionItem.getREWARDS().getITEMS().getArray(i).setQUANTITY(user._PropertyDatabase, 0);
+		missionItem.getREWARDS().getITEMS().getArray(i).setQUALITY(user._PropertyDatabase, 0);
+	}
+}
+
 void CMissionBaseBehaviour::clearGroupJournalEntry(CCharacter &user, uint8 clientIndex)
 {
 	CBankAccessor_PLR::TGROUP::TMISSIONS::TArray &missionItem = CBankAccessor_PLR::getGROUP().getMISSIONS().getArray(clientIndex);
@@ -1132,6 +1174,12 @@ void CMissionBaseBehaviour::clearGroupJournalEntry(CCharacter &user, uint8 clien
 	{
 		missionItem.getGOALS().getArray(i).setTEXT(user._PropertyDatabase, 0);
 	}
+	_clearJournalExtras(user, missionItem);
+}
+
+void CMissionBaseBehaviour::clearJournalExtras(CCharacter &user, uint8 clientIndex)
+{
+	_clearJournalExtras(user, CBankAccessor_PLR::getMISSIONS().getArray(clientIndex));
 }
 
 void CMissionBaseBehaviour::updateUserJournalEntry( CCharacter & user, const std::string & dbPrefix, bool monitoring )
@@ -1207,6 +1255,16 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 	uint stepIdx = 0;
 	uint32 currentOOO = 0xFFFFFFFF;
 	bool RPTxtOOOWritten = false;
+	// Classic+: sheets of the items needed by the active steps (even the steps that are not displayed)
+	std::vector<IMissionStepTemplate::CNeededItem> neededItems;
+	// highest index (in the template, 1 based) of the active steps, and whether the next step can be found after them
+	uint highestActiveStep = 0;
+	// lowest index (1 based) of the active steps, for the "steps complete" bar
+	uint lowestActiveStep = 0;
+	bool activeStepsChangeFlow = false;
+	// Classic+: NPC of the first active step that has one (the map pin when no later step has an NPC, e.g. the last
+	// "give to" step)
+	TAIAlias activeBot = CAIAliasTranslator::Invalid;
 	// write active steps
 	for ( map<uint32,EGSPD::CActiveStepPD>::iterator it = _Mission->getStepsBegin(); it != _Mission->getStepsEnd(); ++it )
 	{
@@ -1221,6 +1279,25 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 		{
 			nlwarning("<MISSIONS> '%s' Invalid step index %u count is %u. The step is NULL", user.getId().toString().c_str(), uint( (*it).second.getIndexInTemplate() - 1 ) , templ->Steps.size() );
 			return;
+		}
+
+		{
+			std::vector<uint32> itemStates;
+			for ( map<uint32,EGSPD::CActiveStepStatePD>::iterator itState = (*it).second.getStatesBegin(); itState != (*it).second.getStatesEnd(); ++itState )
+				itemStates.push_back( (*itState).second.getState() );
+			step->getNeededItems( itemStates, neededItems );
+		}
+		highestActiveStep = max( highestActiveStep, uint( (*it).second.getIndexInTemplate() ) );
+		if ( lowestActiveStep == 0 || uint( (*it).second.getIndexInTemplate() ) < lowestActiveStep )
+			lowestActiveStep = uint( (*it).second.getIndexInTemplate() );
+		if ( step->hasFlowChangeAction() )
+			activeStepsChangeFlow = true;
+		if ( activeBot == CAIAliasTranslator::Invalid && step->isDisplayed() )
+		{
+			bool invalidIsGiver = false;
+			activeBot = step->getInvolvedBot( invalidIsGiver );
+			if ( activeBot == CAIAliasTranslator::Invalid && invalidIsGiver )
+				activeBot = _Mission->getGiver();
 		}
 
 		bool display = step->isDisplayed();
@@ -1300,6 +1377,8 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 			if( stepTxt!=0 && !RPTxtOOOWritten )
 			{
 				missionEntry.getGOALS().getArray(stepIdx).setTEXT(user._PropertyDatabase, stepTxt);
+				missionEntry.getGOALS().getArray(stepIdx).setDONE(user._PropertyDatabase, 0);
+				missionEntry.getGOALS().getArray(stepIdx).setTOTAL(user._PropertyDatabase, 0);
 				stepIdx++;
 				if( step->getOOOStepIndex() != 0xFFFFFFFF )
 				{
@@ -1312,6 +1391,12 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 			if( stepTxt!=0 )
 			{
 				missionEntry.getGOALS().getArray(stepIdx).setTEXT(user._PropertyDatabase, stepTxt);
+				// Classic+: progress of the goal (items, kills...), TOTAL = 0 when the step has no counter
+				uint32 goalDone = 0, goalTotal = 0;
+				if ( !step->getProgress( states, goalDone, goalTotal ) )
+					goalDone = goalTotal = 0;
+				missionEntry.getGOALS().getArray(stepIdx).setDONE(user._PropertyDatabase, (uint16)min( goalDone, uint32(65535) ));
+				missionEntry.getGOALS().getArray(stepIdx).setTOTAL(user._PropertyDatabase, (uint16)min( goalTotal, uint32(65535) ));
 				stepIdx++;
 			}
 		}
@@ -1393,10 +1478,226 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 	{
 		missionEntry.getGOALS().getArray(i).setTEXT(user._PropertyDatabase, 0);
 		missionEntry.getGOALS().getArray(i).setNPC_ALIAS(user._PropertyDatabase, CAIAliasTranslator::Invalid);
+		missionEntry.getGOALS().getArray(i).setDONE(user._PropertyDatabase, 0);
+		missionEntry.getGOALS().getArray(i).setTOTAL(user._PropertyDatabase, 0);
 	}
 	for ( uint i = stepDoneIdx; i < NB_HISTO_PER_MISSION; i++ )
 	{
 		missionEntry.getHISTO().getArray(i).setTEXT(user._PropertyDatabase, 0);
+	}
+
+	// Classic+: the items the active steps need (up to 4 different sheets) with their progress, 0 = empty
+	{
+		// merge the entries of the same sheet (quantities and done counts are summed)
+		std::vector<IMissionStepTemplate::CNeededItem> mergedItems;
+		for ( uint i = 0; i < neededItems.size(); i++ )
+		{
+			uint j = 0;
+			for ( ; j < mergedItems.size(); j++ )
+			{
+				if ( mergedItems[j].Sheet == neededItems[i].Sheet )
+				{
+					mergedItems[j].Quantity += neededItems[i].Quantity;
+					mergedItems[j].Done += neededItems[i].Done;
+					break;
+				}
+			}
+			if ( j == mergedItems.size() )
+				mergedItems.push_back( neededItems[i] );
+		}
+		uint nbItems = 0;
+		for ( ; nbItems < mergedItems.size() && nbItems < NB_MISSION_NEEDED_ITEMS; nbItems++ )
+		{
+			typename DBType::TArray::TITEMS::TArray &itemEntry = missionEntry.getITEMS().getArray(nbItems);
+			itemEntry.setSHEET(user._PropertyDatabase, mergedItems[nbItems].Sheet);
+			itemEntry.setQUANTITY(user._PropertyDatabase, (uint16)min( mergedItems[nbItems].Quantity, uint32(65535) ));
+			itemEntry.setDONE(user._PropertyDatabase, (uint16)min( mergedItems[nbItems].Done, uint32(65535) ));
+			itemEntry.setQUALITY(user._PropertyDatabase, mergedItems[nbItems].Quality);
+		}
+		for ( uint i = nbItems; i < NB_MISSION_NEEDED_ITEMS; i++ )
+		{
+			typename DBType::TArray::TITEMS::TArray &itemEntry = missionEntry.getITEMS().getArray(i);
+			itemEntry.setSHEET(user._PropertyDatabase, CSheetId::Unknown);
+			itemEntry.setQUANTITY(user._PropertyDatabase, 0);
+			itemEntry.setDONE(user._PropertyDatabase, 0);
+			itemEntry.setQUALITY(user._PropertyDatabase, 0);
+		}
+	}
+
+	// Classic+: the step that follows the active step(s): its text and the position and name of its NPC.
+	// Sent when the set of active steps changes (or when the DB of the user was reset), not on each progress tick.
+	{
+		CNextStepCache &cache = _NextStepCache[user.getId()];
+		const bool upToDate = cache.Key == highestActiveStep + 1 && !cache.Retry
+			&& ( !cache.HadText || missionEntry.getNEXT_TEXT(user._PropertyDatabase) != 0 );
+		if ( !upToDate )
+		{
+			uint32 nextText = 0;
+			sint32 nextX = 0, nextY = 0;
+			uint32 nextTitle = 0;
+			bool retry = false;
+
+			TAIAlias nextBotAlias = CAIAliasTranslator::Invalid;
+
+			// same step as last time, only the NPC was not spawned: keep the text (a new string id each time would
+			// make the client ask for it and lay out the journal again), only look for the bot again
+			if ( cache.Key == highestActiveStep + 1 && cache.Retry && cache.HadText
+				&& cache.NextBot != CAIAliasTranslator::Invalid
+				&& missionEntry.getNEXT_TEXT(user._PropertyDatabase) != 0 )
+			{
+				nextText = missionEntry.getNEXT_TEXT(user._PropertyDatabase);
+				nextBotAlias = cache.NextBot;
+				const CEntityId & botId = CAIAliasTranslator::getInstance()->getEntityId( nextBotAlias );
+				CCreature * bot = ( botId == CEntityId::Unknown ) ? NULL : CreatureManager.getCreature( botId );
+				if ( bot )
+				{
+					nextX = bot->getState().X();
+					nextY = bot->getState().Y();
+					TVectorParamCheck params(1);
+					params[0].Type = STRING_MANAGER::bot;
+					params[0].setEIdAIAlias( botId, nextBotAlias );
+					nextTitle = STRING_MANAGER::sendStringToClient( user.getEntityRowId(), "COMPASS_BOT", params );
+				}
+				else
+					retry = true;
+			}
+			else if ( highestActiveStep > 0 && !activeStepsChangeFlow && !_Mission->getFinished() )
+			{
+				// index (0 based) of the first step after the active ones: after the whole out of order block if they are in one
+				uint nextIdx = highestActiveStep;
+				for ( uint i = 0; i < templ->OutOfOrderSteps.size(); i++ )
+				{
+					if ( templ->OutOfOrderSteps[i].first <= highestActiveStep - 1 && highestActiveStep - 1 <= templ->OutOfOrderSteps[i].second )
+					{
+						nextIdx = templ->OutOfOrderSteps[i].second + 1;
+						break;
+					}
+				}
+				for ( ; nextIdx < templ->Steps.size(); nextIdx++ )
+				{
+					IMissionStepTemplate * nextStep = templ->Steps[nextIdx];
+					if ( nextStep == NULL )
+						break;
+					if ( nextStep->isDisplayed() )
+					{
+						vector<uint32> nextStates;
+						nextStep->getInitState( nextStates );
+						nextText = nextStep->sendStepText( &user, nextStates, giverId );
+						if ( nextText == 0 )
+							nextText = nextStep->sendRpStepText( &user, nextStates, giverId );
+						if ( nextText != 0 )
+						{
+							bool invalidIsGiver = false;
+							TAIAlias nextBot = nextStep->getInvolvedBot( invalidIsGiver );
+							if ( nextBot == CAIAliasTranslator::Invalid && invalidIsGiver )
+								nextBot = _Mission->getGiver();
+							if ( nextBot != CAIAliasTranslator::Invalid )
+							{
+								nextBotAlias = nextBot;
+							const CEntityId & botId = CAIAliasTranslator::getInstance()->getEntityId( nextBot );
+								CCreature * bot = ( botId == CEntityId::Unknown ) ? NULL : CreatureManager.getCreature( botId );
+								if ( bot )
+								{
+									nextX = bot->getState().X();
+									nextY = bot->getState().Y();
+									TVectorParamCheck params(1);
+									params[0].Type = STRING_MANAGER::bot;
+									params[0].setEIdAIAlias( botId, nextBot );
+									nextTitle = STRING_MANAGER::sendStringToClient( user.getEntityRowId(), "COMPASS_BOT", params );
+								}
+								else
+									retry = true; // not spawned yet: look again at the next update
+							}
+							break;
+						}
+					}
+					// a hidden step (or one without text) that jumps, ends or fails: the step after it is not known
+					if ( nextStep->hasFlowChangeAction() )
+						break;
+				}
+			}
+			// no later step with an NPC: the pin goes to the NPC of the active step (no next text)
+			if ( nextBotAlias == CAIAliasTranslator::Invalid && activeBot != CAIAliasTranslator::Invalid && !_Mission->getFinished() )
+			{
+				nextBotAlias = activeBot;
+				const CEntityId & botId = CAIAliasTranslator::getInstance()->getEntityId( activeBot );
+				CCreature * bot = ( botId == CEntityId::Unknown ) ? NULL : CreatureManager.getCreature( botId );
+				if ( bot )
+				{
+					nextX = bot->getState().X();
+					nextY = bot->getState().Y();
+					TVectorParamCheck params(1);
+					params[0].Type = STRING_MANAGER::bot;
+					params[0].setEIdAIAlias( botId, activeBot );
+					nextTitle = STRING_MANAGER::sendStringToClient( user.getEntityRowId(), "COMPASS_BOT", params );
+				}
+				else
+					retry = true;
+			}
+			missionEntry.setNEXT_TEXT(user._PropertyDatabase, nextText);
+			missionEntry.getNEXT_TARGET().setX(user._PropertyDatabase, nextX);
+			missionEntry.getNEXT_TARGET().setY(user._PropertyDatabase, nextY);
+			missionEntry.getNEXT_TARGET().setTITLE(user._PropertyDatabase, nextTitle);
+			cache.Key = highestActiveStep + 1;
+			cache.HadText = nextText != 0;
+			cache.Retry = retry;
+			cache.NextBot = nextBotAlias;
+		}
+	}
+
+	// Classic+: who gave the mission and in which region he stands (written once, like the title)
+	if ( missionEntry.getGIVER(user._PropertyDatabase) == 0 )
+	{
+		TVectorParamCheck params(1);
+		params[0].Type = STRING_MANAGER::bot;
+		params[0].setEIdAIAlias( giverId, _Mission->getGiver() );
+		missionEntry.setGIVER(user._PropertyDatabase, STRING_MANAGER::sendStringToClient( user.getEntityRowId(), "COMPASS_BOT", params ));
+
+		CCreature * giverBot = CreatureManager.getCreature( giverId );
+		const CRegion * giverRegion = NULL;
+		if ( giverBot && CZoneManager::getInstance().getRegion( giverBot->getState().X(), giverBot->getState().Y(), &giverRegion ) && giverRegion )
+		{
+			TVectorParamCheck placeParams(1);
+			placeParams[0].Type = STRING_MANAGER::place;
+			placeParams[0].Identifier = giverRegion->getName();
+			missionEntry.setGIVER_PLACE(user._PropertyDatabase, STRING_MANAGER::sendStringToClient( user.getEntityRowId(), "COMPASS_PLACE", placeParams ));
+		}
+	}
+
+	// Classic+: "steps complete" bar: displayed steps before the lowest active step (all of them when the mission is
+	// finished) out of the displayed steps of the template (0 = no bar: the template jumps or has no displayed step)
+	{
+		const uint total = templ->getJournalStepsTotal();
+		uint done = 0;
+		if ( total > 0 )
+		{
+			const uint end = _Mission->getFinished() || lowestActiveStep == 0 ? uint(templ->Steps.size()) : min( lowestActiveStep - 1, uint(templ->Steps.size()) );
+			for ( uint i = 0; i < end; i++ )
+				if ( templ->Steps[i] != NULL && templ->Steps[i]->isDisplayed() )
+					done++;
+			done = min( done, total );
+		}
+		missionEntry.setSTEPS_TOTAL(user._PropertyDatabase, (uint8)total);
+		missionEntry.setSTEPS_DONE(user._PropertyDatabase, (uint8)done);
+	}
+
+	// Classic+: rewards of the mission (from the template, computed once; the DB only sends what changes)
+	{
+		const CMissionRewardInfo &rewards = templ->getRewardInfo();
+		missionEntry.getREWARDS().setMONEY(user._PropertyDatabase, rewards.Money);
+		missionEntry.getREWARDS().setXP(user._PropertyDatabase, rewards.Xp);
+		for ( uint i = 0; i < NB_MISSION_REWARD_FAME; i++ )
+		{
+			missionEntry.getREWARDS().getFAME().getArray(i).setFACTION(user._PropertyDatabase, i < rewards.Fame.size() ? (uint8)rewards.Fame[i].Faction : 0);
+			missionEntry.getREWARDS().getFAME().getArray(i).setVALUE(user._PropertyDatabase, i < rewards.Fame.size() ? rewards.Fame[i].Value : 0);
+		}
+		for ( uint i = 0; i < NB_MISSION_REWARD_ITEMS; i++ )
+		{
+			const bool used = i < rewards.Items.size();
+			missionEntry.getREWARDS().getITEMS().getArray(i).setSHEET(user._PropertyDatabase, used ? rewards.Items[i].Sheet : CSheetId::Unknown);
+			missionEntry.getREWARDS().getITEMS().getArray(i).setQUANTITY(user._PropertyDatabase, used ? (uint16)min( rewards.Items[i].Quantity, uint32(65535) ) : 0);
+			missionEntry.getREWARDS().getITEMS().getArray(i).setQUALITY(user._PropertyDatabase, used ? rewards.Items[i].Quality : 0);
+		}
 	}
 
 //	uint nbEntry = updateCompass(user,dbPrefix);
@@ -1456,6 +1757,12 @@ uint CMissionBaseBehaviour::_updateCompass(CCharacter & user, DBType &missionDb)
 		bool updateTitle = false;
 		uint32 newTitleId;
 
+		// Classic+: the client has no title for this target yet (the journal entry was cleared or rebuilt while
+		// the cached name below was kept, or the bot's name id equals the cached one, e.g. both 0): send it again,
+		// else the client never shows a pin for the target on its map
+		const bool titleMissing = compassIdx < 8 && _ClientIndex < 15
+			&& missionDb.getArray(_ClientIndex).getTARGET(compassIdx).getTITLE(user._PropertyDatabase) == 0;
+
 		if ( (*it).second.getPlace() == CAIAliasTranslator::Invalid )
 		{
 			CCreature * c = CreatureManager.getCreature( CAIAliasTranslator::getInstance()->getEntityId( (*it).second.getBotId() ) );
@@ -1466,7 +1773,7 @@ uint CMissionBaseBehaviour::_updateCompass(CCharacter & user, DBType &missionDb)
 
 				// Send the bot name to the client if not already done (or if the name has changed)
 				CMirrorPropValueRO<TYPE_NAME_STRING_ID> botNameId( TheDataset, c->getEntityRowId(), DSPropertyNAME_STRING_ID );
-				if ( botNameId() != (*it).second.NameStringId )
+				if ( botNameId() != (*it).second.NameStringId || titleMissing )
 				{
 					params[0].Type = STRING_MANAGER::bot;
 					params[0].setEIdAIAlias( CAIAliasTranslator::getInstance()->getEntityId( (*it).second.getBotId() ),  (*it).second.getBotId()  );
@@ -1486,7 +1793,7 @@ uint CMissionBaseBehaviour::_updateCompass(CCharacter & user, DBType &missionDb)
 				y = place->getCenterY();
 
 				// Send the place name to the client if not already done (or if the name has changed)
-				if ( place->getName() != (*it).second.NameString )
+				if ( place->getName() != (*it).second.NameString || titleMissing )
 				{
 					params[0].Identifier = place->getName();
 					params[0].Type = STRING_MANAGER::place;

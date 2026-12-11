@@ -186,6 +186,9 @@
           <branch name="" count="20">
             <leaf name="TEXT"         type="I32" nullable="1" />
             <leaf name="NPC_ALIAS"    type="I32" nullable="1" />
+            <!-- Classic+: progress of the goal (items, kills...) done / total; TOTAL = 0 when the goal has no counter -->
+            <leaf name="DONE"         type="I16" />
+            <leaf name="TOTAL"        type="I16" />
           </branch>
         </branch>
         <!-- Targets -->
@@ -204,6 +207,48 @@
         <branch name="HISTO">
           <branch name="" count="30">
             <leaf name="TEXT" type="I32" nullable="1" />
+          </branch>
+        </branch>
+        <!-- Classic+: sheets of the items the active steps of the mission need (forage, loot, craft, buy, sell, give); 0 = empty -->
+        <branch name="ITEMS">
+          <branch name="" count="4">
+            <leaf name="SHEET" type="I32" nullable="1" cppType="NLMISC::CSheetId" />
+            <leaf name="QUANTITY" type="I16" />
+            <leaf name="DONE" type="I16" />
+            <leaf name="QUALITY" type="I16" />
+          </branch>
+        </branch>
+        <!-- Classic+: text of the step that follows the active step(s) (dyn string id, 0 = none / not known) -->
+        <leaf name="NEXT_TEXT" type="I32" nullable="1" />
+        <!-- Classic+: position (same units as TARGET) and name of the NPC of that next step, 0 = unknown -->
+        <branch name="NEXT_TARGET" atom="1">
+          <leaf name="TITLE" type="I32" nullable="1" />
+          <leaf name="X" type="I32" nullable="1" />
+          <leaf name="Y" type="I32" nullable="1" />
+        </branch>
+        <!-- Classic+: name of the NPC who gave the mission and name of the region where he stands (dyn string ids, 0 = none) -->
+        <leaf name="GIVER" type="I32" nullable="1" />
+        <leaf name="GIVER_PLACE" type="I32" nullable="1" />
+        <!-- Classic+: displayed steps done / in the mission, for the "steps complete" bar (TOTAL 0 = no bar) -->
+        <leaf name="STEPS_DONE" type="I8" />
+        <leaf name="STEPS_TOTAL" type="I8" />
+        <!-- Classic+: rewards of the mission (money, fame per faction, items, xp); a zero value / sheet = empty -->
+        <branch name="REWARDS">
+          <leaf name="MONEY" type="I32" />
+          <leaf name="XP" type="I32" />
+          <!-- FACTION = static fame index (CStaticFames), VALUE = raw fame as in the recv_fame action (6000 = 1 displayed point), 0 = empty -->
+          <branch name="FAME">
+            <branch name="" count="2">
+              <leaf name="FACTION" type="I8" />
+              <leaf name="VALUE" type="S32" />
+            </branch>
+          </branch>
+          <branch name="ITEMS">
+            <branch name="" count="4">
+              <leaf name="SHEET" type="I32" nullable="1" cppType="NLMISC::CSheetId" />
+              <leaf name="QUANTITY" type="I16" />
+              <leaf name="QUALITY" type="I16" />
+            </branch>
           </branch>
         </branch>
       </branch>
@@ -642,6 +687,9 @@
         <branch name="" count="20">
           <leaf name="TEXT"         type="I32" nullable="1" />
           <leaf name="NPC_ALIAS"    type="I32" nullable="1" />
+          <!-- Classic+: progress of the goal (items, kills...) done / total; TOTAL = 0 when the goal has no counter -->
+          <leaf name="DONE"         type="I16" />
+          <leaf name="TOTAL"        type="I16" />
         </branch>
       </branch>
       <!-- Targets -->
@@ -660,6 +708,47 @@
       <branch name="HISTO">
         <branch name="" count="30">
           <leaf name="TEXT" type="I32" nullable="1" />
+        </branch>
+      </branch>
+      <!-- Classic+: sheets of the items the active steps of the mission need (forage, loot, craft, buy, sell, give); 0 = empty -->
+      <branch name="ITEMS">
+        <branch name="" count="4">
+          <leaf name="SHEET" type="I32" nullable="1" cppType="NLMISC::CSheetId" />
+          <leaf name="QUANTITY" type="I16" />
+          <leaf name="DONE" type="I16" />
+          <leaf name="QUALITY" type="I16" />
+        </branch>
+      </branch>
+      <!-- Classic+: text of the step that follows the active step(s) (dyn string id, 0 = none / not known) -->
+      <leaf name="NEXT_TEXT" type="I32" nullable="1" />
+      <!-- Classic+: position (same units as TARGET) and name of the NPC of that next step, 0 = unknown -->
+      <branch name="NEXT_TARGET" atom="1">
+        <leaf name="TITLE" type="I32" nullable="1" />
+        <leaf name="X" type="I32" nullable="1" />
+        <leaf name="Y" type="I32" nullable="1" />
+      </branch>
+      <!-- Classic+: name of the NPC who gave the mission and name of the region where he stands (dyn string ids, 0 = none) -->
+      <leaf name="GIVER" type="I32" nullable="1" />
+      <leaf name="GIVER_PLACE" type="I32" nullable="1" />
+      <leaf name="STEPS_DONE" type="I8" />
+      <leaf name="STEPS_TOTAL" type="I8" />
+      <!-- Classic+: rewards of the mission (money, fame per faction, items, xp); a zero value / sheet = empty -->
+      <branch name="REWARDS">
+        <leaf name="MONEY" type="I32" />
+        <leaf name="XP" type="I32" />
+        <!-- FACTION = static fame index (CStaticFames), VALUE = raw fame as in the recv_fame action (6000 = 1 displayed point), 0 = empty -->
+        <branch name="FAME">
+          <branch name="" count="2">
+            <leaf name="FACTION" type="I8" />
+            <leaf name="VALUE" type="S32" />
+          </branch>
+        </branch>
+        <branch name="ITEMS">
+          <branch name="" count="4">
+            <leaf name="SHEET" type="I32" nullable="1" cppType="NLMISC::CSheetId" />
+            <leaf name="QUANTITY" type="I16" />
+            <leaf name="QUALITY" type="I16" />
+          </branch>
         </branch>
       </branch>
     </branch>

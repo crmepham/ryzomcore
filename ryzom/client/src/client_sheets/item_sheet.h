@@ -434,6 +434,9 @@ public:
 	// true if this is an MP that is required for some special item crafting
 	bool	isUsedAsCraftRequirement() const;
 
+	// true if this item is only of use for missions: a mission item, or a raw material that crafts nothing
+	bool	isMissionItem() const;
+
 	// Weapon/Armor/Buckler only: check if some requirement on this item.
 	// if true, caracType/caracValue is filled according to itemType and itemLevel
 	// the current carac must be >= caracValue

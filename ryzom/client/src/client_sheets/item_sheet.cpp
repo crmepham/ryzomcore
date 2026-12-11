@@ -758,6 +758,15 @@ bool	CItemSheet::isUsedAsCraftRequirement() const
 }
 
 // ***************************************************************************
+bool	CItemSheet::isMissionItem() const
+{
+	if(Family==ITEMFAMILY::MISSION_ITEM)
+		return true;
+
+	return Family==ITEMFAMILY::RAW_MATERIAL && !canBuildSomeItemPart() && !isUsedAsCraftRequirement();
+}
+
+// ***************************************************************************
 bool	CItemSheet::canBuildSomeItemPart() const
 {
 	if(Family!=ITEMFAMILY::RAW_MATERIAL)

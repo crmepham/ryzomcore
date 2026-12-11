@@ -42,6 +42,7 @@
 #include "phrase_manager/phrase_manager_callbacks.h"
 #include "zone_manager.h"
 #include "phrase_manager/phrase_manager.h"
+#include "mission_manager/mission_manager.h"
 #include "mission_manager/mission_queue_manager.h"
 #include "building_manager/building_manager.h"
 #include "team_manager/team_manager.h"
@@ -3153,6 +3154,36 @@ void cbClientFaberXpPreviewAsk( NLNET::CMessage& msgin, const std::string & serv
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
+//		CLIENT:MISSION:ITEM_USED_IN (Classic+: the item window asks the missions that need the item)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+void cbClientMissionItemUsedIn( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	uint32		sheetId;
+	msgin.serial(userId, sheetId);
+
+	// the sheet is the client's: the index only knows the sheets that missions need
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( !user || !user->getEnterFlag() )
+		return;
+
+	// each request may test the prerequisites of many missions: at most one every 250 ms per character
+	// (the client asks once per item window opened, and at most every 30 s for the same item)
+	static std::map<NLMISC::CEntityId, NLMISC::TTime> lastRequest;
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	NLMISC::TTime &last = lastRequest[userId];
+	if ( last != 0 && now - last < 250 )
+		return;
+	last = now;
+	if ( lastRequest.size() > 4096 )
+		lastRequest.clear(); // characters that left: forget them now and then
+
+	CMissionManager::getInstance()->sendItemUsedIn( user, CSheetId(sheetId) );
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
 //		CLIENT:TELEPORTER:GO (no longer used: a teleport goes through the ticket)
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -3938,6 +3969,8 @@ TUnifiedCallbackItem CbClientArray[]=
 
 	// Classic+ craft window: XP a successful craft would give
 	{ "CLIENT:FABER:XP_PREVIEW_ASK",			cbClientFaberXpPreviewAsk },
+	// Classic+ item window: the missions that need the item
+	{ "CLIENT:MISSION:ITEM_USED_IN",			cbClientMissionItemUsedIn },
 
 	// set compass target
 	{ "CLIENT:TARGET:COMPASS_DYNAMIC",			cbClientCompassEnableDynamic },

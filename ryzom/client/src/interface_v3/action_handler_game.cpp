@@ -58,6 +58,8 @@
 #include "../connection.h"
 #include "../client_chat_manager.h"
 #include "group_compas.h"
+#include "../string_manager_client.h"
+#include "game_share/fame.h"
 
 // Game specific includes
 #include "../motion/user_controls.h"
@@ -4358,6 +4360,456 @@ class CHandlerGameGroupMissionAbandonConfirmed : public IActionHandler
 	}
 };
 REGISTER_ACTION_HANDLER(CHandlerGameGroupMissionAbandonConfirmed, "group_mission_abandon_confirmed");
+
+
+// ***************************************************************************
+// Next step text of the selected mission in the mission journal: its first line goes above the items row
+// (uppart:nhead:t), the other lines under it (uppart:nbody:t). The dyn string may arrive later: a callback
+// fills the texts then (only one wait at a time, nothing per frame).
+static void refreshMissionNextText();
+
+class CMissionNextTextWaiter : public STRING_MANAGER::IStringWaitCallback
+{
+public:
+	uint PendingId = 0;
+	virtual void onDynStringAvailable(uint stringId, const std::string &/* value */) NL_OVERRIDE
+	{
+		if (stringId == PendingId)
+		{
+			PendingId = 0;
+			refreshMissionNextText();
+		}
+	}
+};
+static CMissionNextTextWaiter MissionNextTextWaiter;
+
+static void refreshMissionNextText()
+{
+	CWidgetManager *wm = CWidgetManager::getInstance();
+	CInterfaceGroup *journal = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId("ui:interface:info_player_journal"));
+	if (journal == NULL || !journal->getActive())
+		return;
+	const string base = "ui:interface:info_player_journal:content:desc:uppart:";
+	CViewText *head = dynamic_cast<CViewText *>(wm->getElementFromId(base + "nhead:t"));
+	CViewText *body = dynamic_cast<CViewText *>(wm->getElementFromId(base + "nbody:t"));
+	if (head == NULL || body == NULL)
+		return;
+
+	NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+	CCDBNodeLeaf *sel = db->getDbProp("UI:SAVE:MISSION_SELECTED", false);
+	sint32 selected = sel ? sel->getValue32() : -1;
+	sint32 id = 0;
+	bool hasItems = false;
+	if (selected >= 0 && selected < 30)
+	{
+		string path = (selected < 15) ? "SERVER:MISSIONS:" + toString(selected) : "SERVER:GROUP:MISSIONS:" + toString(selected - 15);
+		CCDBNodeLeaf *leaf = db->getDbProp(path + ":NEXT_TEXT", false);
+		id = leaf ? leaf->getValue32() : 0;
+		leaf = db->getDbProp(path + ":ITEMS:0:SHEET", false);
+		hasItems = leaf && leaf->getValue32() != 0;
+	}
+
+	string text;
+	bool have = false;
+	if (id != 0)
+	{
+		have = STRING_MANAGER::CStringManagerClient::instance()->getDynString(id, text);
+		if (!have && MissionNextTextWaiter.PendingId != (uint) id)
+		{
+			MissionNextTextWaiter.PendingId = id;
+			STRING_MANAGER::CStringManagerClient::instance()->waitDynString(id, &MissionNextTextWaiter);
+		}
+	}
+
+	string first, rest;
+	if (have)
+	{
+		string::size_type nl = text.find('\n');
+		first = text.substr(0, nl);
+		if (nl != string::npos)
+			rest = text.substr(nl + 1);
+		while (!first.empty() && first[first.size() - 1] == '\r') first.erase(first.size() - 1);
+		// the item bullets ("- 4 Fragments of ... (quality 110 or more)") repeat the icon row shown under the
+		// heading (count here, quality in the icon's tooltip): keep only the other lines
+		if (hasItems && !rest.empty())
+		{
+			string kept;
+			string::size_type pos = 0;
+			for (;;)
+			{
+				string::size_type end = rest.find('\n', pos);
+				string line = rest.substr(pos, end == string::npos ? string::npos : end - pos);
+				if (!line.empty() && line.compare(0, 2, "- ") != 0)
+				{
+					if (!kept.empty()) kept += "\n";
+					kept += line;
+				}
+				if (end == string::npos) break;
+				pos = end + 1;
+			}
+			rest = kept;
+		}
+	}
+	// only redo the layout when something changed (this runs on every change under SERVER:MISSIONS)
+	if (head->getText() != first || head->getActive() != !first.empty() || body->getText() != rest || body->getActive() != !rest.empty())
+	{
+		head->setText(first);
+		head->setActive(!first.empty());
+		body->setText(rest);
+		body->setActive(!rest.empty());
+		journal->invalidateCoords();
+	}
+}
+
+// ***************************************************************************
+// the selected journal mission has a next step with a position (as the COMPASS button's link)
+static bool selectedMissionHasNextTarget()
+{
+	NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+	CCDBNodeLeaf *sel = db->getDbProp("UI:SAVE:MISSION_SELECTED", false);
+	sint32 selected = sel ? sel->getValue32() : -1;
+	if (selected < 0 || selected >= 30)
+		return false;
+	string path = (selected < 15) ? "SERVER:MISSIONS:" + toString(selected) : "SERVER:GROUP:MISSIONS:" + toString(selected - 15);
+	CCDBNodeLeaf *text = db->getDbProp(path + ":NEXT_TEXT", false);
+	CCDBNodeLeaf *x = db->getDbProp(path + ":NEXT_TARGET:X", false);
+	CCDBNodeLeaf *y = db->getDbProp(path + ":NEXT_TARGET:Y", false);
+	(void)text;
+	return (x && x->getValue32() != 0) || (y && y->getValue32() != 0);
+}
+
+// ***************************************************************************
+// Row of the items the selected mission needs, in the mission journal (info_player.xml, uppart:items).
+// Selection 0..14 = SERVER:MISSIONS:i, 15..29 = SERVER:GROUP:MISSIONS:(i-15).
+class CHandlerMissionItemsRefresh : public IActionHandler
+{
+	virtual void execute(CCtrlBase * /* pCaller */, const string &/* Params */) NL_OVERRIDE
+	{
+		// the zones of the creatures that drop the items of the selected mission follow this selection
+		CMissionLootZones::getInstance().markDirty();
+		CWidgetManager *wm = CWidgetManager::getInstance();
+		CInterfaceGroup *journal = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId("ui:interface:info_player_journal"));
+		if (journal == NULL || !journal->getActive())
+			return;
+		CMissionLootZones::getInstance().update();
+		refreshMissionNextText();
+		// the MAP button: the creatures' zones when there are some, else the NPC of the next step
+		CCtrlBase *areas = dynamic_cast<CCtrlBase *>(wm->getElementFromId("ui:interface:info_player_journal:content:desc:areas"));
+		if (areas)
+			areas->setActive(!CMissionLootZones::getInstance().chosen().empty() || selectedMissionHasNextTarget());
+		const string base = "ui:interface:info_player_journal:content:desc:uppart:items";
+		CInterfaceGroup *items = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(base));
+		if (items == NULL)
+			return;
+
+		NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+		static const uint nbItems = 4;
+		sint32 sheets[nbItems] = { 0, 0, 0, 0 };
+		sint32 needs[nbItems] = { 0, 0, 0, 0 };
+		sint32 qualities[nbItems] = { 0, 0, 0, 0 };
+		sint32 dones[nbItems] = { 0, 0, 0, 0 };
+
+		CCDBNodeLeaf *sel = db->getDbProp("UI:SAVE:MISSION_SELECTED", false);
+		sint32 selected = sel ? sel->getValue32() : -1;
+		if (selected >= 0 && selected < 30)
+		{
+			string path = (selected < 15) ? "SERVER:MISSIONS:" + toString(selected)
+				: "SERVER:GROUP:MISSIONS:" + toString(selected - 15);
+			for (uint k = 0; k < nbItems; ++k)
+			{
+				string itemPath = path + ":ITEMS:" + toString(k) + ":";
+				CCDBNodeLeaf *leaf = db->getDbProp(itemPath + "SHEET", false);
+				sheets[k] = leaf ? leaf->getValue32() : 0;
+				if (sheets[k] == 0)
+					continue;
+				leaf = db->getDbProp(itemPath + "QUANTITY", false);
+				needs[k] = leaf ? leaf->getValue32() : 0;
+				leaf = db->getDbProp(itemPath + "QUALITY", false);
+				qualities[k] = leaf ? leaf->getValue32() : 0;
+				leaf = db->getDbProp(itemPath + "DONE", false);
+				dones[k] = leaf ? leaf->getValue32() : 0;
+			}
+		}
+
+		// quantity held in the bag, one pass
+		uint32 have[nbItems] = { 0, 0, 0, 0 };
+		bool any = false;
+		for (uint k = 0; k < nbItems; ++k)
+			if (sheets[k] != 0) any = true;
+		if (any)
+		{
+			CInventoryManager &inv = getInventory();
+			for (uint i = 0; i < MAX_BAGINV_ENTRIES; ++i)
+			{
+				CItemImage &img = inv.getBagItem(i);
+				uint32 sheet = img.getSheetID();
+				if (sheet == 0) continue;
+				for (uint k = 0; k < nbItems; ++k)
+					if ((uint32)sheets[k] == sheet && (sint32)img.getQuality() >= qualities[k])
+						have[k] += img.getQuantity();
+			}
+		}
+
+		items->setActive(any);
+		for (uint k = 0; k < nbItems; ++k)
+		{
+			string tmp = "UI:TEMP:MISSION_ITEMS:" + toString(k) + ":";
+			CCDBNodeLeaf *leaf = db->getDbProp(tmp + "SHEET", false);
+			if (leaf) leaf->setValue32(sheets[k]);
+			leaf = db->getDbProp(tmp + "QUALITY", false);
+			if (leaf) leaf->setValue32(qualities[k]);
+			leaf = db->getDbProp(tmp + "QUANTITY", false);
+			if (leaf) leaf->setValue32(0);
+
+			string cellPath = base + ":c" + toString(k);
+			CInterfaceGroup *cell = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(cellPath));
+			if (cell) cell->setActive(sheets[k] != 0);
+			// tooltip of the icon: the quality the mission asks for
+			CDBCtrlSheet *iconSheet = dynamic_cast<CDBCtrlSheet *>(wm->getElementFromId(cellPath + ":s"));
+			if (iconSheet)
+			{
+				string tip;
+				if (sheets[k] != 0 && qualities[k] > 0)
+				{
+					tip = CI18N::get("uiMissionItemQualityTip");
+					strFindReplace(tip, "%q", toString(qualities[k]));
+				}
+				iconSheet->setExtraTooltip(tip);
+			}
+			CViewText *text = dynamic_cast<CViewText *>(wm->getElementFromId(cellPath + ":n"));
+			if (text && sheets[k] != 0)
+			{
+				if (needs[k] > 0)
+				{
+					// what the player carries at the required quality, towards what the mission needs: "5/5" = ready
+					sint32 count = (sint32)have[k] < (sint32)needs[k] ? (sint32)have[k] : (sint32)needs[k];
+					text->setText(toString("%d/%d", count, (sint32)needs[k]));
+					text->setColor(count >= (sint32)needs[k] ? CRGBA(100, 255, 100) : CRGBA(255, 255, 255));
+				}
+				else
+				{
+					text->setText(toString("x%u", have[k]));
+					text->setColor(CRGBA(255, 255, 255));
+				}
+			}
+		}
+	}
+};
+REGISTER_ACTION_HANDLER(CHandlerMissionItemsRefresh, "mission_items_refresh");
+
+
+// ***************************************************************************
+// DB path of a mission slot from UI:SAVE:MISSION_SELECTED (0..14 = SERVER:MISSIONS:i, 15..29 = SERVER:GROUP:MISSIONS:(i-15)).
+// Returns an empty string when no mission is selected.
+static string getSelectedMissionPath()
+{
+	CCDBNodeLeaf *sel = NLGUI::CDBManager::getInstance()->getDbProp("UI:SAVE:MISSION_SELECTED", false);
+	sint32 selected = sel ? sel->getValue32() : -1;
+	if (selected < 0 || selected >= 30)
+		return string();
+	return (selected < 15) ? "SERVER:MISSIONS:" + toString(selected) : "SERVER:GROUP:MISSIONS:" + toString(selected - 15);
+}
+
+static sint32 getMissionDbValue(const string &path)
+{
+	CCDBNodeLeaf *leaf = NLGUI::CDBManager::getInstance()->getDbProp(path, false);
+	return leaf ? leaf->getValue32() : 0;
+}
+
+// ***************************************************************************
+// Rewards line of the selected mission in the mission journal (info_player.xml, uppart:rewards):
+// "Reward: money, xp, fame" in a text, then the reward items as icons.
+class CHandlerMissionRewardsRefresh : public IActionHandler
+{
+	virtual void execute(CCtrlBase * /* pCaller */, const string &/* Params */) NL_OVERRIDE
+	{
+		CWidgetManager *wm = CWidgetManager::getInstance();
+		CInterfaceGroup *journal = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId("ui:interface:info_player_journal"));
+		if (journal == NULL || !journal->getActive())
+			return;
+		const string base = "ui:interface:info_player_journal:content:desc:uppart:rewards";
+		CInterfaceGroup *rewards = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(base));
+		CViewText *text = dynamic_cast<CViewText *>(wm->getElementFromId(base + ":r"));
+		CInterfaceGroup *itemsGroup = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(base + ":ri"));
+		if (rewards == NULL || text == NULL || itemsGroup == NULL)
+			return;
+
+		NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+		static const uint nbItems = 4;
+		static const uint nbFames = 2;
+		sint32 sheets[nbItems] = { 0, 0, 0, 0 };
+		sint32 quantities[nbItems] = { 0, 0, 0, 0 };
+		sint32 qualities[nbItems] = { 0, 0, 0, 0 };
+		string parts;
+
+		const string path = getSelectedMissionPath();
+		if (!path.empty())
+		{
+			const string rw = path + ":REWARDS:";
+			sint32 money = getMissionDbValue(rw + "MONEY");
+			if (money > 0)
+				parts += NLMISC::formatThousands(toString(money)) + " " + CI18N::get("uiMoney");
+			sint32 xp = getMissionDbValue(rw + "XP");
+			if (xp > 0)
+			{
+				if (!parts.empty()) parts += ", ";
+				parts += NLMISC::formatThousands(toString(xp)) + " " + CI18N::get("uiMissionRewardXp");
+			}
+			for (uint j = 0; j < nbFames; ++j)
+			{
+				const string fp = rw + "FAME:" + toString(j) + ":";
+				sint32 value = getMissionDbValue(fp + "VALUE");
+				if (value == 0) continue;
+				// 6000 raw = 1 displayed fame point
+				double points = (double) value / 6000.0;
+				string amount = (fabs(points) >= 1.0) ? toString("%+d", (int) floor(points + (points >= 0 ? 0.5 : -0.5))) : toString("%+.1f", points);
+				const string &factionName = CStaticFames::getInstance().getFactionName((uint32) getMissionDbValue(fp + "FACTION"));
+				string label = "uiFame_" + factionName;
+				if (!CI18N::hasTranslation(label))
+				{
+					label = "uiFame" + factionName;
+					if (!label.empty() && label.size() > 6) label[6] = (char) toupper(label[6]);
+				}
+				if (!parts.empty()) parts += ", ";
+				// "+1 Matis fame" (uiMissionRewardFame: %amount and %faction)
+				string fame = CI18N::get("uiMissionRewardFame");
+				strFindReplace(fame, "%amount", amount);
+				strFindReplace(fame, "%faction", CI18N::hasTranslation(label) ? CI18N::get(label) : factionName);
+				parts += fame;
+			}
+			for (uint k = 0; k < nbItems; ++k)
+			{
+				const string ip = rw + "ITEMS:" + toString(k) + ":";
+				sheets[k] = getMissionDbValue(ip + "SHEET");
+				if (sheets[k] == 0) continue;
+				quantities[k] = getMissionDbValue(ip + "QUANTITY");
+				qualities[k] = getMissionDbValue(ip + "QUALITY");
+			}
+		}
+
+		bool anyItem = false;
+		for (uint k = 0; k < nbItems; ++k)
+			if (sheets[k] != 0) anyItem = true;
+		const bool any = !parts.empty() || anyItem;
+
+		// nothing to do (and no layout to redo) when the rewards shown are the same
+		static string lastSignature;
+		string signature = parts;
+		for (uint k = 0; k < nbItems; ++k)
+			signature += toString("|%d,%d,%d", sheets[k], quantities[k], qualities[k]);
+		if (signature == lastSignature)
+			return;
+		lastSignature = signature;
+
+		text->setActive(any);
+		if (any)
+			text->setText(CI18N::get("uiMissionReward") + (parts.empty() ? string() : " " + parts));
+		itemsGroup->setActive(anyItem);
+		rewards->setY(any ? -4 : 0);
+
+		for (uint k = 0; k < nbItems; ++k)
+		{
+			string tmp = "UI:TEMP:MISSION_REWARD_ITEMS:" + toString(k) + ":";
+			CCDBNodeLeaf *leaf = db->getDbProp(tmp + "SHEET", false);
+			if (leaf) leaf->setValue32(sheets[k]);
+			leaf = db->getDbProp(tmp + "QUALITY", false);
+			if (leaf) leaf->setValue32(qualities[k]);
+			leaf = db->getDbProp(tmp + "QUANTITY", false);
+			if (leaf) leaf->setValue32(0);
+
+			string cellPath = base + ":ri:c" + toString(k);
+			CInterfaceGroup *cell = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(cellPath));
+			if (cell) cell->setActive(sheets[k] != 0);
+			CViewText *qty = dynamic_cast<CViewText *>(wm->getElementFromId(cellPath + ":n"));
+			if (qty && sheets[k] != 0)
+				qty->setText(quantities[k] > 1 ? toString("x%d", quantities[k]) : string());
+		}
+		rewards->invalidateCoords();
+	}
+};
+REGISTER_ACTION_HANDLER(CHandlerMissionRewardsRefresh, "mission_rewards_refresh");
+
+// ***************************************************************************
+// Compass / map buttons of the "next step" line of the mission journal. Params: "compass" or "map".
+// The position is NEXT_TARGET:X/Y (millimetres) of the selected mission.
+class CHandlerMissionNextTarget : public IActionHandler
+{
+	virtual void execute(CCtrlBase * /* pCaller */, const string &Params) NL_OVERRIDE
+	{
+		const string path = getSelectedMissionPath();
+		if (path.empty())
+			return;
+		sint32 x = getMissionDbValue(path + ":NEXT_TARGET:X");
+		sint32 y = getMissionDbValue(path + ":NEXT_TARGET:Y");
+		if (x == 0 && y == 0)
+			return;
+
+		CCompassTarget ct;
+		ct.Pos.set(x * 0.001f, y * 0.001f);
+		string name;
+		sint32 titleId = getMissionDbValue(path + ":NEXT_TARGET:TITLE");
+		if (titleId != 0)
+			STRING_MANAGER::CStringManagerClient::instance()->getDynString(titleId, name);
+		ct.Name = name;
+		// type sets the compass arrow color
+		ct.setType(CCompassTarget::UserLandMark);
+
+		CWidgetManager *wm = CWidgetManager::getInstance();
+		CGroupCompas *gc = dynamic_cast<CGroupCompas *>(wm->getElementFromId("ui:interface:compass"));
+		if (gc)
+		{
+			gc->setActive(true);
+			gc->setTarget(ct);
+			gc->blink();
+			wm->setTopWindow(gc);
+		}
+
+		if (Params == "map")
+		{
+			CInterfaceGroup *mapWin = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId("ui:interface:map"));
+			CGroupMap *gm = dynamic_cast<CGroupMap *>(wm->getElementFromId("ui:interface:map:content:map_content:actual_map"));
+			if (mapWin && gm)
+			{
+				mapWin->setActive(true);
+				wm->setTopWindow(mapWin);
+				mapWin->updateCoords();
+				gm->showWorldPos(std::string(), ct.Pos);	// switches to the map that holds it
+			}
+		}
+	}
+};
+REGISTER_ACTION_HANDLER(CHandlerMissionNextTarget, "mission_next_target");
+
+// ***************************************************************************
+// AREAS button of the mission journal: open the map on the nearest zone of the creatures that drop the items of the mission
+class CHandlerMissionLootZones : public IActionHandler
+{
+	virtual void execute(CCtrlBase *pCaller, const string &/* Params */) NL_OVERRIDE
+	{
+		CMissionLootZones &lz = CMissionLootZones::getInstance();
+		lz.markDirty();
+		lz.update();
+		CVector2f pos;
+		if (!lz.getNearest(pos))
+		{
+			// no creature zone: the NPC of the next step
+			CAHManager::getInstance()->runActionHandler("mission_next_target", pCaller, "map");
+			return;
+		}
+		CWidgetManager *wm = CWidgetManager::getInstance();
+		CInterfaceGroup *mapWin = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId("ui:interface:map"));
+		CGroupMap *gm = dynamic_cast<CGroupMap *>(wm->getElementFromId("ui:interface:map:content:map_content:actual_map"));
+		if (mapWin && gm)
+		{
+			mapWin->setActive(true);
+			wm->setTopWindow(mapWin);
+			mapWin->updateCoords();
+			// switches to the map that holds the zone when the one shown (e.g. a city map) does not
+			gm->showWorldPos(std::string(), pos);
+		}
+	}
+};
+REGISTER_ACTION_HANDLER(CHandlerMissionLootZones, "mission_loot_zones");
 
 
 // ***************************************************************************

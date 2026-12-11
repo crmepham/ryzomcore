@@ -421,6 +421,24 @@ class CMissionStepGiveItem : public IMissionStepTemplate
 			ret[i] = _SubSteps[i].Quantity;
 		}
 	}
+
+	void getNeededItems(const std::vector<uint32>& subStepStates, std::vector<CNeededItem>& items) const NL_OVERRIDE
+	{
+		for ( uint i = 0; i < _SubSteps.size() && i < subStepStates.size(); i++ )
+		{
+			if ( _SubSteps[i].Sheet == CSheetId::Unknown )
+				continue;
+			CNeededItem item;
+			item.Sheet = _SubSteps[i].Sheet;
+			item.Quantity = _SubSteps[i].Quantity;
+			item.Done = subStepStates[i] < item.Quantity ? item.Quantity - subStepStates[i] : 0;
+			item.Quality = _SubSteps[i].Quality;
+			items.push_back( item );
+		}
+	}
+
+	// Classic+: no counter on a "give" step (items are given all at once; the journal icons show what the bag holds)
+	bool getProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total) NL_OVERRIDE { return false; }
 	
 	virtual uint32 sendContextText(const TDataSetRow& user, const TDataSetRow& interlocutor, CMission * instance, bool & gift, const NLMISC::CEntityId & giver ) NL_OVERRIDE
 	{

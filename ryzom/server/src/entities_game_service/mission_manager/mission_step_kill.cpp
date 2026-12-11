@@ -157,6 +157,8 @@ class CMissionStepKillFauna : public IMissionStepTemplate
 		return 0;
 	}
 
+	bool getProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total) NL_OVERRIDE { return getCountProgress(subStepStates, done, total); }
+
 	void getInitState( std::vector<uint32>& ret ) NL_OVERRIDE
 	{
 		ret.clear();
@@ -324,6 +326,8 @@ class CMissionStepKillRace : public IMissionStepTemplate
 		return 0;
 	}
 	
+	bool getProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total) NL_OVERRIDE { return getCountProgress(subStepStates, done, total); }
+
 	void getInitState( std::vector<uint32>& ret ) NL_OVERRIDE
 	{
 		ret.clear();
@@ -446,6 +450,8 @@ class CMissionStepKillNpc : public IMissionStepTemplate
 		return 0;
 	}
 	
+	bool getProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total) NL_OVERRIDE { return getCountProgress(subStepStates, done, total); }
+
 	void getInitState( std::vector<uint32>& ret ) NL_OVERRIDE
 	{
 		ret.clear();
@@ -552,6 +558,8 @@ class CMissionStepKillGroup : public IMissionStepTemplate
 		return 0;
 	}
 	
+	bool getProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total) NL_OVERRIDE { return getCountProgress(subStepStates, done, total); }
+
 	void getInitState( std::vector<uint32>& ret ) NL_OVERRIDE
 	{
 		ret.clear();
@@ -685,6 +693,8 @@ class CMissionStepKillFaction : public IMissionStepTemplate
 		}
 		return 0;
 	}
+
+	bool getProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total) NL_OVERRIDE { return getCountProgress(subStepStates, done, total); }
 
 	void getInitState( std::vector<uint32>& ret ) NL_OVERRIDE
 	{
@@ -856,6 +866,8 @@ class CMissionStepKillByName : public IMissionStepTemplate
 		return 0;
 	}
 	
+	bool getProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total) NL_OVERRIDE { return getCountProgress(subStepStates, done, total); }
+
 	void getInitState( std::vector<uint32>& ret ) NL_OVERRIDE
 	{
 		ret.clear();
@@ -1034,6 +1046,8 @@ class CMissionStepKillPlayer : public IMissionStepTemplate
 		return 0;
 	}
 	
+
+	bool getProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total) NL_OVERRIDE { return getCountProgress(subStepStates, done, total); }
 
 	void getInitState( std::vector<uint32>& ret ) NL_OVERRIDE
 	{

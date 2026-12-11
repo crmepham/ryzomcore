@@ -1467,6 +1467,7 @@ private:
 	LPROP_VECT(CSheetId, _Enchantment, VECT_LOGIC(_Enchantment) if (_Enchantment[i]!=CSheetId::Unknown))\
 	PROP2(_CustomText,					string,									getCustomText(),					setCustomText(val))\
 	LPROP2(_CustomName,					string,		if (false),					string(),							setPhraseIdInternal(val, true)) /* Ryzom Forge compatibility, replaced by _PhraseLiteral */ \
+	LPROP2(_MissionAlias,				uint32,		if (_MissionAlias != 0),	_MissionAlias,						_MissionAlias=val)\
 	LPROP(bool, _Movable, if (!_Movable))\
 	LPROP(bool, _UnMovable, if (!_UnMovable))\
 	LPROP(bool, _LockedByOwner, if (!_LockedByOwner))\

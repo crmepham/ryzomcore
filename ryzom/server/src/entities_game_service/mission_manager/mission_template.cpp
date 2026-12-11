@@ -59,6 +59,9 @@ CMissionTemplate::CMissionTemplate()
 {
 	// Yoyo: I prefer when classes have a constructor...
 	Alias= CAIAliasTranslator::Invalid;
+	RewardInfoReady= false;
+	JournalStepsTotal= 0;
+	JournalStepsTotalReady= false;
 	_DefautltNpcGiverAlias= CAIAliasTranslator::Invalid;
 	Icon= CSheetId::Unknown;
 	AlreadyDone= false;
@@ -70,6 +73,48 @@ CMissionTemplate::CMissionTemplate()
 	EncycloThema= -1;
 	EncycloTask= -1;
 	EncycloNPC= CAIAliasTranslator::Invalid;
+}
+
+const CMissionRewardInfo & CMissionTemplate::getRewardInfo()
+{
+	if ( !RewardInfoReady )
+	{
+		RewardInfo = CMissionRewardInfo();
+		for ( sint i = (sint)Steps.size() - 1; i >= 0; i-- )
+		{
+			if ( Steps[i] == NULL )
+				continue;
+			Steps[i]->addRewardsTo( RewardInfo );
+			if ( RewardInfo.Money != 0 || RewardInfo.Xp != 0 || !RewardInfo.Fame.empty() || !RewardInfo.Items.empty() )
+				break;
+		}
+		RewardInfoReady = true;
+	}
+	return RewardInfo;
+}
+
+uint CMissionTemplate::getJournalStepsTotal()
+{
+	if ( !JournalStepsTotalReady )
+	{
+		uint total = 0;
+		for ( uint i = 0; i < Steps.size(); i++ )
+		{
+			if ( Steps[i] == NULL )
+				continue;
+			// a jump makes the step count wrong (an end or a fail only stops the mission)
+			if ( Steps[i]->hasJumpAction() )
+			{
+				total = 0;
+				break;
+			}
+			if ( Steps[i]->isDisplayed() )
+				total++;
+		}
+		JournalStepsTotal = min( total, uint(100) );
+		JournalStepsTotalReady = true;
+	}
+	return JournalStepsTotal;
 }
 
 CMissionTemplate::~CMissionTemplate()

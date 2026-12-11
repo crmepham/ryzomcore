@@ -112,6 +112,14 @@ public:
 	/// Return the mission name.
 	const std::string &getMissionName() const;
 
+	/// Classic+: rewards of the mission shown in the journal (reward actions of the last step, or of the nearest step
+	/// before it that has some). Computed from the steps the first time it is asked, then kept.
+	const CMissionRewardInfo & getRewardInfo();
+
+	/// Classic+: number of displayed steps, for the "steps complete" bar of the journal; 0 when the mission has a jump /
+	/// flow change (the count would be wrong) or no displayed step. Computed the first time it is asked, then kept.
+	uint getJournalStepsTotal();
+
 	/// build from a primitive
 	bool				build(const NLLIGO::IPrimitive* prim,CMissionGlobalParsingData & globalData, CHashMap<uint,TAIAlias> & refMissions, const std::string &missionName, TAIAlias defautltNpcGiverAlias);
 
@@ -327,6 +335,12 @@ public:
 	bool isInstance(const CMission *mission) const { return std::find(Instances.begin(), Instances.end(), mission) != Instances.end(); }
 	/// the steps of the mission
 	std::vector< IMissionStepTemplate *>			Steps;
+	/// Classic+: cache of getRewardInfo()
+	CMissionRewardInfo								RewardInfo;
+	bool											RewardInfoReady;
+	/// Classic+: cache of getJournalStepsTotal()
+	uint											JournalStepsTotal;
+	bool											JournalStepsTotalReady;
 	/// mission alias
 	TAIAlias										Alias;
 	/// prerequisits of the mission

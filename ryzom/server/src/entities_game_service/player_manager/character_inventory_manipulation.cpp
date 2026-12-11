@@ -3534,6 +3534,58 @@ uint CCharacter::selectItems(INVENTORIES::TInventory invId, CSheetId itemSheetId
 }
 
 // ***************************************************************************
+uint CCharacter::takeBackMissionItems(uint32 missionAlias)
+{
+	if (missionAlias == 0)
+		return 0;
+
+	// the temporary inventory, the bag, then the pack animals
+	std::vector<INVENTORIES::TInventory> inventories;
+	inventories.push_back(INVENTORIES::temporary);
+	inventories.push_back(INVENTORIES::bag);
+	for (uint i = INVENTORIES::pet_animal; i < INVENTORIES::max_pet_animal; ++i)
+		inventories.push_back((INVENTORIES::TInventory)i);
+
+	std::map<CSheetId, uint32> takenBack;
+	uint total = 0;
+	for (uint i = 0; i < inventories.size(); ++i)
+	{
+		CInventoryPtr inv = getInventory(inventories[i]);
+		if (inv == NULL)
+			continue;
+
+		for (uint32 slot = 0; slot < inv->getSlotCount(); ++slot)
+		{
+			CGameItemPtr item = inv->getItem(slot);
+			if (item == NULL || item->getMissionAlias() != missionAlias)
+				continue;
+
+			// destroyItem only destroys the quantity that no exchange locks
+			const CSheetId sheetId = item->getSheetId();
+			const uint32 quantity = item->getNonLockedStackSize();
+			if (quantity == 0)
+				continue;
+
+			// the item is not used after this call
+			item = NULL;
+			destroyItem(inventories[i], slot, quantity, false);
+			takenBack[sheetId] += quantity;
+			++total;
+		}
+	}
+
+	for (std::map<CSheetId, uint32>::const_iterator it = takenBack.begin(); it != takenBack.end(); ++it)
+	{
+		SM_STATIC_PARAMS_2(params, STRING_MANAGER::item, STRING_MANAGER::integer);
+		params[0].SheetId = it->first;
+		params[1].Int = it->second;
+		sendDynamicSystemMessage(_EntityRowId, "MIS_ITEM_TAKEN_BACK", params);
+	}
+
+	return total;
+}
+
+// ***************************************************************************
 uint CCharacter::destroyItems(const std::vector<CItemSlotId> &itemSlotIns, uint32 maxQuantity)
 {
 	// none to destroy actually?

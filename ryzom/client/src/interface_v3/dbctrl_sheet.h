@@ -158,6 +158,8 @@ public:
 	IActionHandler		*_AHOnCannotDrop;
 	CStringShared		_AHCannotDropParams;
 
+	std::string			_ExtraTooltip; // appended to the tooltip (setExtraTooltip)
+	sint32				_IconSize = 0; // >0: item icons drawn scaled to this size (icon_size), without overlays
 	CStringShared		_ListMenuLeft;
 	CStringShared		_ListMenuRight;
 	CStringShared		_ListMenuRightEmptySlot;
@@ -165,6 +167,7 @@ public:
 	//
 	bool				_InterfaceColor        : 1; // Color given by the interface ?
 	bool				_UseQuantity	       : 1; // is the quantity read and displayed ?
+	bool				_MissionMarker	       : 1; // draw the mission scroll on mission items
 	bool				_ReadQuantityFromSheet : 1; // Read quantity from sheet rather than from database
 	bool				_UseQuality            : 1; // is the quality read and displayed ?
 	bool				_DisplayItemQuality    : 1; // Do we have to display the quality for the item (false for Cosmetics and Teleport and if _UseQuality==fasle)?
@@ -403,6 +406,7 @@ public:
 	virtual void			getContextHelp(std::string &help) const NL_OVERRIDE;
 
 	virtual void			getContextHelpToolTip(std::string &help) const NL_OVERRIDE;
+	void					setExtraTooltip(const std::string &text) { _ExtraTooltip = text; }
 
 
 	/** true if an item of another ctrlSheet can be dropped on this slot.
