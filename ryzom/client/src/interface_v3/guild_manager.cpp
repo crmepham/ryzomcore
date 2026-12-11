@@ -48,6 +48,7 @@
 #include "../r2/editor.h"
 #include "chat_window.h"
 #include "people_interraction.h"
+#include "group_map.h"
 
 #include "../misc.h"
 
@@ -146,6 +147,24 @@ static inline bool lt_member_online(const SGuildMember &m1, const SGuildMember &
 
 
 // ***************************************************************************
+void CGuildManager::updateHeadquarters()
+{
+	CViewText *head = dynamic_cast<CViewText*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:guild:content:tab_guild:head"));
+	if (head == nullptr)
+		return;
+	std::string text;
+	for (uint i = 0; i < MapBuildingMarks.size(); ++i)
+	{
+		if (MapBuildingMarks[i].Type == 1 && !MapBuildingMarks[i].Region.empty())
+		{
+			text = STRING_MANAGER::CStringManagerClient::getPlaceLocalizedName(MapBuildingMarks[i].Region);
+			break;
+		}
+	}
+	head->setText(text);
+}
+
+//-----------------------------------------------
 void CGuildManager::updateMemberLocations()
 {
 	// the rows m<i> of the member list follow _GuildMembers (rebuilt in this order by guild_sheet_open)
@@ -915,8 +934,9 @@ class CAHGuildSheetOpen : public IActionHandler
 				pLine->setParent (pParent);
 				pParent->addChild (pLine);
 			}
-			// Classic+: where the online members are
+			// Classic+: where the online members are, and where the guild hall is
 			pGM->updateMemberLocations();
+			pGM->updateHeadquarters();
 		}
 	}
 };

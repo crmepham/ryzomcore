@@ -2094,6 +2094,8 @@ void impulseMapMarksSet(NLMISC::CBitMemStream &impulse)
 		}
 	}
 	++MapBuildingMarksGeneration;
+	// Classic+: the guild window shows the region of the guild hall
+	CGuildManager::getInstance()->updateHeadquarters();
 }
 
 //-----------------------------------------------

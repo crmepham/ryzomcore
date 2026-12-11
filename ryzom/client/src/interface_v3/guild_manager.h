@@ -114,6 +114,8 @@ public:
 	void sortGuildMembers(TSortOrder order = sort_grade);
 	/// Classic+: the region of each online member in the member list of the guild window (from the online list)
 	void updateMemberLocations();
+	/// Classic+: the headquarters line of the guild window, the region of the guild hall (from the map building marks)
+	void updateHeadquarters();
 
 	/// Check if the guild is a proxified guild (not managed on the actual shard)
 	bool isProxy();
