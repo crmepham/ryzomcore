@@ -11000,7 +11000,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 	private:
 		ICDBStructNode	*_BranchNode;
 
-		TBEAST _BEAST[4];
+		TBEAST _BEAST[5];
 		
 
 	public:
@@ -11014,7 +11014,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 
 		TBEAST &getBEAST(uint32 index)
 		{
-			nlassert(index < 4);
+			nlassert(index < 5);
 			return _BEAST[index];
 		}
 		
