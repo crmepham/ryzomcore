@@ -6817,9 +6817,17 @@ bool CCharacter::getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CC
 //-----------------------------------------------
 bool CCharacter::isInCompanionForbiddenPvP() const
 {
-	// in a PvP zone or in an outpost zone (set by CZoneManager::updateUserPosition)
-	if( _CurrentPVPZone != CAIAliasTranslator::Invalid || _CurrentOutpostZone != CAIAliasTranslator::Invalid )
+	// in a PvP zone (set by CZoneManager::updateUserPosition)
+	if( _CurrentPVPZone != CAIAliasTranslator::Invalid )
 		return true;
+
+	// in an outpost zone during a battle round (an outpost zone at peace is fine)
+	if( _CurrentOutpostZone != CAIAliasTranslator::Invalid )
+	{
+		CSmartPtr<COutpost> outpost = COutpostManager::getInstance().getOutpostFromAlias( _CurrentOutpostZone );
+		if( outpost != NULL && ( outpost->getState() == OUTPOSTENUMS::AttackRound || outpost->getState() == OUTPOSTENUMS::DefenseRound ) )
+			return true;
+	}
 
 	// PvP flag on (or just switched off: getPVPFlag keeps it true during the TimeForPVPFlagOff delay);
 	// _PVPFlagLastTimeChange is 0 until the flag has been used, getPVPFlag would be true at the start of the shard
