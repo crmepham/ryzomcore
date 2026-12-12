@@ -813,6 +813,8 @@ void CCharacter::clear()
 	_CompanionHiddenByPvP = false;
 	_CompanionHealNextCycle = 0;
 	_CompanionHealXpRemainder = 0;
+	_CompanionLootReadyCycle = 0;
+	_CompanionLootCorpses.clear();
 
 	for(uint32 i=0;i<EGSPD::CSPType::EndSPType;++i)
 		_SpType[i]=0.0;
