@@ -6787,8 +6787,12 @@ void CCharacter::updateOnePetDatabase( uint petIndex, bool mustUpdateHungerDb )
 			const CStaticItem * form2 = CSheets::getForm( creatureBag );
 			if( form2 )
 			{
-				bulkMax = form2->BulkMax;
-				weightMax = form2->WeightMax;
+				// the companion (last slot) has no inventory
+				if (i < MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT)
+				{
+					bulkMax = form2->BulkMax;
+					weightMax = form2->WeightMax;
+				}
 			}
 		}
 
@@ -23375,7 +23379,8 @@ bool CCharacter::initPetInventory(uint8 index)
 {
 	// init pet inventory
 	const uint32 petMaxWeight = 0xFFFFFFFF; // no weight limit
-	const uint32 petMaxBulk = _PlayerPets[ index ].getAnimalMaxBulk();
+	// the companion (last slot) has no inventory
+	const uint32 petMaxBulk = (index >= MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT) ? 0 : _PlayerPets[ index ].getAnimalMaxBulk();
 
 	const INVENTORIES::TInventory petInvId = (INVENTORIES::TInventory)(index + INVENTORIES::pet_animal);
 	CPetInventory *petInventory = dynamic_cast<CPetInventory*> ((CInventoryBase*)_Inventory[petInvId]);

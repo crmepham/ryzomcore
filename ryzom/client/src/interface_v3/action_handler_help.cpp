@@ -144,7 +144,8 @@ CInterfaceHelp::CFittedWeaponWeightObserver CInterfaceHelp::_FittedWeaponWeightO
  */
 static bool isItemInfoAskedForRawMaterial(uint itemSlotId)
 {
-	nlctassert(MAX_INVENTORY_ANIMAL == 4);
+	// the companion (last slot) has no inventory: this only lists the animals that have one
+	nlctassert(MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT == 4);
 	switch (itemSlotId >> CItemInfos::SlotIdIndexBitSize)
 	{
 	case INVENTORIES::bag:

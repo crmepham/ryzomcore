@@ -1406,11 +1406,13 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <define id="pa_beast1" value="%pa:BEAST1" />
 <define id="pa_beast2" value="%pa:BEAST2" />
 <define id="pa_beast3" value="%pa:BEAST3" />
+<define id="pa_beast4" value="%pa:BEAST4" />
 <!-- MAX_INVENTORY_ANIMAL -->
 <define id="pa_bag0" value="%set_base:PACK_ANIMAL0" />
 <define id="pa_bag1" value="%set_base:PACK_ANIMAL1" />
 <define id="pa_bag2" value="%set_base:PACK_ANIMAL2" />
 <define id="pa_bag3" value="%set_base:PACK_ANIMAL3" />
+<define id="pa_bag4" value="%set_base:PACK_ANIMAL4" />
 
 <define id="money" value="%set_base:MONEY" />
 <define id="skill_points_0" value="LOCAL:USER:SKILL_POINTS_0:VALUE" />
@@ -2175,6 +2177,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <!-- Misc -->
 <define id="item_type_to_item_sheet_MEKTOUB_PACKER_TICKET" value="iapd.sitem" />
 <define id="item_type_to_item_sheet_MEKTOUB_MOUNT_TICKET" value="iasd.sitem" />
+<define id="item_type_to_item_sheet_COMPANION_TICKET" value="iacyubo.sitem" />
 
 
 <!-- ************************ -->

@@ -98,7 +98,8 @@ const std::string CInventoryManager::InventoryDBs[]=
 static void dummyCheck()
 {
 	// if this raise, correct the 2 tables above and below
-	nlctassert(MAX_INVENTORY_ANIMAL==4);
+	// the companion (last slot) has no inventory: this only lists the animals that have one
+	nlctassert(MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT == 4);
 }
 
 const uint CInventoryManager::InventoryIndexes[]=
@@ -1699,7 +1700,8 @@ void CInventoryManager::getBranchSlotCounts(const std::string &basePath, uint& n
 // ***************************************************************************
 double CInventoryManager::getBagBulk(uint32 inventoryIndex)
 {
-	nlctassert(MAX_INVENTORY_ANIMAL==4);
+	// the companion (last slot) has no inventory: this only lists the animals that have one
+	nlctassert(MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT == 4);
 	if (inventoryIndex == 0)
 		return getBranchBulk(LOCAL_INVENTORY ":BAG", 0, MAX_BAGINV_ENTRIES);
 	else if (inventoryIndex == 1)
@@ -1731,7 +1733,8 @@ double CInventoryManager::getItemBulk(uint32 sheetID)
 // ***************************************************************************
 double CInventoryManager::getMaxBagBulk(uint32 inventoryIndex)
 {
-	nlctassert(MAX_INVENTORY_ANIMAL==4);
+	// the companion (last slot) has no inventory: this only lists the animals that have one
+	nlctassert(MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT == 4);
 	CInterfaceManager *pIM = CInterfaceManager::getInstance();
 	CCDBNodeLeaf *pNL = nullptr;
 	if (inventoryIndex == 0)
@@ -3320,7 +3323,8 @@ class CHandlerInvTempAll : public IActionHandler
 		vector <pair <double, double> > BagsBulk;
 		BagsBulk.push_back(pair <double, double>(pInv->getBagBulk(0), pInv->getMaxBagBulk(0)));
 
-		nlctassert(MAX_INVENTORY_ANIMAL==4);
+		// the companion (last slot) has no inventory: this only lists the animals that have one
+		nlctassert(MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT == 4);
 		if (pInv->isInventoryAvailable(INVENTORIES::pet_animal1))
 			BagsBulk.push_back(pair <double, double>(pInv->getBagBulk(1), pInv->getMaxBagBulk(1)));
 		if (pInv->isInventoryAvailable(INVENTORIES::pet_animal2))

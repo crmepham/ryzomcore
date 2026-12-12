@@ -44,7 +44,7 @@
 			</branch>
 		</branch>
 		<!-- MAX_INVENTORY_ANIMAL -->
-		<branch name="PACK_ANIMAL" count="4">
+		<branch name="PACK_ANIMAL" count="5">
 			<branch name="" count="500">
 				<!-- Common Item Data -->
 				<leaf name="SHEET" type="I32" />

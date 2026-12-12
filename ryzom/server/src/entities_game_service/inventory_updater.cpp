@@ -43,6 +43,7 @@ const CInventoryUpdaterForCharacter::TInventoryId CInventoryUpdaterForCharacter:
 	(CInventoryCategoryForCharacter::TInventoryId)(CInventoryCategoryForCharacter::Packers+1),
 	(CInventoryCategoryForCharacter::TInventoryId)(CInventoryCategoryForCharacter::Packers+2),
 	(CInventoryCategoryForCharacter::TInventoryId)(CInventoryCategoryForCharacter::Packers+3),
+	(CInventoryCategoryForCharacter::TInventoryId)(CInventoryCategoryForCharacter::Packers+4),
 //	CInventoryCategoryForCharacter::InvalidInvId, //harvest,					
 //	CInventoryCategoryForCharacter::InvalidInvId, //bot_gift,					
 	CInventoryCategoryForCharacter::InvalidInvId, //NUM_INVENTORY,				

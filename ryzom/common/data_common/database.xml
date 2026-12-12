@@ -364,7 +364,7 @@
       </branch>
     </branch>
     <!-- MAX_INVENTORY_ANIMAL -->
-    <branch name="PACK_ANIMAL" count="4" clientonly="1">
+    <branch name="PACK_ANIMAL" count="5" clientonly="1">
       <branch name="" count="500">
         <!-- Common Item Data -->
         <leaf name="SHEET"                type="I32" cppType="NLMISC::CSheetId" />
@@ -1097,7 +1097,7 @@
   <branch name="PACK_ANIMAL" bank="PLR">
     <!-- beasts -->
     <!-- MAX_INVENTORY_ANIMAL -->
-    <branch name="BEAST" count="4" atomic="1">
+    <branch name="BEAST" count="5" atomic="1">
       <!-- Atomic, for correct Bar Management on client -->
       <leaf name="UID" type="I20" />
       <!-- Entity Unique Identifier -->

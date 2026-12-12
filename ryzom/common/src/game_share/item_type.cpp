@@ -99,6 +99,7 @@ namespace ITEM_TYPE
 		{ "SERVICE_STABLE", SERVICE_STABLE },
 		{ "JOB_ELEMENT", JOB_ELEMENT },
 		{ "GENERIC", GENERIC },
+		{ "COMPANION_TICKET", COMPANION_TICKET },
 	};
 
 	CStringConversion<TItemType> conversion(stringTable, sizeof(stringTable) / sizeof(stringTable[0]),  UNDEFINED);
