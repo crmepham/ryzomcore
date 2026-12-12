@@ -89,10 +89,49 @@ struct TTradeItemCmp
 };
 
 //-----------------------------------------------------------------------------
+// Classic+: player resale is one market across the mainland. Silan (NEWBIELAND), indoors, test room,
+// ring and unknown continents keep a market of their own (the continent itself).
+// Returns a market id: the continent value itself, or NB_CONTINENTS + 1 for the mainland market.
+static uint resaleMarketOf(CONTINENT::TContinent c)
+{
+	if (!ResaleAcrossContinents)
+		return (uint)c;
+
+	switch (c)
+	{
+	case CONTINENT::NEWBIELAND:
+	case CONTINENT::INDOORS:
+	case CONTINENT::TESTROOM:
+	case CONTINENT::R2_ROOTS:
+	case CONTINENT::R2_DESERT:
+	case CONTINENT::R2_LAKES:
+	case CONTINENT::R2_FOREST:
+	case CONTINENT::R2_JUNGLE:
+	case CONTINENT::UNKNOWN:
+		return (uint)c;
+	default:
+		return (uint)CONTINENT::NB_CONTINENTS + 1;
+	}
+}
+
+//-----------------------------------------------------------------------------
 void CCharacterShoppingList::mountShoppingList(CONTINENT::TContinent continent, bool reportRestrictions)
 {
 	set< TItemTradePtr > setOfPlayerItem;
 	set< TItemTradePtr, TTradeItemCmp> setOfNpcItem;
+
+	// continents whose resale listings the buyer sees: his own first (so local items fill the display cap first)
+	const uint buyerMarket = resaleMarketOf(continent);
+	vector<CONTINENT::TContinent> resaleContinents;
+	resaleContinents.push_back(continent);
+	if (continent != CONTINENT::UNKNOWN)
+	{
+		for (uint c = 0; c < (uint)CONTINENT::NB_CONTINENTS; ++c)
+		{
+			if ((CONTINENT::TContinent)c != continent && resaleMarketOf((CONTINENT::TContinent)c) == buyerMarket)
+				resaleContinents.push_back((CONTINENT::TContinent)c);
+		}
+	}
 
 	// mount shop list of current merchant
 	if( _CurrentMerchant )
@@ -107,28 +146,40 @@ void CCharacterShoppingList::mountShoppingList(CONTINENT::TContinent continent, 
 		{
 			const IShopUnit * shop = merchantTradeList [ shopIdx ];
 
-			for( uint32 item = 0; item < shop->getShopContent( continent ).size(); ++item )
+			// dynamic (player resale) shops read every continent of the buyer's market; static stock is read once
+			const bool dynamicShop = shop->getShopUnitType() == IShopUnit::DynamicShop;
+			const uint nbBuckets = dynamicShop ? (uint)resaleContinents.size() : 1;
+
+			for( uint bucket = 0; bucket < nbBuckets; ++bucket )
 			{
-				if( passThruFilter( shop->getShopContent( continent )[ item ], shop->getShopUnitType() == IShopUnit::DynamicShop ) == false )
+			const CONTINENT::TContinent bucketContinent = dynamicShop ? resaleContinents[ bucket ] : continent;
+			const TTradeList &content = shop->getShopContent( bucketContinent );
+
+			for( uint32 item = 0; item < content.size(); ++item )
+			{
+				if( dynamicShop && _CurrentTradeListPlayer.size() >= NBMaxItemPlayerSellDisplay )
+					break;
+
+				if( passThruFilter( content[ item ], dynamicShop ) == false )
 					continue;
 
-				if( shop->getShopUnitType() == IShopUnit::DynamicShop )
+				if( dynamicShop )
 				{
 					// if npc selling players item, player can see it's item in sell and retire them from npc
 					if( _CurrentTradeListPlayer.size() < NBMaxItemPlayerSellDisplay )
 					{
-						if( setOfPlayerItem.find( shop->getShopContent( continent )[ item ] ) == setOfPlayerItem.end() )
+						if( setOfPlayerItem.find( content[ item ] ) == setOfPlayerItem.end() )
 						{
 							bool retirable = false;
-							if( shop->getShopContent( continent )[ item ]->getOwner() == _Character->getId() )
+							if( content[ item ]->getOwner() == _Character->getId() )
 							{
-								if( shop->getShopContent( continent )[ item ]->getContinent() == continent )
+								if( resaleMarketOf( content[ item ]->getContinent() ) == buyerMarket )
 								{
 									retirable = true;
 								}
 							}
-							_CurrentTradeListPlayer.push_back( TShopStruct( shop->getShopContent( continent )[ item ], shop, retirable ) );
-							setOfPlayerItem.insert( shop->getShopContent( continent )[ item ] );
+							_CurrentTradeListPlayer.push_back( TShopStruct( content[ item ], shop, retirable ) );
+							setOfPlayerItem.insert( content[ item ] );
 						}
 					}
 					else
@@ -140,7 +191,7 @@ void CCharacterShoppingList::mountShoppingList(CONTINENT::TContinent continent, 
 					if (_CurrentTradeListNpc.size() >= NBMaxItemNpcSellDisplay)
 						break;
 
-					TItemTradePtr curItem = shop->getShopContent(continent)[item];
+					TItemTradePtr curItem = content[item];
 
 					// if don't allow same item, must check for duplicate item in the list
 					bool bCanInsert = true;
@@ -174,6 +225,7 @@ void CCharacterShoppingList::mountShoppingList(CONTINENT::TContinent continent, 
 					}
 				}
 			}
+			}
 		}
 		if (altarRestrictionReport && reportRestrictions)
 			CCharacter::sendDynamicSystemMessage(_Character->getEntityRowId(), "ALTAR_RESTRICTION");
@@ -185,7 +237,8 @@ void CCharacterShoppingList::mountShoppingList(CONTINENT::TContinent continent, 
 		for( uint32 i = 0; i < _Character->getItemInShop().getContent().size(); ++i )
 		{
 			bool retirable = false;
-			if( _Character->getItemInShop().getContent()[ i ]->getContinent() == continent )
+			if( _Character->getItemInShop().getContent()[ i ]->getContinent() == continent
+				|| resaleMarketOf( _Character->getItemInShop().getContent()[ i ]->getContinent() ) == buyerMarket )
 			{
 				retirable = true;
 			}

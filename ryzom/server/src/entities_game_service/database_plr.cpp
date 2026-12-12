@@ -2388,6 +2388,10 @@ void CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray::init(ICDBStructNode *parent, u
 	nlassert(node != NULL);
 	_REWARDS.init(node);
 	
+	node  = parent->getNode( ICDBStructNode::CTextId("NEEDS"), false );
+	nlassert(node != NULL);
+	_NEEDS.init(node);
+	
 }
 
 
@@ -2486,6 +2490,53 @@ void CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray::TREWARDS::TITEMS::init(ICDBStr
 
 
 void CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray::TREWARDS::TITEMS::TArray::init(ICDBStructNode *parent, uint index)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("SHEET"), false );
+	nlassert(node != NULL);
+	_SHEET = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("QUANTITY"), false );
+	nlassert(node != NULL);
+	_QUANTITY = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("QUALITY"), false );
+	nlassert(node != NULL);
+	_QUALITY = node;
+	
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray::TNEEDS::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+
+	// branch init
+	
+	for (uint i=0; i<4; ++i)
+	{
+		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
+		nlassert(node != NULL);
+		_Array[i].init(node, i);
+	}
+	
+}
+
+
+void CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray::TNEEDS::TArray::init(ICDBStructNode *parent, uint index)
 {
 	ICDBStructNode *node = parent;
 

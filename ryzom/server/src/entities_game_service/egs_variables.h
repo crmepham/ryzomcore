@@ -388,6 +388,7 @@ extern NLMISC::CVariable<sint32>				MaxLevelNpcJewelInStore; // Classic+
 extern NLMISC::CVariable<bool>				BonusMalusShowLinks; // Classic+
 
 extern NLMISC::CVariable<uint32>				NBMaxItemPlayerSellDisplay;
+extern NLMISC::CVariable<bool>					ResaleAcrossContinents; // Classic+: player resale is one market across the mainland
 extern NLMISC::CVariable<uint32>				NBMaxItemNpcSellDisplay;
 extern NLMISC::CVariable<uint32>				NBMaxItemYoursSellDisplay;
 

@@ -12891,6 +12891,15 @@ void CCharacter::fillMissionPage(uint16 sessionId)
 					slot.getREWARDS().getITEMS().getArray(it).setQUANTITY(_PropertyDatabase, used ? (uint16)min( rewards.Items[it].Quantity, uint32(65535) ) : 0);
 					slot.getREWARDS().getITEMS().getArray(it).setQUALITY(_PropertyDatabase, used ? rewards.Items[it].Quality : 0);
 				}
+				// the items the mission asks for
+				const std::vector<IMissionStepTemplate::CNeededItem> &needs = const_cast<CMissionTemplate *>(templ)->getNeededItems();
+				for ( uint n = 0; n < NB_MISSION_NEEDED_ITEMS; n++ )
+				{
+					const bool used = n < needs.size();
+					slot.getNEEDS().getArray(n).setSHEET(_PropertyDatabase, used ? needs[n].Sheet : CSheetId::Unknown);
+					slot.getNEEDS().getArray(n).setQUANTITY(_PropertyDatabase, used ? (uint16)min( needs[n].Quantity, uint32(65535) ) : 0);
+					slot.getNEEDS().getArray(n).setQUALITY(_PropertyDatabase, used ? needs[n].Quality : 0);
+				}
 			}
 			index++;
 		}
@@ -12925,6 +12934,12 @@ void CCharacter::fillMissionPage(uint16 sessionId)
 				slot.getREWARDS().getITEMS().getArray(it).setSHEET(_PropertyDatabase, CSheetId::Unknown);
 				slot.getREWARDS().getITEMS().getArray(it).setQUANTITY(_PropertyDatabase, 0);
 				slot.getREWARDS().getITEMS().getArray(it).setQUALITY(_PropertyDatabase, 0);
+			}
+			for ( uint n = 0; n < NB_MISSION_NEEDED_ITEMS; n++ )
+			{
+				slot.getNEEDS().getArray(n).setSHEET(_PropertyDatabase, CSheetId::Unknown);
+				slot.getNEEDS().getArray(n).setQUANTITY(_PropertyDatabase, 0);
+				slot.getNEEDS().getArray(n).setQUALITY(_PropertyDatabase, 0);
 			}
 		}
 	}

@@ -559,6 +559,7 @@ CVariable<sint32>	MaxLevelNpcJewelInStore("egs","MaxLevelNpcJewelInStore", "Clas
 
 CVariable<bool>		VerboseShopParsing("egs","VerboseShopParsing", "activate verbose mode for shop category parsing", false, 0, true );
 
+CVariable<bool>		ResaleAcrossContinents("egs","ResaleAcrossContinents","Classic+: items players sell to NPC merchants can be bought in every mainland region (Silan keeps its own market)",true, 0, true);
 CVariable<uint32>	NBMaxItemPlayerSellDisplay("egs","NBMaxItemPlayerSellDisplay","NB max item can be displayed for player item list selled",128, 0, true);
 CVariable<uint32>	NBMaxItemNpcSellDisplay("egs","NBMaxItemNpcSellDisplay","NB max item can be displayed for npc item list selled",128, 0, true);
 CVariable<uint32>	NBMaxItemYoursSellDisplay("egs","NBMaxItemYoursSellDisplay","NB max item can be displayed for your item list selled",128, 0, true);

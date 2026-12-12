@@ -126,6 +126,10 @@ public:
 	/// craft, kill or loot. Computed the first time it is asked, then kept.
 	const std::vector<CMissionTaskWork> & getTaskWork();
 
+	/// Classic+: the items the steps of the mission ask for (forage, craft, loot, give...), the same sheet merged, to
+	/// show them in the Accept window. Computed the first time it is asked, then kept.
+	const std::vector<IMissionStepTemplate::CNeededItem> & getNeededItems();
+
 	/// Classic+: number of displayed steps, for the "steps complete" bar of the journal; 0 when the mission has a jump /
 	/// flow change (the count would be wrong) or no displayed step. Computed the first time it is asked, then kept.
 	uint getJournalStepsTotal();
@@ -354,6 +358,9 @@ public:
 	/// Classic+: cache of getTaskWork()
 	std::vector<CMissionTaskWork>					TaskWork;
 	bool											TaskWorkReady;
+	/// Classic+: cache of getNeededItems()
+	std::vector<IMissionStepTemplate::CNeededItem>	NeededItems;
+	bool											NeededItemsReady;
 	/// Classic+: cache of getJournalStepsTotal()
 	uint											JournalStepsTotal;
 	bool											JournalStepsTotalReady;

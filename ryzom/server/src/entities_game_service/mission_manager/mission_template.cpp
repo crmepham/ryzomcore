@@ -63,6 +63,7 @@ CMissionTemplate::CMissionTemplate()
 	OfferType= 0;
 	OfferTypeReady= false;
 	TaskWorkReady= false;
+	NeededItemsReady= false;
 	JournalStepsTotal= 0;
 	JournalStepsTotalReady= false;
 	_DefautltNpcGiverAlias= CAIAliasTranslator::Invalid;
@@ -219,6 +220,45 @@ const std::vector<CMissionTaskWork> & CMissionTemplate::getTaskWork()
 		TaskWorkReady = true;
 	}
 	return TaskWork;
+}
+
+const std::vector<IMissionStepTemplate::CNeededItem> & CMissionTemplate::getNeededItems()
+{
+	if ( !NeededItemsReady )
+	{
+		NeededItems.clear();
+		for ( uint i = 0; i < Steps.size(); i++ )
+		{
+			if ( Steps[i] == NULL )
+				continue;
+			// the initial states: every item of the step, with its whole quantity
+			std::vector<uint32> initState;
+			Steps[i]->getInitState( initState );
+			std::vector<IMissionStepTemplate::CNeededItem> needed;
+			Steps[i]->getNeededItems( initState, needed );
+			for ( uint j = 0; j < needed.size(); j++ )
+			{
+				uint k = 0;
+				for ( ; k < NeededItems.size(); k++ )
+				{
+					if ( NeededItems[k].Sheet == needed[j].Sheet )
+					{
+						// the same item in several steps is usually the same items (forage them, then give them):
+						// keep the largest quantity, not the sum
+						if ( needed[j].Quantity > NeededItems[k].Quantity )
+							NeededItems[k].Quantity = needed[j].Quantity;
+						if ( needed[j].Quality > NeededItems[k].Quality )
+							NeededItems[k].Quality = needed[j].Quality;
+						break;
+					}
+				}
+				if ( k == NeededItems.size() )
+					NeededItems.push_back( needed[j] );
+			}
+		}
+		NeededItemsReady = true;
+	}
+	return NeededItems;
 }
 
 uint CMissionTemplate::getJournalStepsTotal()

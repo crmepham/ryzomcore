@@ -6765,6 +6765,119 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		
 	};
 		
+	class TNEEDS
+	{
+	public:
+		
+	class TArray
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_SHEET;
+		ICDBStructNode	*_QUANTITY;
+		ICDBStructNode	*_QUALITY;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setSHEET(CCDBSynchronised &dbGroup, NLMISC::CSheetId value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _SHEET, value, forceSending);
+		}
+
+		NLMISC::CSheetId getSHEET(const CCDBSynchronised &dbGroup)
+		{
+			NLMISC::CSheetId value;
+			_getProp(dbGroup, _SHEET, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSHEETCDBNode()
+		{
+			return _SHEET;
+		}
+	
+		void setQUANTITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUANTITY, value, forceSending);
+		}
+
+		uint16 getQUANTITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUANTITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUANTITYCDBNode()
+		{
+			return _QUANTITY;
+		}
+	
+		void setQUALITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUALITY, value, forceSending);
+		}
+
+		uint16 getQUALITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUALITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUALITYCDBNode()
+		{
+			return _QUALITY;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		TArray _Array[4];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		TArray &getArray(uint32 index)
+		{
+			nlassert(index < 4);
+			return _Array[index];
+		}
+		
+	};
+		
 
 	private:
 		ICDBStructNode	*_BranchNode;
@@ -6775,6 +6888,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		ICDBStructNode	*_PREREQ_STATE;
 		ICDBStructNode	*_TYPE;
 		TREWARDS	_REWARDS;
+		TNEEDS	_NEEDS;
 		
 
 	public:
@@ -6889,6 +7003,10 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 	TREWARDS &getREWARDS()
 		{
 			return _REWARDS;
+		}
+		TNEEDS &getNEEDS()
+		{
+			return _NEEDS;
 		}
 		
 	};

@@ -33,4 +33,8 @@ void getMissionRewardDisplay(const std::string &rewardsPath, CMissionRewardDispl
 /// Name of the type of a mission (MISSION_DESC::TOfferType) as in the offer list, empty for none / unknown
 std::string getMissionOfferTypeName(sint32 type);
 
+/// Fill a row of 4 mission item cells (c0..c3 under the widget base, values dbPrefix + k, e.g. "UI:TEMP:MISSION_ITEMS:"):
+/// icon, have/need in the bag and quality tooltip. Returns true if any cell is used.
+bool setMissionItemsRow(const std::string &base, const std::string &dbPrefix, const sint32 *sheets, const sint32 *needs, const sint32 *qualities);
+
 #endif
