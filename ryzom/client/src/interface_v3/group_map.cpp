@@ -106,6 +106,8 @@ NLMISC::CRGBA	CUserLandMark::_LandMarksColor[CUserLandMark::UserLandMarkTypeCoun
 
 std::vector<CMapBuildingMark> MapBuildingMarks;
 uint32 MapBuildingMarksGeneration = 0;
+std::vector<CMapGiverMark> MapGiverMarks;
+uint32 MapGiverMarksGeneration = 0;
 
 
 
@@ -474,7 +476,9 @@ void CMissionLootZones::load()
 	f.serialBuffer(&buf[0], (uint) buf.size());
 
 	CLootReader r(&buf[0], buf.size());
-	if (r.get(4) != 0x315a4c4d) return; // 'MLZ1'
+	const uint32 magic = r.get(4);
+	const bool hasDeposits = (magic == 0x325a4c4d);	// 'MLZ2': 'MLZ1' + the forage deposits
+	if (magic != 0x315a4c4d && !hasDeposits) return;
 	const uint nbCont = r.get(1);
 	for (uint i = 0; i < nbCont && r.Ok; ++i)
 		_Continents.push_back(r.str());
@@ -532,12 +536,161 @@ void CMissionLootZones::load()
 			ids.push_back(id);
 		}
 	}
+	if (hasDeposits && r.Ok)
+	{
+		// per forage material its sheet; then the records: a deposit zone, the best quality it gives, when, what
+		const uint nbDepItems = r.get(2);
+		for (uint i = 0; i < nbDepItems && r.Ok; ++i)
+			_DepItems[r.str()] = (uint16) i;
+		_DepByItem.resize(nbDepItems);
+		const uint32 nbRecords = r.get(4);
+		if (nbRecords > 1000000) r.Ok = false;
+		_DepRecords.reserve(r.Ok ? nbRecords : 0);
+		uint32 zone = 0;
+		for (uint32 i = 0; i < nbRecords && r.Ok; ++i)
+		{
+			CDepRecord rec;
+			zone += r.varint();
+			rec.Zone = zone;
+			rec.MaxQuality = (uint16) r.get(2);
+			rec.Mask = (uint16) r.get(2);
+			const uint32 n = r.varint();
+			if (!r.Ok || zone >= nbZones || n > nbDepItems) { r.Ok = false; break; }
+			uint32 item = 0;
+			for (uint32 k = 0; k < n && r.Ok; ++k)
+			{
+				item += r.varint();
+				if (item >= nbDepItems) { r.Ok = false; break; }
+				_DepByItem[item].push_back((uint32) _DepRecords.size());
+			}
+			_DepRecords.push_back(rec);
+		}
+	}
 	if (!r.Ok)
 	{
 		nlwarning("mission_loot_zones.bin: bad data");
 		_Zones.clear();
 		_Creatures.clear();
 		_Items.clear();
+		_DepItems.clear();
+		_DepRecords.clear();
+		_DepByItem.clear();
+	}
+}
+
+//============================================================================================================
+// CNpcIndex
+//============================================================================================================
+
+CNpcIndex &CNpcIndex::getInstance()
+{
+	static CNpcIndex instance;
+	return instance;
+}
+
+//============================================================================================================
+void CNpcIndex::load()
+{
+	_Loaded = true; // once: a missing file is not looked for again
+	std::string path = CPath::lookup("npc_index.bin", false, false);
+	if (path.empty()) return;
+	CIFile f;
+	if (!f.open(path)) return;
+	std::vector<uint8> buf(f.getFileSize());
+	if (buf.empty()) return;
+	f.serialBuffer(&buf[0], (uint) buf.size());
+
+	CLootReader r(&buf[0], buf.size());
+	if (r.get(4) != 0x3149504e) return; // 'NPI1'
+	const uint nbCont = r.get(1);
+	for (uint i = 0; i < nbCont && r.Ok; ++i)
+		_Continents.push_back(r.str());
+	const uint nbTitles = r.get(2);
+	for (uint i = 0; i < nbTitles && r.Ok; ++i)
+		_Titles.push_back(r.str());
+	const uint32 nbNpcs = r.get(4);
+	if (!r.Ok || nbNpcs > 1000000) { _Continents.clear(); _Titles.clear(); return; }
+	_Npcs.resize(nbNpcs);
+	for (uint32 i = 0; i < nbNpcs && r.Ok; ++i)
+	{
+		CEntry &e = _Npcs[i];
+		e.Continent = (uint8) r.get(1);
+		e.Title = (uint16) r.get(2);
+		e.X = (sint32) r.get(4);
+		e.Y = (sint32) r.get(4);
+		e.Name = r.str();
+		if (e.Continent >= _Continents.size() || (e.Title != 0xffff && e.Title >= _Titles.size())) r.Ok = false;
+	}
+	if (!r.Ok)
+	{
+		nlwarning("npc_index.bin: bad data");
+		_Continents.clear();
+		_Titles.clear();
+		_Npcs.clear();
+	}
+}
+
+//============================================================================================================
+// the job texts come from the string manager, in the language of the client, so this waits for the first search
+void CNpcIndex::prepare()
+{
+	_Ready = true;
+	std::vector<ucstring> jobs(_Titles.size());
+	for (uint i = 0; i < _Titles.size(); ++i)
+	{
+		std::string t = CStringManagerClient::getTitleLocalizedName(_Titles[i], false);
+		// " (Bartender)" -> "Bartender": the brackets are not worth a search word
+		std::string::size_type b = t.find_first_not_of(" ()");
+		std::string::size_type e = t.find_last_not_of(" ()");
+		t = (b == std::string::npos) ? std::string() : t.substr(b, e - b + 1);
+		jobs[i] = ucstring::makeFromUtf8(t);
+	}
+	for (uint i = 0; i < _Npcs.size(); ++i)
+	{
+		CEntry &e = _Npcs[i];
+		ucstring l = ucstring::makeFromUtf8(e.Name);
+		if (e.Title != 0xffff)
+		{
+			l += ucstring(" ");
+			l += jobs[e.Title];
+		}
+		e.Lower = toLower(l);
+	}
+}
+
+//============================================================================================================
+void CNpcIndex::search(const std::string &continent, const std::vector<ucstring> &words, uint maxResults, std::vector<CResult> &results)
+{
+	if (words.empty()) return;
+	if (!_Loaded) load();
+	if (_Npcs.empty()) return;
+	if (!_Ready) prepare();
+
+	for (uint i = 0; i < _Npcs.size() && results.size() < maxResults; ++i)
+	{
+		const CEntry &e = _Npcs[i];
+		if (!CMissionLootZones::continentMatches(_Continents[e.Continent], continent)) continue;
+		bool ok = true;
+		for (uint w = 0; w < words.size() && ok; ++w)
+			ok = e.Lower.find(words[w]) != ucstring::npos;
+		if (!ok) continue;
+
+		CResult res;
+		res.Pos.set((float) e.X, (float) e.Y);
+		std::string title = e.Name;
+		if (e.Title != 0xffff)
+		{
+			std::string job = CStringManagerClient::getTitleLocalizedName(_Titles[e.Title], false);
+			std::string::size_type b = job.find_first_not_of(' ');
+			job = (b == std::string::npos) ? std::string() : job.substr(b);
+			if (!job.empty())
+			{
+				if (!title.empty()) title += (job[0] == '(') ? " " : " - ";
+				title += job;
+			}
+		}
+		res.Title = ucstring::makeFromUtf8(title);
+		results.push_back(res);
 	}
 }
 
@@ -757,8 +910,10 @@ void CMissionLootZones::update()
 	_CellX = cellX;
 	_CellY = cellY;
 
-	std::vector<std::vector<uint32> > groups;	// per needed item, the zones chosen
+	std::vector<std::vector<uint32> > groups;	// per needed item and kind of zone, the zones chosen
 	std::vector<uint32> groupSheets;
+	std::vector<uint8> groupDeposit;			// the group is made of forage deposit zones
+	std::vector<std::vector<uint32> > groupInfo;	// deposit zones: MaxQuality << 16 | Mask
 	_TitlePath.clear();
 	do
 	{
@@ -793,7 +948,7 @@ void CMissionLootZones::update()
 		if (needs.empty()) break;
 
 		if (!_Loaded) load();
-		if (_Items.empty()) break;
+		if (_Items.empty() && _DepItems.empty()) break;
 
 		// continent of the player
 		CContinent *cont = ContinentMngr.cur();
@@ -812,6 +967,40 @@ void CMissionLootZones::update()
 		static const uint maxPerItem = 6;
 		for (uint n = 0; n < needs.size(); ++n)
 		{
+			// forage: the nearest deposit zones that give the material at the quality asked
+			std::map<std::string, uint16>::const_iterator dit = _DepItems.find(needs[n].Item);
+			if (dit != _DepItems.end())
+			{
+				const std::vector<uint32> &recs = _DepByItem[dit->second];
+				std::vector<std::pair<float, uint32> > depCand;	// distance, record
+				for (uint i = 0; i < recs.size(); ++i)
+				{
+					const CDepRecord &rec = _DepRecords[recs[i]];
+					if (rec.MaxQuality < needs[n].Quality) continue;
+					const CZone &z = _Zones[rec.Zone];
+					if ((sint32) z.Continent != playerCont) continue;
+					const float dx = std::max(std::max((float) z.MinX - px, 0.f), px - (float) z.MaxX);
+					const float dy = std::max(std::max((float) z.MinY - py, 0.f), py - (float) z.MaxY);
+					depCand.push_back(std::make_pair(dx * dx + dy * dy, recs[i]));
+				}
+				std::sort(depCand.begin(), depCand.end());
+				std::vector<uint32> depIds, depInfo;
+				for (uint i = 0; i < depCand.size() && depIds.size() < maxPerItem; ++i)
+				{
+					const CDepRecord &rec = _DepRecords[depCand[i].second];
+					if (std::find(depIds.begin(), depIds.end(), rec.Zone) != depIds.end()) continue;
+					depIds.push_back(rec.Zone);
+					depInfo.push_back(((uint32) rec.MaxQuality << 16) | rec.Mask);
+				}
+				if (!depIds.empty())
+				{
+					groups.push_back(depIds);
+					groupSheets.push_back(needs[n].Sheet);
+					groupDeposit.push_back(1);
+					groupInfo.push_back(depInfo);
+				}
+			}
+
 			std::map<std::string, std::vector<uint16> >::const_iterator it = _Items.find(needs[n].Item);
 			if (it == _Items.end()) continue;
 			std::vector<std::pair<float, uint32> > cand;
@@ -839,6 +1028,8 @@ void CMissionLootZones::update()
 			{
 				groups.push_back(ids);
 				groupSheets.push_back(needs[n].Sheet);
+				groupDeposit.push_back(0);
+				groupInfo.push_back(std::vector<uint32>(ids.size(), 0));
 			}
 		}
 	}
@@ -847,6 +1038,8 @@ void CMissionLootZones::update()
 	std::vector<uint32> flat;
 	for (uint g = 0; g < groups.size(); ++g)
 	{
+		flat.push_back(groupDeposit[g] ? 0xfffffffe : 0xfffffffd);
+		flat.push_back(groupSheets[g]);
 		flat.insert(flat.end(), groups[g].begin(), groups[g].end());
 		flat.push_back(0xffffffff);
 	}
@@ -859,11 +1052,17 @@ void CMissionLootZones::update()
 	_Chosen.clear();
 	_ItemSheets = groupSheets;
 	_ItemZoneIds = groups;
+	_ItemDeposit = groupDeposit;
+	_ItemZoneInfo = groupInfo;
+	// the zones of the creatures and the zones of the deposits are two unions, drawn in two colours
+	for (uint pass = 0; pass < 2; ++pass)
+	{
 	std::vector<uint32> all;
 	for (uint g = 0; g < groups.size(); ++g)
-		for (uint i = 0; i < groups[g].size(); ++i)
-			if (std::find(all.begin(), all.end(), groups[g][i]) == all.end())
-				all.push_back(groups[g][i]);
+		if ((groupDeposit[g] != 0) == (pass == 1))
+			for (uint i = 0; i < groups[g].size(); ++i)
+				if (std::find(all.begin(), all.end(), groups[g][i]) == all.end())
+					all.push_back(groups[g][i]);
 	if (!all.empty())
 	{
 		std::vector<const std::vector<CVector2f> *> polys;
@@ -875,6 +1074,7 @@ void CMissionLootZones::update()
 		for (uint c = 0; c < contours.size(); ++c)
 		{
 			CChosen ch;
+			ch.Deposit = (pass == 1);
 			ch.Continent = continent;
 			ch.Pts.swap(contours[c]);
 			float minX = 1e30f, minY = 1e30f, maxX = -1e30f, maxY = -1e30f;
@@ -891,6 +1091,7 @@ void CMissionLootZones::update()
 			_Chosen.push_back(ch);
 		}
 	}
+	}
 	std::sort(order.begin(), order.end());
 	std::vector<CChosen> sorted;
 	for (uint i = 0; i < order.size(); ++i)
@@ -900,13 +1101,18 @@ void CMissionLootZones::update()
 }
 
 //============================================================================================================
-void CMissionLootZones::itemsAt(const NLMISC::CVector2f &w, std::vector<uint32> &sheets) const
+void CMissionLootZones::itemsAt(const NLMISC::CVector2f &w, std::vector<CItemHit> &hits) const
 {
-	sheets.clear();
+	hits.clear();
 	for (uint g = 0; g < _ItemZoneIds.size(); ++g)
 	{
+		CItemHit hit;
+		hit.Sheet = _ItemSheets[g];
+		hit.Deposit = _ItemDeposit[g] != 0;
+		hit.MaxQuality = 0;
+		hit.Mask = 0;
 		bool inside = false;
-		for (uint k = 0; k < _ItemZoneIds[g].size() && !inside; ++k)
+		for (uint k = 0; k < _ItemZoneIds[g].size(); ++k)
 		{
 			const CZone &z = _Zones[_ItemZoneIds[g][k]];
 			if (w.x < (float) z.MinX || w.x > (float) z.MaxX || w.y < (float) z.MinY || w.y > (float) z.MaxY) continue;
@@ -915,9 +1121,15 @@ void CMissionLootZones::itemsAt(const NLMISC::CVector2f &w, std::vector<uint32> 
 			for (uint a = 0, b = (uint) pts.size() - 1; a < pts.size(); b = a++)
 				if ((pts[a].y > w.y) != (pts[b].y > w.y) && w.x < (pts[b].x - pts[a].x) * (w.y - pts[a].y) / (pts[b].y - pts[a].y) + pts[a].x)
 					in = !in;
-			inside = in;
+			if (!in) continue;
+			inside = true;
+			if (!hit.Deposit) break;
+			// several deposit zones may overlap here: the best quality, and the times of any of them
+			const uint32 info = _ItemZoneInfo[g][k];
+			hit.MaxQuality = std::max(hit.MaxQuality, (uint16) (info >> 16));
+			hit.Mask |= (uint16) (info & 0xffff);
 		}
-		if (inside) sheets.push_back(_ItemSheets[g]);
+		if (inside) hits.push_back(hit);
 	}
 }
 
@@ -981,6 +1193,13 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 	_TargetLM = nullptr;
 	_HomeLM = nullptr;
 	_BuildingMarksGeneration = ~0u;
+	_GiverMarksGeneration = ~0u;
+	_GiverAskTime = 0;
+	_GiverNamesPending = 0;
+	_GiverPosDirty = true;
+	_GiverMapMin.set(0.f, 0.f);
+	_GiverMapMax.set(0.f, 0.f);
+	_GiverToggleDB = NULL;
 	_LandmarkFilter.clear();
 	_MatchedLandmarks.clear();
 	//
@@ -1232,6 +1451,8 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 	// apartments and guild hall of the player (Classic+)
 	loadLandmarkInfo(cur, "apartment", _ApartmentLMOptions);
 	loadLandmarkInfo(cur, "guildhall", _GuildHallLMOptions);
+	// bots that have a mission for the player (Classic+)
+	loadLandmarkInfo(cur, "giver", _GiverLMOptions);
 
 	// player pos
 	ptr = (char*) xmlGetProp( cur, (xmlChar*)"player_pos_tex" );
@@ -1519,6 +1740,7 @@ void CGroupMap::updateCoords()
 		updateLandMarkList(_TeammateLM);
 		// apartments and guild hall (never fogged)
 		updateLandMarkList(_BuildingLM);
+		updateLandMarkList(_GiverLM);
 
 		for (uint32 i = 0; i < _PolyButtons.size(); ++i)
 			_PolyButtons[i]->updateCoords();
@@ -1693,6 +1915,112 @@ void CGroupMap::updateBuildingMarks()
 			continue;
 		}
 		updateLMPosFromDBPos(_BuildingLM[i], mark.X, mark.Y);
+	}
+}
+
+//============================================================================================================
+void CGroupMap::updateGiverMarks()
+{
+	if (_MapMode != MapMode_Normal)
+		return;
+
+	// the toggle button of the toolbar: when off, no mark and nothing asked to the server
+	if (_GiverToggleDB == NULL)
+		_GiverToggleDB = NLGUI::CDBManager::getInstance()->getDbProp("UI:SAVE:MAP_GIVERS", false);
+	if (_GiverToggleDB != NULL && _GiverToggleDB->getValue32() == 0)
+	{
+		if (!_GiverLM.empty())
+			removeLandMarks(_GiverLM);
+		_GiverNames.clear();
+		_GiverNamesPending = 0;
+		_GiverMarksGeneration = ~0u; // the marks are made again when it is switched on
+		_GiverAskTime = 0;           // and the list is asked at once
+		return;
+	}
+
+	// ask when the map opens (the ask time is reset when it closes), then every 30 s while it stays open
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	if (!ClientCfg.Local && (_GiverAskTime == 0 || now - _GiverAskTime >= 30000))
+	{
+		CBitMemStream out;
+		if (GenericMsgHeaderMngr.pushNameToStream("MISSION:GIVERS_ASK", out))
+		{
+			NetMngr.push(out);
+			_GiverAskTime = now;
+		}
+	}
+
+	// (re)create the landmarks when the server sent a new list
+	if (_GiverMarksGeneration != MapGiverMarksGeneration)
+	{
+		_GiverMarksGeneration = MapGiverMarksGeneration;
+		removeLandMarks(_GiverLM);
+		_GiverNames.assign(MapGiverMarks.size(), std::string());
+		_GiverNamesPending = (uint)MapGiverMarks.size();
+		_GiverPosDirty = true;
+		for (uint i = 0; i < MapGiverMarks.size(); ++i)
+		{
+			CLandMarkButton *lmb = createLandMarkButton(_GiverLMOptions);
+			// the icon is shown at half size, like the buildings
+			lmb->setScale(true);
+			lmb->setW(16);
+			lmb->setH(16);
+			lmb->setParent(this);
+			addCtrl(lmb);
+			_GiverLM.push_back(lmb);
+		}
+	}
+
+	// the name of a bot is its static string (cached by the string manager), maybe a little after the list: the tooltip is
+	// set when it is there. Nothing is done once all the names are known.
+	if (_GiverNamesPending > 0)
+	{
+		STRING_MANAGER::CStringManagerClient *sm = STRING_MANAGER::CStringManagerClient::instance();
+		for (uint i = 0; i < _GiverLM.size() && i < MapGiverMarks.size(); ++i)
+		{
+			if (!_GiverNames[i].empty())
+				continue;
+			std::string name;
+			if (sm->getString(MapGiverMarks[i].NameId, name))
+			{
+				name = CEntityCL::removeTitleAndShardFromName(name);
+				if (name.empty())
+					continue;
+				_GiverNames[i] = name;
+				--_GiverNamesPending;
+				_GiverPosDirty = true;
+				std::string tooltip = CI18N::get("uiMapMissionGiver");
+				strFindReplace(tooltip, "%name", name);
+				strFindReplace(tooltip, "%count", NLMISC::toString("%u", (uint)MapGiverMarks[i].Count));
+				_GiverLM[i]->setDefaultContextHelp(tooltip);
+			}
+		}
+	}
+
+	// the position on the map only changes with the list, a name or the map shown (pan and zoom move the buttons in
+	// updateCoords through updateLandMarkList)
+	if (_GiverMapMin != _MapMinCorner || _GiverMapMax != _MapMaxCorner)
+	{
+		_GiverMapMin = _MapMinCorner;
+		_GiverMapMax = _MapMaxCorner;
+		_GiverPosDirty = true;
+	}
+	if (!_GiverPosDirty)
+		return;
+	_GiverPosDirty = false;
+
+	// position them; one outside the area of this map (another continent) is hidden
+	for (uint i = 0; i < _GiverLM.size() && i < MapGiverMarks.size(); ++i)
+	{
+		const CMapGiverMark &mark = MapGiverMarks[i];
+		NLMISC::CVector2f mapPos;
+		worldToMap(mapPos, NLMISC::CVector2f(mark.X * 0.001f, mark.Y * 0.001f));
+		if (_GiverNames[i].empty() || mapPos.x < 0.f || mapPos.x > 1.f || mapPos.y < 0.f || mapPos.y > 1.f)
+		{
+			_GiverLM[i]->setActive(false);
+			continue;
+		}
+		updateLMPosFromDBPos(_GiverLM[i], mark.X, mark.Y);
 	}
 }
 
@@ -2097,10 +2425,12 @@ void CGroupMap::checkCoords()
 
 	// Classic+: apartments and guild hall
 	updateBuildingMarks();
+	updateGiverMarks();
 
 	// update position for mission landmarks
 	// TODO : try to factor behaviour between anim / treamate / missions (they are all dynamic)
 	// TODO : make just one list of landmark with a CCompassTarget would be better ?
+	std::vector<NLMISC::CVector2f> missionWorldPos(_MissionPosStates.size(), NLMISC::CVector2f(0.f, 0.f));
 	for(i=0; i < _MissionPosStates.size(); i++)
 	{
 		if (_MissionLM[i])
@@ -2109,6 +2439,27 @@ void CGroupMap::checkCoords()
 			if (_MissionPosStates[i]->getPos(px, py))
 			{
 				updateLMPosFromDBPos(_MissionLM[i], px, py);
+				missionWorldPos[i].set(px * 0.001f, py * 0.001f);
+			}
+		}
+	}
+	// Classic+: one pin per place: several missions (or a target and a NEXT_TARGET) on the same NPC show it once
+	for(i=0; i < _MissionPosStates.size(); i++)
+	{
+		CLandMarkButton *lm = _MissionLM[i];
+		if (lm == nullptr || !lm->getActive()) continue;
+		for(uint j = 0; j < i; j++)
+		{
+			const CLandMarkButton *other = _MissionLM[j];
+			if (other == nullptr || !other->getActive()) continue;
+			// the positions of one NPC sent for several missions may differ by a few meters (taken at other times)
+			if ((missionWorldPos[j] - missionWorldPos[i]).sqrnorm() < 100.f && (_MissionTargetTextIDs[j] == _MissionTargetTextIDs[i] || _MissionTargetTextIDs[i] == -1 || _MissionTargetTextIDs[j] == -1 || other->getDefaultContextHelp() == lm->getDefaultContextHelp()))
+			{
+				// keep the one with a name: a NEXT_TARGET pin has none (-1)
+				const uint hide = (_MissionTargetTextIDs[j] == -1 && _MissionTargetTextIDs[i] != -1) ? j : i;
+				_MissionLM[hide]->setActive(false);
+				if (_MissionLMText[hide]) _MissionLMText[hide]->setActive(false);
+				if (hide == i) break;
 			}
 		}
 	}
@@ -2546,19 +2897,45 @@ void CGroupMap::updateLootZones()
 	CViewRenderer::getInstance()->getScreenOOSize(oow, ooh);
 	// subtle, light grey: reads on the dark fogged map and on the light sand
 	static const CRGBA fillCol(255, 255, 255, 45), wideCol(255, 255, 255, 70), coreCol(255, 255, 255, 220);
+	// the zones of forage deposits are green, those of the creatures stay light grey
+	static const CRGBA depFillCol(110, 235, 110, 55), depWideCol(110, 235, 110, 85), depCoreCol(140, 255, 140, 230);
 	const float clipMinX = (float) _XReal - 8.f, clipMaxX = (float) (_XReal + _WReal) + 8.f;
 	const float clipMinY = (float) _YReal - 8.f, clipMaxY = (float) (_YReal + _HReal) + 8.f;
-	for (uint i = 0; i < _LootZonesTrisScreen.size(); ++i)
+	// the fill is made of one pixel high spans (even-odd rule on the outline): triangles of a translucent fill
+	// showed their shared edges as thin straight lines
+	static std::vector<float> crossings;
+	for (uint i = 0; i < _LootZonesScreen.size(); ++i)
 	{
-		const std::vector<CVector2f> &t = _LootZonesTrisScreen[i];
-		for (uint j = 0; j + 2 < t.size(); j += 3)
+		const std::vector<CVector2f> &p = _LootZonesScreen[i];
+		const uint n = (uint) p.size();
+		if (n < 3) continue;
+		const sint32 y0 = (sint32) floorf(std::max(_LootZonesBMin[i].y, clipMinY));
+		const sint32 y1 = (sint32) ceilf(std::min(_LootZonesBMax[i].y, clipMaxY));
+		for (sint32 y = y0; y < y1; ++y)
 		{
-			NLMISC::CTriangleColorUV tri;
-			tri.V0.set(t[j].x * oow, t[j].y * ooh, 0.f);
-			tri.V1.set(t[j + 1].x * oow, t[j + 1].y * ooh, 0.f);
-			tri.V2.set(t[j + 2].x * oow, t[j + 2].y * ooh, 0.f);
-			tri.Color0 = tri.Color1 = tri.Color2 = fillCol;
-			_LootZoneFill.push_back(tri);
+			const float sy = (float) y + 0.5f;
+			crossings.clear();
+			for (uint j = 0; j < n; ++j)
+			{
+				const CVector2f &a = p[j], &b = p[(j + 1) % n];
+				if ((a.y <= sy) == (b.y <= sy)) continue;
+				crossings.push_back(a.x + (sy - a.y) * (b.x - a.x) / (b.y - a.y));
+			}
+			std::sort(crossings.begin(), crossings.end());
+			for (uint j = 0; j + 1 < crossings.size(); j += 2)
+			{
+				const float xa = floorf(std::max(crossings[j], clipMinX) + 0.5f), xb = floorf(std::min(crossings[j + 1], clipMaxX) + 0.5f);
+				if (xb <= xa) continue;
+				NLMISC::CTriangleColorUV tri;
+				tri.Color0 = tri.Color1 = tri.Color2 = chosen[i].Deposit ? depFillCol : fillCol;
+				tri.V0.set(xa * oow, y * ooh, 0.f);
+				tri.V1.set(xb * oow, y * ooh, 0.f);
+				tri.V2.set(xb * oow, (y + 1) * ooh, 0.f);
+				_LootZoneFill.push_back(tri);
+				tri.V1.set(xb * oow, (y + 1) * ooh, 0.f);
+				tri.V2.set(xa * oow, (y + 1) * ooh, 0.f);
+				_LootZoneFill.push_back(tri);
+			}
 		}
 	}
 	// dashes of a constant length on screen, the pattern continuous along each contour (a dash may span several
@@ -2568,9 +2945,9 @@ void CGroupMap::updateLootZones()
 	for (uint pass = 0; pass < 2; ++pass)
 	{
 		const float hw = (pass == 0) ? 2.6f : 1.3f;
-		const CRGBA &col = (pass == 0) ? wideCol : coreCol;
 		for (uint i = 0; i < _LootZonesScreen.size(); ++i)
 		{
+			const CRGBA &col = chosen[i].Deposit ? ((pass == 0) ? depWideCol : depCoreCol) : ((pass == 0) ? wideCol : coreCol);
 			poly.clear();
 			for (uint j = 0; j < _LootZonesScreen[i].size(); ++j)
 				if (poly.empty() || (_LootZonesScreen[i][j] - poly.back()).norm() >= 2.f)
@@ -2667,13 +3044,21 @@ void CGroupMap::updateLootZoneHover(sint32 x, sint32 y)
 	map.x = ((float) x - (float) (_XReal + _MapX)) / (_MapTexW * _Scale) + _PlayerPos.x + _Offset.x;
 	map.y = ((float) (_YReal + _MapY + _HReal) - (float) y) / (_MapTexH * _Scale) + _PlayerPos.y + _Offset.y;
 	mapToWorld(world, map);
-	static std::vector<uint32> sheets;
-	CMissionLootZones::getInstance().itemsAt(world, sheets);
+	static std::vector<CMissionLootZones::CItemHit> hits;
+	CMissionLootZones::getInstance().itemsAt(world, hits);
 	_LootZoneTipScratch.clear();
 	_LootZoneTipScratch.push_back((uint32) hit);
 	_LootZoneTipScratch.push_back((uint32) titleId);
 	_LootZoneTipScratch.push_back(titleOk ? 1 : 0);
-	_LootZoneTipScratch.insert(_LootZoneTipScratch.end(), sheets.begin(), sheets.end());
+	for (uint i = 0; i < hits.size(); ++i)
+	{
+		_LootZoneTipScratch.push_back(hits[i].Sheet);
+		if (hits[i].Deposit)
+		{
+			_LootZoneTipScratch.push_back(((uint32) hits[i].MaxQuality << 16) | hits[i].Mask);
+			_LootZoneTipScratch.push_back(1);
+		}
+	}
 	if (_LootZoneTipScratch != _LootZoneTipKey)
 	{
 		_LootZoneTipKey = _LootZoneTipScratch;
@@ -2683,11 +3068,29 @@ void CGroupMap::updateLootZoneHover(sint32 x, sint32 y)
 			text.replace(pos, 2, title);
 		else
 			text += title;
-		for (uint i = 0; i < sheets.size(); ++i)
+		for (uint i = 0; i < hits.size(); ++i)
 		{
-			const char *itemName = STRING_MANAGER::CStringManagerClient::getItemLocalizedName(CSheetId(sheets[i]));
-			if (itemName != nullptr && itemName[0] != 0)
-				text += std::string("\n") + itemName;
+			const char *itemName = STRING_MANAGER::CStringManagerClient::getItemLocalizedName(CSheetId(hits[i].Sheet));
+			if (itemName == nullptr || itemName[0] == 0)
+				continue;
+			text += std::string("\n") + itemName;
+			if (!hits[i].Deposit)
+				continue;
+			// forage: the best quality the zones here give, and when (only what limits it)
+			std::string quality = NLMISC::CI18N::get("uiMapForageQuality");
+			const size_t q = quality.find("%q");
+			if (q != std::string::npos)
+				quality.replace(q, 2, toString(hits[i].MaxQuality));
+			std::string when;
+			if ((hits[i].Mask & 0xf) != 0xf)
+				for (uint k = 0; k < 4; ++k)
+					if (hits[i].Mask & (1 << k))
+						when += std::string(when.empty() ? "" : ", ") + NLMISC::CI18N::get(toString("uiSeason%u", k));
+			if (((hits[i].Mask >> 4) & 0xf) != 0xf)
+				when += std::string(when.empty() ? "" : "; ") + NLMISC::CI18N::get("uiMapForageWeather");
+			if (((hits[i].Mask >> 8) & 3) != 3)
+				when += std::string(when.empty() ? "" : "; ") + NLMISC::CI18N::get((hits[i].Mask & 0x100) ? "uiMapForageDay" : "uiMapForageNight");
+			text += " (" + quality + (when.empty() ? std::string() : "; " + when) + ")";
 		}
 		_LootZoneTip->setDefaultContextHelp(text);
 	}
@@ -3019,6 +3422,7 @@ void CGroupMap::setActive(bool active)
 	if (!visible)
 	{
 		unloadMap();
+		_GiverAskTime = 0; // asked again when the map opens
 	}
 	CInterfaceGroup::setActive(active);
 	if (visible)
@@ -3652,6 +4056,15 @@ void CGroupMap::createContinentLandMarks()
 				}
 			}
 		}
+	}
+
+	// Classic+: the NPCs of the continent, by name or by job, after the places
+	if (_LandmarkFilter.size() > 0 && _CurMap->Name != "world" && _CurContinent && !isIsland())
+	{
+		std::vector<CNpcIndex::CResult> npcs;
+		CNpcIndex::getInstance().search(NLMISC::toLowerAscii(_CurMap->ContinentName), _LandmarkFilter, 50, npcs);
+		for (uint i = 0; i < npcs.size(); ++i)
+			_MatchedLandmarks.push_back(SMatchedLandmark(npcs[i].Pos, npcs[i].Title, _GiverLMOptions));
 	}
 
 	updateMatchedLandmarks();
@@ -4297,6 +4710,21 @@ void CGroupMap::targetLandmark(CCtrlButton *lm)
 					}
 					invalidateCoords();
 				}
+			}
+		}
+	}
+	// bots that have a mission for the player: the compass goes to the bot
+	if (!found)
+	{
+		for (uint i = 0; i < _GiverLM.size() && i < MapGiverMarks.size(); ++i)
+		{
+			if (_GiverLM[i] == lm)
+			{
+				ct.setType(CCompassTarget::UserLandMark);
+				ct.Name = _GiverNames[i];
+				ct.Pos.set(MapGiverMarks[i].X * 0.001f, MapGiverMarks[i].Y * 0.001f);
+				found = true;
+				break;
 			}
 		}
 	}

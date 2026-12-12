@@ -96,6 +96,16 @@ struct CMapBuildingMark
 extern std::vector<CMapBuildingMark> MapBuildingMarks;
 extern uint32 MapBuildingMarksGeneration; // changes each time MapBuildingMarks does
 
+/// Classic+: a bot that has a mission the player could take now, sent by the server (MISSION:GIVERS_RESULT)
+struct CMapGiverMark
+{
+	uint32		NameId;		// static string id: name of the bot
+	uint16		Count;		// number of missions it offers to the player now
+	sint32		X, Y;		// world position in millimeters
+};
+extern std::vector<CMapGiverMark> MapGiverMarks;
+extern uint32 MapGiverMarksGeneration; // changes each time MapGiverMarks does
+
 /**
  * Classic+: where to hunt the items a mission asks for (items looted from creatures).
  * Data: mission_loot_zones.bin, made by ryzom/tools/scripts/gen_mission_loot_zones.py: per item, the creatures
@@ -112,6 +122,16 @@ public:
 		std::vector<NLMISC::CVector2f>	Pts;		// world coordinates
 		NLMISC::CVector2f			Center;
 		std::vector<NLMISC::CVector2f>	Tris;		// triangles of the fill, world coordinates
+		bool						Deposit;	// zone of a forage deposit (green on the map), else of creatures
+		CChosen() : Deposit(false) {}
+	};
+	/// an item of the mission that can be found in a zone under the pointer
+	struct CItemHit
+	{
+		uint32		Sheet;
+		bool		Deposit;		// forage deposit: the next two are valid
+		uint16		MaxQuality;		// best quality a deposit zone here gives
+		uint16		Mask;			// bit 0..3 spring..winter, 4..7 weather best..worst, 8 day, 9 night: when the zones here give it
 	};
 	static CMissionLootZones &getInstance();
 	/// the mission selection or its items may have changed (cheap)
@@ -124,8 +144,8 @@ public:
 	const NLMISC::CRGBA &color() const { return _Color; }
 	/// DB path of the title of the mission the zones are for (empty if none)
 	const std::string &titlePath() const { return _TitlePath; }
-	/// sheets of the needed items that have a chosen zone containing this world position
-	void itemsAt(const NLMISC::CVector2f &world, std::vector<uint32> &sheets) const;
+	/// the needed items that have a chosen zone containing this world position
+	void itemsAt(const NLMISC::CVector2f &world, std::vector<CItemHit> &hits) const;
 	/// the centre of the nearest chosen zone
 	bool getNearest(NLMISC::CVector2f &pos) const;
 	static bool continentMatches(const std::string &a, const std::string &b);
@@ -152,12 +172,59 @@ private:
 	std::vector<CZone>			_Zones;
 	std::vector<CCreature>		_Creatures;
 	std::map<std::string, std::vector<uint16> > _Items;
+	// forage deposits: a record = a zone that gives these materials up to a quality, at the times of the mask
+	struct CDepRecord
+	{
+		uint32					Zone;
+		uint16					MaxQuality;
+		uint16					Mask;
+	};
+	std::map<std::string, uint16>	_DepItems;		// forage material sheet -> index
+	std::vector<CDepRecord>		_DepRecords;
+	std::vector<std::vector<uint32> > _DepByItem;	// per forage material, the records that give it
 	std::vector<CChosen>		_Chosen;
 	std::vector<uint32>			_ChosenIds;
 	std::string					_TitlePath;
 	std::vector<uint32>			_ItemSheets;
 	std::vector<std::vector<uint32> > _ItemZoneIds;
+	std::vector<uint8>			_ItemDeposit;		// per needed item: its zones are deposit zones (else creature zones)
+	std::vector<std::vector<uint32> > _ItemZoneInfo;	// deposit zones: MaxQuality << 16 | Mask, parallel to _ItemZoneIds
 	NLMISC::CRGBA				_Color;
+};
+
+/**
+ * Classic+: the NPCs of the continents, for the search box of the map (by name or by job, in the language of the client).
+ * Data: npc_index.bin, made by ryzom/tools/scripts/gen_npc_index.py: per NPC its continent, position, name and the key
+ * of its title (translated here with the title words of the string manager). Loaded the first time it is searched.
+ */
+class CNpcIndex
+{
+public:
+	struct CResult
+	{
+		NLMISC::CVector2f	Pos;
+		ucstring			Title;	// "Name (Job)"
+	};
+	static CNpcIndex &getInstance();
+	/// the NPCs of this continent (name of the world sheet, lower case) matching all the words (lower case), at most maxResults
+	void search(const std::string &continent, const std::vector<ucstring> &words, uint maxResults, std::vector<CResult> &results);
+
+private:
+	CNpcIndex() : _Loaded(false), _Ready(false) {}
+	void load();
+	void prepare();
+	struct CEntry
+	{
+		uint8		Continent;
+		uint16		Title;		// 0xffff: none
+		sint32		X, Y;
+		std::string	Name;
+		ucstring	Lower;		// lower case "name job", set by prepare()
+	};
+	bool						_Loaded, _Ready;
+	std::vector<std::string>	_Continents;
+	std::vector<std::string>	_Titles;
+	std::vector<CEntry>			_Npcs;
 };
 
 /**
@@ -562,6 +629,16 @@ private:
 		// landmarks for the apartments and the guild hall of the player (Classic+, one for each MapBuildingMarks entry)
 		TLandMarkButtonVect	_BuildingLM;
 		uint32				_BuildingMarksGeneration;
+		// Classic+: bots that have a mission for the player (MapGiverMarks), their name (when its string arrived) and when the list was last asked
+		TLandMarkButtonVect	_GiverLM;
+		std::vector<std::string> _GiverNames;
+		uint32				_GiverMarksGeneration;
+		NLMISC::TTime		_GiverAskTime;
+		uint				_GiverNamesPending;		// marks whose name string did not arrive yet
+		bool				_GiverPosDirty;			// the marks must be placed again (new list, new name, other map)
+		NLMISC::CVector2f	_GiverMapMin, _GiverMapMax; // corners of the map they were placed on
+		NLMISC::CCDBNodeLeaf *_GiverToggleDB;		// UI:SAVE:MAP_GIVERS (the toggle button of the toolbar)
+		CLandMarkOptions	_GiverLMOptions;
 		CLandMarkOptions	_ApartmentLMOptions;
 		CLandMarkOptions	_GuildHallLMOptions;
 
@@ -731,6 +808,9 @@ private:
 	void updateLMPosFromDBPos(CLandMarkButton *dest, sint32 x, sint32 y);
 	// Classic+: create / move the landmarks of the apartments and of the guild hall of the player (MapBuildingMarks)
 	void updateBuildingMarks();
+	// Classic+: ask the server for the bots that have a mission for the player (when the map opens, then every 30 s) and
+	// create / move / name their landmarks (MapGiverMarks)
+	void updateGiverMarks();
 	// compute uv rect for current map (not including cropping)
 	void computeUVRect(float &minU, float &minV, float &maxU, float &maxV) const;
 

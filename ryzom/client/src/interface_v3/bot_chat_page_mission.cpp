@@ -31,6 +31,10 @@
 #include "dbctrl_sheet.h"
 #include "nel/gui/view_text_id.h"
 #include "../net_manager.h"
+#include "mission_reward_display.h"
+#include "nel/gui/view_text.h"
+#include "nel/misc/cdb_leaf.h"
+#include "nel/misc/i18n.h"
 
 using namespace std;
 using namespace NLMISC;
@@ -122,6 +126,44 @@ void CBotChatPageMission::selectMission(CDBCtrlSheet *missionSheet)
 	if (iconLeaf)
 	{
 		iconLeaf->setValue32(missionSheet->getSheetId());
+	}
+	// Classic+: rewards of the mission (money, xp, fame as a text, items as icons)
+	if (gc)
+	{
+		CWidgetManager *wm = CWidgetManager::getInstance();
+		const string base = string(WIN_BOT_CHAT_ACCEPT_MISSION) + ":content:rewards";
+		CInterfaceGroup *rewards = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(base));
+		CViewText *text = dynamic_cast<CViewText *>(wm->getElementFromId(base + ":r"));
+		CInterfaceGroup *itemsGroup = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(base + ":ri"));
+		if (rewards && text && itemsGroup)
+		{
+			CMissionRewardDisplay display;
+			getMissionRewardDisplay(missionSheet->getRootBranch()->getFullName() + ":REWARDS", display);
+			const bool anyItem = display.getNbItems() > 0;
+			const bool any = !display.isEmpty();
+			text->setActive(any);
+			if (any)
+				text->setText(CI18N::get("uiMissionReward") + (display.Text.empty() ? string() : " " + display.Text));
+			itemsGroup->setActive(anyItem);
+			rewards->setY(any ? -4 : 0);
+			for (uint k = 0; k < (uint) CMissionRewardDisplay::NbItems; ++k)
+			{
+				const string tmp = "UI:TEMP:OFFER_REWARD_ITEMS:" + toString(k) + ":";
+				CCDBNodeLeaf *leaf = NLGUI::CDBManager::getInstance()->getDbProp(tmp + "SHEET", false);
+				if (leaf) leaf->setValue32(display.Sheets[k]);
+				leaf = NLGUI::CDBManager::getInstance()->getDbProp(tmp + "QUALITY", false);
+				if (leaf) leaf->setValue32(display.Qualities[k]);
+				leaf = NLGUI::CDBManager::getInstance()->getDbProp(tmp + "QUANTITY", false);
+				if (leaf) leaf->setValue32(0);
+				const string cellPath = base + ":ri:c" + toString(k);
+				CInterfaceGroup *cell = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(cellPath));
+				if (cell) cell->setActive(display.Sheets[k] != 0);
+				CViewText *qty = dynamic_cast<CViewText *>(wm->getElementFromId(cellPath + ":n"));
+				if (qty && display.Sheets[k] != 0)
+					qty->setText(display.Quantities[k] > 1 ? toString("x%d", display.Quantities[k]) : string());
+			}
+			rewards->invalidateCoords();
+		}
 	}
 	//
 	if (!gc) return;

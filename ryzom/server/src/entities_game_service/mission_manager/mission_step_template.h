@@ -101,6 +101,9 @@ public:
 	/// Classic+: progress of the step for the mission journal (sum over the sub steps, quantity done / quantity total).
 	/// Return false if the step has no counter.
 	virtual bool getProgress(const std::vector<uint32>& subStepStates, uint32& done, uint32& total) { return false; }
+	/// Classic+: script keyword of the step (talk_to, kill_fauna...), set by the factory
+	const std::string &getKeyword() const { return _Keyword; }
+	void setKeyword(const std::string &keyword) { _Keyword = keyword; }
 	/// Classic+: add the rewards given by the actions of the step (recv_money, recv_fame, recv_item, ...) to the info
 	void addRewardsTo(CMissionRewardInfo& info) const;
 	/// Classic+: true if one action of the step changes the flow of the mission (jump, end, fail...)
@@ -168,6 +171,8 @@ protected:
 	/// actions triggered at the end of the step
 	std::vector< IMissionAction* >		_Actions;
 
+	/// Classic+: script keyword of the step
+	std::string							_Keyword;
 	/// Overriden text of the step
 	std::string							_OverridenText;
 	/// Roleplay text of the step

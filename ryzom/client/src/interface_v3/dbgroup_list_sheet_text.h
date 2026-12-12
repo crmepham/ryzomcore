@@ -205,6 +205,9 @@ public:
 
 	CGroupContainer *getContainer();
 
+	/// Classic+: the group the texts, sheets and buttons of the rows are in (to add a view of a row)
+	CInterfaceGroup *getListGroup() const { return _List; }
+
 protected:
 	friend struct CSheetChild;
 

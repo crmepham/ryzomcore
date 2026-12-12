@@ -7683,6 +7683,8 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 			skill->Current = skill->Base + skill->Modifier;
 //			_PropertyDatabase.setProp( _DataIndexReminder->CHARACTER_INFO.SKILLS.BaseSkill[skillEnum], skill->Base );
 			CBankAccessor_PLR::getCHARACTER_INFO().getSKILLS().getArray(skillEnum).setBaseSKILL(_PropertyDatabase, checkedCast<uint16>(skill->Base) );
+			// Classic+: the XP of a generic task mission shown in the journal depends on the skill level
+			refreshMissionJournalRewards();
 
 			//skill->Xp -= stage->XpForPointSkill;
 			skill->Xp = 0.0f;
@@ -7941,6 +7943,17 @@ void CCharacter::setSkillValue(SKILLS::ESkills skill, sint32 value)
 	CBankAccessor_PLR::getCHARACTER_INFO().getSKILLS().getArray(skill).setSKILL(_PropertyDatabase, checkedCast<uint16>(max((sint32)0, s.Current)) );
 	CBankAccessor_PLR::getCHARACTER_INFO().getSKILLS().getArray(skill).setPROGRESS_BAR(_PropertyDatabase, 0 );
 	s.Xp = 0;
+	refreshMissionJournalRewards();
+}
+
+//-----------------------------------------------
+// Classic+: rewrite the journal entries of the missions of the character (the XP estimate of a task follows his skills)
+//-----------------------------------------------
+void CCharacter::refreshMissionJournalRewards()
+{
+	for ( std::map<TAIAlias,CMission*>::iterator it = getMissionsBegin(); it != getMissionsEnd(); ++it )
+		if ( (*it).second != NULL )
+			(*it).second->updateUsersJournalEntry();
 }
 
 //-----------------------------------------------
@@ -12858,6 +12871,27 @@ void CCharacter::fillMissionPage(uint16 sessionId)
 			CBankAccessor_PLR::getCHOOSE_MISSIONS().getArray(index).setDETAIL_TEXT(_PropertyDatabase,  templ->sendDescText(_EntityRowId, botRow ) );
 //			_PropertyDatabase.setProp( NLMISC::toString("CHOOSE_MISSIONS:%u:PREREQ_STATE",index),  _CurrentMissionList[i].PreReqState );
 			CBankAccessor_PLR::getCHOOSE_MISSIONS().getArray(index).setPREREQ_STATE(_PropertyDatabase,  _CurrentMissionList[i].PreReqState );
+			// Classic+: type and rewards of the mission, shown in the list and in the accept window
+			{
+				CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray &slot = CBankAccessor_PLR::getCHOOSE_MISSIONS().getArray(index);
+				const CMissionRewardInfo &rewards = const_cast<CMissionTemplate *>(templ)->getRewardInfo();
+				slot.setTYPE(_PropertyDatabase, const_cast<CMissionTemplate *>(templ)->getOfferType());
+				slot.getREWARDS().setMONEY(_PropertyDatabase, rewards.Money);
+				// a generic task also gives skill XP: the estimate for this character, at his current skill level
+				slot.getREWARDS().setXP(_PropertyDatabase, rewards.Xp + CMissionTaskXp::estimate( *this, *const_cast<CMissionTemplate *>(templ), _CurrentInterlocutor, NULL, 1 ));
+				for ( uint f = 0; f < NB_MISSION_REWARD_FAME; f++ )
+				{
+					slot.getREWARDS().getFAME().getArray(f).setFACTION(_PropertyDatabase, f < rewards.Fame.size() ? (uint8)rewards.Fame[f].Faction : 0);
+					slot.getREWARDS().getFAME().getArray(f).setVALUE(_PropertyDatabase, f < rewards.Fame.size() ? rewards.Fame[f].Value : 0);
+				}
+				for ( uint it = 0; it < NB_MISSION_REWARD_ITEMS; it++ )
+				{
+					const bool used = it < rewards.Items.size();
+					slot.getREWARDS().getITEMS().getArray(it).setSHEET(_PropertyDatabase, used ? rewards.Items[it].Sheet : CSheetId::Unknown);
+					slot.getREWARDS().getITEMS().getArray(it).setQUANTITY(_PropertyDatabase, used ? (uint16)min( rewards.Items[it].Quantity, uint32(65535) ) : 0);
+					slot.getREWARDS().getITEMS().getArray(it).setQUALITY(_PropertyDatabase, used ? rewards.Items[it].Quality : 0);
+				}
+			}
 			index++;
 		}
 		else
@@ -12876,6 +12910,23 @@ void CCharacter::fillMissionPage(uint16 sessionId)
 		CBankAccessor_PLR::getCHOOSE_MISSIONS().getArray(index).setDETAIL_TEXT(_PropertyDatabase,  0);
 //		_PropertyDatabase.setProp( NLMISC::toString("CHOOSE_MISSIONS:%u:PREREQ_STATE",index),  0 );
 		CBankAccessor_PLR::getCHOOSE_MISSIONS().getArray(index).setPREREQ_STATE(_PropertyDatabase,  0);
+		{
+			CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray &slot = CBankAccessor_PLR::getCHOOSE_MISSIONS().getArray(index);
+			slot.setTYPE(_PropertyDatabase, 0);
+			slot.getREWARDS().setMONEY(_PropertyDatabase, 0);
+			slot.getREWARDS().setXP(_PropertyDatabase, 0);
+			for ( uint f = 0; f < NB_MISSION_REWARD_FAME; f++ )
+			{
+				slot.getREWARDS().getFAME().getArray(f).setFACTION(_PropertyDatabase, 0);
+				slot.getREWARDS().getFAME().getArray(f).setVALUE(_PropertyDatabase, 0);
+			}
+			for ( uint it = 0; it < NB_MISSION_REWARD_ITEMS; it++ )
+			{
+				slot.getREWARDS().getITEMS().getArray(it).setSHEET(_PropertyDatabase, CSheetId::Unknown);
+				slot.getREWARDS().getITEMS().getArray(it).setQUANTITY(_PropertyDatabase, 0);
+				slot.getREWARDS().getITEMS().getArray(it).setQUALITY(_PropertyDatabase, 0);
+			}
+		}
 	}
 	_CurrentBotChatListPage++;
 }// fillMissionPage

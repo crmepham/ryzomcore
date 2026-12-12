@@ -549,6 +549,133 @@ void CMissionManager::sendItemUsedIn( CCharacter * user, const CSheetId & sheet 
 	CUnifiedNetwork::getInstance()->send( NLNET::TServiceId( id.getDynamicId() ), msgout );
 }
 
+// Classic+: the bots near the character that have a mission for it, for the markers of the map (MISSION:GIVERS_ASK).
+// Scope: the bots in the continent of the character (the client only shows those inside the map it displays).
+// Cost: the creatures that propose missions are listed with their continent at most every 60 s (one pass over all the
+// spawned creatures, shared by all the characters). A request then looks at that short list only (a hash lookup, a
+// continent test and a distance each), sorts it, and tests the prerequisites in the order of the distance with a budget
+// (maxTested tests per request, maxSent bots). The name is the static name string of the bot (cached by the client).
+void CMissionManager::sendMissionGivers( CCharacter * user )
+{
+	if ( user == NULL || !user->getEnterFlag() )
+		return;
+
+	const uint maxSent = 64;
+	const uint maxTested = 1500; // calls of testPrerequisits for one request
+	const NLMISC::TTime giverListLifetime = 60000;
+
+	// the list of the bots that have missions and their continent
+	struct CGiverEntry
+	{
+		NLMISC::CEntityId		Id;
+		const CContinent *		Continent;
+	};
+	static std::vector<CGiverEntry> giverList;
+	static NLMISC::TTime giverListTime = 0;
+
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	if ( giverListTime == 0 || now - giverListTime >= giverListLifetime )
+	{
+		giverListTime = now;
+		giverList.clear();
+		const TMapCreatures & creatures = CreatureManager.getCreature();
+		for ( TMapCreatures::const_iterator it = creatures.begin(); it != creatures.end(); ++it )
+		{
+			const CCreature * creature = (*it).second;
+			if ( creature == NULL || creature->getMissionVector().empty() )
+				continue;
+			CGiverEntry entry;
+			entry.Id = creature->getId();
+			entry.Continent = CZoneManager::getInstance().getContinent( creature->getState().X(), creature->getState().Y() );
+			if ( entry.Continent == NULL )
+				continue;
+			giverList.push_back( entry );
+		}
+	}
+
+	struct CCandidate
+	{
+		const CCreature *	Giver;
+		double				DistSqr;
+		bool operator<( const CCandidate & other ) const { return DistSqr < other.DistSqr; }
+	};
+	std::vector<CCandidate> candidates;
+
+	const CContinent * userContinent = CZoneManager::getInstance().getContinent( user->getState().X(), user->getState().Y() );
+	if ( userContinent != NULL )
+	{
+		const double userX = user->getState().X();
+		const double userY = user->getState().Y();
+		for ( uint i = 0; i < giverList.size(); ++i )
+		{
+			if ( giverList[i].Continent != userContinent )
+				continue;
+			// a bot of the list may have despawned since it was made
+			const CCreature * creature = CreatureManager.getCreature( giverList[i].Id );
+			if ( creature == NULL || creature->getMissionVector().empty() )
+				continue;
+			CCandidate candidate;
+			candidate.Giver = creature;
+			const double dx = creature->getState().X() - userX;
+			const double dy = creature->getState().Y() - userY;
+			candidate.DistSqr = dx * dx + dy * dy;
+			candidates.push_back( candidate );
+		}
+	}
+	std::sort( candidates.begin(), candidates.end() );
+
+	std::vector<uint32> names;
+	std::vector<uint16> counts;
+	std::vector<sint32> xs, ys;
+	uint nbTested = 0;
+	for ( uint i = 0; i < candidates.size() && names.size() < maxSent; ++i )
+	{
+		const CCreature * giver = candidates[i].Giver;
+		// the bot needs a name to be shown
+		CMirrorPropValueRO<TYPE_NAME_STRING_ID> nameId( TheDataset, giver->getEntityRowId(), DSPropertyNAME_STRING_ID );
+		if ( nameId == 0 )
+			continue;
+		// budget of prerequisite tests: the bots farther than the last one tested are not looked at
+		if ( nbTested > 0 && nbTested + giver->getMissionVector().size() > maxTested )
+			break;
+		// the missions that the bot offers in its list or its context menu and that the character could take now (the same
+		// test and the same exclusions as the icon over the head of the bot)
+		uint count = 0;
+		for ( uint j = 0; j < giver->getMissionVector().size(); ++j )
+		{
+			const CMissionTemplate * templ = getTemplate( giver->getMissionVector()[j] );
+			if ( templ == NULL || templ->Tags.NotProposed || templ->Tags.HideIconOnGiverNPC )
+				continue;
+			++nbTested;
+			if ( templ->testPrerequisits( user, false ) == MISSION_DESC::PreReqSuccess )
+				++count;
+		}
+		if ( count == 0 )
+			continue;
+
+		names.push_back( (uint32)nameId );
+		counts.push_back( (uint16)std::min<uint>( count, 65535 ) );
+		xs.push_back( giver->getState().X() );
+		ys.push_back( giver->getState().Y() );
+	}
+
+	CMessage msgout( "IMPULSION_ID" );
+	CEntityId id = user->getId();
+	msgout.serial( id );
+	CBitMemStream bms;
+	if ( ! GenericMsgManager.pushNameToStream( "MISSION:GIVERS_RESULT", bms ) )
+	{
+		nlwarning( "<CMissionManager::sendMissionGivers> Msg name MISSION:GIVERS_RESULT not found" );
+		return;
+	}
+	bms.serialCont( names );
+	bms.serialCont( counts );
+	bms.serialCont( xs );
+	bms.serialCont( ys );
+	msgout.serialBufferWithSize( (uint8*)bms.buffer(), bms.length() );
+	CUnifiedNetwork::getInstance()->send( NLNET::TServiceId( id.getDynamicId() ), msgout );
+}
+
 CMissionManager::~CMissionManager()
 {
 	MissionLog.release();

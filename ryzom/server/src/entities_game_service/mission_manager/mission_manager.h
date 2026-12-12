@@ -229,6 +229,9 @@ public:
 	/// Classic+: answer the item window of a client (MISSION:ITEM_USED_IN): the missions that need the item, that the
 	/// character could take now, with the name and place of their giver (MISSION:ITEM_USED_IN_RESULT)
 	void sendItemUsedIn( CCharacter * user, const NLMISC::CSheetId & sheet );
+	/// Classic+: answer the map of a client (MISSION:GIVERS_ASK): the bots of the continent of the character that offer at
+	/// least one mission it could take now, closest first, with their name, number of missions and position (MISSION:GIVERS_RESULT)
+	void sendMissionGivers( CCharacter * user );
 	/// const access to the template pool
 	const CHashMap< uint,CMissionTemplate* > &getMissionTemplates()	{ return _MissionTemplates;}
 	/// number of reference missions that were kept when the missions were built

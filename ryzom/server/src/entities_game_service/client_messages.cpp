@@ -3184,6 +3184,34 @@ void cbClientMissionItemUsedIn( NLNET::CMessage& msgin, const std::string & serv
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
+//		CLIENT:MISSION:GIVERS_ASK (Classic+: the map asks the bots that have a mission for the character)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+void cbClientMissionGiversAsk( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	msgin.serial(userId);
+
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( !user || !user->getEnterFlag() )
+		return;
+
+	// each request tests the prerequisites of the missions of many bots: at most one every 2 s per character
+	// (the client asks when the map opens and every 30 s while it stays open)
+	static std::map<NLMISC::CEntityId, NLMISC::TTime> lastRequest;
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	NLMISC::TTime &last = lastRequest[userId];
+	if ( last != 0 && now - last < 2000 )
+		return;
+	last = now;
+	if ( lastRequest.size() > 4096 )
+		lastRequest.clear(); // characters that left: forget them now and then
+
+	CMissionManager::getInstance()->sendMissionGivers( user );
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
 //		CLIENT:TELEPORTER:GO (no longer used: a teleport goes through the ticket)
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -3971,6 +3999,7 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:FABER:XP_PREVIEW_ASK",			cbClientFaberXpPreviewAsk },
 	// Classic+ item window: the missions that need the item
 	{ "CLIENT:MISSION:ITEM_USED_IN",			cbClientMissionItemUsedIn },
+	{ "CLIENT:MISSION:GIVERS_ASK",				cbClientMissionGiversAsk },
 
 	// set compass target
 	{ "CLIENT:TARGET:COMPASS_DYNAMIC",			cbClientCompassEnableDynamic },

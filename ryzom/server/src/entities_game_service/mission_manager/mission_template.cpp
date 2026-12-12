@@ -60,6 +60,9 @@ CMissionTemplate::CMissionTemplate()
 	// Yoyo: I prefer when classes have a constructor...
 	Alias= CAIAliasTranslator::Invalid;
 	RewardInfoReady= false;
+	OfferType= 0;
+	OfferTypeReady= false;
+	TaskWorkReady= false;
 	JournalStepsTotal= 0;
 	JournalStepsTotalReady= false;
 	_DefautltNpcGiverAlias= CAIAliasTranslator::Invalid;
@@ -91,6 +94,131 @@ const CMissionRewardInfo & CMissionTemplate::getRewardInfo()
 		RewardInfoReady = true;
 	}
 	return RewardInfo;
+}
+
+uint8 CMissionTemplate::getOfferType()
+{
+	if ( !OfferTypeReady )
+	{
+		// first step that asks for some work, in script order; talk / give steps only make a delivery
+		static const struct { const char *Keyword; MISSION_DESC::TOfferType Type; } work[] =
+		{
+			{ "craft", MISSION_DESC::OfferCraft },
+			{ "loot_mp", MISSION_DESC::OfferHunt }, { "loot_item", MISSION_DESC::OfferHunt },
+			{ "kill_fauna", MISSION_DESC::OfferHunt }, { "kill_race", MISSION_DESC::OfferHunt },
+			{ "target_fauna", MISSION_DESC::OfferHunt }, { "target_race", MISSION_DESC::OfferHunt },
+			{ "forage", MISSION_DESC::OfferForage },
+			{ "kill_npc", MISSION_DESC::OfferFight }, { "kill_group", MISSION_DESC::OfferFight },
+			{ "kill_faction", MISSION_DESC::OfferFight }, { "kill_npc_by_name", MISSION_DESC::OfferFight },
+			{ "kill_player", MISSION_DESC::OfferFight },
+			{ "escort", MISSION_DESC::OfferEscort },
+			{ "visit", MISSION_DESC::OfferExplore },
+			{ "buy", MISSION_DESC::OfferTrade }, { "sell", MISSION_DESC::OfferTrade },
+			{ "skill", MISSION_DESC::OfferTraining }, { "cast", MISSION_DESC::OfferTraining },
+			{ "mission", MISSION_DESC::OfferTasks }
+		};
+		static const char *delivery[] = { "talk_to", "give_item", "give_money", "dyn_chat" };
+
+		MISSION_DESC::TOfferType type = MISSION_DESC::OfferNone;
+		bool hasDelivery = false;
+		for ( uint i = 0; i < Steps.size() && type == MISSION_DESC::OfferNone; i++ )
+		{
+			if ( Steps[i] == NULL )
+				continue;
+			const std::string &keyword = Steps[i]->getKeyword();
+			for ( uint j = 0; j < sizeofarray(work); j++ )
+			{
+				if ( keyword == work[j].Keyword )
+				{
+					type = work[j].Type;
+					break;
+				}
+			}
+			for ( uint j = 0; j < sizeofarray(delivery); j++ )
+				if ( keyword == delivery[j] )
+					hasDelivery = true;
+		}
+		if ( type == MISSION_DESC::OfferNone && hasDelivery )
+			type = MISSION_DESC::OfferDelivery;
+		OfferType = (uint8)type;
+		OfferTypeReady = true;
+	}
+	return OfferType;
+}
+
+const std::vector<CMissionTaskWork> & CMissionTemplate::getTaskWork()
+{
+	if ( !TaskWorkReady )
+	{
+		TaskWork.clear();
+		// a generic task: its title is a TEMPLATE_TASK_* phrase (rites, story, urban, tutorial and casino missions have
+		// their own); one that already has a recv_xp of its own gives that one
+		static const string taskTitle = "TEMPLATE_TASK_";
+		if ( TitleText.compare( 0, taskTitle.size(), taskTitle ) == 0 )
+		{
+			CMissionRewardInfo rewards;
+			for ( uint i = 0; i < Steps.size(); i++ )
+				if ( Steps[i] != NULL )
+					Steps[i]->addRewardsTo( rewards );
+			for ( uint i = 0; i < InitialActions.size(); i++ )
+				if ( InitialActions[i] != NULL )
+					InitialActions[i]->addRewardTo( rewards );
+			if ( rewards.Xp == 0 )
+			{
+				for ( uint i = 0; i < Steps.size(); i++ )
+				{
+					if ( Steps[i] == NULL )
+						continue;
+					const std::string &keyword = Steps[i]->getKeyword();
+					CMissionTaskWork::TKind kind;
+					bool items = true;
+					if ( keyword == "forage" )
+						kind = CMissionTaskWork::Forage;
+					else if ( keyword == "craft" )
+						kind = CMissionTaskWork::Craft;
+					else if ( keyword == "loot_mp" || keyword == "loot_item" )
+						kind = CMissionTaskWork::Loot;
+					else if ( keyword == "kill_fauna" || keyword == "kill_race" || keyword == "kill_npc" || keyword == "kill_npc_by_name" || keyword == "kill_faction" )
+					{
+						kind = CMissionTaskWork::Kill;
+						items = false;
+					}
+					else
+						continue; // talk_to, give_item, visit, target_*... : no XP
+
+					std::vector<uint32> initState;
+					Steps[i]->getInitState( initState );
+					if ( items )
+					{
+						std::vector<IMissionStepTemplate::CNeededItem> needed;
+						Steps[i]->getNeededItems( initState, needed );
+						for ( uint j = 0; j < needed.size(); j++ )
+						{
+							CMissionTaskWork work;
+							work.Kind = kind;
+							work.Sheet = needed[j].Sheet;
+							work.Quantity = needed[j].Quantity;
+							work.Quality = needed[j].Quality;
+							TaskWork.push_back( work );
+						}
+					}
+					else
+					{
+						CMissionTaskWork work;
+						work.Kind = kind;
+						work.Quantity = 0;
+						work.Quality = 0;
+						for ( uint j = 0; j < initState.size(); j++ )
+							work.Quantity += initState[j];
+						if ( work.Quantity > 0 )
+							TaskWork.push_back( work );
+					}
+				}
+			}
+		}
+		TaskWorkReady = true;
+	}
+	return TaskWork;
 }
 
 uint CMissionTemplate::getJournalStepsTotal()

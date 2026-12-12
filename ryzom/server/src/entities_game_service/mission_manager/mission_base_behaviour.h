@@ -19,6 +19,7 @@
 
 #include "game_share/string_manager_sender.h"
 #include "mission_manager/mission_event.h"
+#include "mission_manager/mission_task_xp.h"
 #include "game_share/season.h"
 #include "nel/misc/smart_ptr.h"
 
@@ -187,6 +188,11 @@ public:
 
 	/// the mission ended successfully so we must check if it unlock some encyclopedia steps
 	void updateEncyclopedia();
+
+	/// Classic+: the mission ended successfully: give the skill XP of a generic task mission (see CMissionTaskXp), once
+	void giveTaskXp();
+	/// Classic+: the kills the mission counted (see CMissionKillRecord), for the skill XP of a task
+	const CMissionKillRecord &getKillRecord() const { return _KillRecord; }
 	
 protected:
 	/// monitoring: the user is not of the mission, but the CSR that monitors the missions of the character who has it.
@@ -214,6 +220,9 @@ protected:
 		TAIAlias NextBot; // bot looked up again while Retry is set (the text is kept)
 	};
 	std::map<NLMISC::CEntityId, CNextStepCache> _NextStepCache;
+	/// Classic+: the kills counted by the steps of a generic task mission, and if its skill XP was given (not saved)
+	CMissionKillRecord	_KillRecord;
+	bool				_TaskXpGiven = false;
 };
 
 #endif // RY_MISSION_BASE_BEHAVIOUR_H

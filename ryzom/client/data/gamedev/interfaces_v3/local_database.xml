@@ -283,6 +283,25 @@
 			<leaf name="TEXT" type="I32" />
 			<leaf name="DETAIL_TEXT" type="I32" />
 			<leaf name="PREREQ_STATE" type="I8" />
+			<!-- Classic+: type and rewards of the mission, as CHOOSE_MISSIONS in database.xml -->
+			<leaf name="TYPE" type="I8" />
+			<branch name="REWARDS">
+				<leaf name="MONEY" type="I32" />
+				<leaf name="XP" type="I32" />
+				<branch name="FAME">
+					<branch name="" count="2">
+						<leaf name="FACTION" type="I8" />
+						<leaf name="VALUE" type="S32" />
+					</branch>
+				</branch>
+				<branch name="ITEMS">
+					<branch name="" count="4">
+						<leaf name="SHEET" type="I32" />
+						<leaf name="QUANTITY" type="I16" />
+						<leaf name="QUALITY" type="I16" />
+					</branch>
+				</branch>
+			</branch>
 		</branch>
 	</branch>
 	<branch name="CHARACTER_INFO" bank="PLR">

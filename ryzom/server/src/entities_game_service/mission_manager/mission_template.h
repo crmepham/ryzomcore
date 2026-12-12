@@ -30,6 +30,7 @@
 
 #include "mission_step_template.h"
 #include "mission_action.h"
+#include "mission_manager/mission_task_xp.h"
 #include "mission_manager/ai_alias_translator.h"
 #include "mission_manager/mission_event.h"
 #include "egs_pd.h"
@@ -115,6 +116,15 @@ public:
 	/// Classic+: rewards of the mission shown in the journal (reward actions of the last step, or of the nearest step
 	/// before it that has some). Computed from the steps the first time it is asked, then kept.
 	const CMissionRewardInfo & getRewardInfo();
+
+	/// Classic+: kind of work of the mission (MISSION_DESC::TOfferType) from its steps, for the list of missions an NPC
+	/// offers. Computed the first time it is asked, then kept.
+	uint8 getOfferType();
+
+	/// Classic+: the work asked by a generic task mission (title TEMPLATE_TASK_*, without a recv_xp of its own), for
+	/// the skill XP it gives (see CMissionTaskXp). Empty for any other mission, and for a task that asks no forage,
+	/// craft, kill or loot. Computed the first time it is asked, then kept.
+	const std::vector<CMissionTaskWork> & getTaskWork();
 
 	/// Classic+: number of displayed steps, for the "steps complete" bar of the journal; 0 when the mission has a jump /
 	/// flow change (the count would be wrong) or no displayed step. Computed the first time it is asked, then kept.
@@ -338,6 +348,12 @@ public:
 	/// Classic+: cache of getRewardInfo()
 	CMissionRewardInfo								RewardInfo;
 	bool											RewardInfoReady;
+	/// Classic+: cache of getOfferType()
+	uint8											OfferType;
+	bool											OfferTypeReady;
+	/// Classic+: cache of getTaskWork()
+	std::vector<CMissionTaskWork>					TaskWork;
+	bool											TaskWorkReady;
 	/// Classic+: cache of getJournalStepsTotal()
 	uint											JournalStepsTotal;
 	bool											JournalStepsTotalReady;

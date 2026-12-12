@@ -2100,6 +2100,48 @@ void impulseMapMarksSet(NLMISC::CBitMemStream &impulse)
 }
 
 //-----------------------------------------------
+// the bots that have a mission the player could take now, for the markers of the map (Classic+)
+//-----------------------------------------------
+void impulseMissionGiversResult(NLMISC::CBitMemStream &impulse)
+{
+	std::vector<uint32> names;
+	std::vector<uint16> counts;
+	std::vector<sint32> xs;
+	std::vector<sint32> ys;
+	impulse.serialCont(names);
+	impulse.serialCont(counts);
+	impulse.serialCont(xs);
+	impulse.serialCont(ys);
+
+	std::vector<CMapGiverMark> marks;
+	// ignore a malformed body
+	if (counts.size() == names.size() && xs.size() == names.size() && ys.size() == names.size())
+	{
+		for (size_t i = 0; i < names.size(); ++i)
+		{
+			CMapGiverMark mark;
+			mark.NameId = names[i];
+			mark.Count = counts[i];
+			mark.X = xs[i];
+			mark.Y = ys[i];
+			marks.push_back(mark);
+		}
+	}
+
+	// the same list as before (the usual case at each refresh): the landmarks of the map stay as they are
+	bool same = marks.size() == MapGiverMarks.size();
+	for (size_t i = 0; same && i < marks.size(); ++i)
+	{
+		same = marks[i].NameId == MapGiverMarks[i].NameId && marks[i].Count == MapGiverMarks[i].Count
+			&& marks[i].X == MapGiverMarks[i].X && marks[i].Y == MapGiverMarks[i].Y;
+	}
+	if (same)
+		return;
+	MapGiverMarks.swap(marks);
+	++MapGiverMarksGeneration;
+}
+
+//-----------------------------------------------
 // impulseTargetWeaknessSet
 // the percentage of damage the targeted creature takes for each damage type (Classic+)
 // The values go to UI:VARIABLES:TARGET_WEAKNESS, the UID last, then the target weaknesses window reads them
@@ -3999,6 +4041,7 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("MAP_FOG:ADD",				impulseMapFogAdd);
 	GenericMsgHeaderMngr.setCallback("MAP_MARKS:SET",			impulseMapMarksSet);
 	GenericMsgHeaderMngr.setCallback("MISSION:ITEM_USED_IN_RESULT",	impulseItemUsedInResult);
+	GenericMsgHeaderMngr.setCallback("MISSION:GIVERS_RESULT",	impulseMissionGiversResult);
 	GenericMsgHeaderMngr.setCallback("TARGET_WEAKNESS:SET",		impulseTargetWeaknessSet);
 	GenericMsgHeaderMngr.setCallback("BUILDER:STATE",			impulseBuilderState);
 

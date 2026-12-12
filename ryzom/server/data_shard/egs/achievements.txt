@@ -604,61 +604,15 @@ achievement masters_touch occupations ico_quality.tga craft_quality 250 title=Ti
 
 # General: every rite of the encyclopedia that can be completed (counters rite_<album>_<thema>, set when the rite is done; the list is in this file; the rites left out are not defined, do not build on the shard, or are never offered: R_00_01 is not_proposed and no mission starts it)
 achievement rite_01_06 general tb_encyclopedia.tga counter rite_01_06 1 hidden # rite R_01_06
-achievement rite_01_07 general tb_encyclopedia.tga counter rite_01_07 1 hidden # rite R_01_07
 achievement rite_01_13 general tb_encyclopedia.tga counter rite_01_13 1 hidden # rite R_01_13
-achievement rite_01_19 general tb_encyclopedia.tga counter rite_01_19 1 hidden # rite R_01_19
-achievement rite_01_27 general tb_encyclopedia.tga counter rite_01_27 1 hidden # rite R_01_27
 achievement rite_01_28 general tb_encyclopedia.tga counter rite_01_28 1 hidden # rite R_01_28
 achievement rite_02_01 general tb_encyclopedia.tga counter rite_02_01 1 hidden # rite R_02_01
 achievement rite_02_02 general tb_encyclopedia.tga counter rite_02_02 1 hidden # rite R_02_02
 achievement rite_02_03 general tb_encyclopedia.tga counter rite_02_03 1 hidden # rite R_02_03
 achievement rite_02_04 general tb_encyclopedia.tga counter rite_02_04 1 hidden # rite R_02_04
-achievement rite_02_05 general tb_encyclopedia.tga counter rite_02_05 1 hidden # rite R_02_05
-achievement rite_02_08 general tb_encyclopedia.tga counter rite_02_08 1 hidden # rite R_02_08
-achievement rite_02_12 general tb_encyclopedia.tga counter rite_02_12 1 hidden # rite R_02_12
-achievement rite_03_02 general tb_encyclopedia.tga counter rite_03_02 1 hidden # rite R_03_02
-achievement rite_03_03 general tb_encyclopedia.tga counter rite_03_03 1 hidden # rite R_03_03
-achievement rite_03_09 general tb_encyclopedia.tga counter rite_03_09 1 hidden # rite R_03_09
-achievement rite_03_38 general tb_encyclopedia.tga counter rite_03_38 1 hidden # rite R_03_38
-achievement rite_04_02 general tb_encyclopedia.tga counter rite_04_02 1 hidden # rite R_04_02
-achievement rite_04_06 general tb_encyclopedia.tga counter rite_04_06 1 hidden # rite R_04_06
-achievement rite_04_10 general tb_encyclopedia.tga counter rite_04_10 1 hidden # rite R_04_10
-achievement rite_04_12 general tb_encyclopedia.tga counter rite_04_12 1 hidden # rite R_04_12
-achievement rite_04_20 general tb_encyclopedia.tga counter rite_04_20 1 hidden # rite R_04_20
-achievement rite_04_22 general tb_encyclopedia.tga counter rite_04_22 1 hidden # rite R_04_22
-achievement rite_05_01 general tb_encyclopedia.tga counter rite_05_01 1 hidden # rite R_05_01
-achievement rite_05_02 general tb_encyclopedia.tga counter rite_05_02 1 hidden # rite R_05_02
 achievement rite_05_12 general tb_encyclopedia.tga counter rite_05_12 1 hidden # rite R_05_12
-achievement rite_05_21 general tb_encyclopedia.tga counter rite_05_21 1 hidden # rite R_05_21
-achievement rite_05_24 general tb_encyclopedia.tga counter rite_05_24 1 hidden # rite R_05_24
-achievement rite_05_29 general tb_encyclopedia.tga counter rite_05_29 1 hidden # rite R_05_29
-achievement rite_05_33 general tb_encyclopedia.tga counter rite_05_33 1 hidden # rite R_05_33
-achievement rite_05_34 general tb_encyclopedia.tga counter rite_05_34 1 hidden # rite R_05_34
-achievement rite_05_36 general tb_encyclopedia.tga counter rite_05_36 1 hidden # rite R_05_36
-achievement rite_05_39 general tb_encyclopedia.tga counter rite_05_39 1 hidden # rite R_05_39
-achievement rite_05_41 general tb_encyclopedia.tga counter rite_05_41 1 hidden # rite R_05_41
-achievement rite_05_44 general tb_encyclopedia.tga counter rite_05_44 1 hidden # rite R_05_44
-achievement rite_06_06 general tb_encyclopedia.tga counter rite_06_06 1 hidden # rite R_06_06
-achievement rite_06_08 general tb_encyclopedia.tga counter rite_06_08 1 hidden # rite R_06_08
-achievement rite_06_09 general tb_encyclopedia.tga counter rite_06_09 1 hidden # rite R_06_09
-achievement rite_06_13 general tb_encyclopedia.tga counter rite_06_13 1 hidden # rite R_06_13
-achievement rite_06_14 general tb_encyclopedia.tga counter rite_06_14 1 hidden # rite R_06_14
-achievement rite_06_18 general tb_encyclopedia.tga counter rite_06_18 1 hidden # rite R_06_18
-achievement rite_07_04 general tb_encyclopedia.tga counter rite_07_04 1 hidden # rite R_07_04
-achievement rite_07_05 general tb_encyclopedia.tga counter rite_07_05 1 hidden # rite R_07_05
-achievement rite_08_04 general tb_encyclopedia.tga counter rite_08_04 1 hidden # rite R_08_04
-achievement rite_08_11 general tb_encyclopedia.tga counter rite_08_11 1 hidden # rite R_08_11
-achievement rite_08_16 general tb_encyclopedia.tga counter rite_08_16 1 hidden # rite R_08_16
-achievement rite_09_01 general tb_encyclopedia.tga counter rite_09_01 1 hidden # rite R_09_01
-achievement rite_09_09 general tb_encyclopedia.tga counter rite_09_09 1 hidden # rite R_09_09
-achievement rite_09_19 general tb_encyclopedia.tga counter rite_09_19 1 hidden # rite R_09_19
-achievement rite_10_10 general tb_encyclopedia.tga counter rite_10_10 1 hidden # rite R_10_10
-achievement rite_10_11 general tb_encyclopedia.tga counter rite_10_11 1 hidden # rite R_10_11
-achievement rite_11_10 general tb_encyclopedia.tga counter rite_11_10 1 hidden # rite R_11_10
 achievement rite_11_17 general tb_encyclopedia.tga counter rite_11_17 1 hidden # rite R_11_17
-achievement rite_12_04 general tb_encyclopedia.tga counter rite_12_04 1 hidden # rite R_12_04
-achievement rite_12_10 general tb_encyclopedia.tga counter rite_12_10 1 hidden # rite R_12_10
-achievement ritualist_of_atys general tb_encyclopedia.tga meta rite_01_06,rite_01_07,rite_01_13,rite_01_19,rite_01_27,rite_01_28,rite_02_01,rite_02_02,rite_02_03,rite_02_04,rite_02_05,rite_02_08,rite_02_12,rite_03_02,rite_03_03,rite_03_09,rite_03_38,rite_04_02,rite_04_06,rite_04_10,rite_04_12,rite_04_20,rite_04_22,rite_05_01,rite_05_02,rite_05_12,rite_05_21,rite_05_24,rite_05_29,rite_05_33,rite_05_34,rite_05_36,rite_05_39,rite_05_41,rite_05_44,rite_06_06,rite_06_08,rite_06_09,rite_06_13,rite_06_14,rite_06_18,rite_07_04,rite_07_05,rite_08_04,rite_08_11,rite_08_16,rite_09_01,rite_09_09,rite_09_19,rite_10_10,rite_10_11,rite_11_10,rite_11_17,rite_12_04,rite_12_10 title=Title00166
+achievement ritualist_of_atys general tb_encyclopedia.tga meta rite_01_06,rite_01_13,rite_01_28,rite_02_01,rite_02_02,rite_02_03,rite_02_04,rite_05_12,rite_11_17 title=Title00166
 
 # Exploration: the highest walkable point of each continent, cheering there (point <x> <y> <z> <radius> emote Cheer; metres, 3D distance; from the AI walk maps), then Peaker
 achievement peak_fyros exploration ico_landmark_bonus.tga point 19545 -26443 37 20 emote Cheer hidden # highest point of Burning Desert

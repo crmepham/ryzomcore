@@ -270,6 +270,7 @@ IMissionStepTemplate* IMissionStepTemplateFactory::buildStep( uint32 line, const
 				nlerror("BUG IN STEP FACTORY : BAD INIT CODE");
 				return NULL;
 			}
+			ret->setKeyword(script[0]);
 			if ( !ret->buildStep(line, script, globalData, missionData) )
 			{
 				MISLOGERROR("cant build step");

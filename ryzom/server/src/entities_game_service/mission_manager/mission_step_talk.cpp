@@ -113,7 +113,7 @@ class CMissionStepTalk : public IMissionStepTemplate
 		if ( bot )
 		{
 			if ( ( _Bot != CAIAliasTranslator::Invalid && _Bot == bot->getAlias() ) ||
-				 ( _Bot == CAIAliasTranslator::Invalid && bot->getAlias() == instance->getGiver() ) )
+				 ( _Bot == CAIAliasTranslator::Invalid && bot->getAlias() != CAIAliasTranslator::Invalid && bot->getAlias() == instance->getGiver() ) )
 			{
 				TVectorParamCheck params = _Params;
 				CMissionParser::solveEntitiesNames(params, user, giver);
@@ -133,7 +133,7 @@ class CMissionStepTalk : public IMissionStepTemplate
 		if ( bot )
 		{
 			if ( ( _Bot != CAIAliasTranslator::Invalid && _Bot == bot->getAlias() ) ||
-				( _Bot == CAIAliasTranslator::Invalid && bot->getAlias() == instance->getGiver() ) )
+				( _Bot == CAIAliasTranslator::Invalid && bot->getAlias() != CAIAliasTranslator::Invalid && bot->getAlias() == instance->getGiver() ) )
 				return true;	
 		}
 		else
@@ -220,7 +220,7 @@ class CMissionGiveMoney : public IMissionStepTemplate
 		if ( bot )
 		{
 			if ( ( _Bot != CAIAliasTranslator::Invalid && _Bot == bot->getAlias() ) ||
-				( _Bot == CAIAliasTranslator::Invalid && bot->getAlias() == instance->getGiver() ) )
+				( _Bot == CAIAliasTranslator::Invalid && bot->getAlias() != CAIAliasTranslator::Invalid && bot->getAlias() == instance->getGiver() ) )
 			{
 				gift = true;
 				return STRING_MANAGER::sendStringToClient( user, "MIS_GIVE_MONEY_MENU" , TVectorParamCheck() );
@@ -237,7 +237,7 @@ class CMissionGiveMoney : public IMissionStepTemplate
 	{
 		CCreature * bot = CreatureManager.getCreature( interlocutor );
 		if ( ( _Bot != CAIAliasTranslator::Invalid && _Bot == bot->getAlias() ) ||
-			( _Bot == CAIAliasTranslator::Invalid && bot->getAlias() == instance->getGiver() ) )
+			( _Bot == CAIAliasTranslator::Invalid && bot->getAlias() != CAIAliasTranslator::Invalid && bot->getAlias() == instance->getGiver() ) )
 		{
 			gift = true;
 			return true;
@@ -446,7 +446,7 @@ class CMissionStepGiveItem : public IMissionStepTemplate
 		if ( bot )
 		{
 			if ( ( _Bot != CAIAliasTranslator::Invalid && _Bot == bot->getAlias() ) ||
-				( _Bot == CAIAliasTranslator::Invalid && bot->getAlias() == instance->getGiver() ) )
+				( _Bot == CAIAliasTranslator::Invalid && bot->getAlias() != CAIAliasTranslator::Invalid && bot->getAlias() == instance->getGiver() ) )
 			{
 				gift = true;
 				TVectorParamCheck vect( 1 + _Params.size() );
@@ -477,7 +477,7 @@ class CMissionStepGiveItem : public IMissionStepTemplate
 	{
 		CCreature * bot = CreatureManager.getCreature( interlocutor );
 		if ( ( _Bot != CAIAliasTranslator::Invalid && _Bot == bot->getAlias() ) ||
-			( _Bot == CAIAliasTranslator::Invalid && bot->getAlias() == instance->getGiver() ) )
+			( _Bot == CAIAliasTranslator::Invalid && bot->getAlias() != CAIAliasTranslator::Invalid && bot->getAlias() == instance->getGiver() ) )
 		{
 			gift = true;
 			return true;

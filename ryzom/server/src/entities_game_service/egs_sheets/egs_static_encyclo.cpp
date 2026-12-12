@@ -161,8 +161,9 @@ void CStaticEncyclo::init()
 				nMaxThemaNb = pThm->ThemaNumber;
 		}
 
+		// Classic+: an album may have no thema left (rites that cannot be done were taken out)
 		if (nMaxThemaNb == -1)
-			nlerror("CStaticEncyclo::init no thema found");
+			nMaxThemaNb = 0;
 
 		// the size of the thema vector is just the same as the max thema number because thema number begins at 1
 		rOrdAlbum.ThemaSheets.resize(nMaxThemaNb, NULL);

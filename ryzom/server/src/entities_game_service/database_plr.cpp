@@ -1,5 +1,5 @@
 
-// Ryzom - MMORPG Framework <http://dev.ryzom.com/projects/ryzom/>
+// Ryzom - MMORPG Framework <https://wiki.ryzom.dev/>
 // Copyright (C) 2010  Winch Gate Property Limited
 //
 // This program is free software: you can redistribute it and/or modify
@@ -2376,6 +2376,134 @@ void CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray::init(ICDBStructNode *parent, u
 	node  = parent->getNode( ICDBStructNode::CTextId("PREREQ_STATE"), false );
 	nlassert(node != NULL);
 	_PREREQ_STATE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("TYPE"), false );
+	nlassert(node != NULL);
+	_TYPE = node;
+	
+
+	// branch init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("REWARDS"), false );
+	nlassert(node != NULL);
+	_REWARDS.init(node);
+	
+}
+
+
+void CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray::TREWARDS::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("MONEY"), false );
+	nlassert(node != NULL);
+	_MONEY = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("XP"), false );
+	nlassert(node != NULL);
+	_XP = node;
+	
+
+	// branch init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("FAME"), false );
+	nlassert(node != NULL);
+	_FAME.init(node);
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("ITEMS"), false );
+	nlassert(node != NULL);
+	_ITEMS.init(node);
+	
+}
+
+
+void CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray::TREWARDS::TFAME::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+
+	// branch init
+	
+	for (uint i=0; i<2; ++i)
+	{
+		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
+		nlassert(node != NULL);
+		_Array[i].init(node, i);
+	}
+	
+}
+
+
+void CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray::TREWARDS::TFAME::TArray::init(ICDBStructNode *parent, uint index)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("FACTION"), false );
+	nlassert(node != NULL);
+	_FACTION = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("VALUE"), false );
+	nlassert(node != NULL);
+	_VALUE = node;
+	
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray::TREWARDS::TITEMS::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+
+	// branch init
+	
+	for (uint i=0; i<4; ++i)
+	{
+		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
+		nlassert(node != NULL);
+		_Array[i].init(node, i);
+	}
+	
+}
+
+
+void CBankAccessor_PLR::TCHOOSE_MISSIONS::TArray::TREWARDS::TITEMS::TArray::init(ICDBStructNode *parent, uint index)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("SHEET"), false );
+	nlassert(node != NULL);
+	_SHEET = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("QUANTITY"), false );
+	nlassert(node != NULL);
+	_QUANTITY = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("QUALITY"), false );
+	nlassert(node != NULL);
+	_QUALITY = node;
 	
 
 	// branch init

@@ -945,6 +945,8 @@ public:
 
 	// Classic+ dev: set one skill to a value (up or down)
 	void setSkillValue(SKILLS::ESkills skill, sint32 value);
+	/// Classic+: rewrite the journal entries of the missions (the XP estimate of a task follows the skills)
+	void refreshMissionJournalRewards();
 
 	// for respawn management, need to modify _TimeDeath in cbTpAcknownledge callback
 	NLMISC::TGameTime& getTimeOfDeath();

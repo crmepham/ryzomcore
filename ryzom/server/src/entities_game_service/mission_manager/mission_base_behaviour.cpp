@@ -449,6 +449,14 @@ CMissionEvent::TResult CMissionBaseBehaviour::processEventForStep( const TDataSe
 				resultInt = 1;
 			if ( resultInt )
 			{
+				// Classic+: a kill counted by a task mission is kept (level of the creature, skill used) for its skill XP
+				if ( event.Type == CMissionEvent::Kill && !templ->getTaskWork().empty() )
+				{
+					const CCreature * creature = CreatureManager.getCreature( event.TargetEntity );
+					if ( creature != NULL && creature->getForm() != NULL )
+						_KillRecord.add( TheDataset.getEntityId( userRow ), ((CMissionEventKill &)event).Skill,
+							(uint16)min( creature->getForm()->getXPLevel(), (uint16)65535 ), creature->getForm()->getXPGainOnCreature() );
+				}
 				// the event was processed : update the step state
 				if ( (*it).second.getState() > resultInt )
 					(*it).second.setState( (*it).second.getState() - resultInt );
@@ -1685,7 +1693,15 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 	{
 		const CMissionRewardInfo &rewards = templ->getRewardInfo();
 		missionEntry.getREWARDS().setMONEY(user._PropertyDatabase, rewards.Money);
-		missionEntry.getREWARDS().setXP(user._PropertyDatabase, rewards.Xp);
+		// a generic task also gives skill XP: the estimate for this user, at his current skill level
+		uint32 xpReward = rewards.Xp;
+		if ( !monitoring && !templ->getTaskWork().empty() )
+		{
+			vector<TDataSetRow> entities;
+			_Mission->getEntities(entities);
+			xpReward += CMissionTaskXp::estimate( user, *templ, giverId, &_KillRecord, (uint)entities.size() );
+		}
+		missionEntry.getREWARDS().setXP(user._PropertyDatabase, xpReward);
 		for ( uint i = 0; i < NB_MISSION_REWARD_FAME; i++ )
 		{
 			missionEntry.getREWARDS().getFAME().getArray(i).setFACTION(user._PropertyDatabase, i < rewards.Fame.size() ? (uint8)rewards.Fame[i].Faction : 0);
@@ -1713,8 +1729,32 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 }
 
 //----------------------------------------------------------------------------
+void CMissionBaseBehaviour::giveTaskXp()
+{
+	if ( _TaskXpGiven )
+		return;
+	_TaskXpGiven = true;
+	CMissionManager *pMM = CMissionManager::getInstance();
+	CMissionTemplate *pMT = pMM->getTemplate(_Mission->getTemplateId());
+	if ( pMT == NULL || pMT->getTaskWork().empty() )
+		return;
+	vector<TDataSetRow> entities;
+	_Mission->getEntities(entities);
+	const CEntityId &giver = CAIAliasTranslator::getInstance()->findEntityId(_Mission->getGiver());
+	for ( uint32 i = 0; i < entities.size(); ++i )
+	{
+		CCharacter *pChar = PlayerManager.getChar(entities[i]);
+		if ( pChar != NULL )
+			CMissionTaskXp::give(*pChar, *pMT, giver, &_KillRecord, (uint)entities.size());
+	}
+}
+
+//----------------------------------------------------------------------------
 void CMissionBaseBehaviour::updateEncyclopedia()
 {
+	// Classic+: every success of a mission goes through here once (setSuccessFlag, or the removal of a chained / no list mission)
+	giveTaskXp();
+
 	// update encylopedia when a mission ended successfully
 	CMissionManager *pMM = CMissionManager::getInstance();
 	CMissionTemplate *pMT = pMM->getTemplate(_Mission->getTemplateId());

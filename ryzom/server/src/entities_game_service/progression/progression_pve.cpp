@@ -2459,6 +2459,7 @@ void CCreatureTakenDamage::attributeKill( TDataSetRow killerRowId, TDataSetRow v
 	CNPCGroup * group = CreatureManager.getNPCGroup( killedCreature->getAIGroupAlias() );
 
 	CMissionEventKill event(victimRowId,CMissionEvent::NoGroup);
+	event.Skill = CCharacterProgressionPVE::getInstance()->getMainSkillOn( killerRowId, victimRowId );
 	killer->processMissionEvent( event );
 
 	if ( group )
@@ -2597,6 +2598,7 @@ void CCreatureTakenDamage::attributeKill( uint16 teamId, TDataSetRow victimRowId
 				if ( c  && c->getEnterFlag() )
 				{
 					CMissionEventKill event2( victimRowId, CMissionEvent::NoGroup);
+					event2.Skill = CCharacterProgressionPVE::getInstance()->getMainSkillOn( c->getEntityRowId(), victimRowId );
 					if ( c->processMissionEvent( event2 ) )
 						break;
 				}

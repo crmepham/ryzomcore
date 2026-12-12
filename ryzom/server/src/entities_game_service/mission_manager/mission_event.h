@@ -193,10 +193,13 @@ class CMissionEventKill : public CMissionEvent
 {
 public:
 	CMissionEventKill( const TDataSetRow &targetEntity, CMissionEvent::TRestriction restriction )
-		:CMissionEvent(Kill, targetEntity, restriction){}
+		:CMissionEvent(Kill, targetEntity, restriction), Skill(SKILLS::unknown){}
+	/// Classic+: the fight skill the killer used the most on the victim (SKILLS::unknown if not known), for the skill
+	/// xp of the task missions
+	SKILLS::ESkills Skill;
 protected:
 	friend class CMissionEvent;
-	CMissionEventKill(){}
+	CMissionEventKill():Skill(SKILLS::unknown){}
 	bool buildFromScript( const std::vector< std::string > & script ,NLMISC::CLog& log) NL_OVERRIDE;
 	
 };

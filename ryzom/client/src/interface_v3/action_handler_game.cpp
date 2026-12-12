@@ -103,6 +103,7 @@
 #include "../animation_misc.h"
 #include "../entity_animation_manager.h"
 #include "../user_entity.h"
+#include "mission_reward_display.h"
 
 #include "nel/sound/u_audio_mixer.h"
 
@@ -4617,6 +4618,92 @@ static sint32 getMissionDbValue(const string &path)
 }
 
 // ***************************************************************************
+CMissionRewardDisplay::CMissionRewardDisplay()
+{
+	for (uint k = 0; k < NbItems; ++k)
+		Sheets[k] = Quantities[k] = Qualities[k] = 0;
+}
+
+uint CMissionRewardDisplay::getNbItems() const
+{
+	uint n = 0;
+	for (uint k = 0; k < NbItems; ++k)
+		if (Sheets[k] != 0) ++n;
+	return n;
+}
+
+string CMissionRewardDisplay::getItemsSummary() const
+{
+	const uint n = getNbItems();
+	if (n == 0)
+		return string();
+	string text = CI18N::get(n == 1 ? "uiMissionRewardItem" : "uiMissionRewardItems");
+	strFindReplace(text, "%count", toString(n));
+	return text;
+}
+
+// ***************************************************************************
+void getMissionRewardDisplay(const string &rewardsPath, CMissionRewardDisplay &out)
+{
+	out = CMissionRewardDisplay();
+	if (rewardsPath.empty())
+		return;
+	static const uint nbFames = 2;
+	string &parts = out.Text;
+
+	const string rw = rewardsPath + ":";
+	sint32 money = getMissionDbValue(rw + "MONEY");
+	if (money > 0)
+		parts += NLMISC::formatThousands(toString(money)) + " " + CI18N::get("uiMoney");
+	sint32 xp = getMissionDbValue(rw + "XP");
+	if (xp > 0)
+	{
+		if (!parts.empty()) parts += ", ";
+		parts += NLMISC::formatThousands(toString(xp)) + " " + CI18N::get("uiMissionRewardXp");
+	}
+	for (uint j = 0; j < nbFames; ++j)
+	{
+		const string fp = rw + "FAME:" + toString(j) + ":";
+		sint32 value = getMissionDbValue(fp + "VALUE");
+		if (value == 0) continue;
+		// 6000 raw = 1 displayed fame point
+		double points = (double) value / 6000.0;
+		string amount = (fabs(points) >= 1.0) ? toString("%+d", (int) floor(points + (points >= 0 ? 0.5 : -0.5))) : toString("%+.1f", points);
+		const string &factionName = CStaticFames::getInstance().getFactionName((uint32) getMissionDbValue(fp + "FACTION"));
+		string label = "uiFame_" + factionName;
+		if (!CI18N::hasTranslation(label))
+		{
+			label = "uiFame" + factionName;
+			if (!label.empty() && label.size() > 6) label[6] = (char) toupper(label[6]);
+		}
+		if (!parts.empty()) parts += ", ";
+		// "+1 Matis fame" (uiMissionRewardFame: %amount and %faction)
+		string fame = CI18N::get("uiMissionRewardFame");
+		strFindReplace(fame, "%amount", amount);
+		strFindReplace(fame, "%faction", CI18N::hasTranslation(label) ? CI18N::get(label) : factionName);
+		parts += fame;
+	}
+	for (uint k = 0; k < (uint) CMissionRewardDisplay::NbItems; ++k)
+	{
+		const string ip = rw + "ITEMS:" + toString(k) + ":";
+		out.Sheets[k] = getMissionDbValue(ip + "SHEET");
+		if (out.Sheets[k] == 0) continue;
+		out.Quantities[k] = getMissionDbValue(ip + "QUANTITY");
+		out.Qualities[k] = getMissionDbValue(ip + "QUALITY");
+	}
+}
+
+// ***************************************************************************
+string getMissionOfferTypeName(sint32 type)
+{
+	static const char *names[] = { "", "Craft", "Hunt", "Forage", "Fight", "Escort", "Explore", "Trade", "Training", "Delivery", "Tasks" };
+	if (type <= 0 || type >= (sint32) (sizeof(names) / sizeof(names[0])))
+		return string();
+	const string label = string("uiMissionType_") + names[type];
+	return CI18N::hasTranslation(label) ? CI18N::get(label) : string(names[type]);
+}
+
+// ***************************************************************************
 // Rewards line of the selected mission in the mission journal (info_player.xml, uppart:rewards):
 // "Reward: money, xp, fame" in a text, then the reward items as icons.
 class CHandlerMissionRewardsRefresh : public IActionHandler
@@ -4635,57 +4722,15 @@ class CHandlerMissionRewardsRefresh : public IActionHandler
 			return;
 
 		NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
-		static const uint nbItems = 4;
-		static const uint nbFames = 2;
-		sint32 sheets[nbItems] = { 0, 0, 0, 0 };
-		sint32 quantities[nbItems] = { 0, 0, 0, 0 };
-		sint32 qualities[nbItems] = { 0, 0, 0, 0 };
-		string parts;
-
+		static const uint nbItems = CMissionRewardDisplay::NbItems;
+		CMissionRewardDisplay display;
 		const string path = getSelectedMissionPath();
 		if (!path.empty())
-		{
-			const string rw = path + ":REWARDS:";
-			sint32 money = getMissionDbValue(rw + "MONEY");
-			if (money > 0)
-				parts += NLMISC::formatThousands(toString(money)) + " " + CI18N::get("uiMoney");
-			sint32 xp = getMissionDbValue(rw + "XP");
-			if (xp > 0)
-			{
-				if (!parts.empty()) parts += ", ";
-				parts += NLMISC::formatThousands(toString(xp)) + " " + CI18N::get("uiMissionRewardXp");
-			}
-			for (uint j = 0; j < nbFames; ++j)
-			{
-				const string fp = rw + "FAME:" + toString(j) + ":";
-				sint32 value = getMissionDbValue(fp + "VALUE");
-				if (value == 0) continue;
-				// 6000 raw = 1 displayed fame point
-				double points = (double) value / 6000.0;
-				string amount = (fabs(points) >= 1.0) ? toString("%+d", (int) floor(points + (points >= 0 ? 0.5 : -0.5))) : toString("%+.1f", points);
-				const string &factionName = CStaticFames::getInstance().getFactionName((uint32) getMissionDbValue(fp + "FACTION"));
-				string label = "uiFame_" + factionName;
-				if (!CI18N::hasTranslation(label))
-				{
-					label = "uiFame" + factionName;
-					if (!label.empty() && label.size() > 6) label[6] = (char) toupper(label[6]);
-				}
-				if (!parts.empty()) parts += ", ";
-				// "+1 Matis fame" (uiMissionRewardFame: %amount and %faction)
-				string fame = CI18N::get("uiMissionRewardFame");
-				strFindReplace(fame, "%amount", amount);
-				strFindReplace(fame, "%faction", CI18N::hasTranslation(label) ? CI18N::get(label) : factionName);
-				parts += fame;
-			}
-			for (uint k = 0; k < nbItems; ++k)
-			{
-				const string ip = rw + "ITEMS:" + toString(k) + ":";
-				sheets[k] = getMissionDbValue(ip + "SHEET");
-				if (sheets[k] == 0) continue;
-				quantities[k] = getMissionDbValue(ip + "QUANTITY");
-				qualities[k] = getMissionDbValue(ip + "QUALITY");
-			}
-		}
+			getMissionRewardDisplay(path + ":REWARDS", display);
+		const string &parts = display.Text;
+		const sint32 *sheets = display.Sheets;
+		const sint32 *quantities = display.Quantities;
+		const sint32 *qualities = display.Qualities;
 
 		bool anyItem = false;
 		for (uint k = 0; k < nbItems; ++k)
