@@ -6692,8 +6692,11 @@ void CCharacter::updatePetCoordinateAndDatabase()
 					{
 						// Update position evenly (not every game cycle)
 						// updatePetCoordinateAndDatabase() is in the character tick update, which is alredy called every 16 game cycles
-						// Compute hunger
-						if ( animal.Satiety > 0 )
+						// Compute hunger (companions have no hunger for now)
+						if ( isCompanionIndex( i ) )
+						{
+						}
+						else if ( animal.Satiety > 0 )
 						{
 							// If the animal moves, its speed may decrease its satiety
 							sint32 deltaX = abs( c->getState().X() - animal.Landscape_X );
@@ -6804,10 +6807,6 @@ bool CCharacter::getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CC
 
 	// away because of PvP
 	if( _CompanionHiddenByPvP )
-		return false;
-
-	// hungry (no satiety left, or a sheet without satiety)
-	if( pet.Satiety <= 0 )
 		return false;
 
 	if( !TheDataset.isAccessible( pet.SpawnedPets ) )

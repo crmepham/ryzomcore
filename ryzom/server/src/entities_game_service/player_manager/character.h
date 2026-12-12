@@ -988,7 +988,7 @@ public:
 
 	/**
 	 * Get the active companion: present in the companion slot, spawned in the landscape, following the
-	 * character, alive, not hungry and not hidden by PvP.
+	 * character, alive and not hidden by PvP (companions have no hunger for now).
 	 * \param petIndex [out] the pet index (CompanionPetIndex)
 	 * \param companion [out] the pet data
 	 * \param creature [out] the pet creature (not set if NULL is given)
