@@ -6953,6 +6953,27 @@ void CCharacter::noteCompanionLootCorpse( const TDataSetRow& creatureRow )
 
 
 //-----------------------------------------------
+// companionCorpseHasLoot / companionCorpseHasMp
+// loot table items left in a corpse / raw materials (quantity > 0) left to quarter
+//-----------------------------------------------
+static bool companionCorpseHasLoot( CCreature * c )
+{
+	return c->getLootInventory() != NULL && c->getLootInventory()->getUsedSlotCount() > 0;
+}
+
+static bool companionCorpseHasMp( CCreature * c )
+{
+	const std::vector<CCreatureRawMaterial>& mps = c->getMps();
+	for( uint i = 0; i < mps.size(); ++i )
+	{
+		if( mps[ i ].Quantity > 0 )
+			return true;
+	}
+	return false;
+}
+
+
+//-----------------------------------------------
 // CCharacter::updateCompanionLoot
 //-----------------------------------------------
 void CCharacter::updateCompanionLoot()
@@ -6979,23 +7000,37 @@ void CCharacter::updateCompanionLoot()
 	const sint32 cy = companionCreature->getState().Y();
 	const uint32 instance = companionCreature->getInstanceNumber();
 
-	// the corpses this character got loot rights on (own kills): drop the gone and expired ones, keep the ones in range
-	std::vector<CCreature *> corpses;
+	// the corpses this character got loot rights on (own kills): drop the gone, expired and used up ones (no loot
+	// and no raw material left), keep the ones in range
+	struct CCorpse
+	{
+		CCreature *	Creature;
+		bool		Lootable;		// the loot table items can be taken
+		bool		Quarterable;	// the raw materials can be taken
+	};
+	std::vector<CCorpse> corpses;
 	for( uint i = 0; i < _CompanionLootCorpses.size(); )
 	{
 		CCreature * c = NULL;
 		if( _CompanionLootCorpses[ i ].second >= now && TheDataset.isAccessible( _CompanionLootCorpses[ i ].first ) )
 			c = CreatureManager.getCreature( TheDataset.getEntityId( _CompanionLootCorpses[ i ].first ) );
-		if( c == NULL || ( c->isDead() && ( c->getLootInventory() == NULL || c->getLootInventory()->getUsedSlotCount() == 0 ) ) )
+		if( c == NULL || ( c->isDead() && !companionCorpseHasLoot( c ) && !companionCorpseHasMp( c ) ) )
 		{
 			_CompanionLootCorpses.erase( _CompanionLootCorpses.begin() + i );
 			continue;
 		}
 		++i;
 
-		if( c == companionCreature || !c->isDead() || c->getLootInventory() == NULL || c->getLooter() != CEntityId::Unknown )
+		// somebody is looting it
+		if( c == companionCreature || !c->isDead() || c->getLooter() != CEntityId::Unknown )
 			continue;
-		if( ! c->getContextualProperty()().lootable() )
+
+		CCorpse corpse;
+		corpse.Creature = c;
+		corpse.Lootable = c->getLootInventory() != NULL && c->getContextualProperty()().lootable();
+		// somebody (the owner too) is quartering it: leave it alone
+		corpse.Quarterable = c->getContextualProperty()().harvestable() && !TheDataset.isAccessible( c->harvesterRowId() ) && harvestedEntity() != c->getId();
+		if( !corpse.Lootable && !corpse.Quarterable )
 			continue;
 
 		const sint64 dx = (sint64)c->getState().X() - cx;
@@ -7008,7 +7043,7 @@ void CCharacter::updateCompanionLoot()
 		if( std::find( rights.begin(), rights.end(), _EntityRowId ) == rights.end() )
 			continue;
 
-		corpses.push_back( c );
+		corpses.push_back( corpse );
 	}
 
 	// no loot to take: nothing is banked for later
@@ -7017,8 +7052,12 @@ void CCharacter::updateCompanionLoot()
 	bool bagFull = false;
 	for( uint ci = 0; ci < corpses.size() && !bagFull && _CompanionLootReadyCycle <= now && picks < 4; ++ci )
 	{
-		CInventoryPtr loot = corpses[ ci ]->getLootInventory();
-		for( uint slot = 0; slot < loot->getSlotCount() && !bagFull && _CompanionLootReadyCycle <= now && picks < 4; ++slot )
+		CCreature * corpseCreature = corpses[ ci ].Creature;
+		const uint picksBefore = picks;
+
+		// the loot table items
+		CInventoryPtr loot = corpses[ ci ].Lootable ? corpseCreature->getLootInventory() : CInventoryPtr();
+		for( uint slot = 0; loot != NULL && slot < loot->getSlotCount() && !bagFull && _CompanionLootReadyCycle <= now && picks < 4; ++slot )
 		{
 			CGameItemPtr item = loot->getItem( slot );
 			if( item == NULL || item->getSheetId() == CSheetId::Unknown )
@@ -7053,6 +7092,64 @@ void CCharacter::updateCompanionLoot()
 			if( _CompanionLootReadyCycle < now )
 				_CompanionLootReadyCycle = now;
 			_CompanionLootReadyCycle += intervalCycles;
+		}
+
+		// the raw materials, as if the owner had quartered the corpse (same item, quantity and quality as pickUpRawMaterial,
+		// the quartering phrase and the temp inventory display are left out)
+		const CStaticCreatures * form = corpseCreature->getForm();
+		const uint16 mpQuality = form ? (uint16)form->getXPLevel() : 0;
+		const uint nbMps = corpses[ ci ].Quarterable ? (uint)corpseCreature->getMps().size() : 0;
+		for( uint mpIndex = 0; mpIndex < nbMps && mpQuality != 0 && !bagFull && _CompanionLootReadyCycle <= now && picks < 4; ++mpIndex )
+		{
+			const CCreatureRawMaterial * mp = corpseCreature->getCreatureRawMaterial( mpIndex );
+			if( mp == NULL || mp->Quantity == 0 )
+				continue;
+
+			// copied now: the corpse data is only touched by removeMp once the item is in the bag
+			const CSheetId mpItemId = mp->ItemId;
+			const uint16 mpQuantity = mp->Quantity;
+
+			TLogContext_Item_QuarterOrLoot logContext( _Id );
+			CGameItemPtr item = createItem( mpQuality, mpQuantity, mpItemId );
+			if( item == NULL )
+				continue;
+			if( ! addItemToInventory( INVENTORIES::bag, item ) )
+			{
+				// bag full (or too heavy): the raw material stays on the corpse, the pass stops
+				bagFull = true;
+				break;
+			}
+			// the item can be NULL here (autostack), never use it again
+
+			if( CSheets::getForm( mpItemId ) != NULL )
+			{
+				CMissionEventLootRm event( mpItemId, mpQuantity, mpQuality );
+				processMissionEvent( event );
+
+				SM_STATIC_PARAMS_3( params, STRING_MANAGER::integer, STRING_MANAGER::item, STRING_MANAGER::integer );
+				params[0].Int = (sint32)mpQuantity;
+				params[1].SheetId = mpItemId;
+				params[2].Int = (sint32)mpQuality;
+				PHRASE_UTILITIES::sendDynamicSystemMessage( _EntityRowId, "HARVEST_SUCCESS", params );
+			}
+
+			corpseCreature->removeMp( mpIndex, mpQuantity );
+
+			addCompanionSkillXp( CompanionLoot, 1 );
+
+			++picks;
+			pickedAny = true;
+			if( _CompanionLootReadyCycle < now )
+				_CompanionLootReadyCycle = now;
+			_CompanionLootReadyCycle += intervalCycles;
+		}
+
+		// everything is taken (as after a manual loot or quartering of the whole corpse): tell the AI to despawn it
+		if( picks != picksBefore && !companionCorpseHasLoot( corpseCreature ) && !companionCorpseHasMp( corpseCreature ) )
+		{
+			CCreatureDespawnMsg msg;
+			msg.Entities.push_back( corpseCreature->getEntityRowId() );
+			CWorldInstances::instance().msgToAIInstance( instance, msg );
 		}
 	}
 
