@@ -1014,8 +1014,8 @@ public:
 	/// true if the companion is currently away because the character is in PvP
 	bool isCompanionHiddenByPvP() const { return _CompanionHiddenByPvP; }
 
-	/// companion loot skill: range (meters) and pickup interval (seconds) at a given skill level (linear, 10 m / 3 s at level 0 to 20 m / 1 s at the max level)
-	static float getCompanionLootRange( uint8 level ) { return 10.f + 10.f * (float)std::min( level, CompanionSkillMaxLevel ) / (float)CompanionSkillMaxLevel; }
+	/// companion loot skill: range (meters) and pickup interval (seconds) at a given skill level (linear, 15 m / 3 s at level 0 to 20 m / 1 s at the max level)
+	static float getCompanionLootRange( uint8 level ) { return 15.f + 5.f * (float)std::min( level, CompanionSkillMaxLevel ) / (float)CompanionSkillMaxLevel; }
 	static float getCompanionLootInterval( uint8 level ) { return 3.f - 2.f * (float)std::min( level, CompanionSkillMaxLevel ) / (float)CompanionSkillMaxLevel; }
 
 	/// companion loot skill: pick up (timed) the loot this character may take from dead creatures near the active companion, into the bag

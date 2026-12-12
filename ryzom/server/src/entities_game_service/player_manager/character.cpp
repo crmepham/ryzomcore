@@ -6060,6 +6060,13 @@ bool CCharacter::spawnCharacterAnimal(uint index )
 void CCharacter::onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnStatus, uint32 PetIdx, const TDataSetRow& PetMirrorRow )
 {
 	CPetAnimal& animal = _PlayerPets[PetIdx];
+	// the companion is already out on the AIS but this side lost it (its spawn answer was lost): take it back
+	if( SpawnStatus == CPetSpawnConfirmationMsg::PET_ALREADY_SPAWNED && isCompanionIndex( PetIdx )
+		&& !TheDataset.isAccessible( animal.SpawnedPets ) && TheDataset.isAccessible( PetMirrorRow ) )
+	{
+		nlinfo( "COMPANION: companion of %s was already out on the AIS, taking it back", _Id.toString().c_str() );
+		SpawnStatus = CPetSpawnConfirmationMsg::NO_ERROR_SPAWN;
+	}
 	if( SpawnStatus == CPetSpawnConfirmationMsg::NO_ERROR_SPAWN )
 	{
 		if( PetIdx < MAX_INVENTORY_ANIMAL )
@@ -6142,7 +6149,10 @@ void CCharacter::onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnSta
 	{
 		//TODO send message to client about technical failure on spawn animal
 		nlwarning("<CCharacter::AnimalSpawned> AIS return error %d for spawning pet for player %s", SpawnStatus, _Id.toString().c_str() );
-		spawnCharacterAnimal( PetIdx );
+		// the companion is asked again by updateCompanionRespawn (every 10 s): asking at once would bounce
+		// between the services when the error persists
+		if( !isCompanionIndex( PetIdx ) )
+			spawnCharacterAnimal( PetIdx );
 	}
 }
 
@@ -6854,7 +6864,7 @@ bool CCharacter::getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CC
 //-----------------------------------------------
 // CCharacter::updateCompanionHeal
 // Every 5 s, if the companion is active and close, heals the owner (only) when hp is under a threshold, by casting a spell.
-// Level L (0..50): threshold 50% -> 70% of max hp, heal 1% -> 4% of max hp per tick.
+// Level L (0..50): threshold 50% -> 70% of max hp, heal 5% -> 12% of max hp per spell (about every 5 s).
 // The responsible entity is left empty: it is only used on a kill, and a heal never kills.
 //-----------------------------------------------
 void CCharacter::updateCompanionRespawn()
@@ -6934,7 +6944,7 @@ void CCharacter::updateCompanionHeal()
 	if( currentHp() >= threshold )
 		return;
 
-	sint32 healAmount = (sint32)( (float)maxHpValue * ( 0.01f + 0.03f * ratio ) );
+	sint32 healAmount = (sint32)( (float)maxHpValue * ( 0.05f + 0.07f * ratio ) ); // 5% of max hp at level 0, 12% at the cap
 	if( healAmount < 1 )
 		healAmount = 1;
 	healAmount = std::min( healAmount, maxHpValue - currentHp() );

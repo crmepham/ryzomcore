@@ -215,6 +215,9 @@ void CPetSpawnMsgImp::callback(std::string const& name, NLNET::TServiceId id)
 			if (botPet && botPet->isSpawned())
 			{
 				confirmMsg.SpawnError = CPetSpawnConfirmationMsg::PET_ALREADY_SPAWNED;
+				// which pet it is: the EGS can take it back if it lost it (lost spawn answer)
+				if (botPet->getSpawn())
+					confirmMsg.PetMirrorRow = botPet->getSpawn()->dataSetRow();
 				confirmMsg.send("EGS");
 				return;
 			}
