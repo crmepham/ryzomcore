@@ -496,6 +496,8 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_PlayerPets.resize( MAX_INVENTORY_ANIMAL );
 	_CompanionHiddenByPvP = false;
 	_CompanionLootReadyCycle = 0;
+	_CompanionHealNextCycle = 0;
+	_CompanionHealXpRemainder = 0;
 	NearPetTpAllowed = false;
 
 //	ensureDbReminderReady();
@@ -809,6 +811,8 @@ void CCharacter::clear()
 	_MissionHistories.clear();
 	uint32 petCount= (uint32)_PlayerPets.size();	_PlayerPets.clear();	_PlayerPets.resize(petCount);
 	_CompanionHiddenByPvP = false;
+	_CompanionHealNextCycle = 0;
+	_CompanionHealXpRemainder = 0;
 
 	for(uint32 i=0;i<EGSPD::CSPType::EndSPType;++i)
 		_SpType[i]=0.0;
@@ -6669,6 +6673,7 @@ void CCharacter::updatePetCoordinateAndDatabase()
 {
 	// the PvP flag has timers, so poll it (the zone changes call this too, see setCurrentPVPZone/setCurrentOutpostZone)
 	updateCompanionPvPState();
+	updateCompanionHeal();
 
 	for( uint i = 0; i < _PlayerPets.size(); ++i )
 	{
@@ -6815,6 +6820,62 @@ bool CCharacter::getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CC
 	if( creature )
 		*creature = c;
 	return true;
+}
+
+
+//-----------------------------------------------
+// CCharacter::updateCompanionHeal
+// Every 5 s, if the companion is active and close, heals the owner (only) when hp is under a threshold.
+// Level L (0..50): threshold 50% -> 70% of max hp, heal 1% -> 4% of max hp per tick.
+// The responsible entity is left empty: it is only used on a kill, and a heal never kills.
+//-----------------------------------------------
+void CCharacter::updateCompanionHeal()
+{
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( now < _CompanionHealNextCycle )
+		return;
+	_CompanionHealNextCycle = now + 48; // about 5 s (10 game cycles = 1 s), a multiple of the 16-cycle pet update
+
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * creature = NULL;
+	if( !getActiveCompanion( petIndex, companion, &creature ) || companion == NULL || creature == NULL )
+		return;
+
+	// dead or in coma owner (changeCurrentHp would still heal a coma), or teleporting
+	if( isDead() || currentHp() <= 0 || teleportInProgress() )
+		return;
+
+	const sint32 maxHpValue = maxHp();
+	if( maxHpValue <= 0 )
+		return;
+
+	// within 30 m of the companion (positions are in mm)
+	const double dx = (double)getState().X() - (double)creature->getState().X();
+	const double dy = (double)getState().Y() - (double)creature->getState().Y();
+	if( dx * dx + dy * dy > 30000.0 * 30000.0 )
+		return;
+
+	const float ratio = (float)companion->getHealLevel() / (float)CompanionSkillMaxLevel;
+	const sint32 threshold = (sint32)( (float)maxHpValue * ( 0.5f + 0.2f * ratio ) );
+	if( currentHp() >= threshold )
+		return;
+
+	sint32 healAmount = (sint32)( (float)maxHpValue * ( 0.01f + 0.03f * ratio ) );
+	if( healAmount < 1 )
+		healAmount = 1;
+	healAmount = std::min( healAmount, maxHpValue - currentHp() );
+	if( healAmount <= 0 )
+		return;
+
+	changeCurrentHp( healAmount );
+
+	// xp: 1 per 10 hp healed, the remainder is kept for the next heals
+	_CompanionHealXpRemainder += (uint32)healAmount;
+	const uint32 xp = _CompanionHealXpRemainder / 10;
+	_CompanionHealXpRemainder %= 10;
+	if( xp > 0 )
+		addCompanionSkillXp( CompanionHeal, xp );
 }
 
 

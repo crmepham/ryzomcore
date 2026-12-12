@@ -1023,6 +1023,8 @@ public:
 
 	/// a creature gave this character loot rights: remember it for the companion loot skill (only kept if the character has a companion)
 	void noteCompanionLootCorpse( const TDataSetRow& creatureRow );
+	/// companion heal skill: every 5 s heals the owner (only) when below a threshold (called from updatePetCoordinateAndDatabase)
+	void updateCompanionHeal();
 
 	// return true if can add 'delta' pets to current player pets
 	bool checkAnimalCount( const NLMISC::CSheetId& PetTicket, bool sendMessage, sint32 delta );
@@ -3584,6 +3586,9 @@ private:
 
 	/// corpses (creature row, loot rights expiry cycle) that gave this character loot rights, for the companion loot skill (not saved, capped)
 	std::vector< std::pair< TDataSetRow, NLMISC::TGameCycle > >	_CompanionLootCorpses;
+	// companion heal skill: game cycle of the next heal check, and xp not yet given (hp healed modulo 10); not saved
+	NLMISC::TGameCycle			_CompanionHealNextCycle;
+	uint32						_CompanionHealXpRemainder;
 
 	/// vector of the creatures in the current player train
 	std::vector<TDataSetRow>	_BeastTrain;
