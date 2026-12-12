@@ -1027,6 +1027,8 @@ public:
 	void noteCompanionLootCorpse( const TDataSetRow& creatureRow );
 	/// companion heal skill: every 5 s heals the owner (only) when below a threshold (called from updatePetCoordinateAndDatabase)
 	void updateCompanionHeal();
+	/// the companion should be out but is not (spawn request or answer lost): ask the AIS again, every 10 s
+	void updateCompanionRespawn();
 
 	// return true if can add 'delta' pets to current player pets
 	bool checkAnimalCount( const NLMISC::CSheetId& PetTicket, bool sendMessage, sint32 delta );
@@ -3598,6 +3600,7 @@ private:
 	NLMISC::TGameCycle			_CompanionFetchStartCycle;
 	NLMISC::TGameCycle			_CompanionFetchRetryCycle;
 	NLMISC::TGameCycle			_CompanionHealNextCycle;
+	NLMISC::TGameCycle			_CompanionRespawnCycle;	// next time a lost companion spawn is sent again
 	uint32						_CompanionHealXpRemainder;
 
 	/// vector of the creatures in the current player train

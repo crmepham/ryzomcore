@@ -501,6 +501,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_CompanionFetching = false;
 	_CompanionFetchArrived = false;
 	_CompanionHealNextCycle = 0;
+	_CompanionRespawnCycle = 0;
 	_CompanionHealXpRemainder = 0;
 	NearPetTpAllowed = false;
 
@@ -816,6 +817,7 @@ void CCharacter::clear()
 	uint32 petCount= (uint32)_PlayerPets.size();	_PlayerPets.clear();	_PlayerPets.resize(petCount);
 	_CompanionHiddenByPvP = false;
 	_CompanionHealNextCycle = 0;
+	_CompanionRespawnCycle = 0;
 	_CompanionHealXpRemainder = 0;
 	_CompanionLootReadyCycle = 0;
 	_CompanionLootCorpses.clear();
@@ -6033,6 +6035,9 @@ bool CCharacter::spawnCharacterAnimal(uint index )
 				continentId = continent->getId();
 			}
 			msg.AIInstanceId = CUsedContinent::instance().getInstanceForContinent( (CONTINENT::TContinent) continentId );
+			// the companion is always spawned beside its owner: in the owner's AI instance
+			if( isCompanionIndex( index ) && getInstanceNumber() != INVALID_AI_INSTANCE )
+				msg.AIInstanceId = getInstanceNumber();
 			CWorldInstances::instance().msgToAIInstance( msg.AIInstanceId, msg);
 			return true;
 		}
@@ -6073,6 +6078,7 @@ void CCharacter::onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnSta
 						c->getContextualProperty().directAccessForStructMembers().attackable( false );
 						c->getContextualProperty().directAccessForStructMembers().invulnerable( true );
 						c->getContextualProperty().setChanged();
+						c->setInvulnerableMode( true ); // what the damage code checks (CEntityBase::changeCurrentHp)
 					}
 				}
 
@@ -6695,6 +6701,7 @@ void CCharacter::updatePetCoordinateAndDatabase()
 {
 	// the PvP flag has timers, so poll it (the zone changes call this too, see setCurrentPVPZone/setCurrentOutpostZone)
 	updateCompanionPvPState();
+	updateCompanionRespawn();
 	updateCompanionHeal();
 
 	for( uint i = 0; i < _PlayerPets.size(); ++i )
@@ -6850,6 +6857,51 @@ bool CCharacter::getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CC
 // Level L (0..50): threshold 50% -> 70% of max hp, heal 1% -> 4% of max hp per tick.
 // The responsible entity is left empty: it is only used on a kill, and a heal never kills.
 //-----------------------------------------------
+void CCharacter::updateCompanionRespawn()
+{
+	if( CompanionPetIndex >= _PlayerPets.size() )
+		return;
+	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+	if( pet.TicketPetSheetId != CSheetId::Unknown && pet.PetStatus == CPetAnimal::death && getEnterFlag() && !teleportInProgress() )
+	{
+		// the companion never stays dead (it is invulnerable now, but saves from before can hold a dead one):
+		// remove the corpse and bring it back beside its owner
+		nlinfo( "COMPANION: companion of %s was dead, bringing it back", _Id.toString().c_str() );
+		if( TheDataset.isAccessible( pet.SpawnedPets ) )
+			sendPetCommand( CPetCommandMsg::DESPAWN, CompanionPetIndex, true );
+		pet.SpawnedPets = TDataSetRow();
+		pet.PetStatus = CPetAnimal::waiting_spawn;
+		pet.DeathTick = 0;
+		_CompanionRespawnCycle = CTickEventHandler::getGameCycle() + 20;
+		updateAnimalDespawnDb( CompanionPetIndex );
+		return;
+	}
+	if( pet.TicketPetSheetId == CSheetId::Unknown || _CompanionHiddenByPvP || TheDataset.isAccessible( pet.SpawnedPets )
+		|| ( pet.PetStatus != CPetAnimal::landscape && pet.PetStatus != CPetAnimal::waiting_spawn ) )
+	{
+		_CompanionRespawnCycle = 0;
+		return;
+	}
+	if( !getEnterFlag() || teleportInProgress() || isDead() )
+		return;
+
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( _CompanionRespawnCycle == 0 )
+	{
+		// first time seen missing: give the normal spawn (login, zone change) time to answer
+		_CompanionRespawnCycle = now + 100;
+		return;
+	}
+	if( now < _CompanionRespawnCycle )
+		return;
+	_CompanionRespawnCycle = now + 100;
+
+	nlinfo( "COMPANION: companion of %s is not spawned (status %u), asking the AIS again", _Id.toString().c_str(), (uint)pet.PetStatus );
+	pet.SpawnedPets = TDataSetRow();
+	spawnCharacterAnimal( CompanionPetIndex );
+}
+
+
 void CCharacter::updateCompanionHeal()
 {
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
@@ -7023,6 +7075,9 @@ void CCharacter::stopCompanionFetch( bool follow, NLMISC::TGameCycle retryDelay 
 // takes the loot once it is within 2.5 m of it, then goes on to the next corpse or follows its owner again.
 // It gives up (follow again) after 10 s without reaching the corpse, or when the owner is more than 30 m away.
 //-----------------------------------------------
+// the companion takes from a corpse when this close to it (mm); the AIS goto order ends about 3 m from the point
+static const sint32 CompanionFetchArriveMm = 4000;
+
 void CCharacter::updateCompanionLoot()
 {
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
@@ -7149,7 +7204,8 @@ void CCharacter::updateCompanionLoot()
 		_CompanionFetchCorpse = target->getEntityRowId();
 		_CompanionFetchPet = _PlayerPets[ CompanionPetIndex ].SpawnedPets;
 		_CompanionFetchStartCycle = now;
-		if( corpses[ (uint)targetIdx ].CompanionDistSq > (sint64)2500 * 2500 )
+		_CompanionFetchRetryCycle = now + 15; // while fetching: when the goto order is sent again
+		if( corpses[ (uint)targetIdx ].CompanionDistSq > (sint64)CompanionFetchArriveMm * CompanionFetchArriveMm )
 		{
 			const COfflineEntityState targetState = target->getState();
 			sendPetCommand( CPetCommandMsg::GOTO_POINT, CompanionPetIndex, true, &targetState );
@@ -7158,10 +7214,17 @@ void CCharacter::updateCompanionLoot()
 
 	if( !_CompanionFetchArrived )
 	{
-		if( corpses[ (uint)targetIdx ].CompanionDistSq <= (sint64)2500 * 2500 )
+		if( corpses[ (uint)targetIdx ].CompanionDistSq <= (sint64)CompanionFetchArriveMm * CompanionFetchArriveMm )
 			_CompanionFetchArrived = true;
 		else
 		{
+			// the AIS goto order ends early (it stands when a tick barely moves it): send it again regularly
+			if( now >= _CompanionFetchRetryCycle )
+			{
+				_CompanionFetchRetryCycle = now + 15;
+				const COfflineEntityState targetState = corpses[ (uint)targetIdx ].Creature->getState();
+				sendPetCommand( CPetCommandMsg::GOTO_POINT, CompanionPetIndex, true, &targetState );
+			}
 			if( now - _CompanionFetchStartCycle > 100 )
 			{
 				// not reached in 10 s (blocked, unreachable): forget this corpse, go back to the owner
