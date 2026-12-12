@@ -5942,6 +5942,16 @@ bool CCharacter::spawnCharacterAnimal(uint index )
 					}
 					// same as landscape if come here, so it's normal we haven't break here !
 				case CPetAnimal::landscape:
+					if( isCompanionIndex( index ) )
+					{
+						// the companion follows its owner: it always comes back beside the character, never at its saved spot
+						msg.SpawnMode = CPetSpawnMsg::NEAR_PLAYER;
+						msg.Coordinate_X = getX();
+						msg.Coordinate_Y = getY();
+						msg.Coordinate_H = getZ();
+						msg.Heading = 0.0f;
+						break;
+					}
 					msg.SpawnMode = CPetSpawnMsg::NEAR_POINT;
 					msg.Coordinate_X = _PlayerPets[ index ].Landscape_X;
 					msg.Coordinate_Y = _PlayerPets[ index ].Landscape_Y;
