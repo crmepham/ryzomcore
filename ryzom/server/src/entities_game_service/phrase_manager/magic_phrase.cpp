@@ -300,6 +300,20 @@ bool CMagicPhrase::initPhraseFromAiAction( const TDataSetRow & actorRowId, const
 
 
 //-----------------------------------------------
+// CMagicPhrase overrideAiHealHp
+//-----------------------------------------------
+bool CMagicPhrase::overrideAiHealHp( sint32 hp )
+{
+	for ( uint i = 0; i < _Actions.size(); i++ )
+	{
+		if ( _Actions[i] && _Actions[i]->overrideHealHp( hp, this ) )
+			return true;
+	}
+	return false;
+}
+
+
+//-----------------------------------------------
 // CMagicPhrase applyBrickParam
 //-----------------------------------------------
 void CMagicPhrase::applyBrickParam( const TBrickParam::IId * param, const CStaticBrick &brick, CBuildParameters &buildParams )
@@ -1066,7 +1080,7 @@ bool CMagicPhrase::launch()
 {
 	H_AUTO(CMagicPhrase_launch);
 	
-	bool autoSuccess = EntitiesNoActionFailure || _IsProc;
+	bool autoSuccess = EntitiesNoActionFailure || _IsProc || _ForceSuccess;
 
 	CEntityBase* entity = CEntityBaseManager::getEntityBasePtr( _ActorRowId );
 	if (entity == NULL)
@@ -1670,7 +1684,7 @@ void CMagicPhrase::apply()
 {
 	H_AUTO(CMagicPhrase_apply);
 	
-	bool autoSuccess = EntitiesNoActionFailure || _IsProc;
+	bool autoSuccess = EntitiesNoActionFailure || _IsProc || _ForceSuccess;
 
 	// get back the params saved in launch()
 	sint & deltaLvl = _ApplyParams.DeltaLevel;

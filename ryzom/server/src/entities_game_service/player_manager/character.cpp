@@ -6826,7 +6826,7 @@ bool CCharacter::getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CC
 
 //-----------------------------------------------
 // CCharacter::updateCompanionHeal
-// Every 5 s, if the companion is active and close, heals the owner (only) when hp is under a threshold.
+// Every 5 s, if the companion is active and close, heals the owner (only) when hp is under a threshold, by casting a spell.
 // Level L (0..50): threshold 50% -> 70% of max hp, heal 1% -> 4% of max hp per tick.
 // The responsible entity is left empty: it is only used on a kill, and a heal never kills.
 //-----------------------------------------------
@@ -6869,9 +6869,16 @@ void CCharacter::updateCompanionHeal()
 	if( healAmount <= 0 )
 		return;
 
-	changeCurrentHp( healAmount );
+	// the companion casts a real curative spell on its owner (cast, projectile and impact seen by the client, normal
+	// heal messages); the amount is the one computed here. A cast still in progress is not stacked. If the spell
+	// cannot be started, the hp are given directly.
+	CPhraseManager& phraseManager = CPhraseManager::getInstance();
+	if( phraseManager.hasActionInProgress( creature->getEntityRowId() ) )
+		return;
+	if( !phraseManager.executeAiHealAction( creature->getEntityRowId(), _EntityRowId, CSheetId( "companion_heal.aiaction" ), healAmount ) )
+		changeCurrentHp( healAmount );
 
-	// xp: 1 per 10 hp healed, the remainder is kept for the next heals
+	// xp: 1 per 10 hp healed (the clamped amount, given when the spell is started), the remainder is kept for the next heals
 	_CompanionHealXpRemainder += (uint32)healAmount;
 	const uint32 xp = _CompanionHealXpRemainder / 10;
 	_CompanionHealXpRemainder %= 10;

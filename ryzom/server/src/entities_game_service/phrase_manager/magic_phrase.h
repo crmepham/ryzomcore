@@ -95,6 +95,7 @@ public:
 	, _AddingLink(false)
 	, _LinkAdded(false)
 	, _IsProc(false)
+	, _ForceSuccess(false)
 	, _DivineInterventionOccured(false)
 	, _ShootAgainOccured(false)
 	, _SpellLevel(0)
@@ -110,6 +111,12 @@ public:
 
 	/// build the phrase from an ai action
 	virtual bool initPhraseFromAiAction( const TDataSetRow & actorRowId, const CStaticAiAction *aiAction );
+
+	/// replace the hit points healed by the heal action of a phrase built from an ai action, false if none heals hp
+	bool overrideAiHealHp( sint32 hp );
+
+	/// the cast cannot fail (no success roll), the amounts are not scaled
+	inline void setForceSuccess() { _ForceSuccess = true; }
 
 	/// \accessors
 	//@{
@@ -309,6 +316,7 @@ private:
 	bool						_EnchantPhrase;
 	/// flag indicating if the phrase is the phrase is a 'proc' from an item
 	bool						_IsProc;
+	bool						_ForceSuccess;
 
 	/// bricks composing the phrase
 	std::vector<NLMISC::CSheetId> _BrickSheets;

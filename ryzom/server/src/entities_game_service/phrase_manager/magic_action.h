@@ -92,6 +92,9 @@ protected:
 public:
 	/// build the action from an ai action object
 	virtual bool buildFromAiAction( const CStaticAiAction *aiAction ) { return false; }
+
+	/// replace the hit points healed by this action (built from an ai action), false if the action does not heal hp
+	virtual bool overrideHealHp( sint32 hp, CMagicPhrase *phrase ) { return false; }
 	
 	/// build the action basic params, the call the addBrick virtual method to retrieve the specific params
 	bool build( const TDataSetRow & actorRowId, const std::vector< const CStaticBrick* >& bricks, uint & index, CBuildParameters &buildParams, CMagicPhrase* phrase )

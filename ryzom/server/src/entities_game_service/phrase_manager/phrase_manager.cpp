@@ -1208,6 +1208,34 @@ void CPhraseManager::executeAiAction( const TDataSetRow &actorRowId, const TData
 } // executeAiAction //
 
 //-----------------------------------------------
+//			executeAiHealAction()
+//-----------------------------------------------
+bool CPhraseManager::executeAiHealAction( const TDataSetRow &actorRowId, const TDataSetRow &targetRowId, const NLMISC::CSheetId &actionId, sint32 healHp )
+{
+	H_AUTO(CPhraseManager_executeAiHealAction);
+
+	const CStaticAiAction *aiActionForm = CSheets::getAiActionForm(actionId);
+	if (aiActionForm == NULL || aiActionForm->getType() != AI_ACTION::HealSpell)
+		return false;
+
+	CSPhrasePtr phrase = new CMagicPhrase();
+	CMagicPhrase * magicPhrase = dynamic_cast<CMagicPhrase*>( static_cast<CSPhrase*> (phrase) );
+	if ( !magicPhrase || !magicPhrase->initPhraseFromAiAction(actorRowId, aiActionForm) || !magicPhrase->overrideAiHealHp(healHp) )
+		return false;
+
+	magicPhrase->setForceSuccess();
+	phrase->setPrimaryTarget( targetRowId );
+
+	// instant (casting time 0) or queued, as in executeAiAction
+	if (magicPhrase->getCastingTime() == 0)
+	{
+		executeNoTime(phrase);
+		return true;
+	}
+	return addPhrase(actorRowId, phrase);
+} // executeAiHealAction //
+
+//-----------------------------------------------
 //			init()
 //-----------------------------------------------
 void CPhraseManager::init()

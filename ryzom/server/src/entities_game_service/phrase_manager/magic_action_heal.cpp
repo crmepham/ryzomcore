@@ -80,6 +80,16 @@ public:
 		return true;
 	}
 
+	/// replace the hp healed (companion heal), keeps the magic fx in line with the amount
+	virtual bool overrideHealHp( sint32 hp, CMagicPhrase *phrase ) NL_OVERRIDE
+	{
+		if ( _HealHp == 0 || hp <= 0 )
+			return false;
+		_HealHp = hp;
+		phrase->setMagicFxType( MAGICFX::healtoMagicFx( _HealHp,_HealSap,_HealSta,false ), 3);
+		return true;
+	}
+
 protected:
 	struct CTargetInfos
 	{
