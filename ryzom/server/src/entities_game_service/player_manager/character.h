@@ -1014,6 +1014,16 @@ public:
 	/// true if the companion is currently away because the character is in PvP
 	bool isCompanionHiddenByPvP() const { return _CompanionHiddenByPvP; }
 
+	/// companion loot skill: range (meters) and pickup interval (seconds) at a given skill level (linear, 5 m / 3 s at level 0 to 20 m / 1 s at the max level)
+	static float getCompanionLootRange( uint8 level ) { return 5.f + 15.f * (float)std::min( level, CompanionSkillMaxLevel ) / (float)CompanionSkillMaxLevel; }
+	static float getCompanionLootInterval( uint8 level ) { return 3.f - 2.f * (float)std::min( level, CompanionSkillMaxLevel ) / (float)CompanionSkillMaxLevel; }
+
+	/// companion loot skill: pick up (timed) the loot this character may take from dead creatures near the active companion, into the bag
+	void updateCompanionLoot();
+
+	/// a creature gave this character loot rights: remember it for the companion loot skill (only kept if the character has a companion)
+	void noteCompanionLootCorpse( const TDataSetRow& creatureRow );
+
 	// return true if can add 'delta' pets to current player pets
 	bool checkAnimalCount( const NLMISC::CSheetId& PetTicket, bool sendMessage, sint32 delta );
 
@@ -3568,6 +3578,12 @@ private:
 
 	// true while the companion is despawned because the character is in PvP (not saved: the companion is then saved as waiting to spawn)
 	bool						_CompanionHiddenByPvP;
+
+	/// game cycle from which the companion may pick up its next loot item (not saved)
+	NLMISC::TGameCycle			_CompanionLootReadyCycle;
+
+	/// corpses (creature row, loot rights expiry cycle) that gave this character loot rights, for the companion loot skill (not saved, capped)
+	std::vector< std::pair< TDataSetRow, NLMISC::TGameCycle > >	_CompanionLootCorpses;
 
 	/// vector of the creatures in the current player train
 	std::vector<TDataSetRow>	_BeastTrain;

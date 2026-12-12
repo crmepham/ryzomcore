@@ -495,6 +495,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 	// init vector size of owned Pets
 	_PlayerPets.resize( MAX_INVENTORY_ANIMAL );
 	_CompanionHiddenByPvP = false;
+	_CompanionLootReadyCycle = 0;
 	NearPetTpAllowed = false;
 
 //	ensureDbReminderReady();
@@ -1396,6 +1397,11 @@ uint32 CCharacter::tickUpdate()
 		if( !checkCharacterStillValide("Character corrupted : after updatePetCoordinateAndDatabase() !!!") )
 			return (uint32)-1;
 	}
+
+	// companion loot skill (timed, cheap when there is no active companion)
+	updateCompanionLoot();
+	if( !checkCharacterStillValide("Character corrupted : after updateCompanionLoot() !!!") )
+		return (uint32)-1;
 
 	{
 		if ( _LastTickCompassUpdated + TickFrequencyCompassUpdate.get() <= CTickEventHandler::getGameCycle() )
@@ -6850,6 +6856,139 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 		params[0].Int = level;
 		sendDynamicSystemMessage( _Id, ( skill == CompanionLoot ) ? "EGS_COMPANION_LOOT_LEVEL" : "EGS_COMPANION_HEAL_LEVEL", params );
 	}
+}
+
+
+//-----------------------------------------------
+// CCharacter::noteCompanionLootCorpse
+//-----------------------------------------------
+void CCharacter::noteCompanionLootCorpse( const TDataSetRow& creatureRow )
+{
+	// only characters with a companion in its slot care
+	if( CompanionPetIndex >= _PlayerPets.size() || _PlayerPets[ CompanionPetIndex ].TicketPetSheetId == CSheetId::Unknown )
+		return;
+
+	const NLMISC::TGameCycle expiry = CTickEventHandler::getGameCycle() + 900 + 100;
+	for( uint i = 0; i < _CompanionLootCorpses.size(); ++i )
+	{
+		if( _CompanionLootCorpses[ i ].first == creatureRow )
+		{
+			_CompanionLootCorpses[ i ].second = expiry;
+			return;
+		}
+	}
+	if( _CompanionLootCorpses.size() >= 32 )
+		_CompanionLootCorpses.erase( _CompanionLootCorpses.begin() );
+	_CompanionLootCorpses.push_back( std::make_pair( creatureRow, expiry ) );
+}
+
+
+//-----------------------------------------------
+// CCharacter::updateCompanionLoot
+//-----------------------------------------------
+void CCharacter::updateCompanionLoot()
+{
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( _CompanionLootCorpses.empty() || _CompanionLootReadyCycle > now )
+		return;
+
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * companionCreature = NULL;
+	if( CompanionPetIndex >= _PlayerPets.size() || _PlayerPets[ CompanionPetIndex ].PetStatus != CPetAnimal::landscape )
+		return;
+	if( isDead() || isExchanging() || isTeleporting() || ! getEnterFlag() )
+		return;
+	if( ! getActiveCompanion( petIndex, companion, &companionCreature ) )
+		return;
+
+	const uint8 level = companion->getLootLevel();
+	const TGameCycle intervalCycles = std::max( TGameCycle( 1 ), TGameCycle( getCompanionLootInterval( level ) / CTickEventHandler::getGameTimeStep() ) );
+	const sint32 rangeMm = (sint32)( getCompanionLootRange( level ) * 1000.f );
+	const sint64 rangeSq = (sint64)rangeMm * (sint64)rangeMm;
+	const sint32 cx = companionCreature->getState().X();
+	const sint32 cy = companionCreature->getState().Y();
+	const uint32 instance = companionCreature->getInstanceNumber();
+
+	// the corpses this character got loot rights on (own kills): drop the gone and expired ones, keep the ones in range
+	std::vector<CCreature *> corpses;
+	for( uint i = 0; i < _CompanionLootCorpses.size(); )
+	{
+		CCreature * c = NULL;
+		if( _CompanionLootCorpses[ i ].second >= now && TheDataset.isAccessible( _CompanionLootCorpses[ i ].first ) )
+			c = CreatureManager.getCreature( TheDataset.getEntityId( _CompanionLootCorpses[ i ].first ) );
+		if( c == NULL || ( c->isDead() && ( c->getLootInventory() == NULL || c->getLootInventory()->getUsedSlotCount() == 0 ) ) )
+		{
+			_CompanionLootCorpses.erase( _CompanionLootCorpses.begin() + i );
+			continue;
+		}
+		++i;
+
+		if( c == companionCreature || !c->isDead() || c->getLootInventory() == NULL || c->getLooter() != CEntityId::Unknown )
+			continue;
+		if( ! c->getContextualProperty()().lootable() )
+			continue;
+
+		const sint64 dx = (sint64)c->getState().X() - cx;
+		const sint64 dy = (sint64)c->getState().Y() - cy;
+		if( dx * dx + dy * dy > rangeSq || c->getInstanceNumber() != instance )
+			continue;
+
+		// own kills only: this character must be in the loot right list (an empty list is not ours)
+		const std::vector<TDataSetRow>& rights = c->getLootRight();
+		if( std::find( rights.begin(), rights.end(), _EntityRowId ) == rights.end() )
+			continue;
+
+		corpses.push_back( c );
+	}
+
+	// no loot to take: nothing is banked for later
+	bool pickedAny = false;
+	uint picks = 0;
+	bool bagFull = false;
+	for( uint ci = 0; ci < corpses.size() && !bagFull && _CompanionLootReadyCycle <= now && picks < 4; ++ci )
+	{
+		CInventoryPtr loot = corpses[ ci ]->getLootInventory();
+		for( uint slot = 0; slot < loot->getSlotCount() && !bagFull && _CompanionLootReadyCycle <= now && picks < 4; ++slot )
+		{
+			CGameItemPtr item = loot->getItem( slot );
+			if( item == NULL || item->getSheetId() == CSheetId::Unknown )
+				continue;
+
+			// same item moves as a manual loot (temp inventory step left out: it only exists to show the window)
+			TLogContext_Item_QuarterOrLoot logContext( _Id );
+			item = loot->removeItem( slot );
+			if( item == NULL )
+				continue;
+
+			const CSheetId itemSheet = item->getSheetId();
+			const uint32 itemStackSize = item->getStackSize();
+			const uint16 itemQuality = item->quality();
+
+			if( ! addItemToInventory( INVENTORIES::bag, item ) )
+			{
+				// bag full (or too heavy): leave the item in the corpse and stop
+				loot->insertItem( item, slot );
+				bagFull = true;
+				break;
+			}
+			// the item can be NULL here (autostack), never use it again
+
+			CMissionEventLootItem event( itemSheet, itemStackSize, itemQuality );
+			processMissionEvent( event );
+
+			addCompanionSkillXp( CompanionLoot, 1 );
+
+			++picks;
+			pickedAny = true;
+			if( _CompanionLootReadyCycle < now )
+				_CompanionLootReadyCycle = now;
+			_CompanionLootReadyCycle += intervalCycles;
+		}
+	}
+
+	if( ! pickedAny )
+		_CompanionLootReadyCycle = now;
 }
 
 

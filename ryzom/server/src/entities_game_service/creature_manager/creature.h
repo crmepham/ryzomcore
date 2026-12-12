@@ -384,7 +384,11 @@ public:
 		_LootRight.clear();
 		_LootRight.push_back(entityRowId);
 		_LootRightDuration = CTickEventHandler::getGameCycle() + 900;
+		noteLootRightForCompanion(entityRowId);
 	}
+
+	/// tell a character who got loot rights that this creature may be looted by its companion pet
+	void noteLootRightForCompanion(const TDataSetRow &characterRow);
 
 	/// enable loot rights for given team
 	void enableLootRights(uint16 teamId);

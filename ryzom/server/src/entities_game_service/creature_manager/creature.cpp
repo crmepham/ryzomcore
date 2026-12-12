@@ -2190,9 +2190,20 @@ void CCreature::enableLootRights(uint16 teamId)
 	{
 		TDataSetRow entityRowId = TheDataset.getDataSetRow(*it);
 		_LootRight.push_back(entityRowId);
+		noteLootRightForCompanion(entityRowId);
 	}
 
 	_LootRightDuration = CTickEventHandler::getGameCycle() + 900;
+}
+
+//---------------------------------------------------
+// note the corpse for the companion loot skill of a character with loot rights
+//---------------------------------------------------
+void CCreature::noteLootRightForCompanion(const TDataSetRow &characterRow)
+{
+	CCharacter *character = PlayerManager.getChar(characterRow);
+	if (character != NULL)
+		character->noteCompanionLootCorpse(_EntityRowId);
 }
 
 //---------------------------------------------------
