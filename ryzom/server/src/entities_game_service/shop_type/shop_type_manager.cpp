@@ -742,13 +742,13 @@ void CShopTypeManager::mountItemShopBase( const std::string& type )
 
 								if ( itemTypeEnum == ITEM_TYPE::HAIR_FEMALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_FEMALE || itemTypeEnum == ITEM_TYPE::TATOO_FEMALE ||
 									itemTypeEnum == ITEM_TYPE::HAIR_MALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_MALE || itemTypeEnum == ITEM_TYPE::TATOO_MALE || 
-									itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
+									itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::COMPANION_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
 									itemTypeEnum == ITEM_TYPE::SERVICE_STABLE )
 									break;
 							}
 							if ( itemTypeEnum == ITEM_TYPE::HAIR_FEMALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_FEMALE || itemTypeEnum == ITEM_TYPE::TATOO_FEMALE ||
 								itemTypeEnum == ITEM_TYPE::HAIR_MALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_MALE || itemTypeEnum == ITEM_TYPE::TATOO_MALE || 
-								itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
+								itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::COMPANION_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
 								itemTypeEnum == ITEM_TYPE::SERVICE_STABLE )
 								break;
 						}
@@ -808,14 +808,14 @@ void CShopTypeManager::mountItemShopBase( const std::string& type )
 									}
 									if ( itemTypeEnum == ITEM_TYPE::HAIR_FEMALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_FEMALE || itemTypeEnum == ITEM_TYPE::TATOO_FEMALE ||
 										itemTypeEnum == ITEM_TYPE::HAIR_MALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_MALE || itemTypeEnum == ITEM_TYPE::TATOO_MALE || 
-										itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
+										itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::COMPANION_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
 										itemTypeEnum == ITEM_TYPE::SERVICE_STABLE )
 										break;
 								}
 							}
 							if ( itemTypeEnum == ITEM_TYPE::HAIR_FEMALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_FEMALE || itemTypeEnum == ITEM_TYPE::TATOO_FEMALE ||
 								itemTypeEnum == ITEM_TYPE::HAIR_MALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_MALE || itemTypeEnum == ITEM_TYPE::TATOO_MALE || 
-								itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
+								itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::COMPANION_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
 								itemTypeEnum == ITEM_TYPE::SERVICE_STABLE )
 								break;
 						}

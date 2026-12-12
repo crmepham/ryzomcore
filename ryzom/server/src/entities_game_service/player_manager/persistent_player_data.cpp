@@ -780,6 +780,10 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 	LPROP(bool,IsMounted,if(IsMounted))\
 	PROP(bool,IsTpAllowed)\
 	PROP(TSatiety,Satiety)\
+	LPROP(uint8,LootLevel,if(LootLevel!=0))\
+	LPROP(uint32,LootXp,if(LootXp!=0))\
+	LPROP(uint8,HealLevel,if(HealLevel!=0))\
+	LPROP(uint32,HealXp,if(HealXp!=0))\
 	PROP_PET_ANIMAL_CUSTOM_NAME()\
 
 //#pragma message( PERSISTENT_GENERATION_MESSAGE )

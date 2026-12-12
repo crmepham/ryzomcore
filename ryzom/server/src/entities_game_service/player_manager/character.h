@@ -29,6 +29,7 @@
 #include "game_share/power_types.h"
 #include "game_share/roles.h"
 #include "game_share/temp_inventory_mode.h"
+#include "game_share/inventories.h"
 #include "game_share/dyn_chat.h"
 #include "game_share/timer.h"
 #include "game_share/mission_desc.h"
@@ -273,6 +274,12 @@ struct CWelcomeMissionDesc
 typedef float TSatiety;
 const TSatiety SatietyNotInit = -9999.0f;
 
+/// max level of a companion pet skill
+const uint8 CompanionSkillMaxLevel = 50;
+
+/// index of the pet slot of the companion (the last one, it has no inventory)
+const uint CompanionPetIndex = MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT;
+
 
 /**
  * CPetAnimal
@@ -316,7 +323,13 @@ struct CPetAnimal
 #ifdef RYZOM_FORGE_PET_NAME
 	std::string			CustomName;
 #endif
-	
+
+	// skills of a companion pet (level 0 = not learned), saved with the pet
+	uint8				LootLevel;
+	uint32				LootXp;
+	uint8				HealLevel;
+	uint32				HealXp;
+
 	// ctor
 	CPetAnimal();
 
@@ -328,6 +341,14 @@ struct CPetAnimal
 
 	// get the max bulk of the animal inventory
 	uint32 getAnimalMaxBulk();
+
+	// companion skills accessors (levels are clamped to CompanionSkillMaxLevel)
+	uint8  getLootLevel() const { return LootLevel; }
+	uint32 getLootXp() const { return LootXp; }
+	uint8  getHealLevel() const { return HealLevel; }
+	uint32 getHealXp() const { return HealXp; }
+	void   setLootSkill(uint8 level, uint32 xp) { LootLevel = std::min(level, CompanionSkillMaxLevel); LootXp = xp; }
+	void   setHealSkill(uint8 level, uint32 xp) { HealLevel = std::min(level, CompanionSkillMaxLevel); HealXp = xp; }
 
 #ifdef RYZOM_FORGE_PET_NAME
 	void setCustomName(const std::string &customName) { CustomName = customName; }
@@ -955,8 +976,34 @@ public:
 	// character buy a creature
 	bool addCharacterAnimal( const NLMISC::CSheetId& PetTicket, uint32 Price, CGameItemPtr ptr );
 
-	// return free slot for pet spawn or -1 if there are no free slot
-	sint32 getFreePetSlot();
+	// return free slot for the pet of this ticket or -1 if there are no free slot
+	// (a companion ticket only fits in the companion slot, other tickets never take it)
+	sint32 getFreePetSlot( const NLMISC::CSheetId& petTicket );
+
+	/// true if this pet ticket is a companion ticket
+	static bool isCompanionTicket( const NLMISC::CSheetId& petTicket );
+
+	/// true if this pet index is the companion slot
+	static bool isCompanionIndex( uint petIndex ) { return petIndex == CompanionPetIndex; }
+
+	/**
+	 * Get the active companion: present in the companion slot, spawned in the landscape, following the
+	 * character, alive, not hungry and not hidden by PvP.
+	 * \param petIndex [out] the pet index (CompanionPetIndex)
+	 * \param companion [out] the pet data
+	 * \param creature [out] the pet creature (not set if NULL is given)
+	 * \return false if there is no active companion
+	 */
+	bool getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CCreature ** creature = NULL );
+
+	/// true if the character is in a PvP situation where the companion must not be out (PvP flag, PvP zone, outpost zone, recent PvP action)
+	bool isInCompanionForbiddenPvP() const;
+
+	/// despawn the companion when the character enters PvP and respawn it when it leaves PvP (call when the PvP situation may have changed)
+	void updateCompanionPvPState();
+
+	/// true if the companion is currently away because the character is in PvP
+	bool isCompanionHiddenByPvP() const { return _CompanionHiddenByPvP; }
 
 	// return true if can add 'delta' pets to current player pets
 	bool checkAnimalCount( const NLMISC::CSheetId& PetTicket, bool sendMessage, sint32 delta );
@@ -3509,6 +3556,9 @@ private:
 
 	// Pet Animal of player (Mektoub mount and packer, other pets
 	std::vector< CPetAnimal >	_PlayerPets;
+
+	// true while the companion is despawned because the character is in PvP (not saved: the companion is then saved as waiting to spawn)
+	bool						_CompanionHiddenByPvP;
 
 	/// vector of the creatures in the current player train
 	std::vector<TDataSetRow>	_BeastTrain;

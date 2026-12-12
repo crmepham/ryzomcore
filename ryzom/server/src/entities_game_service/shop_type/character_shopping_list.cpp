@@ -970,7 +970,9 @@ bool CCharacterShoppingList::addBoughtItemToBag( CGameItemPtr item, uint32 price
 			}
 
 			// Classic+ achievements: a mektoub bought (a riding one, or a packer) at a stable of this continent
-			CAchievementManager::getInstance().onPetBought(*_Character, form->Type == ITEM_TYPE::MEKTOUB_MOUNT_TICKET, (sint)_Character->getCurrentContinent());
+			// (the companion is not a mektoub)
+			if (form->Type != ITEM_TYPE::COMPANION_TICKET)
+				CAchievementManager::getInstance().onPetBought(*_Character, form->Type == ITEM_TYPE::MEKTOUB_MOUNT_TICKET, (sint)_Character->getCurrentContinent());
 		}
 		return true;
 	}

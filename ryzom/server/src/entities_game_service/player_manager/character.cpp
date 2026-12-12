@@ -494,6 +494,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 
 	// init vector size of owned Pets
 	_PlayerPets.resize( MAX_INVENTORY_ANIMAL );
+	_CompanionHiddenByPvP = false;
 	NearPetTpAllowed = false;
 
 //	ensureDbReminderReady();
@@ -806,6 +807,7 @@ void CCharacter::clear()
 	_KnownPhrases.clear();
 	_MissionHistories.clear();
 	uint32 petCount= (uint32)_PlayerPets.size();	_PlayerPets.clear();	_PlayerPets.resize(petCount);
+	_CompanionHiddenByPvP = false;
 
 	for(uint32 i=0;i<EGSPD::CSPType::EndSPType;++i)
 		_SpType[i]=0.0;
@@ -2191,7 +2193,8 @@ void CCharacter::mount( TDataSetRow PetRowId )
 		const CStaticCreatures * form = e->getForm();
 		if( form )
 		{
-			if( form->getProperties().mountable() )
+			// the companion can never be mounted
+			if( form->getProperties().mountable() && getPlayerPet( PetRowId ) != (sint32)CompanionPetIndex )
 			{
 				if( e->getRiderEntity().isNull() )
 				{
@@ -5531,7 +5534,7 @@ bool CCharacter::addCharacterAnimal( const CSheetId& PetTicket, uint32 Price, CG
 		pet.Satiety = form->PetHungerCount;
 		pet.MaxSatiety = form->PetHungerCount;
 
-		sint32 i = getFreePetSlot();
+		sint32 i = getFreePetSlot( PetTicket );
 		if( i >= 0 )
 		{
 			_PlayerPets[ i ] = pet;
@@ -5553,11 +5556,33 @@ bool CCharacter::addCharacterAnimal( const CSheetId& PetTicket, uint32 Price, CG
 
 
 //-----------------------------------------------
+// type of the pet in the database: 1 for a mount, 2 for a packer, the companion has its own (ANIMAL_TYPE::Demon,
+// the client shows the "Demon" title of its slot and does not treat it as a packer or a mount)
+//-----------------------------------------------
+static uint getPetDbType( uint petIndex, const CStaticCreatures * form )
+{
+	if( CCharacter::isCompanionIndex( petIndex ) )
+		return (uint)ANIMAL_TYPE::Demon;
+	return EGSPD::getPetType( form->getRace() );
+}
+
+
+//-----------------------------------------------
 // CCharacter::getFreePetSlot return free slot for pet spawn or -1 if there are no free slot
 //-----------------------------------------------
-sint32 CCharacter::getFreePetSlot()
+sint32 CCharacter::getFreePetSlot( const CSheetId& petTicket )
 {
-	for( sint32 i = 0; i < (sint32)_PlayerPets.size(); ++i )
+	// the companion only goes in the companion slot, the packers and mounts never take it
+	if( isCompanionTicket( petTicket ) )
+	{
+		if( CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].TicketPetSheetId == CSheetId::Unknown )
+		{
+			return (sint32)CompanionPetIndex;
+		}
+		return -1;
+	}
+
+	for( sint32 i = 0; i < (sint32)_PlayerPets.size() && i < (sint32)CompanionPetIndex; ++i )
 	{
 		if( _PlayerPets[ i ].TicketPetSheetId == CSheetId::Unknown )
 		{
@@ -5565,6 +5590,16 @@ sint32 CCharacter::getFreePetSlot()
 		}
 	}
 	return -1;
+}
+
+
+//-----------------------------------------------
+// CCharacter::isCompanionTicket return true if the ticket gives a companion pet
+//-----------------------------------------------
+bool CCharacter::isCompanionTicket( const CSheetId& petTicket )
+{
+	const CStaticItem* form = CSheets::getForm( petTicket );
+	return form != NULL && form->Type == ITEM_TYPE::COMPANION_TICKET;
 }
 
 
@@ -5671,6 +5706,24 @@ bool CCharacter::checkAnimalCount( const CSheetId& PetTicket, bool sendMessage, 
 			return false;
 		}
 	}
+	else if( form->Type == ITEM_TYPE::COMPANION_TICKET )
+	{
+		// one companion per character, in the last pet slot only (the other slots are for packers and mounts)
+		uint32 nbCompanion = 0;
+		if( CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].TicketPetSheetId != CSheetId::Unknown )
+		{
+			nbCompanion = 1;
+		}
+		// check we can add delta companion (delta is negative when an exchange gives more than it receives)
+		if ((sint32)nbCompanion + delta > MAX_OTHER_PET)
+		{
+			if( sendMessage )
+			{
+				sendDynamicSystemMessage( _Id, "EGS_ALREADY_HAVE_COMPANION" );
+			}
+			return false;
+		}
+	}
 	else
 	{
 		if( sendMessage )
@@ -5766,6 +5819,14 @@ void CCharacter::respawnPetAfterTp( const SGameCoordinate& destination, uint32 d
 		if ( _PlayerPets[ i ].PetStatus == CPetAnimal::tp_continent )
 		{
 			_PlayerPets[ i ].PetStatus = CPetAnimal::waiting_spawn;
+
+			// the companion is never out in PvP: it comes back when the character leaves PvP
+			if ( isCompanionIndex( i ) && isInCompanionForbiddenPvP() )
+			{
+				_CompanionHiddenByPvP = true;
+				continue;
+			}
+
 			spawnWaitingCharacterAnimalNear( i, destination, destAIInstance );
 		}
 	}
@@ -5831,6 +5892,20 @@ bool CCharacter::spawnCharacterAnimal(uint index )
 
 	if( index < _PlayerPets.size() )
 	{
+		// the companion is never out in PvP: refuse to spawn it, it comes back when the character leaves PvP
+		if( isCompanionIndex( index ) && isInCompanionForbiddenPvP() )
+		{
+			if( !_CompanionHiddenByPvP )
+			{
+				_CompanionHiddenByPvP = true;
+				sendDynamicSystemMessage( _Id, "EGS_COMPANION_NOT_IN_PVP" );
+			}
+			// stays "waiting to spawn" (also what is saved)
+			if( _PlayerPets[ index ].PetStatus == CPetAnimal::tp_continent )
+				_PlayerPets[ index ].PetStatus = CPetAnimal::waiting_spawn;
+			return true;
+		}
+
 		if( !TheDataset.isAccessible(_PlayerPets[ index ].SpawnedPets) )
 		{
 			CPetSpawnMsg msg;
@@ -5956,7 +6031,18 @@ void CCharacter::onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnSta
 			{
 				CCreature * c = CreatureManager.getCreature( TheDataset.getEntityId( PetMirrorRow ) );
 				if( c )
+				{
 					c->setIsAPet(true);
+
+					if( isCompanionIndex( PetIdx ) )
+					{
+						// the companion can not be attacked, nor hurt, by anybody (its sheet says Attackable=false,
+						// invulnerable makes sure that no damage and no aggro reaches it)
+						c->getContextualProperty().directAccessForStructMembers().attackable( false );
+						c->getContextualProperty().directAccessForStructMembers().invulnerable( true );
+						c->getContextualProperty().setChanged();
+					}
+				}
 
 				bool isInit = animal.SpawnedPets.isNull();
 				animal.SpawnedPets = PetMirrorRow;
@@ -5979,9 +6065,10 @@ void CCharacter::onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnSta
 					animal.Landscape_Y = c->getState().Y(); // thanks to the use of a
 					animal.Landscape_Z = c->getState().Z(); // CMirrorTransportClass
 
-					if( animal.IsFollowing )
+					if( animal.IsFollowing || isCompanionIndex( PetIdx ) )
 					{
 						// Resend the FOLLOW command (note: at this time, the player may still be in (0,0))
+						// The companion always follows its owner when it appears
 						sendPetCommand( CPetCommandMsg::FOLLOW, PetIdx, true );
 					}
 					if ( animal.IsMounted )
@@ -6062,7 +6149,7 @@ void CCharacter::initAnimalHungerDb()
 		if ( form )
 		{
 			// The pet type has to be up to date when the client receives the hunger value
-			uint petType = EGSPD::getPetType( form->getRace() );
+			uint petType = getPetDbType( i, form );
 //			_PropertyDatabase.setProp( _DataIndexReminder->PACK_ANIMAL.BEAST[i].TYPE, petType );
 			CBankAccessor_PLR::getPACK_ANIMAL().getBEAST(i).setTYPE(_PropertyDatabase, petType );
 		}
@@ -6156,6 +6243,10 @@ bool CCharacter::onAnimalHungry( uint petIndex, bool justBecameHungry )
  */
 void CCharacter::checkAnimalInRange( uint petIndex )
 {
+	// the companion keeps following its owner, whatever the distance
+	if ( isCompanionIndex( petIndex ) )
+		return;
+
 	// Stop the animal while in follow mode and target too far
 	CPetAnimal& animal = _PlayerPets[petIndex];
 	if ( animal.IsFollowing )
@@ -6207,7 +6298,7 @@ void CCharacter::setAnimalSatiety( uint petIndex, float value, CCreature *petCre
 	if ( form )
 	{
 		// The pet type has to be up to date when the client receives the hunger value
-		uint petType = EGSPD::getPetType( form->getRace() );
+		uint petType = getPetDbType( petIndex, form );
 //		_PropertyDatabase.setProp( _DataIndexReminder->PACK_ANIMAL.BEAST[petIndex].TYPE, petType );
 		CBankAccessor_PLR::getPACK_ANIMAL().getBEAST(petIndex).setTYPE(_PropertyDatabase, petType );
 	}
@@ -6492,6 +6583,12 @@ void CCharacter::removeAnimalIndex( uint32 beastIndex, CPetCommandMsg::TCommand 
 	{
 		case CPetCommandMsg::GOTO_POINT_DESPAWN:
 			{
+				// the companion never goes to a stable
+				if( isCompanionIndex( beastIndex ) )
+				{
+					return;
+				}
+
 				if( _CurrentStable == 0xFFFF )
 				{
 					return;
@@ -6564,6 +6661,9 @@ void CCharacter::removeAnimalIndex( uint32 beastIndex, CPetCommandMsg::TCommand 
 //-----------------------------------------------
 void CCharacter::updatePetCoordinateAndDatabase()
 {
+	// the PvP flag has timers, so poll it (the zone changes call this too, see setCurrentPVPZone/setCurrentOutpostZone)
+	updateCompanionPvPState();
+
 	for( uint i = 0; i < _PlayerPets.size(); ++i )
 	{
 		bool mustUpdateHungerDb = false;
@@ -6676,6 +6776,115 @@ void CCharacter::updatePetCoordinateAndDatabase()
 
 
 //-----------------------------------------------
+// CCharacter::getActiveCompanion
+//-----------------------------------------------
+bool CCharacter::getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CCreature ** creature )
+{
+	if( CompanionPetIndex >= _PlayerPets.size() )
+		return false;
+
+	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+
+	// present, spawned in the landscape (not in a stable, dead, or waiting to spawn) and following its owner
+	if( pet.PetStatus != CPetAnimal::landscape || pet.TicketPetSheetId == CSheetId::Unknown || !pet.IsFollowing )
+		return false;
+
+	// away because of PvP
+	if( _CompanionHiddenByPvP )
+		return false;
+
+	// hungry (no satiety left, or a sheet without satiety)
+	if( pet.Satiety <= 0 )
+		return false;
+
+	if( !TheDataset.isAccessible( pet.SpawnedPets ) )
+		return false;
+
+	CCreature * c = CreatureManager.getCreature( TheDataset.getEntityId( pet.SpawnedPets ) );
+	if( c == NULL || c->isDead() )
+		return false;
+
+	petIndex = CompanionPetIndex;
+	companion = &pet;
+	if( creature )
+		*creature = c;
+	return true;
+}
+
+
+//-----------------------------------------------
+// CCharacter::isInCompanionForbiddenPvP
+//-----------------------------------------------
+bool CCharacter::isInCompanionForbiddenPvP() const
+{
+	// in a PvP zone or in an outpost zone (set by CZoneManager::updateUserPosition)
+	if( _CurrentPVPZone != CAIAliasTranslator::Invalid || _CurrentOutpostZone != CAIAliasTranslator::Invalid )
+		return true;
+
+	// PvP flag on (or just switched off: getPVPFlag keeps it true during the TimeForPVPFlagOff delay);
+	// _PVPFlagLastTimeChange is 0 until the flag has been used, getPVPFlag would be true at the start of the shard
+	if( _PVPFlagLastTimeChange != 0 && getPVPFlag( false ) )
+		return true;
+
+	// recent PvP action
+	return getPvPRecentActionFlag();
+}
+
+
+//-----------------------------------------------
+// CCharacter::updateCompanionPvPState
+// The companion is never out in PvP: it is despawned (no penalty) when the character enters PvP and respawned
+// near the character, following, when the character leaves PvP. While hidden it is "waiting to spawn", which is
+// also how it is saved, so after a relog it is spawned near the character (spawnCharacterAnimal keeps it hidden
+// if the character is still in PvP).
+//-----------------------------------------------
+void CCharacter::updateCompanionPvPState()
+{
+	if( CompanionPetIndex >= _PlayerPets.size() )
+		return;
+
+	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+	if( pet.PetStatus == CPetAnimal::not_present )
+	{
+		_CompanionHiddenByPvP = false;
+		return;
+	}
+
+	if( isInCompanionForbiddenPvP() )
+	{
+		if( pet.PetStatus == CPetAnimal::landscape )
+		{
+			// despawn it without any penalty (same as for a teleport), it will be respawned near the character
+			// (also when a spawn that was requested before the PvP was confirmed after it)
+			if( TheDataset.isAccessible( pet.SpawnedPets ) )
+				sendPetCommand( CPetCommandMsg::DESPAWN, CompanionPetIndex, true );
+			pet.SpawnedPets = TDataSetRow();
+			pet.PetStatus = CPetAnimal::waiting_spawn;
+			if( !_CompanionHiddenByPvP )
+				sendDynamicSystemMessage( _Id, "EGS_COMPANION_LEAVES_PVP" );
+			_CompanionHiddenByPvP = true;
+		}
+		else if( pet.PetStatus == CPetAnimal::waiting_spawn || pet.PetStatus == CPetAnimal::tp_continent )
+		{
+			// not out yet, spawnCharacterAnimal will refuse to spawn it
+			pet.PetStatus = CPetAnimal::waiting_spawn;
+			_CompanionHiddenByPvP = true;
+		}
+	}
+	else if( _CompanionHiddenByPvP )
+	{
+		// the character left PvP: bring the companion back (not in the middle of a teleport, the position is not valid)
+		if( isTeleporting() )
+			return;
+
+		_CompanionHiddenByPvP = false;
+		if( pet.PetStatus == CPetAnimal::waiting_spawn && !TheDataset.isAccessible( pet.SpawnedPets ) )
+			spawnCharacterAnimal( CompanionPetIndex );
+	}
+}
+
+
+//-----------------------------------------------
 // CCharacter::updateAnimalDespawnDb
 //-----------------------------------------------
 void CCharacter::updateAnimalDespawnDb( uint petIndex )
@@ -6781,14 +6990,14 @@ void CCharacter::updateOnePetDatabase( uint petIndex, bool mustUpdateHungerDb )
 		const CStaticCreatures * form = CSheets::getCreaturesForm( _PlayerPets[ i ].PetSheetId );
 		if( form )
 		{
-			petType = EGSPD::getPetType( form->getRace() );
+			petType = getPetDbType( i, form );
 
-			CSheetId creatureBag = CSheetId( form->getBagInventorySheet() );
-			const CStaticItem * form2 = CSheets::getForm( creatureBag );
-			if( form2 )
+			// the companion (last slot) has no inventory and its sheet has no bag
+			if( !isCompanionIndex( i ) && !form->getBagInventorySheet().empty() )
 			{
-				// the companion (last slot) has no inventory
-				if (i < MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT)
+				CSheetId creatureBag = CSheetId( form->getBagInventorySheet() );
+				const CStaticItem * form2 = CSheets::getForm( creatureBag );
+				if( form2 )
 				{
 					bulkMax = form2->BulkMax;
 					weightMax = form2->WeightMax;
@@ -7012,6 +7221,8 @@ void CCharacter::sendAnimalCommand( uint8 petIndexCode, uint8 command )
 		case ANIMALS_ORDERS::MOUNT:
 			{
 				BOMB_IF( applyToAllPets, "Ignoring attempt to mount all of my pets at once! : "<<_Id.toString(), return );
+				// the companion can not be mounted
+				DROP_IF( isCompanionIndex( firstPetIndex ), "Ignoring attempt to mount the companion : "<<_Id.toString(), return );
 				BOMB_IF( _PlayerPets[ firstPetIndex ].PetStatus != CPetAnimal::landscape, "Ignoring attempt to mount pet because landscape test failed : "<<_Id.toString(), return );
 				DROP_IF( petCommandDistance( firstPetIndex ) == false, "Ignoring attempt to mount pet because distance check failed : "<<_Id.toString(), return );
 
@@ -7060,6 +7271,9 @@ void CCharacter::sendAnimalCommand( uint8 petIndexCode, uint8 command )
 		switch( (ANIMALS_ORDERS::EBeastOrder) command )
 		{
 			case ANIMALS_ORDERS::ENTER_STABLE:
+				// the companion never goes to a stable, it stays with its owner
+				if( isCompanionIndex( petIndex ) )
+					continue;
 				if( _PlayerPets[ petIndex ].IsMounted  )
 					continue;
 
@@ -12228,8 +12442,10 @@ bool CCharacter::validateExchange()
 	uint32 userReceiveSlots = 0;
 	bool   bExchangePacker = false;
 	bool   bExchangeMount = false;
+	bool   bExchangeCompanion = false;
 	CSheetId packerSheet;
 	CSheetId mountSheet;
+	CSheetId companionSheet;
 
 	// in the ring check for exploit attempts
 	if (IsRingShard)
@@ -12293,6 +12509,11 @@ bool CCharacter::validateExchange()
 				bExchangeMount = true;
 				mountSheet = item->getSheetId();
 			}
+			if( item->getStaticForm()->Type == ITEM_TYPE::COMPANION_TICKET )
+			{
+				bExchangeCompanion = true;
+				companionSheet = item->getSheetId();
+			}
 		}
 
 		// compute bulk/weight/slots that user will receive
@@ -12329,6 +12550,11 @@ bool CCharacter::validateExchange()
 			{
 				bExchangeMount = true;
 				mountSheet = item->getSheetId();
+			}
+			if( item->getStaticForm()->Type == ITEM_TYPE::COMPANION_TICKET )
+			{
+				bExchangeCompanion = true;
+				companionSheet = item->getSheetId();
 			}
 		}
 	}
@@ -12398,6 +12624,25 @@ bool CCharacter::validateExchange()
 			return false;
 		}
 		if( !c->checkAnimalCount( mountSheet, false, -ticketDelta ) )
+		{
+			c->sendDynamicSystemMessage(getId(), "ANIMAL_PLAYER_HAVE_MAX");
+			sendDynamicSystemMessage(c->getId(), "ANIMAL_INTERLOCUTOR_HAVE_MAX");
+			invalidateExchange();
+			return false;
+		}
+	}
+
+	if( bExchangeCompanion )
+	{
+		sint32 ticketDelta = c->_ExchangeView->getPetTicketExchanged(ITEM_TYPE::COMPANION_TICKET) - _ExchangeView->getPetTicketExchanged(ITEM_TYPE::COMPANION_TICKET);
+		if( !checkAnimalCount( companionSheet, false, ticketDelta ) )
+		{
+			sendDynamicSystemMessage(getId(), "ANIMAL_PLAYER_HAVE_MAX");
+			c->sendDynamicSystemMessage(c->getId(), "ANIMAL_INTERLOCUTOR_HAVE_MAX");
+			invalidateExchange();
+			return false;
+		}
+		if( !c->checkAnimalCount( companionSheet, false, -ticketDelta ) )
 		{
 			c->sendDynamicSystemMessage(getId(), "ANIMAL_PLAYER_HAVE_MAX");
 			sendDynamicSystemMessage(c->getId(), "ANIMAL_INTERLOCUTOR_HAVE_MAX");
@@ -12506,7 +12751,7 @@ void CCharacter::addExchangeItems(CCharacter* trader,vector<CGameItemPtr >& item
 
 	for( uint32 p = 0; p < playerPetsAdded.size(); ++p )
 	{
-		sint32 i = getFreePetSlot();
+		sint32 i = getFreePetSlot( playerPetsAdded[ p ].TicketPetSheetId );
 		if( i >= 0 )
 		{
 			_PlayerPets[ i ] = playerPetsAdded[ p ];
@@ -20858,6 +21103,10 @@ void CPetAnimal::clear()
 	IsMounted = false;
 	IsTpAllowed = false;
 	spawnFlag = false;
+	LootLevel = 0;
+	LootXp = 0;
+	HealLevel = 0;
+	HealXp = 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -20977,9 +21226,14 @@ uint32 CPetAnimal::getAnimalMaxBulk()
 		{
 			creatureBagSheet = CSheetId( "steed_inventory.sitem" );
 		}
-		else
+		else if ( !form->getBagInventorySheet().empty() )
 		{
 			creatureBagSheet = CSheetId( form->getBagInventorySheet() );
+		}
+		else
+		{
+			// no bag (the companion)
+			return 0;
 		}
 
 		const CStaticItem * formBag = CSheets::getForm( creatureBagSheet );
@@ -23015,6 +23269,9 @@ void CCharacter::setFullPVP( bool b )
 void CCharacter::setCurrentPVPZone(TAIAlias alias)
 {
 	_CurrentPVPZone = alias;
+
+	// the companion is never out in PvP
+	updateCompanionPvPState();
 }
 
 
@@ -23023,6 +23280,9 @@ void CCharacter::setCurrentPVPZone(TAIAlias alias)
 void CCharacter::setCurrentOutpostZone(TAIAlias alias)
 {
 	_CurrentOutpostZone = alias;
+
+	// the companion is never out in PvP
+	updateCompanionPvPState();
 }
 
 

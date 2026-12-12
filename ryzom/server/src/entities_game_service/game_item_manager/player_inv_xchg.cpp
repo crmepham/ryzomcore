@@ -490,7 +490,7 @@ void CExchangeView::updateExchangeSlot(uint32 exchangeSlot)
 // ****************************************************************************
 bool CExchangeView::isPetTicket(ITEM_TYPE::TItemType itemType) const
 {
-	if (itemType == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemType == ITEM_TYPE::MEKTOUB_MOUNT_TICKET)
+	if (itemType == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemType == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemType == ITEM_TYPE::COMPANION_TICKET)
 		return true;
 
 	return false;

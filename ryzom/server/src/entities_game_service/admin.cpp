@@ -2540,7 +2540,7 @@ NLMISC_COMMAND(addPetAnimal,"Add pet animal to character","<eid> <PetTicket>")
 	return false;
 } // addPetAnimal //
 
-NLMISC_COMMAND(setPetAnimalSatiety,"Set the satiety of pet animal (petIndex in 0..3)","<eid> <petIndex> full|<value> [<nameForAnswer>]")
+NLMISC_COMMAND(setPetAnimalSatiety,"Set the satiety of pet animal (petIndex in 0..4)","<eid> <petIndex> full|<value> [<nameForAnswer>]")
 {
 	if (args.size () < 3) return false;
 	GET_CHARACTER
