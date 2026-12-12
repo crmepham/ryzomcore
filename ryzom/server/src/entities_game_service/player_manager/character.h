@@ -996,6 +996,15 @@ public:
 	 */
 	bool getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CCreature ** creature = NULL );
 
+	/// companion pet skills
+	enum TCompanionSkill { CompanionLoot, CompanionHeal };
+
+	/// xp a companion skill needs to go from 'level' to the next level
+	static uint32 getCompanionXpForNextLevel( uint8 level ) { return 20 + 10 * (uint32)level; }
+
+	/// give xp to a companion skill (no effect without a companion or at the max level); levels up and tells the character
+	void addCompanionSkillXp( TCompanionSkill skill, uint32 xp );
+
 	/// true if the character is in a PvP situation where the companion must not be out (PvP flag, PvP zone, outpost zone, recent PvP action)
 	bool isInCompanionForbiddenPvP() const;
 

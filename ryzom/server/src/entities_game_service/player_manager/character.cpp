@@ -6813,6 +6813,47 @@ bool CCharacter::getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CC
 
 
 //-----------------------------------------------
+// CCharacter::addCompanionSkillXp
+//-----------------------------------------------
+void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
+{
+	if( xp == 0 || CompanionPetIndex >= _PlayerPets.size() )
+		return;
+
+	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+	if( pet.TicketPetSheetId == CSheetId::Unknown )
+		return;
+
+	uint8 level = ( skill == CompanionLoot ) ? pet.getLootLevel() : pet.getHealLevel();
+	uint32 total = ( skill == CompanionLoot ) ? pet.getLootXp() : pet.getHealXp();
+	if( level >= CompanionSkillMaxLevel )
+		return;
+
+	const uint8 startLevel = level;
+	total += xp;
+	while( level < CompanionSkillMaxLevel && total >= getCompanionXpForNextLevel( level ) )
+	{
+		total -= getCompanionXpForNextLevel( level );
+		++level;
+	}
+	if( level >= CompanionSkillMaxLevel )
+		total = 0;
+
+	if( skill == CompanionLoot )
+		pet.setLootSkill( level, total );
+	else
+		pet.setHealSkill( level, total );
+
+	if( level != startLevel )
+	{
+		SM_STATIC_PARAMS_1( params, STRING_MANAGER::integer );
+		params[0].Int = level;
+		sendDynamicSystemMessage( _Id, ( skill == CompanionLoot ) ? "EGS_COMPANION_LOOT_LEVEL" : "EGS_COMPANION_HEAL_LEVEL", params );
+	}
+}
+
+
+//-----------------------------------------------
 // CCharacter::isInCompanionForbiddenPvP
 //-----------------------------------------------
 bool CCharacter::isInCompanionForbiddenPvP() const
