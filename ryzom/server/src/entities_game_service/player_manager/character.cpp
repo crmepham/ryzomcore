@@ -4572,6 +4572,11 @@ void CCharacter::addKnownBrick( const CSheetId& brickId )
 		_KnownBricks.insert( brickId );
 		CAchievementManager::getInstance().onBrickLearned(*this); // Classic+ achievements: the scholar gauges
 
+		// the Tame root brick (the reward of the taming rite) unlocks the Taming skill tree
+		static const CSheetId tameBrick("bttr01.sbrick");
+		if ( brickId == tameBrick )
+			unlockTamingSkill();
+
 		// if the brick is a training brick, then apply charac increase
 		if ( BRICK_FAMILIES::brickType(brickForm->Family) == BRICK_TYPE::TRAINING)
 		{
@@ -4641,6 +4646,42 @@ void CCharacter::addKnownBrick( const CSheetId& brickId )
 		nlwarning("<CCharacter::addKnownBrick> Can't add new known brick cause static form of idSheet (%s) missing", brickId.toString().c_str() );
 	}
 } //addKnownBrick//
+
+//-----------------------------------------------
+// Classic+: unlock the Taming root skill (as the other root skills are at creation), once the Tame brick is learned
+//-----------------------------------------------
+void CCharacter::unlockTamingSkill()
+{
+	SSkill &s = _Skills._Skills[ SKILLS::ST ];
+	if ( s.Base != 0 )
+		return;
+
+	s.Base = 1;
+	s.Current = s.Base + s.Modifier;
+	if ( s.MaxLvlReached < s.Base )
+		s.MaxLvlReached = s.Base;
+	s.Xp = 0;
+
+	CSheetId sheet("skills.skill_tree");
+	const CStaticSkillsTree * SkillsTree = CSheets::getSkillsTreeForm( sheet );
+	sheet = CSheetId("xptable.xp_table");
+	const CStaticXpStagesTable* XpStageTable = CSheets::getXpStageTableForm( sheet );
+	if ( SkillsTree && XpStageTable )
+	{
+		const CStaticXpStagesTable::SXpStage * stage = XpStageTable->getXpStage( s.Base, SkillsTree->SkillsTree[ SKILLS::ST ].StageType );
+		if ( stage )
+			s.XpNextLvl = stage->XpForPointSkill;
+	}
+
+	CBankAccessor_PLR::getCHARACTER_INFO().getSKILLS().getArray(SKILLS::ST).setBaseSKILL(_PropertyDatabase, checkedCast<uint16>(s.Base) );
+	CBankAccessor_PLR::getCHARACTER_INFO().getSKILLS().getArray(SKILLS::ST).setSKILL(_PropertyDatabase, checkedCast<uint16>(max((sint32)0, s.Current)) );
+	CBankAccessor_PLR::getCHARACTER_INFO().getSKILLS().getArray(SKILLS::ST).setPROGRESS_BAR(_PropertyDatabase, 0 );
+
+	SM_STATIC_PARAMS_2(params, STRING_MANAGER::skill, STRING_MANAGER::integer);
+	params[0].Enum = SKILLS::ST;
+	params[1].Int = s.Base;
+	PHRASE_UTILITIES::sendDynamicSystemMessage(_EntityRowId, "PROGRESS_UNLOCK_SKILL", params);
+}
 
 //-----------------------------------------------
 // CCharacter::addKnownBrickBonus add a know brick bonus
@@ -8234,6 +8275,10 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 	nlassert( skill );
 	nlassert( skillEnum != SKILLS::unknown );
 
+	// a locked root skill (Taming before the Tame brick is learned) gains nothing
+	if( skill->Base == 0 )
+		return 0.0;
+
 	// treat ring scenarios as a special case...
 	if (IsRingShard && !RingXpEnabled.get())
 	{
@@ -8362,6 +8407,9 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 		if( skill->Base >= (sint32)SkillHarvestValueLimiter )
 			return 0.0;
 		break;
+	case 'T':
+		// Taming: no limiter
+		break;
 	default:
 		nlstop;
 	}
@@ -8479,6 +8527,8 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 			SPType = EGSPD::CSPType::Craft;
 		else if (nlstricmp(testStr,"SH") == 0)
 			SPType = EGSPD::CSPType::Harvest;
+		else if (nlstricmp(testStr,"ST") == 0)
+			SPType = EGSPD::CSPType::Taming;
 
 		if (SPType != EGSPD::CSPType::EndSPType)
 		{
@@ -9454,7 +9504,8 @@ void CCharacter::setStartStatistics( const CCreateCharMsg& createCharMsg )
 
 	for( vector< CStaticSkillsTree::SSkillData >::const_iterator it = SkillsTree->SkillsTree.begin(); it != SkillsTree->SkillsTree.end(); ++it )
 	{
-		if( (*it).ParentSkill == SKILLS::unknown )
+		// Taming is locked until the character learns the Tame brick (unlockTamingSkill)
+		if( (*it).ParentSkill == SKILLS::unknown && (*it).Skill != SKILLS::ST )
 		{
 			_Skills._Skills[ (*it).Skill ].Base = 1;
 			_Skills._Skills[ (*it).Skill ].Current = 1;
@@ -20601,8 +20652,9 @@ void CCharacter::checkSkillTreeForLockedSkill()
 	{
 		if( skillsTree[ i ].ParentSkill == SKILLS::unknown )
 		{
-			// skill is a root skill, insure is unlocked
-			if( _Skills._Skills[ skillsTree[ i ].Skill ].Base == 0 )
+			// skill is a root skill, insure is unlocked (Taming only for the characters who know the Tame brick)
+			if( _Skills._Skills[ skillsTree[ i ].Skill ].Base == 0
+				&& (skillsTree[ i ].Skill != SKILLS::ST || _KnownBricks.find( CSheetId("bttr01.sbrick") ) != _KnownBricks.end()) )
 			{
 				_Skills._Skills[ skillsTree[ i ].Skill ].Base = 1;
 				_Skills._Skills[ skillsTree[ i ].Skill ].Current = 1;

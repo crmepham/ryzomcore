@@ -1486,6 +1486,7 @@ NLMISC_COMMAND(checkTargetSP," check target player skill points (if there is los
 	currentSp += (uint32) targetPlayer->getSP(EGSPD::CSPType::Fight);
 	currentSp += (uint32) targetPlayer->getSP(EGSPD::CSPType::Magic);
 	currentSp += (uint32) targetPlayer->getSP(EGSPD::CSPType::Harvest);
+	currentSp += (uint32) targetPlayer->getSP(EGSPD::CSPType::Taming);
 
 	// log result
 	log.displayNL("Player %s : Current SP total = %u, totalEarnedSp = %u, spentTotalSP = %u, MISSING SP = %d", targetPlayer->getId().toString().c_str(), currentSp, totalEarnedSp, spentSp, totalEarnedSp-spentSp-currentSp);

@@ -494,7 +494,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		ICDBStructNode	*_DEFAULT_WEIGHT_HANDS;
 		ICDBStructNode	*_IS_INVISIBLE;
 		ICDBStructNode	*_COUNTER;
-		TSKILL_POINTS_ _SKILL_POINTS_[4];
+		TSKILL_POINTS_ _SKILL_POINTS_[5];
 		TFACTION_POINTS_ _FACTION_POINTS_[6];
 		TRRPS_LEVELS _RRPS_LEVELS[6];
 		TNPC_CONTROL	_NPC_CONTROL;
@@ -1000,7 +1000,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		}
 	TSKILL_POINTS_ &getSKILL_POINTS_(uint32 index)
 		{
-			nlassert(index < 4);
+			nlassert(index < 5);
 			return _SKILL_POINTS_[index];
 		}
 		TFACTION_POINTS_ &getFACTION_POINTS_(uint32 index)
@@ -10066,7 +10066,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 	private:
 		ICDBStructNode	*_BranchNode;
 
-		TArray _Array[225];
+		TArray _Array[235];
 		
 
 	public:
@@ -10080,7 +10080,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 
 		TArray &getArray(uint32 index)
 		{
-			nlassert(index < 225);
+			nlassert(index < 235);
 			return _Array[index];
 		}
 		

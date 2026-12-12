@@ -56,9 +56,10 @@ public:
 		Magic = 1,
 		Craft = 2,
 		Harvest = 3,
-		___TSPType_useSize = 4,
-		Unknown = 4,
-		EndSPType = 4,
+		Taming = 4,
+		___TSPType_useSize = 5,
+		Unknown = 5,
+		EndSPType = 5,
 	};
 
 	// @}

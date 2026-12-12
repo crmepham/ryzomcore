@@ -30,6 +30,7 @@ static const struct { const char* Name; CSPType::TSPType Value; } TSPTypeConvert
 	{ "Magic", CSPType::Magic },
 	{ "Craft", CSPType::Craft },
 	{ "Harvest", CSPType::Harvest },
+	{ "Taming", CSPType::Taming },
 };
 /* -----------------------------------------
 * Static Implementation of CSPType
@@ -38,9 +39,9 @@ void							CSPType::init()
 {
 	_StrTable.clear();
 	_ValueMap.clear();
-	_StrTable.resize(4);
+	_StrTable.resize(5);
 	uint	i;
-	for (i=0; i<4; ++i)
+	for (i=0; i<5; ++i)
 	{
 		_StrTable[TSPTypeConvert[i].Value] = TSPTypeConvert[i].Name;
 		_ValueMap[NLMISC::toLowerAscii(std::string(TSPTypeConvert[i].Name))] = TSPTypeConvert[i].Value;

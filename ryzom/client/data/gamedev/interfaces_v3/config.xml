@@ -1419,6 +1419,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <define id="skill_points_1" value="LOCAL:USER:SKILL_POINTS_1:VALUE" />
 <define id="skill_points_2" value="LOCAL:USER:SKILL_POINTS_2:VALUE" />
 <define id="skill_points_3" value="LOCAL:USER:SKILL_POINTS_3:VALUE" />
+<define id="skill_points_4" value="LOCAL:USER:SKILL_POINTS_4:VALUE" />
 
 <define id="faction_index_kami" value_from_code="getFactionIndex('kami')" />
 <define id="faction_index_fyros" value_from_code="getFactionIndex('fyros')" />

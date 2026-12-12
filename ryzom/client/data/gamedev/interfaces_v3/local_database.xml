@@ -1,7 +1,7 @@
 <database_description>
 	<!-- Used because the skill points are locally updated (at buy phrase time)     -->
 	<branch name="USER" bank="PLR">
-		<branch name="SKILL_POINTS_" bank="PLR" count="4">
+		<branch name="SKILL_POINTS_" bank="PLR" count="5">
 			<leaf name="VALUE" type="I32" />
 		</branch>
 		<branch name="FACTION_POINTS_" count="6">

@@ -366,7 +366,7 @@ void CBankAccessor_PLR::TUSER::init(ICDBStructNode *parent)
 
 	// branch init
 	
-	for (uint i=0; i<4; ++i)
+	for (uint i=0; i<5; ++i)
 	{
 		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("SKILL_POINTS_%u", i)), false );
 		nlassert(node != NULL);
@@ -3522,7 +3522,7 @@ void CBankAccessor_PLR::TCHARACTER_INFO::TSKILLS::init(ICDBStructNode *parent)
 
 	// branch init
 	
-	for (uint i=0; i<225; ++i)
+	for (uint i=0; i<235; ++i)
 	{
 		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
 		nlassert(node != NULL);

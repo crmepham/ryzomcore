@@ -53,7 +53,7 @@
     <leaf name="ACT_CANCELED_NUM"   type="I8" />
     <leaf name="SPEED_FACTOR"       type="I8" />
     <leaf name="SKILL_POINTS"       type="I32" />
-    <branch name="SKILL_POINTS_" count="4">
+    <branch name="SKILL_POINTS_" count="5">
       <leaf name="VALUE" type="I32" />
     </branch>
     <branch name="FACTION_POINTS_" count="6">
@@ -1048,7 +1048,7 @@
       <leaf name="Current" type="I9" />
     </branch>
     <branch name="SKILLS">
-      <branch name="" count="225">
+      <branch name="" count="235">
         <leaf name="SKILL" type="I12" />
         <leaf name="BaseSKILL" type="I12" />
         <leaf name="PROGRESS_BAR" type="I8" />

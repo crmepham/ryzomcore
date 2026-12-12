@@ -784,6 +784,9 @@ public:
 	/// add a known brick
 	void addKnownBrick( const NLMISC::CSheetId& brickId);
 
+	/// Classic+: unlock the Taming root skill (called when the Tame brick is learned)
+	void unlockTamingSkill();
+
 	/// add a known brick bonus
 	void addKnownBrickBonus( const NLMISC::CSheetId& brickId);
 
