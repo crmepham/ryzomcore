@@ -6864,7 +6864,7 @@ bool CCharacter::getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CC
 //-----------------------------------------------
 // CCharacter::updateCompanionHeal
 // Every 5 s, if the companion is active and close, heals the owner (only) when hp is under a threshold, by casting a spell.
-// Level L (0..50): threshold 50% -> 70% of max hp, heal 5% -> 12% of max hp per spell (about every 5 s).
+// Level L (0..250, the player scale): threshold 50% -> 80% of max hp, heal 20 + 4.08 L hp per spell (a level L player hp heal), about every 5 s.
 // The responsible entity is left empty: it is only used on a kill, and a heal never kills.
 //-----------------------------------------------
 void CCharacter::updateCompanionRespawn()
@@ -6940,11 +6940,13 @@ void CCharacter::updateCompanionHeal()
 		return;
 
 	const float ratio = (float)companion->getHealLevel() / (float)CompanionSkillMaxLevel;
-	const sint32 threshold = (sint32)( (float)maxHpValue * ( 0.5f + 0.2f * ratio ) );
+	const sint32 threshold = (sint32)( (float)maxHpValue * ( 0.5f + 0.3f * ratio ) );
 	if( currentHp() >= threshold )
 		return;
 
-	sint32 healAmount = (sint32)( (float)maxHpValue * ( 0.05f + 0.07f * ratio ) ); // 5% of max hp at level 0, 12% at the cap
+	// a level L companion heals what a level L player's hp heal spell does (the bmdhtma bricks: about 4.16 hp per level,
+	// 1040 hp at 250), at most one spell about every 5 s; never more than the missing hp
+	sint32 healAmount = 20 + (sint32)( 4.08f * (float)companion->getHealLevel() );
 	if( healAmount < 1 )
 		healAmount = 1;
 	healAmount = std::min( healAmount, maxHpValue - currentHp() );
@@ -7298,7 +7300,8 @@ void CCharacter::updateCompanionLoot()
 			CMissionEventLootItem event( itemSheet, itemStackSize, itemQuality );
 			processMissionEvent( event );
 
-			addCompanionSkillXp( CompanionLoot, 1 );
+			// xp grows with what is taken: the item quality (about the creature level)
+			addCompanionSkillXp( CompanionLoot, std::max( (uint32)1, (uint32)itemQuality ) );
 
 			++picks;
 			pickedAny = true;
@@ -7348,7 +7351,7 @@ void CCharacter::updateCompanionLoot()
 
 			corpseCreature->removeMp( mpIndex, mpQuantity );
 
-			addCompanionSkillXp( CompanionLoot, 1 );
+			addCompanionSkillXp( CompanionLoot, std::max( (uint32)1, (uint32)mpQuality ) );
 
 			++picks;
 			pickedAny = true;

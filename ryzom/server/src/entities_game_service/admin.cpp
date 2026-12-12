@@ -220,6 +220,7 @@ AdminCommandsInit[] =
 		"webExecCommand",					true,
 
 		"addPetAnimal",						true,
+		"setCompanionSkill",				true,
 		"addSkillPoints",					true,
 		"addXPToSkill",						true,
 		"changeMode",						true,
@@ -2502,6 +2503,36 @@ NLMISC_CATEGORISED_COMMAND(pdr,listPDRFiles,"list files in the current directory
 		log.displayNL("%-40s %10d",files[i].c_str(),NLMISC::CFile::getFileSize(files[i]));
 	}
 
+	return true;
+}
+
+
+//-----------------------------------------------
+// setCompanionSkill (testing): set the level of a companion skill of a character's companion
+//-----------------------------------------------
+NLMISC_COMMAND(setCompanionSkill,"Set a skill level of the character's companion pet","<eid> <loot|heal> <level 0..250>")
+{
+	if (args.size () < 3) return false;
+	GET_CHARACTER
+
+	if( c == NULL || CompanionPetIndex >= c->getPlayerPets().size() )
+		return false;
+	CPetAnimal& pet = const_cast<CPetAnimal&>( c->getPlayerPets()[ CompanionPetIndex ] );
+	if( pet.TicketPetSheetId == CSheetId::Unknown )
+	{
+		log.displayNL( "%s has no companion", c->getId().toString().c_str() );
+		return true;
+	}
+	uint32 level;
+	NLMISC::fromString( args[2], level );
+	level = std::min( level, (uint32)CompanionSkillMaxLevel );
+	if( args[1] == "loot" )
+		pet.setLootSkill( (uint8)level, 0 );
+	else if( args[1] == "heal" )
+		pet.setHealSkill( (uint8)level, 0 );
+	else
+		return false;
+	log.displayNL( "companion loot %u heal %u", pet.getLootLevel(), pet.getHealLevel() );
 	return true;
 }
 

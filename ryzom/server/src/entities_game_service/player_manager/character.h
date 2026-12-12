@@ -274,8 +274,8 @@ struct CWelcomeMissionDesc
 typedef float TSatiety;
 const TSatiety SatietyNotInit = -9999.0f;
 
-/// max level of a companion pet skill
-const uint8 CompanionSkillMaxLevel = 50;
+/// max level of a companion pet skill (the player skill scale: a level L skill does what a level L player does)
+const uint8 CompanionSkillMaxLevel = 250;
 
 /// index of the pet slot of the companion (the last one, it has no inventory)
 const uint CompanionPetIndex = MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT;
@@ -1000,7 +1000,7 @@ public:
 	enum TCompanionSkill { CompanionLoot, CompanionHeal };
 
 	/// xp a companion skill needs to go from 'level' to the next level
-	static uint32 getCompanionXpForNextLevel( uint8 level ) { return 20 + 10 * (uint32)level; }
+	static uint32 getCompanionXpForNextLevel( uint8 level ) { return 5 + 6 * (uint32)level; }
 
 	/// give xp to a companion skill (no effect without a companion or at the max level); levels up and tells the character
 	void addCompanionSkillXp( TCompanionSkill skill, uint32 xp );
