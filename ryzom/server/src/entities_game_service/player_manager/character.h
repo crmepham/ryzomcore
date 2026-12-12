@@ -1020,6 +1020,8 @@ public:
 
 	/// companion loot skill: pick up (timed) the loot this character may take from dead creatures near the active companion, into the bag
 	void updateCompanionLoot();
+	/// end the companion corpse fetching, optionally send it back to its owner, optionally forbid a new fetch for retryDelay cycles
+	void stopCompanionFetch( bool follow, NLMISC::TGameCycle retryDelay );
 
 	/// a creature gave this character loot rights: remember it for the companion loot skill (only kept if the character has a companion)
 	void noteCompanionLootCorpse( const TDataSetRow& creatureRow );
@@ -1083,7 +1085,8 @@ public:
 	bool isAnimalInStable(uint petIndex, uint16 stableId) const;
 
 	// Player want send a command to his pet
-	void sendPetCommand( CPetCommandMsg::TCommand command, uint index, bool bypassDistanceCheck=false );
+	// gotoPos: the position to reach, for the GOTO_POINT command only (the companion fetching a corpse)
+	void sendPetCommand( CPetCommandMsg::TCommand command, uint index, bool bypassDistanceCheck=false, const COfflineEntityState * gotoPos=NULL );
 
 	// send pack animal command
 	void sendAnimalCommand( uint8 beastIndex, uint8 command );
@@ -3587,6 +3590,13 @@ private:
 	/// corpses (creature row, loot rights expiry cycle) that gave this character loot rights, for the companion loot skill (not saved, capped)
 	std::vector< std::pair< TDataSetRow, NLMISC::TGameCycle > >	_CompanionLootCorpses;
 	// companion heal skill: game cycle of the next heal check, and xp not yet given (hp healed modulo 10); not saved
+	// companion fetching a corpse (not saved): target corpse row, companion row it was sent with, start cycle, reached, no new fetch before the retry cycle
+	bool						_CompanionFetching;
+	bool						_CompanionFetchArrived;
+	TDataSetRow					_CompanionFetchCorpse;
+	TDataSetRow					_CompanionFetchPet;
+	NLMISC::TGameCycle			_CompanionFetchStartCycle;
+	NLMISC::TGameCycle			_CompanionFetchRetryCycle;
 	NLMISC::TGameCycle			_CompanionHealNextCycle;
 	uint32						_CompanionHealXpRemainder;
 

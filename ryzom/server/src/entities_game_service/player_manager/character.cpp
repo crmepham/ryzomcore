@@ -496,6 +496,10 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_PlayerPets.resize( MAX_INVENTORY_ANIMAL );
 	_CompanionHiddenByPvP = false;
 	_CompanionLootReadyCycle = 0;
+	_CompanionFetchRetryCycle = 0;
+	_CompanionFetchStartCycle = 0;
+	_CompanionFetching = false;
+	_CompanionFetchArrived = false;
 	_CompanionHealNextCycle = 0;
 	_CompanionHealXpRemainder = 0;
 	NearPetTpAllowed = false;
@@ -815,6 +819,12 @@ void CCharacter::clear()
 	_CompanionHealXpRemainder = 0;
 	_CompanionLootReadyCycle = 0;
 	_CompanionLootCorpses.clear();
+	_CompanionFetchRetryCycle = 0;
+	_CompanionFetchStartCycle = 0;
+	_CompanionFetching = false;
+	_CompanionFetchArrived = false;
+	_CompanionFetchCorpse = TDataSetRow();
+	_CompanionFetchPet = TDataSetRow();
 
 	for(uint32 i=0;i<EGSPD::CSPType::EndSPType;++i)
 		_SpType[i]=0.0;
@@ -6984,30 +6994,80 @@ static bool companionCorpseHasMp( CCreature * c )
 
 
 //-----------------------------------------------
+// CCharacter::stopCompanionFetch
+// Ends the fetching state, optionally sends the companion back to its owner (FOLLOW), and optionally forbids a new
+// fetch for retryDelay game cycles
+//-----------------------------------------------
+void CCharacter::stopCompanionFetch( bool follow, NLMISC::TGameCycle retryDelay )
+{
+	const bool wasFetching = _CompanionFetching;
+	_CompanionFetching = false;
+	_CompanionFetchArrived = false;
+	_CompanionFetchCorpse = TDataSetRow();
+	_CompanionFetchPet = TDataSetRow();
+	if( retryDelay > 0 )
+		_CompanionFetchRetryCycle = CTickEventHandler::getGameCycle() + retryDelay;
+
+	// back to its owner (once)
+	if( wasFetching && follow && CompanionPetIndex < _PlayerPets.size() && !_CompanionHiddenByPvP
+		&& _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::landscape && TheDataset.isAccessible( _PlayerPets[ CompanionPetIndex ].SpawnedPets ) )
+	{
+		sendPetCommand( CPetCommandMsg::FOLLOW, CompanionPetIndex, true );
+	}
+}
+
+
+//-----------------------------------------------
 // CCharacter::updateCompanionLoot
+// The companion runs (pet goto command) to a corpse of its owner's kills that is within the loot range of the OWNER,
+// takes the loot once it is within 2.5 m of it, then goes on to the next corpse or follows its owner again.
+// It gives up (follow again) after 10 s without reaching the corpse, or when the owner is more than 30 m away.
 //-----------------------------------------------
 void CCharacter::updateCompanionLoot()
 {
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
-	if( _CompanionLootCorpses.empty() || _CompanionLootReadyCycle > now )
+	if( !_CompanionFetching && ( _CompanionLootCorpses.empty() || _CompanionLootReadyCycle > now ) )
 		return;
 
 	uint petIndex;
 	CPetAnimal * companion = NULL;
 	CCreature * companionCreature = NULL;
-	if( CompanionPetIndex >= _PlayerPets.size() || _PlayerPets[ CompanionPetIndex ].PetStatus != CPetAnimal::landscape )
+	if( CompanionPetIndex >= _PlayerPets.size() || _PlayerPets[ CompanionPetIndex ].PetStatus != CPetAnimal::landscape
+		|| ! getActiveCompanion( petIndex, companion, &companionCreature )
+		|| ( _CompanionFetching && _CompanionFetchPet != _PlayerPets[ CompanionPetIndex ].SpawnedPets ) )
+	{
+		// the companion is gone (despawned, hidden by PvP, dead...): nothing to command, it is respawned following
+		stopCompanionFetch( false, 0 );
 		return;
+	}
 	if( isDead() || isExchanging() || isTeleporting() || ! getEnterFlag() )
+	{
+		stopCompanionFetch( true, 0 );
 		return;
-	if( ! getActiveCompanion( petIndex, companion, &companionCreature ) )
+	}
+
+	// the owner went too far from the companion
+	const sint32 cx = companionCreature->getState().X();
+	const sint32 cy = companionCreature->getState().Y();
+	if( _CompanionFetching )
+	{
+		const sint64 odx = (sint64)getState().X() - cx;
+		const sint64 ody = (sint64)getState().Y() - cy;
+		if( odx * odx + ody * ody > (sint64)30000 * 30000 )
+		{
+			stopCompanionFetch( true, 50 );
+			return;
+		}
+	}
+	else if( now < _CompanionFetchRetryCycle )
 		return;
 
 	const uint8 level = companion->getLootLevel();
 	const TGameCycle intervalCycles = std::max( TGameCycle( 1 ), TGameCycle( getCompanionLootInterval( level ) / CTickEventHandler::getGameTimeStep() ) );
 	const sint32 rangeMm = (sint32)( getCompanionLootRange( level ) * 1000.f );
 	const sint64 rangeSq = (sint64)rangeMm * (sint64)rangeMm;
-	const sint32 cx = companionCreature->getState().X();
-	const sint32 cy = companionCreature->getState().Y();
+	const sint32 ownerX = getState().X();
+	const sint32 ownerY = getState().Y();
 	const uint32 instance = companionCreature->getInstanceNumber();
 
 	// the corpses this character got loot rights on (own kills): drop the gone, expired and used up ones (no loot
@@ -7015,6 +7075,7 @@ void CCharacter::updateCompanionLoot()
 	struct CCorpse
 	{
 		CCreature *	Creature;
+		sint64		CompanionDistSq;	// squared distance to the companion (mm)
 		bool		Lootable;		// the loot table items can be taken
 		bool		Quarterable;	// the raw materials can be taken
 	};
@@ -7043,10 +7104,14 @@ void CCharacter::updateCompanionLoot()
 		if( !corpse.Lootable && !corpse.Quarterable )
 			continue;
 
-		const sint64 dx = (sint64)c->getState().X() - cx;
-		const sint64 dy = (sint64)c->getState().Y() - cy;
+		// the range is how far the companion goes fetching: measured from the owner
+		const sint64 dx = (sint64)c->getState().X() - ownerX;
+		const sint64 dy = (sint64)c->getState().Y() - ownerY;
 		if( dx * dx + dy * dy > rangeSq || c->getInstanceNumber() != instance )
 			continue;
+		const sint64 cdx = (sint64)c->getState().X() - cx;
+		const sint64 cdy = (sint64)c->getState().Y() - cy;
+		corpse.CompanionDistSq = cdx * cdx + cdy * cdy;
 
 		// own kills only: this character must be in the loot right list (an empty list is not ours)
 		const std::vector<TDataSetRow>& rights = c->getLootRight();
@@ -7056,7 +7121,72 @@ void CCharacter::updateCompanionLoot()
 		corpses.push_back( corpse );
 	}
 
-	// no loot to take: nothing is banked for later
+	// the corpse to go to: the current target if still eligible, else the nearest one to the companion
+	sint targetIdx = -1;
+	for( uint ci = 0; _CompanionFetching && ci < corpses.size(); ++ci )
+	{
+		if( corpses[ ci ].Creature->getEntityRowId() == _CompanionFetchCorpse )
+			targetIdx = (sint)ci;
+	}
+	if( targetIdx < 0 )
+	{
+		for( uint ci = 0; ci < corpses.size(); ++ci )
+		{
+			if( targetIdx < 0 || corpses[ ci ].CompanionDistSq < corpses[ (uint)targetIdx ].CompanionDistSq )
+				targetIdx = (sint)ci;
+		}
+		if( targetIdx < 0 )
+		{
+			// nothing to fetch (any more)
+			stopCompanionFetch( true, 0 );
+			return;
+		}
+
+		// go to the new target (once)
+		CCreature * target = corpses[ (uint)targetIdx ].Creature;
+		_CompanionFetching = true;
+		_CompanionFetchArrived = false;
+		_CompanionFetchCorpse = target->getEntityRowId();
+		_CompanionFetchPet = _PlayerPets[ CompanionPetIndex ].SpawnedPets;
+		_CompanionFetchStartCycle = now;
+		if( corpses[ (uint)targetIdx ].CompanionDistSq > (sint64)2500 * 2500 )
+		{
+			const COfflineEntityState targetState = target->getState();
+			sendPetCommand( CPetCommandMsg::GOTO_POINT, CompanionPetIndex, true, &targetState );
+		}
+	}
+
+	if( !_CompanionFetchArrived )
+	{
+		if( corpses[ (uint)targetIdx ].CompanionDistSq <= (sint64)2500 * 2500 )
+			_CompanionFetchArrived = true;
+		else
+		{
+			if( now - _CompanionFetchStartCycle > 100 )
+			{
+				// not reached in 10 s (blocked, unreachable): forget this corpse, go back to the owner
+				const TDataSetRow row = corpses[ (uint)targetIdx ].Creature->getEntityRowId();
+				for( uint i = 0; i < _CompanionLootCorpses.size(); ++i )
+				{
+					if( _CompanionLootCorpses[ i ].first == row )
+					{
+						_CompanionLootCorpses.erase( _CompanionLootCorpses.begin() + i );
+						break;
+					}
+				}
+				stopCompanionFetch( true, 0 );
+			}
+			return;
+		}
+	}
+
+	// only the corpse the companion stands at is looted, at the usual pace
+	if( _CompanionLootReadyCycle > now )
+		return;
+	const CCorpse targetCorpse = corpses[ (uint)targetIdx ];
+	corpses.clear();
+	corpses.push_back( targetCorpse );
+
 	bool pickedAny = false;
 	uint picks = 0;
 	bool bagFull = false;
@@ -7164,7 +7294,26 @@ void CCharacter::updateCompanionLoot()
 	}
 
 	if( ! pickedAny )
+	{
 		_CompanionLootReadyCycle = now;
+
+		// nothing could be taken: bag full (try again later), or nothing takeable left (forget the corpse)
+		if( !bagFull )
+		{
+			const TDataSetRow row = targetCorpse.Creature->getEntityRowId();
+			for( uint i = 0; i < _CompanionLootCorpses.size(); ++i )
+			{
+				if( _CompanionLootCorpses[ i ].first == row )
+				{
+					_CompanionLootCorpses.erase( _CompanionLootCorpses.begin() + i );
+					break;
+				}
+			}
+		}
+		stopCompanionFetch( true, bagFull ? 300 : 0 );
+	}
+	else if( bagFull )
+		stopCompanionFetch( true, 300 );
 }
 
 
@@ -7224,6 +7373,7 @@ void CCharacter::updateCompanionPvPState()
 				sendPetCommand( CPetCommandMsg::DESPAWN, CompanionPetIndex, true );
 			pet.SpawnedPets = TDataSetRow();
 			pet.PetStatus = CPetAnimal::waiting_spawn;
+			stopCompanionFetch( false, 0 );
 			if( !_CompanionHiddenByPvP )
 				sendDynamicSystemMessage( _Id, "EGS_COMPANION_LEAVES_PVP" );
 			_CompanionHiddenByPvP = true;
@@ -7492,7 +7642,7 @@ sint32 CCharacter::getPlayerPet( const TDataSetRow& petRowId ) const
 //-----------------------------------------------
 // CCharacter::sendPetCommand character want send a command to his pet
 //-----------------------------------------------
-void CCharacter::sendPetCommand( CPetCommandMsg::TCommand command, uint PetIndex, bool bypassDistanceCheck )
+void CCharacter::sendPetCommand( CPetCommandMsg::TCommand command, uint PetIndex, bool bypassDistanceCheck, const COfflineEntityState * gotoPos )
 {
 	if( PetIndex < _PlayerPets.size() )
 	{
@@ -7507,6 +7657,12 @@ void CCharacter::sendPetCommand( CPetCommandMsg::TCommand command, uint PetIndex
 				msg.Coordinate_X = _EntityState.X; // not used
 				msg.Coordinate_Y = _EntityState.Y; // by a
 				msg.Coordinate_H = _EntityState.Z; // FOLLOW command
+				if( gotoPos != NULL ) // GOTO_POINT command: the position to reach
+				{
+					msg.Coordinate_X = gotoPos->X;
+					msg.Coordinate_Y = gotoPos->Y;
+					msg.Coordinate_H = gotoPos->Z;
+				}
 
 				uint32 AIInstanceId = getInstanceNumber();
 				CCreature * c = CreatureManager.getCreature( TheDataset.getEntityId( _PlayerPets[ PetIndex ].SpawnedPets ) );
@@ -7550,6 +7706,7 @@ void CCharacter::sendPetCommand( CPetCommandMsg::TCommand command, uint PetIndex
 					_PlayerPets[ PetIndex ].IsFollowing = true;
 					break;
 				case CPetCommandMsg::DESPAWN: // don't change following state (e.g. while teleporting)
+				case CPetCommandMsg::GOTO_POINT: // companion fetching: still counts as following (heal...)
 					break;
 				default: // unset following state
 					_PlayerPets[ PetIndex ].IsFollowing = false;
