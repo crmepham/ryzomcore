@@ -220,8 +220,8 @@
 				<ctrl style="tab_button_new" id="tab1" posparent="tab0"		group="content:progress_upgrades"	hardtext="uitabPhraseUpgrades"	onclick_l="" params_l="" tooltip="uittPhraseUpgrades" tooltip_parent="win" />
 			</group>
 			<view type="bitmap" id="septab" posparent="action_select" posref="BR BL" sizeparent="parent" sizeref="w" w="0" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
-			<link expr="switch(max(@UI:PHRASE:BOOK_SP_TYPE,0), @%skill_points_0, @%skill_points_1, @%skill_points_2, @%skill_points_3)"
-				action="set" params="dblink=UI:TEMP:BOOK_SP|value=switch(max(@UI:PHRASE:BOOK_SP_TYPE,0), @%skill_points_0, @%skill_points_1, @%skill_points_2, @%skill_points_3)" />
+			<link expr="switch(max(@UI:PHRASE:BOOK_SP_TYPE,0), @%skill_points_0, @%skill_points_1, @%skill_points_2, @%skill_points_3, @%skill_points_4)"
+				action="set" params="dblink=UI:TEMP:BOOK_SP|value=switch(max(@UI:PHRASE:BOOK_SP_TYPE,0), @%skill_points_0, @%skill_points_1, @%skill_points_2, @%skill_points_3, @%skill_points_4)" />
 		</group>
 
 

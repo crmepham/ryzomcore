@@ -1683,6 +1683,7 @@ CGameItemPtr CCharacter::createItem(uint16 obtainedQuality, uint32 quantity, con
 	{
 		case ITEMFAMILY::CRAFTING_TOOL:
 		case ITEMFAMILY::HARVEST_TOOL:
+		case ITEMFAMILY::TAMING_TOOL:
 		case ITEMFAMILY::RAW_MATERIAL:
 		case ITEMFAMILY::TELEPORT:
 		case ITEMFAMILY::CRYSTALLIZED_SPELL:

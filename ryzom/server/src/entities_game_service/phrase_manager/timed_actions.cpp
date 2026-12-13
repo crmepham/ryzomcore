@@ -864,10 +864,10 @@ bool CTameTimedAction::check(CTimedActionPhrase *phrase, CCharacter *player, CCr
 	if (!form)
 		TAME_REFUSE("TAME_NOT_TAMEABLE");
 
-	// only the creatures of the fauna groups (the AI tells the EGS the group of each of them): no npc, no pet, no
-	// creature of an event. Named creatures and bosses are no ordinary fauna sheets ("ch..." and "cc...").
+	// only ordinary fauna sheets ("ch..." herbivores and "cc..." carnivores): no npc, no pet ("c_..."), no named
+	// creature or boss. (The AI group alias is not a test: the EGS does not know it for every fauna creature.)
 	const std::string sheetName = creature->getType().toString();
-	if (creature->getAIGroupAlias() == 0 || sheetName.size() < 3 || sheetName[0] != 'c' || (sheetName[1] != 'h' && sheetName[1] != 'c'))
+	if (sheetName.size() < 3 || sheetName[0] != 'c' || (sheetName[1] != 'h' && sheetName[1] != 'c'))
 		TAME_REFUSE("TAME_NOT_TAMEABLE");
 
 	const TAMING::TBeastClass cls = TAMING::beastClass(form->getRace());
