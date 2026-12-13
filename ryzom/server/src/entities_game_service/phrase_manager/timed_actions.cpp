@@ -528,6 +528,7 @@ CVariable<float> TameRangeToleranceMeters( "egs", "TameRangeToleranceMeters", "M
 CVariable<float> TameEcosystemLorePercent( "egs", "TameEcosystemLorePercent", "Percent added to the chance of a Tame action by Ecosystem Lore in the ecosystem of the beast", 15.0f, 0, true );
 CVariable<float> TameSuccessXPFactor( "egs", "TameSuccessXPFactor", "XP factor of a tamed beast (forage extraction uses 10): a large burst on the taming skill", 40.0f, 0, true );
 CVariable<float> TameFailureXPFactor( "egs", "TameFailureXPFactor", "XP factor of a failed Tame action", 4.0f, 0, true );
+CVariable<sint32> TameLevelMargin( "egs", "TameLevelMargin", "Levels a beast may be above the taming skill of the player (the first Beast Level brick tames level 10 at skill 0)", 10, 0, true );
 CVariable<uint32> TameDespawnDelayTicks( "egs", "TameDespawnDelayTicks", "Ticks between the spell effect of a tamed beast and its despawn", 15, 0, true );
 
 //-----------------------------------------------
@@ -762,7 +763,7 @@ bool CTameTimedAction::check(CTimedActionPhrase *phrase, CCharacter *player, CCr
 
 	// only the creatures of the fauna groups (the AI tells the EGS the group of each of them): no npc, no pet, no
 	// creature of an event. Named creatures and bosses are no ordinary fauna sheets ("ch..." and "cc...").
-	const std::string sheetName = creature->getSheetId().toString();
+	const std::string sheetName = creature->getType().toString();
 	if (creature->getAIGroupAlias() == 0 || sheetName.size() < 3 || sheetName[0] != 'c' || (sheetName[1] != 'h' && sheetName[1] != 'c'))
 		TAME_REFUSE("TAME_NOT_TAMEABLE");
 
@@ -776,9 +777,9 @@ bool CTameTimedAction::check(CTimedActionPhrase *phrase, CCharacter *player, CCr
 	if (creature->currentHp() < creature->maxHp() || !creature->getAggroList().empty())
 		TAME_REFUSE("TAME_BEAST_HURT");
 
-	// the level of the beast: at most the taming level of the player, and what the phrase tames
+	// the level of the beast: at most a little above the taming level of the player, and what the phrase tames
 	const sint32 beastLevel = (sint32)form->getXPLevel();
-	if (beastLevel > player->getSkillValue(tameTopSkill(cls)))
+	if (beastLevel > player->getSkillValue(tameTopSkill(cls)) + TameLevelMargin.get())
 		TAME_REFUSE("TAME_BEAST_TOO_STRONG");
 	if (beastLevel > (sint32)_MaxBeastLevel)
 		TAME_REFUSE("TAME_BEAST_ABOVE_ACTION");
