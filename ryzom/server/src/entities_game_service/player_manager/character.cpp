@@ -7708,9 +7708,9 @@ void CCharacter::updateCompanionCare()
 	bool isUseful = false;
 	source->takeCare( deltas, &isUseful );
 
-	// xp on the same scale as the loot xp (item quality): the source stat quality
+	// xp: a quarter of the source stat quality per useful care (a care comes every 2 to 3 s, far more often than a loot pick per corpse)
 	if( isUseful )
-		addCompanionSkillXp( CompanionCare, std::max( (uint32)1, (uint32)source->getStatQuality() ) );
+		addCompanionSkillXp( CompanionCare, std::max( (uint32)1, (uint32)source->getStatQuality() / 4 ) );
 }
 
 
