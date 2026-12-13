@@ -221,6 +221,14 @@ extern vector<CMainlandSummary>		Mainlands;
 CVariable<uint32>			SpawnedDeadMektoubDelay("egs","SpawnedDeadMektoubDelay", "nb tick before a dead mektoub despawn)", 2592000, 0, true );
 CVariable<bool>				ForceQuarteringRight("egs","ForceQuarteringRight", "Allow anyone to quarter a dead creature", false, 0, true );
 CVariable<bool>				AllowAnimalInventoryAccessFromAnyStable("egs", "AllowAnimalInventoryAccessFromAnyStable", "If true a player can access to his animal inventory (if the animal is inside a stable) from any stable over the world", true, 0, true );
+// companion pet skills (Classic+)
+CVariable<float>			CompanionHealCastSeconds("egs", "CompanionHealCastSeconds", "Fewest seconds between two heals of a companion on its owner (a player healer's cadence)", 3.0f, 0, true );
+CVariable<float>			CompanionLootPickSecondsMax("egs", "CompanionLootPickSecondsMax", "Seconds between two items a level 0 companion picks up from a corpse", 1.2f, 0, true );
+CVariable<float>			CompanionLootPickSecondsMin("egs", "CompanionLootPickSecondsMin", "Seconds between two items a max level (250) companion picks up from a corpse", 0.4f, 0, true );
+CVariable<float>			CompanionCareSecondsMax("egs", "CompanionCareSecondsMax", "Seconds between two cares of a level 0 companion on the forage source its owner extracts", 3.0f, 0, true );
+CVariable<float>			CompanionCareSecondsMin("egs", "CompanionCareSecondsMin", "Seconds between two cares of a max level (250) companion on the forage source its owner extracts", 2.0f, 0, true );
+CVariable<float>			CompanionCareDeltaMin("egs", "CompanionCareDeltaMin", "Preservation and stability of a care of a level 0 companion (the player care bricks give 3 to 9)", 3.0f, 0, true );
+CVariable<float>			CompanionCareDeltaMax("egs", "CompanionCareDeltaMax", "Preservation and stability of a care of a max level (250) companion (the player care bricks give 3 to 9)", 9.0f, 0, true );
 #ifdef RYZOM_FORGE
 CVariable<uint32>			FreeTrialSkillLimit("egs", "FreeTrialSkillLimit", "Level limit for characters belonging to free trial accounts", 125,0,true);
 #else
@@ -501,9 +509,17 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_CompanionFetchStartCycle = 0;
 	_CompanionFetching = false;
 	_CompanionFetchArrived = false;
+	_CompanionFetchGotoCycle = 0;
 	_CompanionHealNextCycle = 0;
 	_CompanionRespawnCycle = 0;
+	_CompanionFarSinceCycle = 0;
+	_CompanionLeashFollowCycle = 0;
 	_CompanionHealXpRemainder = 0;
+	_CompanionCareCheckCycle = 0;
+	_CompanionCareNextCycle = 0;
+	_CompanionCareGotoCycle = 0;
+	_CompanionCareStarted = false;
+	_CompanionCareMoved = false;
 	clearTameKeepPending();
 	NearPetTpAllowed = false;
 
@@ -820,6 +836,8 @@ void CCharacter::clear()
 	_CompanionHiddenByPvP = false;
 	_CompanionHealNextCycle = 0;
 	_CompanionRespawnCycle = 0;
+	_CompanionFarSinceCycle = 0;
+	_CompanionLeashFollowCycle = 0;
 	_CompanionHealXpRemainder = 0;
 	clearTameKeepPending();
 	_CompanionLootReadyCycle = 0;
@@ -830,6 +848,13 @@ void CCharacter::clear()
 	_CompanionFetchArrived = false;
 	_CompanionFetchCorpse = TDataSetRow();
 	_CompanionFetchPet = TDataSetRow();
+	_CompanionFetchGotoCycle = 0;
+	_CompanionCareSource = TDataSetRow();
+	_CompanionCareCheckCycle = 0;
+	_CompanionCareNextCycle = 0;
+	_CompanionCareGotoCycle = 0;
+	_CompanionCareStarted = false;
+	_CompanionCareMoved = false;
 
 	for(uint32 i=0;i<EGSPD::CSPType::EndSPType;++i)
 		_SpType[i]=0.0;
@@ -1419,10 +1444,7 @@ uint32 CCharacter::tickUpdate()
 			return (uint32)-1;
 	}
 
-	// companion loot skill (timed, cheap when there is no active companion)
-	updateCompanionLoot();
-	if( !checkCharacterStillValide("Character corrupted : after updateCompanionLoot() !!!") )
-		return (uint32)-1;
+	// (the companion loot and care skills are updated every 2 game cycles by updateCompanionFastActions, see barUpdate timer)
 
 	{
 		if ( _LastTickCompassUpdated + TickFrequencyCompassUpdate.get() <= CTickEventHandler::getGameCycle() )
@@ -6759,6 +6781,7 @@ void CCharacter::updatePetCoordinateAndDatabase()
 	// the PvP flag has timers, so poll it (the zone changes call this too, see setCurrentPVPZone/setCurrentOutpostZone)
 	updateCompanionPvPState();
 	updateCompanionRespawn();
+	updateCompanionLeash();
 	updateCompanionHeal();
 	// the Keep/Release window of a tamed beast that got no answer in time
 	TAMING::updateKeep(*this);
@@ -6911,10 +6934,7 @@ bool CCharacter::getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CC
 
 
 //-----------------------------------------------
-// CCharacter::updateCompanionHeal
-// Every 5 s, if the companion is active and close, heals the owner (only) when hp is under a threshold, by casting a spell.
-// Level L (0..250, the player scale): threshold 50% -> 80% of max hp, heal 20 + 4.08 L hp per spell (a level L player hp heal), about every 5 s.
-// The responsible entity is left empty: it is only used on a kill, and a heal never kills.
+// CCharacter::updateCompanionRespawn
 //-----------------------------------------------
 void CCharacter::updateCompanionRespawn()
 {
@@ -6939,6 +6959,8 @@ void CCharacter::updateCompanionRespawn()
 		|| ( pet.PetStatus != CPetAnimal::landscape && pet.PetStatus != CPetAnimal::waiting_spawn ) )
 	{
 		_CompanionRespawnCycle = 0;
+	_CompanionFarSinceCycle = 0;
+	_CompanionLeashFollowCycle = 0;
 		return;
 	}
 	if( !getEnterFlag() || teleportInProgress() || isDead() )
@@ -6961,12 +6983,75 @@ void CCharacter::updateCompanionRespawn()
 }
 
 
+//-----------------------------------------------
+// CCharacter::updateCompanionLeash
+// A companion that stays more than 20 m from its owner (stuck after a fight, left behind by an order the AIS lost) is
+// sent a FOLLOW order again every 5 s; when it is still far after 15 s (or more than 80 m away), it is despawned and
+// spawned again beside its owner (updateCompanionRespawn). Fetching a corpse and caring for a source are left alone.
+//-----------------------------------------------
+void CCharacter::updateCompanionLeash()
+{
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * creature = NULL;
+	if( _CompanionFetching || !_CompanionCareSource.isNull() || !getEnterFlag() || isDead() || currentHp() <= 0
+		|| isTeleporting() || teleportInProgress() || CompanionPetIndex >= _PlayerPets.size()
+		|| _PlayerPets[ CompanionPetIndex ].PetStatus != CPetAnimal::landscape
+		|| !getActiveCompanion( petIndex, companion, &creature ) || creature == NULL )
+	{
+		_CompanionFarSinceCycle = 0;
+		return;
+	}
+
+	const double dx = (double)getState().X() - (double)creature->getState().X();
+	const double dy = (double)getState().Y() - (double)creature->getState().Y();
+	const double distSq = dx * dx + dy * dy;
+	if( distSq <= 20000.0 * 20000.0 && creature->getInstanceNumber() == getInstanceNumber() )
+	{
+		_CompanionFarSinceCycle = 0;
+		return;
+	}
+
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( _CompanionFarSinceCycle == 0 )
+		_CompanionFarSinceCycle = now;
+
+	if( now - _CompanionFarSinceCycle < 150 && distSq <= 80000.0 * 80000.0 && creature->getInstanceNumber() == getInstanceNumber() )
+	{
+		if( now >= _CompanionLeashFollowCycle )
+		{
+			_CompanionLeashFollowCycle = now + 50;
+			sendPetCommand( CPetCommandMsg::FOLLOW, CompanionPetIndex, true );
+		}
+		return;
+	}
+
+	// still far: bring it back beside its owner
+	nlinfo( "COMPANION: companion of %s stayed %.0f m away, bringing it back", _Id.toString().c_str(), sqrt( distSq ) / 1000.0 );
+	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+	sendPetCommand( CPetCommandMsg::DESPAWN, CompanionPetIndex, true );
+	pet.SpawnedPets = TDataSetRow();
+	pet.PetStatus = CPetAnimal::waiting_spawn;
+	_CompanionRespawnCycle = now + 20;
+	_CompanionFarSinceCycle = 0;
+	updateAnimalDespawnDb( CompanionPetIndex );
+}
+
+
+//-----------------------------------------------
+// CCharacter::updateCompanionHeal
+// Checked at every pet update (every 0.8 to 1.6 s): if the companion is active and within 30 m, heals the owner (only)
+// by casting a spell, as soon as a heal would not be mostly wasted: missing hp >= min(heal amount / 2, max hp / 4).
+// Level L (0..250, the player scale): heal 20 + 4.08 L hp per spell (a level L player hp heal), never more than the
+// missing hp, at most one cast every CompanionHealCastSeconds (a player healer's cadence), never stacked on a cast in progress.
+// The responsible entity is left empty: it is only used on a kill, and a heal never kills.
+//-----------------------------------------------
 void CCharacter::updateCompanionHeal()
 {
+	// the minimum gap between two casts
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
 	if( now < _CompanionHealNextCycle )
 		return;
-	_CompanionHealNextCycle = now + 48; // about 5 s (10 game cycles = 1 s), a multiple of the 16-cycle pet update
 
 	uint petIndex;
 	CPetAnimal * companion = NULL;
@@ -6988,18 +7073,21 @@ void CCharacter::updateCompanionHeal()
 	if( dx * dx + dy * dy > 30000.0 * 30000.0 )
 		return;
 
-	const float ratio = (float)companion->getHealLevel() / (float)CompanionSkillMaxLevel;
-	const sint32 threshold = (sint32)( (float)maxHpValue * ( 0.5f + 0.3f * ratio ) );
-	if( currentHp() >= threshold )
-		return;
-
 	// a level L companion heals what a level L player's hp heal spell does (the bmdhtma bricks: about 4.16 hp per level,
-	// 1040 hp at 250), at most one spell about every 5 s; never more than the missing hp
+	// 1040 hp at 250); never more than the missing hp
 	sint32 healAmount = 20 + (sint32)( 4.08f * (float)companion->getHealLevel() );
 	if( healAmount < 1 )
 		healAmount = 1;
-	healAmount = std::min( healAmount, maxHpValue - currentHp() );
-	if( healAmount <= 0 )
+
+	// heal as soon as at least half of the heal (or a quarter of the max hp, for a low max hp) would be used
+	const sint32 missingHp = maxHpValue - currentHp();
+	const sint32 trigger = std::max( (sint32)1, std::min( healAmount / 2, maxHpValue / 4 ) );
+	if( missingHp < trigger )
+		return;
+	// the spell carries the full amount: the owner usually takes more damage during the cast, and the heal action
+	// itself never heals over the max hp when it lands. The xp counts what was missing at the start.
+	const sint32 usedHeal = std::min( healAmount, missingHp );
+	if( usedHeal <= 0 )
 		return;
 
 	// the companion casts a real curative spell on its owner (cast, projectile and impact seen by the client, normal
@@ -7009,10 +7097,11 @@ void CCharacter::updateCompanionHeal()
 	if( phraseManager.hasActionInProgress( creature->getEntityRowId() ) )
 		return;
 	if( !phraseManager.executeAiHealAction( creature->getEntityRowId(), _EntityRowId, CSheetId( "companion_heal.aiaction" ), healAmount ) )
-		changeCurrentHp( healAmount );
+		changeCurrentHp( std::min( healAmount, maxHp() - currentHp() ) );
+	_CompanionHealNextCycle = now + std::max( (NLMISC::TGameCycle)1, (NLMISC::TGameCycle)( std::max( 0.f, CompanionHealCastSeconds.get() ) / CTickEventHandler::getGameTimeStep() ) );
 
 	// xp: 1 per 10 hp healed (the clamped amount, given when the spell is started), the remainder is kept for the next heals
-	_CompanionHealXpRemainder += (uint32)healAmount;
+	_CompanionHealXpRemainder += (uint32)usedHeal;
 	const uint32 xp = _CompanionHealXpRemainder / 10;
 	_CompanionHealXpRemainder %= 10;
 	if( xp > 0 )
@@ -7032,8 +7121,14 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 	if( pet.TicketPetSheetId == CSheetId::Unknown )
 		return;
 
-	uint8 level = ( skill == CompanionLoot ) ? pet.getLootLevel() : pet.getHealLevel();
-	uint32 total = ( skill == CompanionLoot ) ? pet.getLootXp() : pet.getHealXp();
+	uint8 level;
+	uint32 total;
+	switch( skill )
+	{
+	case CompanionLoot:	level = pet.getLootLevel(); total = pet.getLootXp(); break;
+	case CompanionHeal:	level = pet.getHealLevel(); total = pet.getHealXp(); break;
+	default:			level = pet.getCareLevel(); total = pet.getCareXp(); break;
+	}
 	if( level >= CompanionSkillMaxLevel )
 		return;
 
@@ -7047,16 +7142,19 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 	if( level >= CompanionSkillMaxLevel )
 		total = 0;
 
-	if( skill == CompanionLoot )
-		pet.setLootSkill( level, total );
-	else
-		pet.setHealSkill( level, total );
+	const char * levelMsg;
+	switch( skill )
+	{
+	case CompanionLoot:	pet.setLootSkill( level, total ); levelMsg = "EGS_COMPANION_LOOT_LEVEL"; break;
+	case CompanionHeal:	pet.setHealSkill( level, total ); levelMsg = "EGS_COMPANION_HEAL_LEVEL"; break;
+	default:			pet.setCareSkill( level, total ); levelMsg = "EGS_COMPANION_CARE_LEVEL"; break;
+	}
 
 	if( level != startLevel )
 	{
 		SM_STATIC_PARAMS_1( params, STRING_MANAGER::integer );
 		params[0].Int = level;
-		sendDynamicSystemMessage( _Id, ( skill == CompanionLoot ) ? "EGS_COMPANION_LOOT_LEVEL" : "EGS_COMPANION_HEAL_LEVEL", params );
+		sendDynamicSystemMessage( _Id, levelMsg, params );
 	}
 }
 
@@ -7118,6 +7216,7 @@ void CCharacter::stopCompanionFetch( bool follow, NLMISC::TGameCycle retryDelay 
 	_CompanionFetchArrived = false;
 	_CompanionFetchCorpse = TDataSetRow();
 	_CompanionFetchPet = TDataSetRow();
+	_CompanionFetchGotoCycle = 0;
 	if( retryDelay > 0 )
 		_CompanionFetchRetryCycle = CTickEventHandler::getGameCycle() + retryDelay;
 
@@ -7139,10 +7238,17 @@ void CCharacter::stopCompanionFetch( bool follow, NLMISC::TGameCycle retryDelay 
 // the companion takes from a corpse when this close to it (mm); the AIS goto order ends about 3 m from the point
 static const sint32 CompanionFetchArriveMm = 4000;
 
+float CCharacter::getCompanionLootInterval( uint8 level )
+{
+	const float ratio = (float)std::min( level, CompanionSkillMaxLevel ) / (float)CompanionSkillMaxLevel;
+	return std::max( 0.f, CompanionLootPickSecondsMax.get() + ( CompanionLootPickSecondsMin.get() - CompanionLootPickSecondsMax.get() ) * ratio );
+}
+
 void CCharacter::updateCompanionLoot()
 {
+	// a new corpse starts a fetch at once (the pick pace only applies once the companion stands at a corpse)
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
-	if( !_CompanionFetching && ( _CompanionLootCorpses.empty() || _CompanionLootReadyCycle > now ) )
+	if( !_CompanionFetching && _CompanionLootCorpses.empty() )
 		return;
 
 	uint petIndex;
@@ -7265,7 +7371,7 @@ void CCharacter::updateCompanionLoot()
 		_CompanionFetchCorpse = target->getEntityRowId();
 		_CompanionFetchPet = _PlayerPets[ CompanionPetIndex ].SpawnedPets;
 		_CompanionFetchStartCycle = now;
-		_CompanionFetchRetryCycle = now + 15; // while fetching: when the goto order is sent again
+		_CompanionFetchGotoCycle = now + 15; // while fetching: when the goto order is sent again
 		if( corpses[ (uint)targetIdx ].CompanionDistSq > (sint64)CompanionFetchArriveMm * CompanionFetchArriveMm )
 		{
 			const COfflineEntityState targetState = target->getState();
@@ -7276,13 +7382,17 @@ void CCharacter::updateCompanionLoot()
 	if( !_CompanionFetchArrived )
 	{
 		if( corpses[ (uint)targetIdx ].CompanionDistSq <= (sint64)CompanionFetchArriveMm * CompanionFetchArriveMm )
+		{
+			// the first pick at a corpse happens at once
 			_CompanionFetchArrived = true;
+			_CompanionLootReadyCycle = now;
+		}
 		else
 		{
 			// the AIS goto order ends early (it stands when a tick barely moves it): send it again regularly
-			if( now >= _CompanionFetchRetryCycle )
+			if( now >= _CompanionFetchGotoCycle )
 			{
-				_CompanionFetchRetryCycle = now + 15;
+				_CompanionFetchGotoCycle = now + 15;
 				const COfflineEntityState targetState = corpses[ (uint)targetIdx ].Creature->getState();
 				sendPetCommand( CPetCommandMsg::GOTO_POINT, CompanionPetIndex, true, &targetState );
 			}
@@ -7439,6 +7549,168 @@ void CCharacter::updateCompanionLoot()
 	}
 	else if( bagFull )
 		stopCompanionFetch( true, 300 );
+}
+
+
+//-----------------------------------------------
+// CCharacter::updateCompanionFastActions
+// The companion actions that must react quickly: the character tick update only runs every 8 or 16 game cycles,
+// too slow for the loot pace (down to 0.4 s per item) and a prompt start of a fetch, so these run every 2 game cycles
+// (from the bar update timer). Both are cheap when there is nothing to do.
+//-----------------------------------------------
+void CCharacter::updateCompanionFastActions()
+{
+	if( !getEnterFlag() )
+		return;
+	updateCompanionLoot();
+	updateCompanionCare();
+}
+
+
+//-----------------------------------------------
+// CCharacter::stopCompanionCare
+//-----------------------------------------------
+void CCharacter::stopCompanionCare( bool follow )
+{
+	const bool wasSentAway = !_CompanionCareSource.isNull() && ( _CompanionCareMoved || _CompanionCareStarted );
+	_CompanionCareSource = TDataSetRow();
+	_CompanionCareNextCycle = 0;
+	_CompanionCareGotoCycle = 0;
+	_CompanionCareStarted = false;
+	_CompanionCareMoved = false;
+
+	// back to its owner (once), not while it fetches a corpse (the fetch sends it back itself)
+	if( wasSentAway && follow && !_CompanionFetching && CompanionPetIndex < _PlayerPets.size() && !_CompanionHiddenByPvP
+		&& _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::landscape && TheDataset.isAccessible( _PlayerPets[ CompanionPetIndex ].SpawnedPets ) )
+	{
+		sendPetCommand( CPetCommandMsg::FOLLOW, CompanionPetIndex, true );
+	}
+}
+
+
+//-----------------------------------------------
+// CCharacter::updateCompanionCare
+// While the owner extracts a forage source (an extraction session in progress on a living source, the owner one of its
+// foragers), the active companion goes next to the source (pet goto command, sent again now and then while it is far)
+// and, once within 6 m of it, cares for it like a player care action of its level: every CompanionCareSecondsMax (level 0)
+// to CompanionCareSecondsMin (level 250) seconds it lowers D and E by CompanionCareDeltaMin to CompanionCareDeltaMax
+// (the player care bricks bhfemc/bhfemd give 3 to 9). A useful care (not from the begin zone) gives the source stat
+// quality as care xp. Fetching a corpse has priority (no order is sent while fetching). When the session ends, the
+// companion follows its owner again.
+//-----------------------------------------------
+// the companion cares for a source when this close to it (mm)
+static const sint32 CompanionCareRangeMm = 6000;
+
+void CCharacter::updateCompanionCare()
+{
+	// cheap: no forage session and no care session
+	if( _ForageProgress == NULL && _CompanionCareSource.isNull() )
+		return;
+
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( now < _CompanionCareCheckCycle )
+		return;
+	_CompanionCareCheckCycle = now + 5; // checked every 0.5 s
+
+	// the source the owner is extracting now (alive, in an extraction session, the owner one of its foragers)
+	CHarvestSource * source = NULL;
+	if( _ForageProgress != NULL && !_ForageProgress->resultCanBeTaken() && TheDataset.isAccessible( _ForageProgress->sourceRowId() )
+		&& !isDead() && currentHp() > 0 && !isExchanging() && !isTeleporting() && !teleportInProgress() )
+	{
+		source = CHarvestSourceManager::getInstance()->getEntity( _ForageProgress->sourceRowId() );
+		if( source != NULL )
+		{
+			const CHarvestSource::CForagers& foragers = source->foragers();
+			if( !source->isExtractionInProgress() || std::find( foragers.begin(), foragers.end(), _EntityRowId ) == foragers.end() )
+				source = NULL;
+		}
+	}
+
+	// the extraction ended, the owner went to another source, or the owner cannot be helped now: end the session
+	if( source == NULL || source->rowId() != _CompanionCareSource )
+	{
+		stopCompanionCare( true );
+		if( source == NULL )
+			return;
+
+		// a new session
+		_CompanionCareSource = source->rowId();
+		_CompanionCareNextCycle = 0;
+		_CompanionCareGotoCycle = 0;
+		_CompanionCareStarted = false;
+		_CompanionCareMoved = false;
+	}
+
+	// the active companion, not busy fetching a corpse (it comes back to the source after the fetch)
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * companionCreature = NULL;
+	if( CompanionPetIndex >= _PlayerPets.size() || _PlayerPets[ CompanionPetIndex ].PetStatus != CPetAnimal::landscape
+		|| !getActiveCompanion( petIndex, companion, &companionCreature ) || companion == NULL || companionCreature == NULL )
+	{
+		// gone (despawned, hidden by PvP...): it is respawned following, send it again when it is back
+		_CompanionCareGotoCycle = 0;
+		_CompanionCareMoved = false;
+		return;
+	}
+	if( _CompanionFetching )
+	{
+		// the fetch sends it back to its owner when done: send it to the source again then
+		_CompanionCareGotoCycle = 0;
+		_CompanionCareMoved = false;
+		return;
+	}
+	if( companionCreature->getInstanceNumber() != getInstanceNumber() )
+		return;
+
+	// go next to the source
+	const sint32 sourceX = (sint32)( source->pos().x * 1000.f );
+	const sint32 sourceY = (sint32)( source->pos().y * 1000.f );
+	const sint64 dx = (sint64)companionCreature->getState().X() - sourceX;
+	const sint64 dy = (sint64)companionCreature->getState().Y() - sourceY;
+	if( dx * dx + dy * dy > (sint64)CompanionCareRangeMm * CompanionCareRangeMm )
+	{
+		// sent once, then again now and then while still far (the AIS goto order ends early)
+		if( now >= _CompanionCareGotoCycle )
+		{
+			_CompanionCareGotoCycle = now + 15;
+			_CompanionCareMoved = true;
+			COfflineEntityState sourceState;
+			sourceState.X = sourceX;
+			sourceState.Y = sourceY;
+			sourceState.Z = getState().Z();
+			sendPetCommand( CPetCommandMsg::GOTO_POINT, CompanionPetIndex, true, &sourceState );
+		}
+		return;
+	}
+
+	// at the source: care at the pace of its level (the first care at once)
+	if( now < _CompanionCareNextCycle )
+		return;
+	const uint8 level = companion->getCareLevel();
+	const float ratio = (float)std::min( level, CompanionSkillMaxLevel ) / (float)CompanionSkillMaxLevel;
+	const float seconds = std::max( 0.f, CompanionCareSecondsMax.get() + ( CompanionCareSecondsMin.get() - CompanionCareSecondsMax.get() ) * ratio );
+	_CompanionCareNextCycle = now + std::max( (NLMISC::TGameCycle)1, (NLMISC::TGameCycle)( seconds / CTickEventHandler::getGameTimeStep() ) );
+
+	if( !_CompanionCareStarted )
+	{
+		_CompanionCareStarted = true;
+		sendDynamicSystemMessage( _Id, "EGS_COMPANION_CARE_START" );
+	}
+
+	// a level L companion cares like a player care brick of level L (preservation and stability)
+	const float delta = std::max( 0.f, CompanionCareDeltaMin.get() + ( CompanionCareDeltaMax.get() - CompanionCareDeltaMin.get() ) * ratio );
+	float deltas[ CHarvestSource::NbCareDeltas ];
+	for( uint i = 0; i < CHarvestSource::NbCareDeltas; ++i )
+		deltas[ i ] = 0.f;
+	deltas[ CHarvestSource::DeltaD ] = delta;
+	deltas[ CHarvestSource::DeltaE ] = delta;
+	bool isUseful = false;
+	source->takeCare( deltas, &isUseful );
+
+	// xp on the same scale as the loot xp (item quality): the source stat quality
+	if( isUseful )
+		addCompanionSkillXp( CompanionCare, std::max( (uint32)1, (uint32)source->getStatQuality() ) );
 }
 
 
@@ -21770,6 +22042,8 @@ void CPetAnimal::clear()
 	LootXp = 0;
 	HealLevel = 0;
 	HealXp = 0;
+	CareLevel = 0;
+	CareXp = 0;
 }
 
 //-----------------------------------------------------------------------------

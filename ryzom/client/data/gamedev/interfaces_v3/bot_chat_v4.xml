@@ -468,6 +468,8 @@
 		action="set" params="dblink=UI:TEMP:SP|value=switch(@SERVER:BOTCHAT:ROLEMASTER_TYPE, @%skill_points_0, @%skill_points_1, @%skill_points_2, @%skill_points_3, @%skill_points_4)" />
 	<link expr="switch(@SERVER:BOTCHAT:ROLEMASTER_TYPE, 'uiSkillPoints0', 'uiSkillPoints1', 'uiSkillPoints2', 'uiSkillPoints3', 'uiSkillPoints4')"
 		target="sp:sp_text:hardtext" />
+	<!-- Classic+: the harvest guild trainers also teach taming, paid with the taming skill points: show both -->
+	<link expr="eq(@SERVER:BOTCHAT:ROLEMASTER_TYPE, 3)" target="sp_taming:active" />
 </template>
 
 <!-- Enable/disable resale -->
@@ -1147,6 +1149,7 @@
 			<instance template="argent" id="money" posref="BL TL" x="0" y="-4" w="150" h="16" posparent="sell_back" value="%money" />
 			<!-- CURRENT SKILL POINTS -->
 			<instance template="skill_points_widget2" id="sp" posref="BL TL" y="-4" posparent="money" value="UI:TEMP:SP" />
+			<instance template="skill_points_widget2" id="sp_taming" posref="MR ML" x="16" y="0" posparent="sp" value="%skill_points_4" hardtext="uiSkillPoints4" />
 			<instance template="skill_points_copy" id="pipo" />
 
 			<!-- REFRESH -->
@@ -1265,6 +1268,7 @@
 			<instance template="faction_points_widget" id="fp" posref="BL TL" x="0" y="-8" posparent="money" />
 			<!-- CURRENT SKILL POINTS -->
 			<instance template="skill_points_widget2" id="sp" posref="BL TL" y="-4" posparent="money" value="UI:TEMP:SP" />
+			<instance template="skill_points_widget2" id="sp_taming" posref="MR ML" x="16" y="0" posparent="sp" value="%skill_points_4" hardtext="uiSkillPoints4" />
 			<instance template="skill_points_copy" id="pipo" />
 			<!-- CURRENT PLAYER MONEY AND GUILD XP -->
 			<group id="money_guild_xp" posref="BL TL" posparent="buy_back" x="0" y="-8" w="250" h="16">

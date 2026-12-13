@@ -2511,7 +2511,7 @@ NLMISC_CATEGORISED_COMMAND(pdr,listPDRFiles,"list files in the current directory
 //-----------------------------------------------
 // setCompanionSkill (testing): set the level of a companion skill of a character's companion
 //-----------------------------------------------
-NLMISC_COMMAND(setCompanionSkill,"Set a skill level of the character's companion pet","<eid> <loot|heal> <level 0..250>")
+NLMISC_COMMAND(setCompanionSkill,"Set a skill level of the character's companion pet","<eid> <loot|heal|care> <level 0..250>")
 {
 	if (args.size () < 3) return false;
 	GET_CHARACTER
@@ -2531,9 +2531,11 @@ NLMISC_COMMAND(setCompanionSkill,"Set a skill level of the character's companion
 		pet.setLootSkill( (uint8)level, 0 );
 	else if( args[1] == "heal" )
 		pet.setHealSkill( (uint8)level, 0 );
+	else if( args[1] == "care" )
+		pet.setCareSkill( (uint8)level, 0 );
 	else
 		return false;
-	log.displayNL( "companion loot %u heal %u", pet.getLootLevel(), pet.getHealLevel() );
+	log.displayNL( "companion loot %u heal %u care %u", pet.getLootLevel(), pet.getHealLevel(), pet.getCareLevel() );
 	return true;
 }
 

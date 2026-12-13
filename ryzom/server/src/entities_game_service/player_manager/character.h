@@ -329,6 +329,8 @@ struct CPetAnimal
 	uint32				LootXp;
 	uint8				HealLevel;
 	uint32				HealXp;
+	uint8				CareLevel;
+	uint32				CareXp;
 
 	// ctor
 	CPetAnimal();
@@ -349,6 +351,9 @@ struct CPetAnimal
 	uint32 getHealXp() const { return HealXp; }
 	void   setLootSkill(uint8 level, uint32 xp) { LootLevel = std::min(level, CompanionSkillMaxLevel); LootXp = xp; }
 	void   setHealSkill(uint8 level, uint32 xp) { HealLevel = std::min(level, CompanionSkillMaxLevel); HealXp = xp; }
+	uint8  getCareLevel() const { return CareLevel; }
+	uint32 getCareXp() const { return CareXp; }
+	void   setCareSkill(uint8 level, uint32 xp) { CareLevel = std::min(level, CompanionSkillMaxLevel); CareXp = xp; }
 
 #ifdef RYZOM_FORGE_PET_NAME
 	void setCustomName(const std::string &customName) { CustomName = customName; }
@@ -1000,10 +1005,10 @@ public:
 	bool getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CCreature ** creature = NULL );
 
 	/// companion pet skills
-	enum TCompanionSkill { CompanionLoot, CompanionHeal };
+	enum TCompanionSkill { CompanionLoot, CompanionHeal, CompanionCare };
 
 	/// xp a companion skill needs to go from 'level' to the next level
-	static uint32 getCompanionXpForNextLevel( uint8 level ) { return 5 + 6 * (uint32)level; }
+	static uint32 getCompanionXpForNextLevel( uint8 level ) { return 20 + 12 * (uint32)level; }
 
 	/// give xp to a companion skill (no effect without a companion or at the max level); levels up and tells the character
 	void addCompanionSkillXp( TCompanionSkill skill, uint32 xp );
@@ -1017,9 +1022,10 @@ public:
 	/// true if the companion is currently away because the character is in PvP
 	bool isCompanionHiddenByPvP() const { return _CompanionHiddenByPvP; }
 
-	/// companion loot skill: range (meters) and pickup interval (seconds) at a given skill level (linear, 15 m / 3 s at level 0 to 20 m / 1 s at the max level)
+	/// companion loot skill: range (meters, linear, 15 m at level 0 to 20 m at the max level) and pickup interval (seconds, linear,
+	/// CompanionLootPickSecondsMax at level 0 to CompanionLootPickSecondsMin at the max level) at a given skill level
 	static float getCompanionLootRange( uint8 level ) { return 15.f + 5.f * (float)std::min( level, CompanionSkillMaxLevel ) / (float)CompanionSkillMaxLevel; }
-	static float getCompanionLootInterval( uint8 level ) { return 3.f - 2.f * (float)std::min( level, CompanionSkillMaxLevel ) / (float)CompanionSkillMaxLevel; }
+	static float getCompanionLootInterval( uint8 level );
 
 	/// companion loot skill: pick up (timed) the loot this character may take from dead creatures near the active companion, into the bag
 	void updateCompanionLoot();
@@ -1028,10 +1034,21 @@ public:
 
 	/// a creature gave this character loot rights: remember it for the companion loot skill (only kept if the character has a companion)
 	void noteCompanionLootCorpse( const TDataSetRow& creatureRow );
-	/// companion heal skill: every 5 s heals the owner (only) when below a threshold (called from updatePetCoordinateAndDatabase)
+	/// companion heal skill: heals the owner (only) when a heal would not be mostly wasted, at most one cast every
+	/// CompanionHealCastSeconds (called from updatePetCoordinateAndDatabase)
 	void updateCompanionHeal();
+	/// companion care skill: while the owner extracts a forage source, the companion goes next to it and lowers its D and E
+	/// meters like a player care action (rate-limited internally, cheap when the owner is not foraging)
+	void updateCompanionCare();
+	/// end the companion care session, sending the companion back to its owner (once) if the care moved it and follow is true
+	void stopCompanionCare( bool follow );
+	/// the companion actions that must react quickly (loot fetching, source care): called every 2 game cycles from the bar update timer
+	void updateCompanionFastActions();
 	/// the companion should be out but is not (spawn request or answer lost): ask the AIS again, every 10 s
 	void updateCompanionRespawn();
+
+	/// the companion stays near its owner: a FOLLOW order again when it is far, back beside the owner when still far after a while
+	void updateCompanionLeash();
 
 	/// the Keep/Release choice after a successful Tame action (see TAMING::askKeep): the tamed beast sheet, its race and the
 	/// game cycle the answer is due by. Transient (not saved), one per character
@@ -3603,17 +3620,29 @@ private:
 
 	/// corpses (creature row, loot rights expiry cycle) that gave this character loot rights, for the companion loot skill (not saved, capped)
 	std::vector< std::pair< TDataSetRow, NLMISC::TGameCycle > >	_CompanionLootCorpses;
-	// companion heal skill: game cycle of the next heal check, and xp not yet given (hp healed modulo 10); not saved
 	// companion fetching a corpse (not saved): target corpse row, companion row it was sent with, start cycle, reached, no new fetch before the retry cycle
 	bool						_CompanionFetching;
 	bool						_CompanionFetchArrived;
 	TDataSetRow					_CompanionFetchCorpse;
 	TDataSetRow					_CompanionFetchPet;
 	NLMISC::TGameCycle			_CompanionFetchStartCycle;
-	NLMISC::TGameCycle			_CompanionFetchRetryCycle;
+	NLMISC::TGameCycle			_CompanionFetchRetryCycle;	// no new fetch before this cycle (bag full, owner too far)
+	NLMISC::TGameCycle			_CompanionFetchGotoCycle;	// while fetching: when the goto order is sent again
+	// companion heal skill (not saved): game cycle from which the next heal may be cast (minimum gap between casts), and xp
+	// not yet given (hp healed modulo 10)
 	NLMISC::TGameCycle			_CompanionHealNextCycle;
-	NLMISC::TGameCycle			_CompanionRespawnCycle;	// next time a lost companion spawn is sent again
 	uint32						_CompanionHealXpRemainder;
+	NLMISC::TGameCycle			_CompanionRespawnCycle;	// next time a lost companion spawn is sent again
+	NLMISC::TGameCycle			_CompanionFarSinceCycle;	// since when the companion is far from its owner (0: it is not)
+	NLMISC::TGameCycle			_CompanionLeashFollowCycle;	// next time a FOLLOW order may be sent to a far companion
+	// companion care skill (not saved): the source of the current care session (null: none), next check, next care, next goto
+	// resend (0: send now), the care start message was sent this session, the care sent the companion away from its owner
+	TDataSetRow					_CompanionCareSource;
+	NLMISC::TGameCycle			_CompanionCareCheckCycle;
+	NLMISC::TGameCycle			_CompanionCareNextCycle;
+	NLMISC::TGameCycle			_CompanionCareGotoCycle;
+	bool						_CompanionCareStarted;
+	bool						_CompanionCareMoved;
 	// the beast of a successful Tame action waiting for the Keep/Release answer (not saved, see hasTameKeepPending)
 	NLMISC::CSheetId			_TameKeepBeast;
 	EGSPD::CPeople::TPeople		_TameKeepRace;

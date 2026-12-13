@@ -44,7 +44,7 @@ class CMagicActionBasicHeal : public IMagicAction
 {
 public:
 	CMagicActionBasicHeal()
-		:_HealHp(0),_HealSap(0),_HealSta(0){}
+		:_HealHp(0),_HealSap(0),_HealSta(0),_NoRevive(false){}
 
 	/// build from AI Action
 	bool initFromAiAction( const CStaticAiAction *aiAction, CMagicPhrase *phrase )
@@ -86,11 +86,16 @@ public:
 		if ( _HealHp == 0 || hp <= 0 )
 			return false;
 		_HealHp = hp;
+		// a companion heal never brings its owner back from a coma (the owner may die during the cast)
+		_NoRevive = true;
 		phrase->setMagicFxType( MAGICFX::healtoMagicFx( _HealHp,_HealSap,_HealSta,false ), 3);
 		return true;
 	}
 
 protected:
+	/// set by overrideHealHp (companion heal): never heal a dead or comatose target
+	bool		_NoRevive;
+
 	struct CTargetInfos
 	{
 		TDataSetRow	RowId;
@@ -265,6 +270,10 @@ protected:
 			aiReport.Originator = phrase->getActor();
 			aiReport.Target = _ApplyTargets[i].RowId;
 			aiReport.Type = ACTNATURE::CURATIVE_MAGIC;
+
+			// companion heal landing on an owner who died during the cast: no heal
+			if ( _NoRevive && ( target->isDead() || target->currentHp() <= 0 ) )
+				continue;
 
 			if ( _HealHp != 0)
 			{
