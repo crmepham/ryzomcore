@@ -179,9 +179,35 @@ bool CTimedActionPhrase::build( const TDataSetRow & actorRowId, const std::vecto
 				}
 				break;
 
+			case TBrickParam::TA_TAME:
+				{
+					_TimedAction = new CTameTimedAction();
+					_ActionType = CLIENT_ACTION_TYPE::Tame;
+				}
+				break;
+
+			case TBrickParam::TAME_LEVEL:
+			case TBrickParam::TAME_MOD:
+			case TBrickParam::FOCUS:
+			case TBrickParam::FG_ECT_SPC:
+				{
+					// the options and the credit of a Tame phrase, after its root brick
+					CTameTimedAction *tame = dynamic_cast<CTameTimedAction *>(_TimedAction);
+					if (tame)
+						tame->addBrickParam(param);
+				}
+				break;
+
 			default:;
 			};
 		}
+	}
+
+	CTameTimedAction *tame = dynamic_cast<CTameTimedAction *>(_TimedAction);
+	if (tame)
+	{
+		tame->endBuild(PlayerManager.getChar(_ActorRowId));
+		_ExecutionDuration = (TGameCycle)ceil(tame->castSeconds() / CTickEventHandler::getGameTimeStep());
 	}
 
 	return true;
@@ -219,7 +245,12 @@ bool CTimedActionPhrase::validate()
 //-----------------------------------------------
 bool  CTimedActionPhrase::update()
 {
-	// nothing to do
+	if (_TimedAction != NULL && state() != CSPhrase::New)
+	{
+		CEntityBase *entity = CEntityBaseManager::getEntityBasePtr(_ActorRowId);
+		if (entity)
+			return _TimedAction->updateAction(this, entity);
+	}
 	return true;
 }// CTimedActionPhrase update
 

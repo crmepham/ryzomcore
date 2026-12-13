@@ -51,6 +51,9 @@
 #include "../init_main_loop.h"
 #include "guild_manager.h"
 #include "../sheet_manager.h"
+#include "../client_sheets/sbrick_sheet.h"
+#include "../client_sheets/sphrase_sheet.h"
+#include "game_share/brick_families.h"
 #include "../user_entity.h"
 #include "nel/gui/view_bitmap.h"
 #include "nel/misc/common.h"
@@ -1399,11 +1402,30 @@ void CBotChatPageTrade::cancelTrade()
 }
 
 // ***************************************************************************
+// the skill points type that pays a phrase: the one of the rolemaster, but the taming phrases (the harvest guild trainers
+// teach them too) are paid with the taming skill points
+static uint getSkillPointTypeForRolemaster(const CDBCtrlSheet *currItem)
+{
+	uint	rmt= NLGUI::CDBManager::getInstance()->getDbProp("SERVER:BOTCHAT:ROLEMASTER_TYPE")->getValue32();
+	if(currItem && currItem->isSPhrase())
+	{
+		const CSPhraseSheet	*phrase= currItem->asSPhraseSheet();
+		if(phrase && !phrase->Bricks.empty())
+		{
+			const CSBrickSheet	*brick= dynamic_cast<const CSBrickSheet*>(SheetMngr.get(phrase->Bricks[0]));
+			if(brick && brick->BrickFamily>=BRICK_FAMILIES::BeginTaming && brick->BrickFamily<=BRICK_FAMILIES::EndTaming)
+				rmt= 4;
+		}
+	}
+	return rmt;
+}
+
+// ***************************************************************************
 sint32 CBotChatPageTrade::getSkillPointUsedForCurrentRoleMaster() const
 {
 	// get the current phrase rolemaster type
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
-	uint	rmt= NLGUI::CDBManager::getInstance()->getDbProp("SERVER:BOTCHAT:ROLEMASTER_TYPE")->getValue32();
+	uint	rmt= getSkillPointTypeForRolemaster(_CurrItemSheet);
 	// get the prop (use local for less lag)
 	CCDBNodeLeaf	*node= NLGUI::CDBManager::getInstance()->getDbProp(toString("LOCAL:USER:SKILL_POINTS_%d:VALUE", rmt), false);
 	if(node)
@@ -1418,7 +1440,7 @@ void	CBotChatPageTrade::addSkillPointForCurrentRoleMaster(sint32 addValue) const
 {
 	// get the current phrase rolemaster type
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
-	uint	rmt= NLGUI::CDBManager::getInstance()->getDbProp("SERVER:BOTCHAT:ROLEMASTER_TYPE")->getValue32();
+	uint	rmt= getSkillPointTypeForRolemaster(_CurrItemSheet);
 	// add the local prop !!
 	CCDBNodeLeaf	*node= NLGUI::CDBManager::getInstance()->getDbProp(toString("LOCAL:USER:SKILL_POINTS_%d:VALUE", rmt), false);
 	if(node)

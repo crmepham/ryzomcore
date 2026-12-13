@@ -25,6 +25,14 @@ class CTimedActionPhrase;
 
 
 class CStaticItem;
+class CCharacter;
+class CCreature;
+
+#include "nel/misc/sheet_id.h"
+#include "game_share/base_types.h"
+#include "game_share/people_pd.h"
+#include "game_share/ecosystem.h"
+#include "egs_sheets/egs_static_brick.cpp.h"
 
 /**
  * Timed action base class
@@ -62,6 +70,9 @@ public:
 
 	/// stop action before execution of the phrase
 	virtual void stopBeforeExecution(CTimedActionPhrase *phrase, CEntityBase *actor) {}
+
+	/// called at each tick while the phrase is executing, return false to cancel the phrase (stopAction is called)
+	virtual bool updateAction(CTimedActionPhrase *phrase, CEntityBase *actor) { return true; }
 
 	/// test if action is canceled when actor is being hit, return true if canceled
 	virtual bool testCancelOnHit( sint32 attackSkillValue, CEntityBase * entity, CEntityBase * defender);
@@ -230,6 +241,125 @@ public:
 
 private:
 	const CStaticItem *_Form;
+};
+
+
+/**
+ * The beasts the Tame action works on
+ */
+namespace TAMING
+{
+	enum TBeastClass
+	{
+		NotTameable = 0,
+		Herbivore,
+		Carnivore
+	};
+
+	/// the class of a creature race, NotTameable for anything but the herbivores and carnivores of the fauna (no kitin, goo, flora)
+	TBeastClass beastClass(EGSPD::CPeople::TPeople race);
+
+	/// the companion ticket of a tamed race, CSheetId::Unknown if the race has no companion yet
+	NLMISC::CSheetId companionTicket(EGSPD::CPeople::TPeople race);
+
+	/// true if the character has a companion already (the companion slot of the pets is taken)
+	bool hasCompanion(CCharacter &player);
+
+	enum TGrantResult
+	{
+		Granted = 0,			// the companion is in the pets of the character and follows it
+		NoCompanionForRace,		// this race has no companion yet, nothing was given
+		CompanionSlotBusy,		// the character has a companion already
+		BagFull,				// no room in the bag for the ticket
+		Failed					// the EGS refused the pet
+	};
+
+	/**
+	 * Give a tamed beast to a character as its companion (the ticket of the race in the bag, then the pet, like the
+	 * addPetAnimal command). The one place that makes the companion of a tamed beast: the Keep window of the taming
+	 * calls it too.
+	 */
+	TGrantResult grantCompanion(CCharacter &player, EGSPD::CPeople::TPeople race);
+}
+
+
+/**
+ * Timed action specialized class for taming a beast. The phrase is made of the Tame root brick, a beast level brick, a
+ * focus credit and options (TA_TAME, TAME_LEVEL, TAME_MOD, FOCUS and FG_ECT_SPC properties of its bricks).
+ */
+class CTameTimedAction : public CTimedAction
+{
+public:
+	/// \ctor
+	CTameTimedAction();
+
+	/// \dtor
+	virtual ~CTameTimedAction() NL_OVERRIDE {}
+
+	/// read the properties of a brick of the phrase
+	void addBrickParam(const TBrickParam::IId *param);
+
+	/// the phrase is complete: compute the focus cost of the character
+	void endBuild(CCharacter *player);
+
+	/// the time to cast, in seconds
+	float castSeconds() const;
+
+	/// the range to the beast, in meters
+	float rangeMeters() const;
+
+	/// validate action
+	virtual bool validate(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE;
+
+	/// apply action
+	virtual void applyAction(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE;
+
+	/// stop action
+	virtual void stopAction(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE;
+
+	/// stop action before execution of the phrase
+	virtual void stopBeforeExecution(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE {}
+
+	/// the player or the beast are checked at each tick: a hit or an aggro cancels the taming
+	virtual bool updateAction(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE;
+
+	/// a hit on the player always breaks the taming
+	virtual bool testCancelOnHit( sint32 attackSkillValue, CEntityBase * attacker, CEntityBase * defender) NL_OVERRIDE { return true; }
+
+private:
+	/// check the character, the target and the focus. tell: send the reason to the player
+	bool check(CTimedActionPhrase *phrase, CCharacter *player, CCreature *&beast, TAMING::TBeastClass &beastClass, bool tell);
+
+	/// true if the player or the beast were hit or got into a fight since the last call
+	bool interrupted(CCharacter *player, CCreature *beast);
+
+	/// take the focus of the action from the player
+	void spendFocus(CCharacter *player);
+
+	/// the highest level of beast of the phrase (the beast level brick)
+	uint32	_MaxBeastLevel;
+	/// the focus the action takes
+	sint32	_FocusCost;
+	/// seconds added to the cast by Patience, taken off by Quick Hands
+	float	_PatienceSeconds;
+	float	_QuickSeconds;
+	/// meters added to the range by Reach
+	float	_ReachMeters;
+	/// percent added to the success chance by Steady Hand
+	float	_SteadyPercent;
+	/// Predator Lore: the carnivores can be tamed
+	bool	_PredatorLore;
+	/// Ecosystem Lore: the ecosystem where the success chance has a bonus (ECOSYSTEM::unknown for none)
+	ECOSYSTEM::EECosystem _EcosystemLore;
+
+	/// the hit points of the player at the last tick, a drop is a hit
+	sint32	_LastHp;
+	/// the first validation has been made
+	bool	_Started;
+	/// the player was told why the taming ends
+	bool	_MessageSent;
+	/// the beast being tamed
+	TDataSetRow	_Beast;
 };
 
 

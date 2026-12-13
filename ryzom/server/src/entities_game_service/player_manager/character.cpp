@@ -11089,6 +11089,10 @@ bool CCharacter::buyRolemasterPhrase( const NLMISC::CSheetId &phraseId, uint16 k
 		}
 	}
 
+	// the taming phrases (abtt...) are paid with the taming skill points, whichever rolemaster teaches them
+	if ( phraseId.toString().compare(0, 4, "abtt") == 0 )
+		spType = EGSPD::CSPType::Taming;
+
 	// check price can be paid
 	if ( getSP(spType) < spPrice )
 	{

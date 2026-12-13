@@ -464,9 +464,9 @@
 
 <!-- change the text and the value according to type -->
 <template name="skill_points_copy" id="">
-	<link expr="switch(@SERVER:BOTCHAT:ROLEMASTER_TYPE, @%skill_points_0, @%skill_points_1, @%skill_points_2, @%skill_points_3)"
-		action="set" params="dblink=UI:TEMP:SP|value=switch(@SERVER:BOTCHAT:ROLEMASTER_TYPE, @%skill_points_0, @%skill_points_1, @%skill_points_2, @%skill_points_3)" />
-	<link expr="switch(@SERVER:BOTCHAT:ROLEMASTER_TYPE, 'uiSkillPoints0', 'uiSkillPoints1', 'uiSkillPoints2', 'uiSkillPoints3')"
+	<link expr="switch(@SERVER:BOTCHAT:ROLEMASTER_TYPE, @%skill_points_0, @%skill_points_1, @%skill_points_2, @%skill_points_3, @%skill_points_4)"
+		action="set" params="dblink=UI:TEMP:SP|value=switch(@SERVER:BOTCHAT:ROLEMASTER_TYPE, @%skill_points_0, @%skill_points_1, @%skill_points_2, @%skill_points_3, @%skill_points_4)" />
+	<link expr="switch(@SERVER:BOTCHAT:ROLEMASTER_TYPE, 'uiSkillPoints0', 'uiSkillPoints1', 'uiSkillPoints2', 'uiSkillPoints3', 'uiSkillPoints4')"
 		target="sp:sp_text:hardtext" />
 </template>
 

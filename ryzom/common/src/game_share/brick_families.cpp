@@ -567,6 +567,17 @@ namespace BRICK_FAMILIES
 		// timed actions
 		NL_STRING_CONVERSION_TABLE_ENTRY(BAPA)
 
+		// taming
+		NL_STRING_CONVERSION_TABLE_ENTRY(BTTR)
+		NL_STRING_CONVERSION_TABLE_ENTRY(BTTL)
+		NL_STRING_CONVERSION_TABLE_ENTRY(BTTOP)
+		NL_STRING_CONVERSION_TABLE_ENTRY(BTTOR)
+		NL_STRING_CONVERSION_TABLE_ENTRY(BTTOQ)
+		NL_STRING_CONVERSION_TABLE_ENTRY(BTTOS)
+		NL_STRING_CONVERSION_TABLE_ENTRY(BTTOL)
+		NL_STRING_CONVERSION_TABLE_ENTRY(BTTOE)
+		NL_STRING_CONVERSION_TABLE_ENTRY(BTTC)
+
 		NL_STRING_CONVERSION_TABLE_ENTRY(Unknown)
 	NL_END_STRING_CONVERSION_TABLE(TBrickFamily, BrickFamilyConversion, Unknown)
 
@@ -614,6 +625,8 @@ namespace BRICK_FAMILIES
 		else if (rootFamily >= BeginTraining && rootFamily <= EndTraining)
 			return BRICK_TYPE::TRAINING;
 		else if (rootFamily >= BeginTimedActions && rootFamily <= EndTimedActions)
+			return BRICK_TYPE::TIMED_ACTION;
+		else if (rootFamily >= BeginTaming && rootFamily <= EndTaming)
 			return BRICK_TYPE::TIMED_ACTION;
 		else if (rootFamily >= BeginBonus && rootFamily <= EndBonus)
 			return BRICK_TYPE::BONUS;

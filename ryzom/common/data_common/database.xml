@@ -555,8 +555,8 @@
     <leaf name="DM_TITLE" type="I32" nullable="1" />
     <!-- description of dynamic mission -->
     <leaf name="DM_DESCRIPTION" type="I32" nullable="1" />
-    <!-- the rolemaster type on 2 bits -->
-    <leaf name="ROLEMASTER_TYPE" type="I2" />
+    <!-- the rolemaster type on 3 bits -->
+    <leaf name="ROLEMASTER_TYPE" type="I3" />
   </branch>
   <!-- Temporary structure to fill the huge list of guild to choose from in an ascensor -->
   <branch name="ASCENSOR" bank="PLR" atom="1">

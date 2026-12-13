@@ -150,6 +150,8 @@ namespace ROLEMASTER_FLAGS
 		if(rmfBitField & (1<<ForageActions) )
 		{
 			if(isPhraseAvailable("bhf", sheetName))	return true;
+			// the harvest guild trainers also teach the taming (paid with the taming skill points)
+			if(isPhraseAvailable("btt", sheetName))	return true;
 		}
 		if(rmfBitField & (1<<CraftActions) )
 		{
