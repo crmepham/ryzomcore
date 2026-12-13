@@ -58,6 +58,8 @@ CCharacterShoppingList::CCharacterShoppingList( CSmartPtr<CMerchant>& merchant, 
 		_CurrentMerchant->addCharacterShowingTradeList( *this );
 	}
 */	_FameFactor = fameFactor;
+	_MerchantFame = 0;
+	_HasMerchantFame = false;
 } 
 
 //-----------------------------------------------------------------------------
@@ -479,6 +481,22 @@ uint32 CCharacterShoppingList::getSellPrice( const TItemTradePtr itemTrade, bool
 				break;
 			case ITEMFAMILY::SERVICE:
 				return uint32(CItemServiceManager::getInstance()->getServicePrice(form, _Character) * priceFactor);
+			case ITEMFAMILY::TELEPORT:
+			{
+				// Classic+: the capital tickets have their own base price, much cheaper with a high fame with the faction of the teleporter
+				const std::string sheetName = itemTrade->getSheetId().toString();
+				std::vector<std::string> capitals;
+				NLMISC::splitString( CapitalTpTickets.get(), " ", capitals );
+				if( itemTrade->getPriceInfo().getCurrency().getValue() == RYMSG::TTradeCurrency::tc_dappers
+					&& std::find( capitals.begin(), capitals.end(), sheetName ) != capitals.end() )
+				{
+					if( _HasMerchantFame && _MerchantFame >= CapitalTpHighFame.get() )
+						priceFactor = _CurrentMerchant->getPriceFactor() * CapitalTpHighFameFactor.get();
+					if( CapitalTpPrice.get() > 0 )
+						return (uint32)( CapitalTpPrice.get() * priceFactor );
+				}
+				break;
+			}
 			default:
 				break;
 			}

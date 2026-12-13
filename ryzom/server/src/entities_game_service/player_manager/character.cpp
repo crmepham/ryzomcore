@@ -228,6 +228,10 @@ CVariable<uint32>			FreeTrialSkillLimit("egs", "FreeTrialSkillLimit", "Level lim
 CVariable<uint32>			CraftFailureProbaMpLost("egs", "CraftFailureProbaMpLost", "Probability de destruction de chaque MP en cas d'echec du craft", 50,0,true);
 
 
+// Classic+: shard-wide announcement in Universe chat when a skill reaches the top of its branch
+CVariable<bool>		SkillMilestoneAnnounce("egs", "SkillMilestoneAnnounce", "Announce skill milestones (top level of a skill branch) in Universe chat", true, 0, true);
+CVariable<uint32>	SkillMilestoneMinLevel("egs", "SkillMilestoneMinLevel", "Lowest skill level announced as a milestone", 50, 0, true);
+
 // Number of login stats kept for a character
 CVariable<uint32> NBLoginStats("egs","NBLoginStats", "Nb logins stats kept (logon time, logoff time", 50, 0, true );
 
@@ -7386,6 +7390,29 @@ bool CCharacter::allowCraftXpPreview()
 }
 
 
+// Classic+: sends a localized skill milestone line to the Universe chat of every online player
+static void announceSkillMilestone(const CEntityId &charId, SKILLS::ESkills skillEnum, sint32 level, bool mastered)
+{
+	const char *msgName = mastered ? "CLASSICPLUS_SKILL_MASTERED" : "CLASSICPLUS_SKILL_MILESTONE";
+
+	const CPlayerManager::TMapPlayers &players = PlayerManager.getPlayers();
+	for (CPlayerManager::TMapPlayers::const_iterator it = players.begin(); it != players.end(); ++it)
+	{
+		if ((*it).second.Player == NULL)
+			continue;
+		CCharacter *receiver = (*it).second.Player->getActiveCharacter();
+		if (receiver == NULL || !receiver->getEnterFlag())
+			continue;
+
+		// the parameters are rebuilt for each receiver as the string manager may alter them
+		SM_STATIC_PARAMS_3(params, STRING_MANAGER::player, STRING_MANAGER::skill, STRING_MANAGER::integer);
+		params[0].setEId(charId);
+		params[1].Enum = skillEnum;
+		params[2].Int = level;
+		CCharacter::sendDynamicMessageToChatGroup(receiver->getEntityRowId(), msgName, CChatGroup::universe, params);
+	}
+}
+
 //---------------------------------------------------
 // addXpToSkillInternal : Add amount of xp gain to a skill
 //---------------------------------------------------
@@ -7787,6 +7814,13 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 				params[0].Enum = skillEnum;
 				params[1].Int = skill->Base;
 				PHRASE_UTILITIES::sendDynamicSystemMessage(_EntityRowId, "PROGRESS_SKILL", params);
+			}
+
+			// Classic+: announce the top level of a skill branch to every online player (natural level-ups only)
+			if (SkillMilestoneAnnounce.get() && skill->Base >= (sint32)SkillMilestoneMinLevel.get()
+				&& skill->Base == (sint32)SkillsTree->SkillsTree[skillEnum].MaxSkillValue)
+			{
+				announceSkillMilestone(_Id, skillEnum, skill->Base, SkillsTree->SkillsTree[skillEnum].ChildSkills.empty());
 			}
 
 			// inform mission system.
@@ -9639,6 +9673,9 @@ void CCharacter::startTradeItemSession(uint16 session, bool reportRestrictions)
 	}
 
 	_ShoppingList = new CCharacterShoppingList( bot->getMerchantPtr(), *this, fameFactor );
+	// Classic+: the fame with the merchant's faction also gives the high fame price of the capital tickets
+	if(bot->getForm()->getFaction() != CStaticFames::INVALID_FACTION_INDEX && fame != NO_FAME)
+		_ShoppingList->setMerchantFame( fame );
 
 	_ShoppingList->mountShoppingList(_CurrentContinent, reportRestrictions);
 	_ShoppingList->initPageToUpdate( NB_SLOT_PER_PAGE );

@@ -4671,7 +4671,8 @@ void getMissionRewardDisplay(const string &rewardsPath, CMissionRewardDisplay &o
 	if (xp > 0)
 	{
 		if (!parts.empty()) parts += ", ";
-		parts += NLMISC::formatThousands(toString(xp)) + " " + CI18N::get("uiMissionRewardXp");
+		// the server sends raw skill XP; the "you gain N experience points" messages and the XP bar tooltip show it x100
+		parts += NLMISC::formatThousands(toString((sint64)xp * 100)) + " " + CI18N::get("uiMissionRewardXp");
 	}
 	for (uint j = 0; j < nbFames; ++j)
 	{

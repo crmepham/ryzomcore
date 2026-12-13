@@ -374,6 +374,10 @@ extern NLMISC::CVariable<float>					ItemPriceCoeff1;
 extern NLMISC::CVariable<float>					ItemPriceCoeff2;
 extern NLMISC::CVariable<float>					ItemPriceFactor;
 extern NLMISC::CVariable<float>					NPCRawMaterialPriceFactor;
+extern NLMISC::CVariable<std::string>			CapitalTpTickets;
+extern NLMISC::CVariable<uint32>					CapitalTpPrice;
+extern NLMISC::CVariable<sint32>					CapitalTpHighFame;
+extern NLMISC::CVariable<float>					CapitalTpHighFameFactor;
 extern NLMISC::CVariable<float>					AnimalSellFactor;
 extern NLMISC::CVariable<float>					TeleportSellFactor;
 
