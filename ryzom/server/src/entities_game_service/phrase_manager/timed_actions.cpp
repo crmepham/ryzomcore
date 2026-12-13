@@ -984,8 +984,9 @@ void CTameTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *acto
 	const SKILLS::ESkills usedSkill = player->getFirstUnlockedParentSkill(topSkill);
 	const sint32 beastLevel = (sint32)form->getXPLevel();
 
-	// the chance: the action success table on (taming skill - level of the beast), then Steady Hand and Ecosystem Lore
-	sint32 chance = (sint32)CStaticSuccessTable::getSuccessChance(SUCCESS_TABLE_TYPE::ForageExtract, player->getSkillValue(topSkill) - beastLevel);
+	// the chance: the fight action success table on (taming skill - level of the beast), the table the client shows
+	// for the action (75% at the level of the player, 65% at 10 levels above), then Steady Hand and Ecosystem Lore
+	sint32 chance = (sint32)CStaticSuccessTable::getSuccessChance(SUCCESS_TABLE_TYPE::FightPhrase, player->getSkillValue(topSkill) - beastLevel);
 	chance += (sint32)_SteadyPercent;
 	if (_EcosystemLore != ECOSYSTEM::unknown && form->getEcosystem() == _EcosystemLore)
 		chance += (sint32)TameEcosystemLorePercent.get();
