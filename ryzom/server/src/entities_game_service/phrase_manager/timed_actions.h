@@ -280,6 +280,21 @@ namespace TAMING
 	 * calls it too.
 	 */
 	TGrantResult grantCompanion(CCharacter &player, EGSPD::CPeople::TPeople race);
+
+	/**
+	 * The Keep/Release choice after a successful tame of a beast that can be kept: remember the beast on the character
+	 * and send it the Yes/No window (ANIMALS:TAME_KEEP_ASK). Nothing is given until the player answers Keep.
+	 */
+	void askKeep(CCharacter &player, const NLMISC::CSheetId &beastSheet, EGSPD::CPeople::TPeople race);
+
+	/// the answer of the player (ANIMALS:TAME_KEEP_ANSWER): Keep gives the companion, Release lets the beast go. Ignored if nothing is pending
+	void answerKeep(CCharacter &player, bool keep);
+
+	/// let the pending beast go (no answer in time, teleport, disconnection): tell, close the window of the client
+	void releaseKeep(CCharacter &player, bool tell);
+
+	/// release the pending beast when the time to answer is over (called from the periodic update of the character)
+	void updateKeep(CCharacter &player);
 }
 
 

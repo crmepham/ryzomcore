@@ -1033,6 +1033,15 @@ public:
 	/// the companion should be out but is not (spawn request or answer lost): ask the AIS again, every 10 s
 	void updateCompanionRespawn();
 
+	/// the Keep/Release choice after a successful Tame action (see TAMING::askKeep): the tamed beast sheet, its race and the
+	/// game cycle the answer is due by. Transient (not saved), one per character
+	bool hasTameKeepPending() const { return _TameKeepBeast != NLMISC::CSheetId::Unknown; }
+	const NLMISC::CSheetId &getTameKeepBeast() const { return _TameKeepBeast; }
+	EGSPD::CPeople::TPeople getTameKeepRace() const { return _TameKeepRace; }
+	NLMISC::TGameCycle getTameKeepDeadline() const { return _TameKeepDeadline; }
+	void setTameKeepPending( const NLMISC::CSheetId &beast, EGSPD::CPeople::TPeople race, NLMISC::TGameCycle deadline ) { _TameKeepBeast = beast; _TameKeepRace = race; _TameKeepDeadline = deadline; }
+	void clearTameKeepPending() { _TameKeepBeast = NLMISC::CSheetId::Unknown; _TameKeepRace = EGSPD::CPeople::Undefined; _TameKeepDeadline = 0; }
+
 	// return true if can add 'delta' pets to current player pets
 	bool checkAnimalCount( const NLMISC::CSheetId& PetTicket, bool sendMessage, sint32 delta );
 
@@ -3605,6 +3614,10 @@ private:
 	NLMISC::TGameCycle			_CompanionHealNextCycle;
 	NLMISC::TGameCycle			_CompanionRespawnCycle;	// next time a lost companion spawn is sent again
 	uint32						_CompanionHealXpRemainder;
+	// the beast of a successful Tame action waiting for the Keep/Release answer (not saved, see hasTameKeepPending)
+	NLMISC::CSheetId			_TameKeepBeast;
+	EGSPD::CPeople::TPeople		_TameKeepRace;
+	NLMISC::TGameCycle			_TameKeepDeadline;
 
 	/// vector of the creatures in the current player train
 	std::vector<TDataSetRow>	_BeastTrain;

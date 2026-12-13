@@ -65,6 +65,7 @@
 #include "server_share/r2_vision.h"
 #include "server_share/client_text.h"
 #include "server_share/client_refusal.h"
+#include "phrase_manager/timed_actions.h"
 
 using namespace NLMISC;
 using namespace NLNET;
@@ -1535,6 +1536,21 @@ void cbClientMoveInContactLists( NLNET::CMessage& msgin, const std::string &serv
 void cbClientAnimalsBeast( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
 {
 	cbAnimalCommand(msgin, serviceName, serviceId);
+}
+
+// the Keep/Release answer of the player to the window of a tamed beast (true = keep)
+void cbClientAnimalsTameKeepAnswer( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
+{
+	CEntityId id;
+	msgin.serial( id );
+	bool keep;
+	msgin.serial( keep );
+
+	CCharacter * c = PlayerManager.getChar( id );
+	if( c && c->getEnterFlag() )
+		TAMING::answerKeep( *c, keep );
+	else
+		nlwarning("<cbClientAnimalsTameKeepAnswer> received message from unknown client %s", id.toString().c_str() );
 }
 
 /*
@@ -3850,6 +3866,7 @@ TUnifiedCallbackItem CbClientArray[]=
 
 //	{ "CLIENT:ANIMALS:DISBAND_CONVOY",		cbClientAnimalsDisbandConvoy },
 	{ "CLIENT:ANIMALS:BEAST",				cbClientAnimalsBeast },
+	{ "CLIENT:ANIMALS:TAME_KEEP_ANSWER",	cbClientAnimalsTameKeepAnswer },
 //	{ "CLIENT:ANIMALS:MOUNT",				cbAnimalMount },
 //	{ "CLIENT:ANIMALS:UNSEAT",				cbAnimalUnseat },
 

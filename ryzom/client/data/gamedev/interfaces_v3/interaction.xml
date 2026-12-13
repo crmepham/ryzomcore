@@ -1143,6 +1143,18 @@
                 </group>
         </group>
         <tree node="enter_crzone_proposal" />
+        <!-- ********************************************************* -->
+        <!-- * POPUP TO ASK IF A PLAYER KEEPS THE BEAST IT JUST TAMED * -->
+        <!-- ********************************************************* -->
+        <group style="container_proposal" id="tame_keep_proposal" right_button="false" header_active="false">
+                <group id="content" child_resize_h="true" child_resize_hmargin="10">
+                        <group id="inside" sizeref="w" posref="TL TL" y="-4" child_resize_h="true" child_resize_hmargin="6">
+                                <view type="text_id" id="phrase" posref="MM MM" x="0" y="0" color="255 255 255 255" fontsize="12" shadow="true" multi_line="true" multi_line_space="0" line_maxw="250" />
+                        </group>
+                        <instance template="button_ok_cancel" posparent="inside" posref="BR TR" x="-4" y="-4" ok_text="uiTameKeep" cancel_text="uiTameRelease" onclick_ok="tame_keep" onclick_ok_param="1" onclick_cancel="tame_keep" onclick_cancel_param="0" />
+                </group>
+        </group>
+        <tree node="tame_keep_proposal" />
         <!-- *************************************************** -->
         <!-- * POPUP TO ASK THE PLAYER FOR A TELEPORT LOCATION * -->
         <!-- *************************************************** -->

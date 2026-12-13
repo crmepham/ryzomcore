@@ -97,6 +97,7 @@
 #include "phrase_manager/phrase_utilities_functions.h"
 #include "phrase_manager/available_phrases.h"
 #include "phrase_manager/s_effect.h"
+#include "phrase_manager/timed_actions.h"
 #include "phrase_manager/mod_magic_protection_effet.h"
 #include "guild_manager/fame_manager.h"
 #include "forage_progress.h"
@@ -503,6 +504,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_CompanionHealNextCycle = 0;
 	_CompanionRespawnCycle = 0;
 	_CompanionHealXpRemainder = 0;
+	clearTameKeepPending();
 	NearPetTpAllowed = false;
 
 //	ensureDbReminderReady();
@@ -819,6 +821,7 @@ void CCharacter::clear()
 	_CompanionHealNextCycle = 0;
 	_CompanionRespawnCycle = 0;
 	_CompanionHealXpRemainder = 0;
+	clearTameKeepPending();
 	_CompanionLootReadyCycle = 0;
 	_CompanionLootCorpses.clear();
 	_CompanionFetchRetryCycle = 0;
@@ -5408,6 +5411,9 @@ void CCharacter::teleportCharacter( sint32 x, sint32 y, sint32 z, bool teleportW
 	if ( getPVPInterface().isValid() )
 		getPVPInterface().leavePVP(IPVP::Teleport);
 
+	// a tamed beast waiting for the Keep/Release answer stays behind
+	TAMING::releaseKeep(*this, true);
+
 	// take all items from temp inventory
 	sendCloseTempInventoryImpulsion();
 
@@ -6754,6 +6760,8 @@ void CCharacter::updatePetCoordinateAndDatabase()
 	updateCompanionPvPState();
 	updateCompanionRespawn();
 	updateCompanionHeal();
+	// the Keep/Release window of a tamed beast that got no answer in time
+	TAMING::updateKeep(*this);
 
 	for( uint i = 0; i < _PlayerPets.size(); ++i )
 	{
@@ -19316,6 +19324,8 @@ void CCharacter::onDisconnection(bool bCrashed)
 {
 	// Classic+: pending friend requests of this character are dropped
 	dropFriendRequests();
+	// a tamed beast waiting for the Keep/Release answer is released (nothing to tell, the player is leaving)
+	TAMING::releaseKeep(*this, false);
 
 	// indicate to the char that it's going offline
 	online(false);

@@ -226,6 +226,10 @@
   <branch name="ANIMALS">
     <leaf name="BEAST" sendto="EGS" format="u8 u8" description="client send a beast order(beast u8, order u8)" />
     <leaf name="MOUNT_ABORT" description="server refuse the client mount command" />
+    <!-- Classic+ taming: the Keep/Release window after a successful tame -->
+    <leaf name="TAME_KEEP_ASK" format="u32" description="EGS asks the player to keep the beast it tamed (dynamic string id of the question), the player must answer within 1 minute" />
+    <leaf name="TAME_KEEP_ANSWER" sendto="EGS" format="b" description="client answers the keep question (bool: true = keep, false = release)" />
+    <leaf name="TAME_KEEP_CLOSE" description="EGS tells the client to close the keep window (no answer in time, teleport)" />
   </branch>
   <!--
 <branch name="TRADE">

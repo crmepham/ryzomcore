@@ -2379,6 +2379,39 @@ void impulseCloseEnterCrZoneProposal(NLMISC::CBitMemStream &impulse)
 		pIG->setActive(false);
 }// impulseCloseEnterCrZoneProposal //
 
+//-----------------------------------------------
+// impulseTameKeepAsk
+// server asks the player to keep the beast it tamed (uint32 dynamic string id of the question)
+//-----------------------------------------------
+void impulseTameKeepAsk(NLMISC::CBitMemStream &impulse)
+{
+	uint32 phraseID;
+	impulse.serial(phraseID);
+	if (PermanentlyBanned) return;
+
+	CGroupContainer *gc = dynamic_cast<CGroupContainer *>( CWidgetManager::getInstance()->getElementFromId("ui:interface:tame_keep_proposal"));
+	if (!gc) return;
+	CViewTextID *vti = dynamic_cast<CViewTextID *>(gc->getView("phrase"));
+	if (!vti) return;
+	vti->setTextId(phraseID);
+	gc->setActive(true);
+	CWidgetManager::getInstance()->setTopWindow(gc);
+	gc->updateCoords();
+	gc->center();
+	gc->enableBlink(2);
+}// impulseTameKeepAsk //
+
+//-----------------------------------------------
+// impulseTameKeepClose
+// server closes the keep window (no answer in time, teleport)
+//-----------------------------------------------
+void impulseTameKeepClose(NLMISC::CBitMemStream &impulse)
+{
+	CInterfaceGroup *pIG = dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:tame_keep_proposal"));
+	if(pIG)
+		pIG->setActive(false);
+}// impulseTameKeepClose //
+
 
 //-----------------------------------------------
 // impulseExchangeInvitation :
@@ -4128,6 +4161,8 @@ void initializeNetwork()
 
 	GenericMsgHeaderMngr.setCallback("MISSION:ASK_ENTER_CRITICAL", impulseEnterCrZoneProposal);
 	GenericMsgHeaderMngr.setCallback("MISSION:CLOSE_ENTER_CRITICAL", impulseCloseEnterCrZoneProposal);
+	GenericMsgHeaderMngr.setCallback("ANIMALS:TAME_KEEP_ASK", impulseTameKeepAsk);
+	GenericMsgHeaderMngr.setCallback("ANIMALS:TAME_KEEP_CLOSE", impulseTameKeepClose);
 
 	// Module gateway message
 	GenericMsgHeaderMngr.setCallback( "MODULE_GATEWAY:FEOPEN",		cbImpulsionGatewayOpen);

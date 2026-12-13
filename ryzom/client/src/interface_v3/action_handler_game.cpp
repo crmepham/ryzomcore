@@ -5360,6 +5360,34 @@ REGISTER_ACTION_HANDLER(CEnterCRZone, "enter_crzone");
 
 
 // ***************************************************************************
+// keep (1) or release (0) the beast just tamed
+class CTameKeep: public IActionHandler
+{
+public:
+	void execute (CCtrlBase * /* pCaller */, const std::string &sParams) NL_OVERRIDE
+	{
+		CInterfaceGroup *pIG = dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:tame_keep_proposal"));
+		if(pIG)
+			pIG->setActive(false);
+
+		bool keep;
+		fromString(sParams, keep);
+		CBitMemStream out;
+		if(GenericMsgHeaderMngr.pushNameToStream("ANIMALS:TAME_KEEP_ANSWER", out))
+		{
+			out.serial(keep);
+			NetMngr.push(out);
+		}
+		else
+		{
+			nlwarning("command : unknown message name : ANIMALS:TAME_KEEP_ANSWER");
+		}
+	}
+};
+REGISTER_ACTION_HANDLER(CTameKeep, "tame_keep");
+
+
+// ***************************************************************************
 // wake player
 class CWakeForMission : public IActionHandler
 {

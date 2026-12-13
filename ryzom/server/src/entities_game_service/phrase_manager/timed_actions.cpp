@@ -530,6 +530,7 @@ CVariable<float> TameSuccessXPFactor( "egs", "TameSuccessXPFactor", "XP factor o
 CVariable<float> TameFailureXPFactor( "egs", "TameFailureXPFactor", "XP factor of a failed Tame action", 4.0f, 0, true );
 CVariable<sint32> TameLevelMargin( "egs", "TameLevelMargin", "Levels a beast may be above the taming skill of the player (the first Beast Level brick tames level 10 at skill 0)", 10, 0, true );
 CVariable<uint32> TameDespawnDelayTicks( "egs", "TameDespawnDelayTicks", "Ticks between the spell effect of a tamed beast and its despawn", 15, 0, true );
+CVariable<uint32> TameKeepAnswerTicks( "egs", "TameKeepAnswerTicks", "Ticks the player has to answer the Keep/Release window of a tamed beast before it is released (default = 60 s)", 600, 0, true );
 
 //-----------------------------------------------
 namespace TAMING
@@ -640,6 +641,104 @@ namespace TAMING
 		}
 		return Granted;
 	}
+
+	//-----------------------------------------------
+	// sendKeepImpulse: ANIMALS:TAME_KEEP_ASK (with the text id of the question) or ANIMALS:TAME_KEEP_CLOSE to the client
+	//-----------------------------------------------
+	static void sendKeepImpulse(CCharacter &player, const char *msgName, const uint32 *textId)
+	{
+		const CEntityId &id = player.getId();
+		CMessage msgout("IMPULSION_ID");
+		msgout.serial(const_cast<CEntityId &>(id));
+		CBitMemStream bms;
+		if (!GenericMsgManager.pushNameToStream(msgName, bms))
+		{
+			nlwarning("Msg name %s not found", msgName);
+			return;
+		}
+		if (textId)
+			bms.serial(const_cast<uint32 &>(*textId));
+		msgout.serialBufferWithSize((uint8 *)bms.buffer(), bms.length());
+		CUnifiedNetwork::getInstance()->send(NLNET::TServiceId(id.getDynamicId()), msgout);
+	}
+
+	//-----------------------------------------------
+	// sendBeastMessage: a system message of the taming about a beast ($c$ = the name of the beast sheet)
+	//-----------------------------------------------
+	static void sendBeastMessage(CCharacter &player, const char *msgName, const CSheetId &beastSheet)
+	{
+		SM_STATIC_PARAMS_1(params, STRING_MANAGER::creature_model);
+		params[0].SheetId = beastSheet;
+		PHRASE_UTILITIES::sendDynamicSystemMessage(player.getEntityRowId(), msgName, params);
+	}
+
+	//-----------------------------------------------
+	void askKeep(CCharacter &player, const CSheetId &beastSheet, EGSPD::CPeople::TPeople race)
+	{
+		player.setTameKeepPending(beastSheet, race, CTickEventHandler::getGameCycle() + TameKeepAnswerTicks.get());
+
+		SM_STATIC_PARAMS_1(params, STRING_MANAGER::creature_model);
+		params[0].SheetId = beastSheet;
+		const uint32 textId = STRING_MANAGER::sendStringToClient(player.getEntityRowId(), "TAME_KEEP_ASK", params);
+		sendKeepImpulse(player, "ANIMALS:TAME_KEEP_ASK", &textId);
+	}
+
+	//-----------------------------------------------
+	void answerKeep(CCharacter &player, bool keep)
+	{
+		// an answer after the timeout, or a forged one, finds nothing
+		if (!player.hasTameKeepPending())
+			return;
+
+		const CSheetId beastSheet = player.getTameKeepBeast();
+		const EGSPD::CPeople::TPeople race = player.getTameKeepRace();
+		player.clearTameKeepPending();
+
+		if (!keep)
+		{
+			sendBeastMessage(player, "TAME_RELEASED", beastSheet);
+			return;
+		}
+
+		// what changed since the tame (a companion got in the slot, the bag filled up) lets the beast go
+		switch (grantCompanion(player, race))
+		{
+		case Granted:
+			sendBeastMessage(player, "TAME_KEPT", beastSheet);
+			break;
+		case CompanionSlotBusy:
+			sendBeastMessage(player, "TAME_KEEP_SLOT_BUSY", beastSheet);
+			break;
+		case BagFull:
+			sendBeastMessage(player, "TAME_KEEP_BAG_FULL", beastSheet);
+			break;
+		default:
+			sendBeastMessage(player, "TAME_RELEASED", beastSheet);
+			break;
+		}
+	}
+
+	//-----------------------------------------------
+	void releaseKeep(CCharacter &player, bool tell)
+	{
+		if (!player.hasTameKeepPending())
+			return;
+
+		const CSheetId beastSheet = player.getTameKeepBeast();
+		player.clearTameKeepPending();
+		if (tell)
+		{
+			sendKeepImpulse(player, "ANIMALS:TAME_KEEP_CLOSE", NULL);
+			sendBeastMessage(player, "TAME_RELEASED", beastSheet);
+		}
+	}
+
+	//-----------------------------------------------
+	void updateKeep(CCharacter &player)
+	{
+		if (player.hasTameKeepPending() && CTickEventHandler::getGameCycle() >= player.getTameKeepDeadline())
+			releaseKeep(player, true);
+	}
 }
 
 //-----------------------------------------------
@@ -749,6 +848,10 @@ bool CTameTimedAction::check(CTimedActionPhrase *phrase, CCharacter *player, CCr
 	// one companion at a time
 	if (TAMING::hasCompanion(*player))
 		TAME_REFUSE("TAME_ALREADY_COMPANION");
+
+	// one Keep/Release choice at a time
+	if (player->hasTameKeepPending())
+		TAME_REFUSE("TAME_KEEP_PENDING");
 
 	// the beast: a living fauna creature
 	const TDataSetRow targetRow = phrase->getTarget();
@@ -902,21 +1005,24 @@ void CTameTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *acto
 
 	if (success)
 	{
-		// the companion first: a beast that cannot be given stays where it is, and nothing is spent
+		// a beast that could not be kept anyway (no room for the companion or its ticket) stays where it is, and nothing
+		// is spent. The companion itself is only given when the player answers Keep (TAMING::answerKeep).
 		const EGSPD::CPeople::TPeople race = form->getRace();
-		const TAMING::TGrantResult granted = TAMING::grantCompanion(*player, race);
-		switch (granted)
+		const CSheetId ticket = TAMING::companionTicket(race);
+		const bool keepable = ticket != CSheetId::Unknown;
+		if (keepable)
 		{
-		case TAMING::CompanionSlotBusy:
-			PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "TAME_ALREADY_COMPANION");
-			return;
-		case TAMING::BagFull:
-			PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "TAME_BAG_FULL");
-			return;
-		case TAMING::Failed:
-			PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "TAME_NOT_TAMEABLE");
-			return;
-		default:;
+			if (player->getFreePetSlot(ticket) < 0)
+			{
+				PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "TAME_ALREADY_COMPANION");
+				return;
+			}
+			CInventoryPtr bag = player->getInventory(INVENTORIES::bag);
+			if (bag == NULL || bag->getFreeSlotCount() == 0)
+			{
+				PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "TAME_BAG_FULL");
+				return;
+			}
 		}
 
 		spendFocus(player);
@@ -933,9 +1039,16 @@ void CTameTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *acto
 		PHRASE_UTILITIES::sendUpdateBehaviour(playerRow, behav);
 		beast->requestDespawn(TameDespawnDelayTicks.get());
 
-		PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, granted == TAMING::Granted ? "TAME_SUCCESS_COMPANION" : "TAME_SUCCESS_CANT_KEEP");
-
 		PROGRESSIONPVE::CCharacterProgressionPVE::getInstance()->actionReport(report, true, false);
+
+		if (keepable)
+		{
+			// the Keep/Release window: the companion comes on Keep, the beast is gone either way
+			PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "TAME_SUCCESS_CALMED");
+			TAMING::askKeep(*player, beast->getType(), race);
+		}
+		else
+			PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "TAME_SUCCESS_CANT_KEEP");
 	}
 	else
 	{
