@@ -375,6 +375,10 @@ extern NLMISC::CVariable<float>					ItemPriceCoeff1;
 extern NLMISC::CVariable<float>					ItemPriceCoeff2;
 extern NLMISC::CVariable<float>					ItemPriceFactor;
 extern NLMISC::CVariable<float>					NPCRawMaterialPriceFactor;
+extern NLMISC::CVariable<std::string>			CapitalTpTickets;
+extern NLMISC::CVariable<uint32>					CapitalTpPrice;
+extern NLMISC::CVariable<sint32>					CapitalTpHighFame;
+extern NLMISC::CVariable<float>					CapitalTpHighFameFactor;
 extern NLMISC::CVariable<float>					AnimalSellFactor;
 extern NLMISC::CVariable<float>					TeleportSellFactor;
 
@@ -389,6 +393,7 @@ extern NLMISC::CVariable<sint32>				MaxLevelNpcJewelInStore; // Classic+
 extern NLMISC::CVariable<bool>				BonusMalusShowLinks; // Classic+
 
 extern NLMISC::CVariable<uint32>				NBMaxItemPlayerSellDisplay;
+extern NLMISC::CVariable<bool>					ResaleAcrossContinents; // Classic+: player resale is one market across the mainland
 extern NLMISC::CVariable<uint32>				NBMaxItemNpcSellDisplay;
 extern NLMISC::CVariable<uint32>				NBMaxItemYoursSellDisplay;
 

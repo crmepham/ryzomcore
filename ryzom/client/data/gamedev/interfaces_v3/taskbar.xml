@@ -764,6 +764,12 @@
 		onclick_l="show_hide" params_l="info_player_journal" tooltip="uiMk_window4"
 		tx_normal="tb_missions.tga" tx_pushed="tb_missions.tga" c="%color_turquoise" />
 
+	<!-- Classic+: Achievements (only once the server has sent the achievements list) -->
+	<instance template="mk_icon_text" id="mis3" hardtext="uiAchievements" posparent="mis2" posref="BL TL"
+		onclick_l="show_hide" params_l="achievements" tooltip="uiAchievements"
+		tx_normal="tb_faction.tga" tx_pushed="tb_faction.tga" c="%color_turquoise" />
+	<link expr="eq(@UI:VARIABLES:ACHIEVEMENTS_ENABLED,1)" target="mis3:active" />
+
 </group>
 
 <group style="mk_sub_menu" id="milko_interaction" modal_parent="milko_pad" child_resize_h="true" child_resize_hmargin="8" >

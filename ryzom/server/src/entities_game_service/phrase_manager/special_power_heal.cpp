@@ -81,7 +81,10 @@ void CSpecialPowerHeal::apply()
 	}
 
 	// disable power
-	actor->forbidPower(_PowerType, _Phrase->getConsumableFamilyId(), CTickEventHandler::getGameCycle() + _DisablePowerTime + _Phrase->getAdditionalRecastTime());
+	NLMISC::TGameCycle disableTime = _DisablePowerTime + _Phrase->getAdditionalRecastTime();
+	if (_Phrase->getMaxDisableTicks() > 0 && disableTime > _Phrase->getMaxDisableTicks())
+		disableTime = _Phrase->getMaxDisableTicks(); // PowerMaxDisableTime
+	actor->forbidPower(_PowerType, _Phrase->getConsumableFamilyId(), CTickEventHandler::getGameCycle() + disableTime);
 
 	sint32 healValue = sint32( _HealValue + actor->getMaxScore(_AffectedScore) * _HealFactorValue );
 

@@ -59,6 +59,8 @@
 		<view type="text"		 id="bas" posparent="sep" posref="BL BR" x="-2" y="0" fontsize="10" shadow="true" global_color="false" />
 		<view type="text_number" id="lvl" posparent="bas" posref="BL BR" x="-2" y="0" fontsize="10" shadow="true" value="%player_skills:#skillid:%skill" positive="true" global_color="false" />
 		<view type="bar" id="progress" posref="BL BL" x="4" y="4" mini="true" value="%player_skills:#skillid:%skill_progress" range="255" />
+		<!-- Classic+: "X / Y XP" tooltip on the progress bar -->
+		<ctrl type="tooltip" id="tt" posref="BL BL" x="4" y="2" w="152" h="9" on_tooltip="lua:game:tooltipSkillXp('#skillid')" />
 
 
 		<!-- Buf Debuf. -->
@@ -74,7 +76,7 @@
 
 
 		<!-- Skill not At Max or not 0: show progress & change name Y-->
-		<link expr="and(ne(@%player_skills:#skillid:%skill_base, 0),not(isSkillAtMax(#skillid,@UI:VARIABLES:TRACK_SKILL_CHANGE)))" target="progress:active,max:active,sep:active,bas:active,lvl:active" />
+		<link expr="and(ne(@%player_skills:#skillid:%skill_base, 0),not(isSkillAtMax(#skillid,@UI:VARIABLES:TRACK_SKILL_CHANGE)))" target="progress:active,tt:active,max:active,sep:active,bas:active,lvl:active" />
 		<link expr="ifthenelse(and(ne(@%player_skills:#skillid:%skill_base, 0),not(isSkillAtMax(#skillid,@UI:VARIABLES:TRACK_SKILL_CHANGE))), '-3' ,'-11')" target="group_name:name:y" />
 
 	</group>

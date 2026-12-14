@@ -223,6 +223,8 @@ private:
 	static std::string	getSkillLocalizedName(sint32 skillId);
 #endif
 	static sint32 getMaxSkillValue(sint32 skillId);
+	/// Classic+: experience (unit of the chat messages) from the current level of the skill to the next, 0 if none
+	static sint32 getSkillXpForNextLevel(sint32 skillId);
 	static sint32 getBaseSkillValueMaxChildren(sint32 skillId);
 	static sint32 getMagicResistChance(bool elementalSpell, sint32 casterSpellLvl, sint32 victimResistLvl);
 	static sint32 getDodgeParryChance(sint32 attLvl, sint32 defLvl);

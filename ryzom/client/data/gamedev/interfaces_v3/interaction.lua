@@ -589,6 +589,37 @@ local SkillTrackerSeen = {}
 local SkillTrackerStartTick = nil
 local SKILL_TRACKER_GRACE_TICKS = 50 -- ignore the initial database transfer after login (about 5 seconds)
 
+-- Classic+: tooltip of the experience bars of a skill: "X / Y XP", the experience gained in the current level over the
+-- experience needed for the next one (same unit as the chat messages). The server only sends the bar (0..255), so X is
+-- rounded to Y / 255; Y comes from xp_table.txt (getSkillXpForNextLevel, 0 when the skill has no next level).
+-- skill < 0: the skill of the skill tracker; nothing is shown while the tracker shows the death penalty.
+local function formatThousands(n)
+	local s = tostring(math.floor(n))
+	local r
+	repeat
+		s, r = string.gsub(s, "^(-?%d+)(%d%d%d)", "%1,%2")
+	until r == 0
+	return s
+end
+
+function game:tooltipSkillXp(skill)
+	skill = tonumber(skill)
+	if skill == nil then return end
+	if skill < 0 then
+		skill = getDbProp("UI:SAVE:SKILL_TRACKER:SKILL")
+		local malus = getDbProp("SERVER:USER:DEATH_XP_MALUS")
+		if skill < 0 or (malus > 0 and malus < 255) then return end
+	end
+	local total = getSkillXpForNextLevel(skill)
+	if total <= 0 then return end
+	local progress = getDbProp("SERVER:CHARACTER_INFO:SKILLS:" .. skill .. ":PROGRESS_BAR") -- 0..255
+	local gained = math.floor(progress * total / 255)
+	local text = i18n.get("uiSkillXpTooltip")
+	text = findReplaceAll(text, "%x", formatThousands(gained))
+	text = findReplaceAll(text, "%y", formatThousands(total))
+	setContextHelpText(text)
+end
+
 function game:skillTrackerRefresh()
 	local ui = getUI("ui:interface:skill_tracker")
 	if ui == nil then return end

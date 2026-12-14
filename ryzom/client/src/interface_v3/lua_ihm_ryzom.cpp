@@ -598,6 +598,7 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 		LUABIND_FUNC(getSkillIdFromName),
 		LUABIND_FUNC(getSkillLocalizedName),
 		LUABIND_FUNC(getMaxSkillValue),
+		LUABIND_FUNC(getSkillXpForNextLevel),
 		LUABIND_FUNC(getBaseSkillValueMaxChildren),
 		LUABIND_FUNC(getMagicResistChance),
 		LUABIND_FUNC(getDodgeParryChance),
@@ -3926,6 +3927,13 @@ sint32	CLuaIHMRyzom::getMaxSkillValue(sint32 skillId)
 	//H_AUTO(Lua_CLuaIHM_getMaxSkillValue)
 	CSkillManager *pSM = CSkillManager::getInstance();
 	return pSM->getMaxSkillValue((SKILLS::ESkills)skillId);
+}
+
+// ***************************************************************************
+sint32	CLuaIHMRyzom::getSkillXpForNextLevel(sint32 skillId)
+{
+	CSkillManager *pSM = CSkillManager::getInstance();
+	return (sint32) pSM->getXpForNextLevel((SKILLS::ESkills)skillId);
 }
 
 // ***************************************************************************

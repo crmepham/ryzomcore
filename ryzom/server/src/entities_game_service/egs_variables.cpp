@@ -544,6 +544,10 @@ CVariable<float> ItemPriceCoeff1("egs","ItemPriceCoeff1", "polynom coeff of degr
 CVariable<float> ItemPriceCoeff2("egs","ItemPriceCoeff2", "polynom coeff of degree 2 in the price formula", 1.0f, 0, true );
 CVariable<float> ItemPriceFactor("egs","ItemPriceFactor", "factor to apply on non raw material items to compute their price", 1.0f, 0, true );
 CVariable<float> NPCRawMaterialPriceFactor("egs","NPCRawMaterialPriceFactor", "Classic+: multiplier on the base price of the raw materials that NPC merchants sell (4 = the original price)", 4.0f, 0, true );
+CVariable<std::string> CapitalTpTickets("egs","CapitalTpTickets", "Classic+: the capital city teleport tickets (sheet names, separated by spaces) that are cheaper with a high fame", "tp_kami_pyr.sitem tp_karavan_pyr.sitem tp_kami_yrkanis.sitem tp_karavan_yrkanis.sitem tp_kami_fairhaven.sitem tp_karavan_fairhaven.sitem tp_kami_zora.sitem tp_karavan_zora.sitem", 0, true );
+CVariable<uint32> CapitalTpPrice("egs","CapitalTpPrice", "Classic+: base price of the capital city teleport tickets (in place of the Tp Price of their sheets; 0 = the sheet price)", 2500, 0, true );
+CVariable<sint32> CapitalTpHighFame("egs","CapitalTpHighFame", "Classic+: raw fame with the faction of the teleporter (6000 = 1 point) from which capital tickets get CapitalTpHighFameFactor", 180000, 0, true );
+CVariable<float> CapitalTpHighFameFactor("egs","CapitalTpHighFameFactor", "Classic+: multiplier on the price of a capital ticket for a high fame (in place of the fame surcharge)", 0.4f, 0, true );
 
 CVariable<float> AnimalSellFactor("egs","AnimalSellFactor", "factor to apply on animal price to get the price a user can buy them", 1.0f, 0, true );
 CVariable<float> TeleportSellFactor("egs","TeleportSellFactor", "factor to apply on teleport price to get the price a user can buy them", 1.0f, 0, true );
@@ -560,6 +564,7 @@ CVariable<sint32>	MaxLevelNpcJewelInStore("egs","MaxLevelNpcJewelInStore", "Clas
 
 CVariable<bool>		VerboseShopParsing("egs","VerboseShopParsing", "activate verbose mode for shop category parsing", false, 0, true );
 
+CVariable<bool>		ResaleAcrossContinents("egs","ResaleAcrossContinents","Classic+: items players sell to NPC merchants can be bought in every mainland region (Silan keeps its own market)",true, 0, true);
 CVariable<uint32>	NBMaxItemPlayerSellDisplay("egs","NBMaxItemPlayerSellDisplay","NB max item can be displayed for player item list selled",128, 0, true);
 CVariable<uint32>	NBMaxItemNpcSellDisplay("egs","NBMaxItemNpcSellDisplay","NB max item can be displayed for npc item list selled",128, 0, true);
 CVariable<uint32>	NBMaxItemYoursSellDisplay("egs","NBMaxItemYoursSellDisplay","NB max item can be displayed for your item list selled",128, 0, true);

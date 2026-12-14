@@ -4542,6 +4542,79 @@ static bool selectedMissionHasNextTarget()
 }
 
 // ***************************************************************************
+// Fill a row of 4 mission item cells (c0..c3, each with a sheet control "s" bound to dbPrefix + k, and a text "n"):
+// icon, "have/need" in the bag (green when enough, at the asked quality) and the quality tooltip. Returns true if
+// any cell is used. Shared by the mission journal and the accept window of the missions an NPC offers.
+bool setMissionItemsRow(const string &base, const string &dbPrefix, const sint32 *sheets, const sint32 *needs, const sint32 *qualities)
+{
+	static const uint nbItems = 4;
+	CWidgetManager *wm = CWidgetManager::getInstance();
+	NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+	// quantity held in the bag, one pass
+	uint32 have[nbItems] = { 0, 0, 0, 0 };
+	bool any = false;
+	for (uint k = 0; k < nbItems; ++k)
+		if (sheets[k] != 0) any = true;
+	if (any)
+	{
+		CInventoryManager &inv = getInventory();
+		for (uint i = 0; i < MAX_BAGINV_ENTRIES; ++i)
+		{
+			CItemImage &img = inv.getBagItem(i);
+			uint32 sheet = img.getSheetID();
+			if (sheet == 0) continue;
+			for (uint k = 0; k < nbItems; ++k)
+				if ((uint32)sheets[k] == sheet && (sint32)img.getQuality() >= qualities[k])
+					have[k] += img.getQuantity();
+		}
+	}
+
+	for (uint k = 0; k < nbItems; ++k)
+	{
+		string tmp = dbPrefix + toString(k) + ":";
+		CCDBNodeLeaf *leaf = db->getDbProp(tmp + "SHEET", false);
+		if (leaf) leaf->setValue32(sheets[k]);
+		leaf = db->getDbProp(tmp + "QUALITY", false);
+		if (leaf) leaf->setValue32(qualities[k]);
+		leaf = db->getDbProp(tmp + "QUANTITY", false);
+		if (leaf) leaf->setValue32(0);
+
+		string cellPath = base + ":c" + toString(k);
+		CInterfaceGroup *cell = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(cellPath));
+		if (cell) cell->setActive(sheets[k] != 0);
+		// tooltip of the icon: the quality the mission asks for
+		CDBCtrlSheet *iconSheet = dynamic_cast<CDBCtrlSheet *>(wm->getElementFromId(cellPath + ":s"));
+		if (iconSheet)
+		{
+			string tip;
+			if (sheets[k] != 0 && qualities[k] > 0)
+			{
+				tip = CI18N::get("uiMissionItemQualityTip");
+				strFindReplace(tip, "%q", toString(qualities[k]));
+			}
+			iconSheet->setExtraTooltip(tip);
+		}
+		CViewText *text = dynamic_cast<CViewText *>(wm->getElementFromId(cellPath + ":n"));
+		if (text && sheets[k] != 0)
+		{
+			if (needs[k] > 0)
+			{
+				// what the player carries at the required quality, towards what the mission needs: "5/5" = ready
+				sint32 count = (sint32)have[k] < (sint32)needs[k] ? (sint32)have[k] : (sint32)needs[k];
+				text->setText(toString("%d/%d", count, (sint32)needs[k]));
+				text->setColor(count >= (sint32)needs[k] ? CRGBA(100, 255, 100) : CRGBA(255, 255, 255));
+			}
+			else
+			{
+				text->setText(toString("x%u", have[k]));
+				text->setColor(CRGBA(255, 255, 255));
+			}
+		}
+	}
+	return any;
+}
+
+// ***************************************************************************
 // Row of the items the selected mission needs, in the mission journal (info_player.xml, uppart:items).
 // Selection 0..14 = SERVER:MISSIONS:i, 15..29 = SERVER:GROUP:MISSIONS:(i-15).
 class CHandlerMissionItemsRefresh : public IActionHandler
@@ -4594,68 +4667,7 @@ class CHandlerMissionItemsRefresh : public IActionHandler
 			}
 		}
 
-		// quantity held in the bag, one pass
-		uint32 have[nbItems] = { 0, 0, 0, 0 };
-		bool any = false;
-		for (uint k = 0; k < nbItems; ++k)
-			if (sheets[k] != 0) any = true;
-		if (any)
-		{
-			CInventoryManager &inv = getInventory();
-			for (uint i = 0; i < MAX_BAGINV_ENTRIES; ++i)
-			{
-				CItemImage &img = inv.getBagItem(i);
-				uint32 sheet = img.getSheetID();
-				if (sheet == 0) continue;
-				for (uint k = 0; k < nbItems; ++k)
-					if ((uint32)sheets[k] == sheet && (sint32)img.getQuality() >= qualities[k])
-						have[k] += img.getQuantity();
-			}
-		}
-
-		items->setActive(any);
-		for (uint k = 0; k < nbItems; ++k)
-		{
-			string tmp = "UI:TEMP:MISSION_ITEMS:" + toString(k) + ":";
-			CCDBNodeLeaf *leaf = db->getDbProp(tmp + "SHEET", false);
-			if (leaf) leaf->setValue32(sheets[k]);
-			leaf = db->getDbProp(tmp + "QUALITY", false);
-			if (leaf) leaf->setValue32(qualities[k]);
-			leaf = db->getDbProp(tmp + "QUANTITY", false);
-			if (leaf) leaf->setValue32(0);
-
-			string cellPath = base + ":c" + toString(k);
-			CInterfaceGroup *cell = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(cellPath));
-			if (cell) cell->setActive(sheets[k] != 0);
-			// tooltip of the icon: the quality the mission asks for
-			CDBCtrlSheet *iconSheet = dynamic_cast<CDBCtrlSheet *>(wm->getElementFromId(cellPath + ":s"));
-			if (iconSheet)
-			{
-				string tip;
-				if (sheets[k] != 0 && qualities[k] > 0)
-				{
-					tip = CI18N::get("uiMissionItemQualityTip");
-					strFindReplace(tip, "%q", toString(qualities[k]));
-				}
-				iconSheet->setExtraTooltip(tip);
-			}
-			CViewText *text = dynamic_cast<CViewText *>(wm->getElementFromId(cellPath + ":n"));
-			if (text && sheets[k] != 0)
-			{
-				if (needs[k] > 0)
-				{
-					// what the player carries at the required quality, towards what the mission needs: "5/5" = ready
-					sint32 count = (sint32)have[k] < (sint32)needs[k] ? (sint32)have[k] : (sint32)needs[k];
-					text->setText(toString("%d/%d", count, (sint32)needs[k]));
-					text->setColor(count >= (sint32)needs[k] ? CRGBA(100, 255, 100) : CRGBA(255, 255, 255));
-				}
-				else
-				{
-					text->setText(toString("x%u", have[k]));
-					text->setColor(CRGBA(255, 255, 255));
-				}
-			}
-		}
+		items->setActive(setMissionItemsRow(base, "UI:TEMP:MISSION_ITEMS:", sheets, needs, qualities));
 	}
 };
 REGISTER_ACTION_HANDLER(CHandlerMissionItemsRefresh, "mission_items_refresh");
@@ -4721,7 +4733,8 @@ void getMissionRewardDisplay(const string &rewardsPath, CMissionRewardDisplay &o
 	if (xp > 0)
 	{
 		if (!parts.empty()) parts += ", ";
-		parts += NLMISC::formatThousands(toString(xp)) + " " + CI18N::get("uiMissionRewardXp");
+		// the server sends raw skill XP; the "you gain N experience points" messages and the XP bar tooltip show it x100
+		parts += NLMISC::formatThousands(toString((sint64)xp * 100)) + " " + CI18N::get("uiMissionRewardXp");
 	}
 	for (uint j = 0; j < nbFames; ++j)
 	{

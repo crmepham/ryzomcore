@@ -96,6 +96,11 @@ public:
 	/// Get the SkillValue in the database (unBUFFED one)
 	uint32	getBaseSkillValue(SKILLS::ESkills eSkill);
 
+	/// Classic+: the experience needed to go from the current base level of the skill to the next one, in the unit of the
+	/// chat messages (100 x the xp table value, 'XpPerPointSkill'). 0 when the skill is untrained or at its maximum.
+	/// Read from xp_table.txt (ryzom/tools/scripts/gen_xp_table.py) and the stage type of the skill tree sheet.
+	uint32	getXpForNextLevel(SKILLS::ESkills eSkill);
+
 
 	/// Get the SkillValue in the database (BUFFED one). Get the max of the skill and its parent
 	uint32	getSkillValueMaxBranch(SKILLS::ESkills eSkill);
@@ -190,6 +195,10 @@ private:
 	static CSkillManager	*_Instance;
 
 	CSkillsTreeSheet		*_Tree;
+
+	/// Classic+: xp_table.txt, per stage type a vector of (SkillLevel, XpPerPointSkill)
+	std::vector< std::vector< std::pair<uint32, uint32> > >	_XpTable;
+	bool					_XpTableLoaded;
 
 	// Minimum skills values
 	uint32					_MinSkillValue[SKILLS::NUM_SKILLS];

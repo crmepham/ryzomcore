@@ -1424,6 +1424,10 @@
 <variable entry="UI:TEMP:OFFER_REWARD_ITEMS:$i:SHEET" type="sint32" value="0" size="4" />
 <variable entry="UI:TEMP:OFFER_REWARD_ITEMS:$i:QUALITY" type="sint32" value="0" size="4" />
 <variable entry="UI:TEMP:OFFER_REWARD_ITEMS:$i:QUANTITY" type="sint32" value="0" size="4" />
+<!-- Classic+: items the mission asks for, shown in the accept window -->
+<variable entry="UI:TEMP:OFFER_NEED_ITEMS:$i:SHEET" type="sint32" value="0" size="4" />
+<variable entry="UI:TEMP:OFFER_NEED_ITEMS:$i:QUALITY" type="sint32" value="0" size="4" />
+<variable entry="UI:TEMP:OFFER_NEED_ITEMS:$i:QUANTITY" type="sint32" value="0" size="4" />
 
 
 <!-- box to see mission content and to accept it -->
@@ -1454,8 +1458,27 @@
 			<ctrl style="skin_scroll" id="sv" posref="TL TL" x="4" y="-4" target_stepy="14" target="text_list" />
 
 		</group>
+		<!-- Classic+: items the mission asks for (filled by CBotChatPageMission::selectMission); no cell active = no height -->
+		<group id="needs" posparent="scroll_text_id" posref="BL TL" x="12" y="0" child_resize_h="true" child_resize_w="true" >
+			<group id="c0" posref="TL TL" x="0" y="0" child_resize_h="true" child_resize_w="true" >
+				<ctrl type="sheet" id="s" nature="auto" dragable="false" use_quantity="false" use_quality="false" mission_marker="false" icon_size="20" slot="false" posref="TL TL" value="UI:TEMP:OFFER_NEED_ITEMS:0" onclick_l="open_help_auto" />
+				<view type="text" id="n" posparent="s" posref="MR ML" x="3" fontsize="10" shadow="true" global_color="false" hardtext="" />
+			</group>
+			<group id="c1" posparent="c0" posref="TR TL" x="8" y="0" child_resize_h="true" child_resize_w="true" >
+				<ctrl type="sheet" id="s" nature="auto" dragable="false" use_quantity="false" use_quality="false" mission_marker="false" icon_size="20" slot="false" posref="TL TL" value="UI:TEMP:OFFER_NEED_ITEMS:1" onclick_l="open_help_auto" />
+				<view type="text" id="n" posparent="s" posref="MR ML" x="3" fontsize="10" shadow="true" global_color="false" hardtext="" />
+			</group>
+			<group id="c2" posparent="c1" posref="TR TL" x="8" y="0" child_resize_h="true" child_resize_w="true" >
+				<ctrl type="sheet" id="s" nature="auto" dragable="false" use_quantity="false" use_quality="false" mission_marker="false" icon_size="20" slot="false" posref="TL TL" value="UI:TEMP:OFFER_NEED_ITEMS:2" onclick_l="open_help_auto" />
+				<view type="text" id="n" posparent="s" posref="MR ML" x="3" fontsize="10" shadow="true" global_color="false" hardtext="" />
+			</group>
+			<group id="c3" posparent="c2" posref="TR TL" x="8" y="0" child_resize_h="true" child_resize_w="true" >
+				<ctrl type="sheet" id="s" nature="auto" dragable="false" use_quantity="false" use_quality="false" mission_marker="false" icon_size="20" slot="false" posref="TL TL" value="UI:TEMP:OFFER_NEED_ITEMS:3" onclick_l="open_help_auto" />
+				<view type="text" id="n" posparent="s" posref="MR ML" x="3" fontsize="10" shadow="true" global_color="false" hardtext="" />
+			</group>
+		</group>
 		<!-- Classic+: reward line (filled by CBotChatPageMission::selectMission) -->
-		<group id="rewards" posparent="scroll_text_id" posref="BL TL" x="12" y="0" sizeparent="scroll_text_id" sizeref="w" w="-24" child_resize_h="true" child_resize_hmargin="2">
+		<group id="rewards" posparent="needs" posref="BL TL" x="0" y="0" sizeparent="scroll_text_id" sizeref="w" w="-24" child_resize_h="true" child_resize_hmargin="2">
 			<view type="text" id="r" posref="TL TL" x="0" y="0" active="false" fontsize="10" shadow="true" global_color="false" multi_line="true" multi_line_space="0" hardtext="" />
 			<group id="ri" posparent="r" posref="BL TL" x="0" y="-2" active="false" child_resize_h="true" child_resize_w="true" >
 						<group id="c0" posref="TL TL" x="0" y="0" child_resize_h="true" child_resize_w="true" >

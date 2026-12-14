@@ -135,6 +135,27 @@ void CBotChatPageMission::selectMission(CDBCtrlSheet *missionSheet)
 		CInterfaceGroup *rewards = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(base));
 		CViewText *text = dynamic_cast<CViewText *>(wm->getElementFromId(base + ":r"));
 		CInterfaceGroup *itemsGroup = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(base + ":ri"));
+		// the items the mission asks for, above the rewards
+		{
+			sint32 sheets[4] = { 0, 0, 0, 0 }, needs[4] = { 0, 0, 0, 0 }, qualities[4] = { 0, 0, 0, 0 };
+			for (uint k = 0; k < 4; ++k)
+			{
+				const string path = missionSheet->getRootBranch()->getFullName() + ":NEEDS:" + toString(k) + ":";
+				CCDBNodeLeaf *leaf = NLGUI::CDBManager::getInstance()->getDbProp(path + "SHEET", false);
+				sheets[k] = leaf ? leaf->getValue32() : 0;
+				if (sheets[k] == 0) continue;
+				leaf = NLGUI::CDBManager::getInstance()->getDbProp(path + "QUANTITY", false);
+				needs[k] = leaf ? leaf->getValue32() : 0;
+				leaf = NLGUI::CDBManager::getInstance()->getDbProp(path + "QUALITY", false);
+				qualities[k] = leaf ? leaf->getValue32() : 0;
+			}
+			CInterfaceGroup *needsGroup = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(base + ":needs"));
+			if (needsGroup)
+			{
+				needsGroup->setY(setMissionItemsRow(base + ":needs", "UI:TEMP:OFFER_NEED_ITEMS:", sheets, needs, qualities) ? -2 : 0);
+				needsGroup->invalidateCoords();
+			}
+		}
 		if (rewards && text && itemsGroup)
 		{
 			CMissionRewardDisplay display;

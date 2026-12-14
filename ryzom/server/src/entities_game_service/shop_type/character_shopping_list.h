@@ -91,6 +91,9 @@ public:
 	// return sell price of item
 	uint32 getSellPrice( const TItemTradePtr itemTrade, bool dynnamicShop );
 
+	// Classic+: raw fame of the character with the faction of the merchant (no high fame price when not set)
+	void setMerchantFame( sint32 fame ) { _MerchantFame = fame; _HasMerchantFame = true; }
+
 private:
 	// return true if item are succesfully added to bag
 	bool addBoughtItemToBag( CGameItemPtr item, uint32 price, const CStaticItem * form );
@@ -98,6 +101,8 @@ private:
 	NLMISC::CSmartPtr< CMerchant >	_CurrentMerchant;
 	CCharacter *					_Character;
 	float							_FameFactor;
+	sint32							_MerchantFame;
+	bool							_HasMerchantFame;
 	std::vector< TShopStruct >		_CurrentTradeListNpc;
 	std::vector< TShopStruct >		_CurrentTradeListPlayer;
 	std::vector< TShopStruct >		_CurrentTradeListYours;

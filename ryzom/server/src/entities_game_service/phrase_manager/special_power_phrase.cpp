@@ -53,6 +53,9 @@ using namespace std;
 using namespace NLMISC;
 using namespace NLNET;
 
+// trial: cap the reuse time of the action book powers (not consumables)
+CVariable<float> PowerMaxDisableTime("egs", "PowerMaxDisableTime", "Maximum reuse time in seconds of the action book powers (taunt, auras, walls, heals...), 0 = no cap. Consumables are not capped", 0.0f, 0, true);
+
 //-----------------------------------------------
 // ctor
 //-----------------------------------------------
@@ -60,6 +63,7 @@ CSpecialPowerPhrase::CSpecialPowerPhrase()
 {
 	_IsStatic = false;
 	_AddRecastTime = 0;
+	_MaxDisableTicks = 0;
 	_PhraseType = BRICK_TYPE::SPECIAL_POWER;
 	_ConsumableFamilyId = std::numeric_limits<uint16>::max();
 }
@@ -88,6 +92,20 @@ bool CSpecialPowerPhrase::build( const TDataSetRow & actorRowId, const std::vect
 	for (uint i = 0 ; i < bricks.size() ; ++i)
 	{
 		processParams(bricks[i]->Params, false, 0);
+	}
+
+	// cap the reuse time of the powers (action book powers only, consumables go through buildFromConsumable)
+	const float maxDisableSeconds = PowerMaxDisableTime.get();
+	if (maxDisableSeconds > 0.f)
+	{
+		_MaxDisableTicks = std::max(NLMISC::TGameCycle(1), NLMISC::TGameCycle(maxDisableSeconds / CTickEventHandler::getGameTimeStep()));
+		for (uint i = 0; i < _Powers.size(); ++i)
+		{
+			if (_Powers[i])
+				_Powers[i]->capDisableTime(_MaxDisableTicks);
+		}
+		if (_AddRecastTime > _MaxDisableTicks)
+			_AddRecastTime = _MaxDisableTicks;
 	}
 
 	return true;

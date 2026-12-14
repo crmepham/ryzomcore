@@ -60,6 +60,7 @@ CSkillManager::CSkillManager()
 {
 	_UnblockTitle = nullptr;
 	_Tree = nullptr;
+	_XpTableLoaded = false;
 
 	for(uint i=0;i<SKILLS::NUM_SKILLS;i++)
 	{
@@ -315,6 +316,72 @@ uint32	CSkillManager::getMaxSkillValue(SKILLS::ESkills eSkill)
 	if ((eSkill < 0) || (eSkill >= SKILLS::NUM_SKILLS))
 		return 0;
 	return _Tree->SkillsTree[eSkill].MaxSkillValue;
+}
+
+// ***************************************************************************
+uint32	CSkillManager::getXpForNextLevel(SKILLS::ESkills eSkill)
+{
+	if (!_Tree || (eSkill < 0) || (eSkill >= SKILLS::NUM_SKILLS))
+		return 0;
+
+	// load xp_table.txt once: "<stage type> <SkillLevel>:<XpPerPointSkill> ..." (lines starting with # are comments)
+	if (!_XpTableLoaded)
+	{
+		_XpTableLoaded = true;
+		std::string path = CPath::lookup("xp_table.txt", false, false);
+		CIFile f;
+		if (path.empty() || !f.open(path))
+		{
+			nlwarning("xp_table.txt not found: no experience tooltip");
+		}
+		else
+		{
+			std::string line;
+			while (!f.eof())
+			{
+				char buf[8192];
+				f.getline(buf, sizeof(buf));
+				line = buf;
+				if (line.empty() || line[0] == '#')
+					continue;
+				std::vector<std::string> words;
+				NLMISC::explode(line, std::string(" "), words, true);
+				uint32 stage;
+				if (words.empty() || !NLMISC::fromString(words[0], stage) || stage > 64)
+					continue;
+				if (_XpTable.size() <= stage)
+					_XpTable.resize(stage + 1);
+				for (uint i = 1; i < words.size(); ++i)
+				{
+					uint32 level = 0, xp = 0;
+					if (sscanf(words[i].c_str(), "%u:%u", &level, &xp) == 2)
+						_XpTable[stage].push_back(std::make_pair(level, xp));
+				}
+			}
+		}
+	}
+
+	const uint32 base = getBaseSkillValue(eSkill);
+	if (base == 0 || base >= getMaxSkillValue(eSkill))
+		return 0;
+
+	// same rule as the EGS (CStaticXpStagesTable::getXpStage): the first entry whose level is >= the skill level,
+	// the last one when there is none
+	const uint32 stage = _Tree->SkillsTree[eSkill].StageType;
+	if (stage >= _XpTable.size() || _XpTable[stage].empty())
+		return 0;
+	const std::vector< std::pair<uint32, uint32> > &t = _XpTable[stage];
+	uint32 xp = t.back().second;
+	for (uint i = 0; i < t.size(); ++i)
+	{
+		if (t[i].first >= base)
+		{
+			xp = t[i].second;
+			break;
+		}
+	}
+	// the unit of the chat messages (100 x the internal value)
+	return xp * 100;
 }
 
 // ***************************************************************************

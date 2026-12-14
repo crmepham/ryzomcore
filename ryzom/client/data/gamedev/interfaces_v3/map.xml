@@ -292,7 +292,7 @@
 			
 			<group type="map" id="actual_map" sizeref="wh" w="-4" h="-4" posparent="back" posref="TL TL" x="2" y="-2" render_layer="1"
 			 group_onclick_r="world_map_right_click" 
-			 group_params_r="map=ui:interface:map:content:map_content:actual_map"
+			 group_params_r="map=ui:interface:map:content:map_content:actual_map|menu=ui:interface:map_menu"
 			 
 			 continent_landmark_tex_normal="LM_continent.tga"
 			 continent_landmark_tex_over="LM_over.tga"
