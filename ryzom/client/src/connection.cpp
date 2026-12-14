@@ -2598,8 +2598,8 @@ public:
 		{
 			for (uint k = 0; k < keySetVar->size(); ++k)
 			{
-				if (keySetVar->asString(k) == "zqsd") zqsdIndex = (sint) k;
-				if (keySetVar->asString(k) == "wasd") wasdIndex = (sint) k;
+				if (keySetVar->asString(k) == "bi.zqsd") zqsdIndex = (sint) k;
+				if (keySetVar->asString(k) == "bi.wasd") wasdIndex = (sint) k;
 
 				std::string strId = "uiCP_KeysetName_" + keySetVar->asString(k);
 				strFindReplace(strId, ".", "_");
@@ -2686,11 +2686,10 @@ public:
 		// default to 'ZQSD' for French and Belgian keyboard, 'WASD' else
 		bool wasd = !CSystemUtils::isAzertyKeyboard();
 
-		/*sint startIndex = wasd ? wasdIndex : zqsdIndex;
+		// Classic+: new characters start with the FPS-style layout (the built-in keysets are named "bi.<layout>"),
+		// the arrows one when the config does not list it.
+		sint startIndex = wasd ? wasdIndex : zqsdIndex;
 		if (startIndex == -1) startIndex = 0;
-		*/
-		// TMP TMP : no way to have 2 keys for the same action for now -> default to 'arrows' setting.
-		sint startIndex = 0;
 		nlassert(startIndex >= 0);
 		if (startIndex < (sint) List->getNumGroup())
 		{
