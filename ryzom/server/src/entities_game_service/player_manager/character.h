@@ -1002,6 +1002,12 @@ public:
 	 */
 	void addXpToSkillBranch( double XpGain, const std::string& Skill);
 
+	/**
+	 * Classic+: as addXpToSkill (bonuses and messages of a single gain), but the XP past a new level is not lost: it
+	 * goes on to the next levels as addXpToSkillBranch does (without the bonuses again). For big gains: mission rewards.
+	 */
+	void addXpToSkillCarryOver( double XpGain, const std::string& Skill);
+
 	// Set skill tree of character to max value of each skill
 	void setSkillsToMaxValue();
 
