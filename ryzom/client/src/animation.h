@@ -98,7 +98,8 @@ public:
 	/** Return the next animation to play or -1.
 	 *	only filtered anim (in animFilterStates) are used. if none, return -1
 	 */
-	sint8 getNextAnim(const std::vector<bool>	&animFilterStates) const;
+	/// selfIndex/selfLoopDivisor: the weight of playing this same animation again is divided (Classic+: the own pets fidget sooner)
+	sint8 getNextAnim(const std::vector<bool>	&animFilterStates, sint selfIndex = -1, uint selfLoopDivisor = 1) const;
 
 	static std::set<std::string> MissingAnim;
 

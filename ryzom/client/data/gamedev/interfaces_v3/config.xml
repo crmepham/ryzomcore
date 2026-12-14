@@ -1099,7 +1099,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 	<param name="add_coef_font" value="1" />
 	<param name="mul_coef_anim" value="0.8" />
 
-	<param name="bubbles_timeout" value="10" />
+	<param name="bubbles_timeout" value="12" />
 	<param name="messages_timeout" value="5" />
 	<param name="context_timeout" value="2" />
 	<param name="context_html_timeout" value="2" />
@@ -1462,6 +1462,8 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <define id="from_code_anklel" value_from_code="getEquipmentSlot('AnkleL')" />
 <define id="from_code_ankler" value_from_code="getEquipmentSlot('AnkleR')" />
 <define id="from_code_feet" value_from_code="getEquipmentSlot('Feet')" />
+<define id="from_code_taming_stick" value_from_code="getEquipmentSlot('TamingStick')" />
+<define id="from_code_companion" value_from_code="getEquipmentSlot('Companion')" />
 <define id="headdress" value="%kit:%from_code_headdress" />
 <define id="head" value="%kit:%from_code_head" />
 <define id="face" value="%kit:%from_code_face" />
@@ -1481,6 +1483,8 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <define id="anklel" value="%kit:%from_code_anklel" />
 <define id="ankler" value="%kit:%from_code_ankler" />
 <define id="feet" value="%kit:%from_code_feet" />
+<define id="taming_stick" value="%kit:%from_code_taming_stick" />
+<define id="companion" value="%kit:%from_code_companion" />
 
 <define id="malus" value="SERVER:MODIFIERS:MALUS" />
 <define id="bonus" value="SERVER:MODIFIERS:BONUS" />
@@ -1871,6 +1875,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_BAG:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_BAG:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_TP" type="sint32" value="1" />
@@ -1879,6 +1884,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA0:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA0:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_TP" type="sint32" value="1" />
@@ -1887,6 +1893,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA1:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA1:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_TP" type="sint32" value="1" />
@@ -1895,6 +1902,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA2:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA2:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_TP" type="sint32" value="1" />
@@ -1903,6 +1911,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA3:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA3:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_TP" type="sint32" value="1" />
@@ -1912,6 +1921,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_GUILD:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_GUILD:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_TP" type="sint32" value="1" />
@@ -1921,6 +1931,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_ROOM:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_ROOM:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_TP" type="sint32" value="1" />

@@ -301,6 +301,8 @@ public:
 	inline bool isSellingCraftAction() const { return _CraftAction; }
 	/// return true if bot selling harvest action
 	inline bool isSellingHarvestAction() const { return _HarvestAction; }
+	/// return true if bot selling taming action
+	inline bool isSellingTamingAction() const { return _TamingAction; }
 	/// return true if bot selling characteristics
 	inline bool isSellingCharacteristics() const { return _CharacteristicsSeller; }
 
@@ -370,7 +372,11 @@ public:
 	void tpWanted( sint32 x, sint32 y, sint32 z , bool useHeading = false, float heading = 0.0f , uint8 continent = 0xFF, sint32 cell = 0) NL_OVERRIDE;
 
 	/// request a despawn after a number of game cycles
-	void requestDespawn(NLMISC::TGameCycle waitCycles = 0);
+	void requestDespawn(NLMISC::TGameCycle waitCycles = 0, bool warnIfAlive = true);
+
+	/// Classic+: a tamed beast goes (see CTameTimedAction): despawn after waitCycles (it is alive, so no warning), and nobody else can tame it meanwhile
+	void requestTamedDespawn(NLMISC::TGameCycle waitCycles) { _Tamed = true; requestDespawn(waitCycles, false); }
+	bool isTamed() const { return _Tamed; }
 
 	/// try to abort a despawn request, returns true if despawn has been aborted
 	bool abortDespawn();
@@ -608,6 +614,7 @@ private:
 	bool							_MagicAction;				// shop magic action
 	bool							_CraftAction;				// shop craft action
 	bool							_HarvestAction;				// shop harvest action
+	bool							_TamingAction;				// shop taming action
 	bool							_CharacteristicsSeller;		// shop characteristics
 	bool							_GuildCreator;				// true if the bot enable player to create guilds
 
@@ -629,6 +636,7 @@ private:
 
 	bool							_DespawnRequested;			// despawn has been requested
 	bool							_DespawnSentToAI;			// despawn has been sent to AI (too late to abort)
+	bool							_Tamed;						// a player tamed this beast, it is going away
 	NLMISC::TGameCycle				_DespawnDate;				// despawn date
 
 	// loot rights management

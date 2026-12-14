@@ -25,6 +25,7 @@
 #include "game_share/string_manager_sender.h"
 
 #include "game_share/scenario.h"
+#include "game_share/companion_ticket_icons.h"
 
 #include "modules/character_control.h"
 #include "modules/r2_mission_item.h"
@@ -691,6 +692,10 @@ bool CGameItem::areStackable(const CGameItemPtr item1, const CGameItemPtr item2)
 	// an item handed out by a mission does not stack with items of another origin (it is taken back with the mission)
 	if (item1->_MissionAlias != item2->_MissionAlias)
 		return false;
+
+	// a companion item is a beast of its own, it never stacks
+	if (item1->hasCompanionData() || item2->hasCompanionData())
+		return false;
 	
 	// for craftable items test craft params
 	if (item1->_Form != NULL && item1->_Form->CraftPlan != NLMISC::CSheetId::Unknown)
@@ -1325,6 +1330,12 @@ void CGameItem::clear()
 	_CustomText = NULL;
 	_PhraseLiteral = false;
 	_MissionAlias = 0;
+	_CompanionBeast = NLMISC::CSheetId::Unknown;
+	for (uint i = 0; i < NbCompanionSkills; ++i)
+	{
+		_CompanionLevel[i] = 0;
+		_CompanionXp[i] = 0;
+	}
 }
 
 void CGameItem::setStackSize(uint32 size)
@@ -2158,6 +2169,8 @@ uint32 CGameItem::maxDurability() const
 			// tools
 			// SHEARS = pick for forage
 			case ITEM_TYPE::SHEARS:          d = CWeaponCraftParameters::ForageToolDurability;              break;
+			// Classic+: the Taming Stick
+			case ITEM_TYPE::TAMING_STICK:    d = CWeaponCraftParameters::TamingStickDurability;             break;
 			case ITEM_TYPE::AmmoTool:        d = CWeaponCraftParameters::AmmoCraftingToolDurability;        break;
 			case ITEM_TYPE::ArmorTool:       d = CWeaponCraftParameters::ArmorCraftingToolDurability;       break;
 			case ITEM_TYPE::JewelryTool:     d = CWeaponCraftParameters::JewelryCraftingToolDurability;     break;
@@ -2227,6 +2240,7 @@ uint32 CGameItem::weight() const
 			case ITEMFAMILY::RAW_MATERIAL:
 			case ITEMFAMILY::CRAFTING_TOOL:
 			case ITEMFAMILY::HARVEST_TOOL:
+			case ITEMFAMILY::TAMING_TOOL:
 			case ITEMFAMILY::MISSION_ITEM:
 			case ITEMFAMILY::GENERIC_ITEM:
 			case ITEMFAMILY::ITEM_SAP_RECHARGE:
@@ -3658,6 +3672,11 @@ bool CGameItem::getStats(const std::string &stats, std::string &final )
 //-----------------------------------------------
 uint16 CGameItem::getClientEnchantValue() const
 {
+	// Classic+: a companion cannot be enchanted, its ENCHANT leaf carries the index of its beast in the table of the ticket
+	// icons (companion_ticket_icons.txt), so that the client draws the icon of the beast without asking for the item info
+	if ( _Form != NULL && _Form->Type == ITEM_TYPE::COMPANION_TICKET )
+		return (uint16)CCompanionTicketIcons::instance().getIndex( _CompanionBeast );
+
 	if  ( _Enchantment.empty() || maxSapLoad() == 0 )
 		return 0;
 	const uint32 sapLoad = this->sapLoad();
@@ -3778,6 +3797,8 @@ float CGameItem::getWearPerAction() const
 			return CraftingToolWearPerAction;
 		case ITEMFAMILY::HARVEST_TOOL:
 			return ForageToolWearPerAction;
+		case ITEMFAMILY::TAMING_TOOL:
+			return TamingStickWearPerAction;
 		case ITEMFAMILY::SHIELD:
 			return ShieldWearPerAction;
 		case ITEMFAMILY::ARMOR:
@@ -3826,6 +3847,16 @@ void CGameItem::postApply(INVENTORIES::TInventory refInventoryId, CCharacter * o
 	
 //	GameItemManager.insertItem(this);
 
+	// Classic+: a Taming Stick saved before sticks had hit points (0 HP): it starts whole, not worn out
+	if (_Form != NULL && _Form->Family == ITEMFAMILY::TAMING_TOOL && _HP == 0 && maxDurability() > 0)
+	{
+		// the rite stick was given at quality 1 before the stick quality capped the beast level: it is quality 10 now
+		static const NLMISC::CSheetId riteStick("ittamingstick.sitem");
+		if (_SheetId == riteStick && _Recommended < 10)
+			recommended(10);
+		_HP = maxDurability();
+	}
+
 	computeItemWornState();
 
 	// Backward Compatibility: Old Item format get old requirement System
@@ -3847,6 +3878,7 @@ void CGameItem::postApply(INVENTORIES::TInventory refInventoryId, CCharacter * o
 		case ITEMFAMILY::SHIELD:
 		case ITEMFAMILY::CRAFTING_TOOL:
 		case ITEMFAMILY::HARVEST_TOOL:
+		case ITEMFAMILY::TAMING_TOOL:
 			break;
 		case ITEMFAMILY::JEWELRY:
 			if( _CraftParameters != NULL )

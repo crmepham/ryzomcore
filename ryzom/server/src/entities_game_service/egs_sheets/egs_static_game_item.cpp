@@ -1593,7 +1593,8 @@ void CStaticItem::readGeorges (const NLMISC::CSmartPtr<NLGEORGES::UForm> &form, 
 
 	// craft plan
 	if( Family == ITEMFAMILY::AMMO || Family == ITEMFAMILY::ARMOR || Family == ITEMFAMILY::JEWELRY || Family == ITEMFAMILY::MELEE_WEAPON
-	 || Family == ITEMFAMILY::RANGE_WEAPON || Family == ITEMFAMILY::SHIELD )
+	 || Family == ITEMFAMILY::RANGE_WEAPON || Family == ITEMFAMILY::SHIELD
+	 || Family == ITEMFAMILY::TAMING_TOOL )
 	{
 		if( ! root.getValueByName ( value, "basics.CraftPlan" ))
 		{

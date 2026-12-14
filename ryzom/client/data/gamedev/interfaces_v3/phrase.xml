@@ -99,6 +99,7 @@
 		<view type="bitmap" id="ico1" posref="ML ML" texture="asc_rolemastermagic.tga" scale="true" w="12" h="12" global_color="false" />
 		<view type="bitmap" id="ico2" posref="ML ML" texture="asc_rolemastercraft.tga" scale="true" w="12" h="12" global_color="false" />
 		<view type="bitmap" id="ico3" posref="ML ML" texture="asc_rolemasterharvest.tga" scale="true" w="12" h="12" global_color="false" />
+		<view type="bitmap" id="ico4" posref="ML ML" texture="w_ar_tamingstick.tga" scale="true" w="12" h="12" global_color="false" />
 		<instance template="box_widget" id="box" posref="TL TL" w="60" h="16" x="14" />
 		<view type="text_number" id="val" posparent="box" posref="MR MR" x="-3" y="0" color="255 255 255 255" shadow="true" fontsize="10" value="UI:TEMP:BOOK_SP" global_color="false" positive="true" format="true" />
 		<!-- the tooltip names the tree -->
@@ -106,6 +107,7 @@
 		<ctrl type="tooltip" id="tt1" posref="TL TL" sizeref="wh" w="0" h="0" tooltip="uiPhraseBookSkillPoints1" />
 		<ctrl type="tooltip" id="tt2" posref="TL TL" sizeref="wh" w="0" h="0" tooltip="uiPhraseBookSkillPoints2" />
 		<ctrl type="tooltip" id="tt3" posref="TL TL" sizeref="wh" w="0" h="0" tooltip="uiPhraseBookSkillPoints3" />
+		<ctrl type="tooltip" id="tt4" posref="TL TL" sizeref="wh" w="0" h="0" tooltip="uiPhraseBookSkillPoints4" />
 	</group>
 </template>
 
@@ -261,6 +263,8 @@
 		<link expr="eq(@UI:PHRASE:BOOK_SP_TYPE,2)" target="progress_actions:skill_points:tt2:active" />
 		<link expr="eq(@UI:PHRASE:BOOK_SP_TYPE,3)" target="progress_actions:skill_points:ico3:active" />
 		<link expr="eq(@UI:PHRASE:BOOK_SP_TYPE,3)" target="progress_actions:skill_points:tt3:active" />
+		<link expr="eq(@UI:PHRASE:BOOK_SP_TYPE,4)" target="progress_actions:skill_points:ico4:active" />
+		<link expr="eq(@UI:PHRASE:BOOK_SP_TYPE,4)" target="progress_actions:skill_points:tt4:active" />
 		<link expr="ge(@UI:PHRASE:BOOK_SP_TYPE,0)" target="progress_upgrades:skill_points:active" />
 		<link expr="eq(@UI:PHRASE:BOOK_SP_TYPE,0)" target="progress_upgrades:skill_points:ico0:active" />
 		<link expr="eq(@UI:PHRASE:BOOK_SP_TYPE,0)" target="progress_upgrades:skill_points:tt0:active" />
@@ -270,6 +274,8 @@
 		<link expr="eq(@UI:PHRASE:BOOK_SP_TYPE,2)" target="progress_upgrades:skill_points:tt2:active" />
 		<link expr="eq(@UI:PHRASE:BOOK_SP_TYPE,3)" target="progress_upgrades:skill_points:ico3:active" />
 		<link expr="eq(@UI:PHRASE:BOOK_SP_TYPE,3)" target="progress_upgrades:skill_points:tt3:active" />
+		<link expr="eq(@UI:PHRASE:BOOK_SP_TYPE,4)" target="progress_upgrades:skill_points:ico4:active" />
+		<link expr="eq(@UI:PHRASE:BOOK_SP_TYPE,4)" target="progress_upgrades:skill_points:tt4:active" />
 
 		<!-- TOGGLE List / Details -->
 		<instance template="check_box" id="details" posref="BR BR" hardtext="uiPhraseDisplayTextList" dblink="UI:SAVE:PHRASE:BOOK_AS_LIST_TEXT" />

@@ -136,6 +136,7 @@ extern NLMISC::CVariable<float>					RifleWearPerAction;
 
 extern NLMISC::CVariable<float>					CraftingToolWearPerAction;
 extern NLMISC::CVariable<float>					ForageToolWearPerAction;
+extern NLMISC::CVariable<float>					TamingStickWearPerAction;
 extern NLMISC::CVariable<float>					ArmorWearPerAction;
 extern NLMISC::CVariable<float>					JewelryWearPerAction;
 extern NLMISC::CVariable<float>					ShieldWearPerAction;

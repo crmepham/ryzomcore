@@ -31,6 +31,7 @@
 #include "sphrase_com.h"
 #include "type_skill_mod.h"
 #include "guild_grade.h"
+#include "nel/misc/sheet_id.h"
 
 ///\structure defining the protection of an item
 struct SProtection
@@ -142,6 +143,19 @@ public:
 	std::string	CustomText;
 	std::string	R2ItemDescription;
 	std::string	R2ItemComment;
+
+	// Classic+ companion item (a kept tamed beast). Sent after everything else, only when IsCompanion (clients that know nothing
+	// of it stop reading before)
+	enum { NbCompanionSkills = 3 };	// Loot, Heal, Care
+	bool IsCompanion;
+	NLMISC::CSheetId CompanionBeast;	// creature sheet of the beast (Unknown: none recorded)
+	std::string CompanionName;			// the name the owner gave it ("" : none)
+	uint8 CompanionLevel[NbCompanionSkills];
+	uint32 CompanionXp[NbCompanionSkills];		// xp towards the next level
+	uint32 CompanionXpNext[NbCompanionSkills];	// xp the next level needs (0: at the max level)
+	bool CompanionCalled;				// the beast of this item is out now
+	uint8 CompanionRoles;				// bit per skill: the roles it does now (only when CompanionCalled)
+	uint8 CompanionMaxLevel;			// the highest level its skills can reach (from the level of the beast)
 
 	//@}
 };

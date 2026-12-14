@@ -52,6 +52,7 @@
 #include "nel/gui/lua_ihm.h"
 #include "lua_ihm_ryzom.h"
 #include "game_share/bot_chat_types.h"
+#include "game_share/companion_ticket_icons.h"
 
 #include "../r2/editor.h"
 
@@ -451,6 +452,9 @@ bool CCtrlSheetInfo::parseCtrlInfo(xmlNodePtr cur, CInterfaceGroup * /* parentGr
 		string TxName = toLowerAscii((const char *) prop);
 		CViewRenderer &rVR = *CViewRenderer::getInstance();
 		_DispNoSheetBmpId = rVR.getTextureIdFromName (TxName);
+		// Classic+: a background that is not in the interface atlas is loaded from its own file (the Taming Stick slot)
+		if (_DispNoSheetBmpId < 0 && !NLMISC::CPath::lookup(TxName, false, false).empty())
+			_DispNoSheetBmpId = rVR.createTexture (TxName);
 	}
 
 	prop = (char*) xmlGetProp( cur, (xmlChar*)"col_noitem" );
@@ -585,6 +589,7 @@ CDBCtrlSheet::CDBCtrlSheet(const TCtorParam &param) :
 CCtrlDraggable(param)
 {
 	_LastSheetId = 0;
+	_TicketLook = -1;
 	_DispSlotBmpId= -1;
 	_DispBackBmpId = -1;
 	_DispSheetBmpId = -1;
@@ -1354,6 +1359,49 @@ bool CDBCtrlSheet::useItemInfoForFamily(ITEMFAMILY::EItemFamily family) const
 #endif
 
 // ***************************************************************************
+// Classic+: the icon of a companion ticket is the one of the beast it holds. The server sends in the ENCHANT leaf of the item
+// the index of the beast in the table companion_ticket_icons.txt (a companion cannot be enchanted). The icons are loose
+// files (not in the interface atlas), loaded once and kept.
+void CDBCtrlSheet::updateCompanionTicketIcon()
+{
+	if (_ItemSheet == nullptr || _ItemSheet->ItemType != ITEM_TYPE::COMPANION_TICKET)
+		return;
+
+	const sint32 look = std::max<sint32>(0, _Enchant.getSInt32());
+	if (look == _TicketLook)
+		return;
+	_TicketLook = look;
+
+	CViewRenderer &rVR = *CViewRenderer::getInstance();
+	sint32 bmpId = -1;
+	if (look > 0)
+	{
+		static std::map<std::string, sint32> iconCache;
+		const std::string &icon = CCompanionTicketIcons::instance().getIcon((uint)look);
+		if (!icon.empty())
+		{
+			std::map<std::string, sint32>::const_iterator it = iconCache.find(icon);
+			if (it != iconCache.end())
+				bmpId = it->second;
+			else
+			{
+				bmpId = rVR.getTextureIdFromName(icon);
+				if (bmpId < 0 && !NLMISC::CPath::lookup(icon, false, false).empty())
+					bmpId = rVR.createTexture(icon);
+				iconCache[icon] = bmpId;
+			}
+		}
+	}
+	// an unknown beast or a missing icon: the icon of the sheet
+	if (bmpId < 0)
+		bmpId = rVR.getTextureIdFromName(_ItemSheet->getIconMain());
+	if (bmpId < 0)
+		bmpId = rVR.getSystemTextureId(CViewRenderer::DefaultItemTexture);
+	_DispSheetBmpId = bmpId;
+	updateIconSize();
+}
+
+// ***************************************************************************
 void CDBCtrlSheet::setupItem ()
 {
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
@@ -1384,6 +1432,7 @@ void CDBCtrlSheet::setupItem ()
 			// if file not found or empty, replace by default icon
 			if( _DispSheetBmpId == -1)
 				_DispSheetBmpId = rVR.getSystemTextureId(CViewRenderer::DefaultItemTexture);
+			_TicketLook = -1; // the icon of a companion ticket is set again by updateCompanionTicketIcon
 			if(_ForceItemBackGroundGeneric)
 				_DispBackBmpId = rVR.getTextureIdFromName ("BK_generic.tga");
 			else
@@ -2596,6 +2645,7 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 		break;
 		case CCtrlSheetInfo::SheetType_Item:
 			setupItem();
+			updateCompanionTicketIcon();
 
 			if(!_Useable)
 				curSheetColor.modulateFromColor(redifyColor, curSheetColor);
@@ -2693,7 +2743,8 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 
 				// Is the item enchanted ?
 				sint32 enchant = _Enchant.getSInt32();
-				if (enchant > 0)
+				// (the ENCHANT leaf of a companion ticket is the look of its beast)
+				if (enchant > 0 && _TicketLook < 0)
 				{
 					// Yes draw the additionnal bitmap and the charge (number of enchanted spell we can launch with the enchanted item)
 					enchant--;
@@ -5089,6 +5140,20 @@ string CDBCtrlSheet::getItemActualName() const
 		else
 		{
 			ret = STRING_MANAGER::CStringManagerClient::getItemLocalizedName(pIS->Id);
+
+			// Classic+: a companion item with no name given is named after its beast ("Lesser Izam companion"): the beast is
+			// the one of the ticket icon (its index in companion_ticket_icons.txt, sent in the ENCHANT leaf)
+			if (pIS->ItemType == ITEM_TYPE::COMPANION_TICKET)
+			{
+				const sint32 look = _Enchant.getSInt32();
+				const NLMISC::CSheetId beast = look > 0 ? CCompanionTicketIcons::instance().getBeast((uint)look) : NLMISC::CSheetId::Unknown;
+				const char *creature = beast != NLMISC::CSheetId::Unknown ? STRING_MANAGER::CStringManagerClient::getCreatureLocalizedName(beast) : nullptr;
+				if (creature != nullptr && *creature != 0)
+				{
+					ret = CI18N::get("uiCompanionTicketName");
+					strFindReplace(ret, "%beast", creature);
+				}
+			}
 		}
 
 		if (pIS->Family == ITEMFAMILY::SCROLL_R2)

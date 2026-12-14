@@ -71,6 +71,7 @@
 #include "player_manager/character.h"
 #include "player_manager/teleporter_manager.h"
 #include "player_manager/character_encyclopedia.h"
+#include "game_share/animals_orders.h"
 #include "player_manager/player_room.h"
 #include "creature_manager/creature_manager.h"
 #include "phrase_manager/phrase_manager.h"
@@ -2511,7 +2512,7 @@ NLMISC_CATEGORISED_COMMAND(pdr,listPDRFiles,"list files in the current directory
 //-----------------------------------------------
 // setCompanionSkill (testing): set the level of a companion skill of a character's companion
 //-----------------------------------------------
-NLMISC_COMMAND(setCompanionSkill,"Set a skill level of the character's companion pet","<eid> <loot|heal|care> <level 0..250>")
+NLMISC_COMMAND(setCompanionSkill,"Set a skill level of the character's companion pet","<eid> <loot|heal|care> <level 0..50>")
 {
 	if (args.size () < 3) return false;
 	GET_CHARACTER
@@ -2535,10 +2536,158 @@ NLMISC_COMMAND(setCompanionSkill,"Set a skill level of the character's companion
 		pet.setCareSkill( (uint8)level, 0 );
 	else
 		return false;
+	// the companion item holds the skills
+	c->syncCompanionToItem();
 	log.displayNL( "companion loot %u heal %u care %u", pet.getLootLevel(), pet.getHealLevel(), pet.getCareLevel() );
 	return true;
 }
 
+
+//-----------------------------------------------
+// Classic+ dev: setCompanionRoles (the roles of the companion that is out, as if called with them: a bit per role, 1 loot 2 heal 4 care)
+//-----------------------------------------------
+NLMISC_COMMAND(setCompanionRoles,"Classic+ dev: set the roles of the called companion (bits: 1 loot, 2 heal, 4 care)","<eid> <mask 0..7>")
+{
+	if (args.size () < 2) return false;
+	GET_CHARACTER
+
+	if( c == NULL )
+		return false;
+	uint32 mask;
+	NLMISC::fromString( args[1], mask );
+	if( !c->callCompanion( (uint8)( mask & 7 ) ) )
+	{
+		log.displayNL( "%s has no companion to call", c->getId().toString().c_str() );
+		return true;
+	}
+	log.displayNL( "companion roles 0x%x", (uint)c->getCompanionRoles() );
+	return true;
+}
+
+
+//-----------------------------------------------
+// Classic+ dev: listCompanions
+//-----------------------------------------------
+NLMISC_COMMAND(listCompanions,"Classic+ dev: list the companion items of a character (the kept tamed beasts, with their name, roles and skills)","<eid>")
+{
+	if (args.size () != 1) return false;
+	GET_CHARACTER
+
+	std::vector< std::pair< INVENTORIES::TInventory, CGameItemPtr > > items;
+	c->getCompanionItems( items );
+	CGameItemPtr equipped = c->getEquippedCompanionItem();
+	for( uint i = 0; i < items.size(); ++i )
+	{
+		const CGameItemPtr &item = items[ i ].second;
+		log.displayNL( "%s slot %u%s: item %s beast %s name '%s' loot %u (xp %u) heal %u (xp %u) care %u (xp %u)",
+			INVENTORIES::toString( items[ i ].first ).c_str(), item->getInventorySlot(), item == equipped ? " (equipped)" : "",
+			item->getSheetId().toString().c_str(), item->getCompanionBeast().toString().c_str(), item->getPhraseId().c_str(),
+			(uint)item->getCompanionLevel( 0 ), item->getCompanionXp( 0 ), (uint)item->getCompanionLevel( 1 ), item->getCompanionXp( 1 ),
+			(uint)item->getCompanionLevel( 2 ), item->getCompanionXp( 2 ) );
+	}
+	log.displayNL( "%u companion items, roles of the called beast 0x%x", (uint)items.size(), (uint)c->getCompanionRoles() );
+	return true;
+}
+
+
+//-----------------------------------------------
+// Classic+ dev: resetTaming
+//-----------------------------------------------
+NLMISC_COMMAND(resetTaming,"Classic+ dev: take back everything Taming gave a player (taming bricks and phrases, Taming skills and SP, the Beastlore themes of the four nations and their missions, the Taming Stick, the companion and the bestiary); relog after it","<eid>")
+{
+	if (args.size () != 1) return false;
+	GET_CHARACTER
+
+	// the companion items (the equipped one is unequipped, its beast despawns, by destroying its item)
+	{
+		std::vector< std::pair< INVENTORIES::TInventory, CGameItemPtr > > items;
+		c->getCompanionItems( items );
+		for( uint i = 0; i < items.size(); ++i )
+			c->destroyItem( items[ i ].first, items[ i ].second->getInventorySlot(), 1, false );
+		c->clearCompanionPet();
+		log.displayNL( "%u companion items deleted", (uint)items.size() );
+	}
+
+	// the phrases made of taming bricks (the trainer's abtt phrases and the ones the player wrote)
+	const std::vector<CKnownPhrase> &phrases = c->getKnownPhrases();
+	uint nbPhrases = 0;
+	for( uint16 i = 0; i < (uint16)phrases.size(); ++i )
+	{
+		const std::vector<CSheetId> &bricks = phrases[ i ].PhraseDesc.Bricks;
+		for( uint b = 0; b < bricks.size(); ++b )
+		{
+			if( bricks[ b ].toString().compare( 0, 3, "btt" ) == 0 )
+			{
+				c->deleteKnownPhrase( i );
+				++nbPhrases;
+				break;
+			}
+		}
+	}
+
+	// the bought taming phrases: left in the bought list, the trainer refuses to sell them again
+	const uint nbBought = c->forgetBoughtPhrases( "abtt" );
+	log.displayNL( "%u bought taming phrases forgotten", nbBought );
+
+	// the taming bricks
+	std::vector<CSheetId> tamingBricks;
+	for( std::set<CSheetId>::const_iterator it = c->getKnownBricks().begin(); it != c->getKnownBricks().end(); ++it )
+		if( (*it).toString().compare( 0, 3, "btt" ) == 0 )
+			tamingBricks.push_back( *it );
+	for( uint i = 0; i < tamingBricks.size(); ++i )
+		c->removeKnownBrick( tamingBricks[ i ] );
+
+	// the Taming skills, locked again (Base 0) until the Tame brick is learned, and the Taming skill points
+	for( uint s = SKILLS::ST; s <= SKILLS::STBPAEM; ++s )
+		c->setSkillValue( (SKILLS::ESkills)s, 0 );
+	c->setSP( 0, EGSPD::CSPType::Taming );
+
+	// the Beastlore theme of each nation (album 5, themas 13 Fyros, 14 Matis, 16 Tryker, 17 Zorai) and their missions, running or done
+	c->getEncyclopedia().resetThema( 5, 13 );
+	c->getEncyclopedia().resetThema( 5, 14 );
+	c->getEncyclopedia().resetThema( 5, 16 );
+	c->getEncyclopedia().resetThema( 5, 17 );
+	uint nbMissions = 0;
+	const CHashMap< uint,CMissionTemplate* > &templates = CMissionManager::getInstance()->getMissionTemplates();
+	for( CHashMap< uint,CMissionTemplate* >::const_iterator it = templates.begin(); it != templates.end(); ++it )
+	{
+		if( (*it).second == NULL )
+			continue;
+		const std::string name = NLMISC::toLower( (*it).second->getMissionName() );
+		if( name.find( "_beastlore_" ) == std::string::npos && name.find( "r_11_21" ) == std::string::npos && name.find( "r_11_22" ) == std::string::npos
+			&& name.find( "r_11_23" ) == std::string::npos && name.find( "r_11_24" ) == std::string::npos )
+			continue;
+		const TAIAlias alias = (TAIAlias)(*it).first;
+		if( c->getMission( alias ) != NULL )
+			c->removeMission( alias, 0 );
+		c->removeMissionFromHistories( alias );
+		++nbMissions;
+	}
+
+	// the Taming Stick, wherever it is: the items of the real inventories (the hands and the equipment only refer to the items of the
+	// bag, so a stick that is equipped is counted once and destroyed through its own inventory)
+	static const CSheetId stick( "ittamingstick.sitem" );
+	uint nbSticks = 0;
+	for( uint inv = 0; inv < (uint)INVENTORIES::NUM_INVENTORY; ++inv )
+	{
+		CInventoryPtr inventory = c->getInventory( (INVENTORIES::TInventory)inv );
+		if( inventory == NULL || inventory->isRefInventory() )
+			continue;
+		for( uint slot = 0; slot < inventory->getSlotCount(); ++slot )
+		{
+			CGameItemPtr item = inventory->getItem( slot );
+			if( item != NULL && item->getSheetId() == stick )
+			{
+				c->destroyItem( (INVENTORIES::TInventory)inv, slot, item->getStackSize(), false );
+				++nbSticks;
+			}
+		}
+	}
+
+	log.displayNL( "Taming reset for %s: %u phrase(s), %u brick(s), %u mission(s) cleared, %u stick(s) deleted; the player must relog",
+		eid.toString().c_str(), nbPhrases, (uint)tamingBricks.size(), nbMissions, nbSticks );
+	return true;
+}
 
 //-----------------------------------------------
 // addPetAnimal
@@ -2554,6 +2703,10 @@ NLMISC_COMMAND(addPetAnimal,"Add pet animal to character","<eid> <PetTicket>")
 	{
 		if( ticket != CSheetId::Unknown )
 		{
+			// a companion ticket is a companion item of the bag (no beast), the player equips it
+			if( CCharacter::isCompanionTicket( ticket ) )
+				return c->createCompanionItem( ticket, CSheetId::Unknown ) != NULL;
+
 			CGameItemPtr item = c->createItemInInventoryFreeSlot(INVENTORIES::bag, 1, 1, ticket);
 			if( item != 0 )
 			{
@@ -2744,7 +2897,7 @@ NLMISC_COMMAND(setSkillsToMaxValue, "Set skills character to max value of each s
 	return true;
 }
 
-NLMISC_COMMAND(setDeathPenalty, "Classic+ dev: give a player a death penalty (one death if none) with a percentage already removed","<eid> <percent removed 0..99>")
+NLMISC_COMMAND(setDeathPenalty, "Classic+ dev: give a player a death penalty (one death if none) with a percentage already removed","<eid> <percent removed 0..100, 100 clears it>")
 {
 	if (args.size () != 2) return false;
 	GET_CHARACTER
@@ -8494,6 +8647,53 @@ NLMISC_COMMAND(addFactionAttackableToTarget, "Add a faction to attackable list t
 
 
 //----------------------------------------------------------------------------
+//-----------------------------------------------
+// Classic+ dev: start one rite again (its encyclopedia theme and its missions, running or done)
+//-----------------------------------------------
+NLMISC_COMMAND(resetRite, "Classic+ dev: let a player do a rite again: clear its theme and remove its missions, running or done (those named after the rite, and those starting with the given prefixes)", "<player eid> <rite> [<mission prefix>...]")
+{
+	if (args.size () < 2) return false;
+	GET_CHARACTER
+
+	uint32 nAlbum = 0;
+	uint32 nThema = 0;
+	uint32 taskCount = 0;
+	std::string rite = args[1];
+	CSheets::getEncyclopedia().getRiteInfos( rite, nAlbum, nThema, taskCount );
+	if( nAlbum == 0 || nThema == 0 )
+	{
+		log.displayNL( "Unknown rite '%s'", args[1].c_str() );
+		return true;
+	}
+	c->getEncyclopedia().resetThema( nAlbum, nThema );
+
+	std::vector< std::string > prefixes;
+	prefixes.push_back( NLMISC::toLower( args[1] ) );
+	for( uint i = 2; i < args.size(); ++i )
+		prefixes.push_back( NLMISC::toLower( args[i] ) );
+	uint nbMissions = 0;
+	const CHashMap< uint,CMissionTemplate* > &templates = CMissionManager::getInstance()->getMissionTemplates();
+	for( CHashMap< uint,CMissionTemplate* >::const_iterator it = templates.begin(); it != templates.end(); ++it )
+	{
+		if( (*it).second == NULL )
+			continue;
+		const std::string name = NLMISC::toLower( (*it).second->getMissionName() );
+		bool match = false;
+		for( uint i = 0; i < prefixes.size() && !match; ++i )
+			match = ( name.compare( 0, prefixes[i].size(), prefixes[i] ) == 0 );
+		if( !match )
+			continue;
+		const TAIAlias alias = (TAIAlias)(*it).first;
+		if( c->getMission( alias ) != NULL )
+			c->removeMission( alias, 0 );
+		c->removeMissionFromHistories( alias );
+		++nbMissions;
+	}
+	c->getEncyclopedia().sendEncycloToClient();
+	log.displayNL( "Rite %s (album %u, theme %u) reset for %s: %u mission(s) cleared", args[1].c_str(), nAlbum, nThema, eid.toString().c_str(), nbMissions );
+	return true;
+}
+
 NLMISC_COMMAND(taskPass, "pass a task from a rite", "<player eid> <rite> [<task>]")
 {
 	if (args.size () != 2 && args.size () != 3) return false;

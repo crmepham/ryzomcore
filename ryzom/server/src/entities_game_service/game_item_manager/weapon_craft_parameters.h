@@ -95,6 +95,7 @@ public:
 
 	// tool
 	static NLMISC::CVariable<float> ForageToolDurability;
+	static NLMISC::CVariable<float> TamingStickDurability;
 	static NLMISC::CVariable<float> AmmoCraftingToolDurability;
 	static NLMISC::CVariable<float> ArmorCraftingToolDurability;
 	static NLMISC::CVariable<float> JewelryCraftingToolDurability;

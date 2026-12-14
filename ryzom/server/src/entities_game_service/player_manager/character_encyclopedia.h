@@ -61,6 +61,9 @@ public:
 	// unlock a thema so all tasks that belongs to this thema are shown and send a message to the client
 	void unlockThema(uint32 nAlbum, uint32 nThema, bool bSendMsg=true);
 
+	// Classic+ dev: lock a thema again, with its tasks and rite not done (resetTaming)
+	void resetThema(uint32 nAlbum, uint32 nThema);
+
 	// send the whole encyclopedia to the client: every album and every thema, with for each thema its state
 	// (0 not available, 1 started, 2 completed, 3 available and not started, see CEncyMsgThema)
 	void sendEncycloToClient();
@@ -84,6 +87,13 @@ public:
 	bool isAtLeastOneTaskNotDone(uint32 nAlbum, uint32 nThema);
 
 private:
+
+	// Classic+: the themas of an album that have the same title are variants of one thema (Beastlore: a rite in each
+	// nation, each with its own missions), of which the client is shown one, under one name. Returns the variant
+	// (from 0) that is shown for nThema (from 0): the completed one, else the started one with the most done, else the
+	// one of the character's people (its tasks are named <PEOPLE>_...), else the first. lead: the first variant,
+	// whose name cache all the variants use. A thema without variants is its own shown variant and lead.
+	uint32 getShownVariant(uint32 nAlbum, uint32 nThema, uint32 &lead);
 
 	// helpers for sending messages to client
 	bool checkIfThemaCompleted(uint32 nAlbum, uint32 nThemaInt, bool bSendMsg=true);

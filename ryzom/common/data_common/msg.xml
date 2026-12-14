@@ -203,6 +203,7 @@
     <leaf name="STOP_USE_XP_CAT" sendto="EGS" format="b" description="client wants to stop using xp catalyser" />
     <leaf name="LOCK" sendto="EGS" format="u8 u16 b" description="lock or unlock an item. inventory, slot, lock" />
     <leaf name="WRITE" sendto="EGS" format="u8 u16 s" description="write a crafter's message. inventory, slot, text" />
+    <leaf name="RENAME_COMPANION" sendto="EGS" format="u8 u16 s" description="Classic+: rename a companion item. inventory, slot, new name" />
     <leaf name="VIEW_ROOM" sendto="EGS" format="u8" description="Classic+: the client wants the ROOM inventory to show one of its apartments, whatever the place (apartment key = SERVER:INVENTORY:ROOM_VIEW:APARTMENT:n:KEY, the continent)" />
   </branch>
   <branch name="TP">
@@ -230,6 +231,7 @@
     <leaf name="TAME_KEEP_ASK" format="u32" description="EGS asks the player to keep the beast it tamed (dynamic string id of the question), the player must answer within 1 minute" />
     <leaf name="TAME_KEEP_ANSWER" sendto="EGS" format="b" description="client answers the keep question (bool: true = keep, false = release)" />
     <leaf name="TAME_KEEP_CLOSE" description="EGS tells the client to close the keep window (no answer in time, teleport)" />
+    <leaf name="TAME_STICK_SHOW" sendto="EGS" format="b" description="client shows (true) or puts away (false) the Taming Stick in the right hand of its character, for show only" />
   </branch>
   <!--
 <branch name="TRADE">
@@ -470,7 +472,7 @@
     <leaf name="ITEM_USED_IN_RESULT" description="the server answers (u32 sheet, vector uint32 title dyn string ids, vector uint32 giver name dyn string ids, vector string region name ids, vector sint32 x, vector sint32 y)" />
     <!-- Classic+ map markers of the bots that have a mission the character could take now -->
     <leaf name="GIVERS_ASK" sendto="EGS" format="" description="the map asks the bots of the continent that have a mission the character could take now" />
-    <leaf name="GIVERS_RESULT" description="the server answers (vector uint32 bot static name string ids (CStringManagerClient::getString, with the $title$ part), vector uint16 number of missions, vector sint32 x, vector sint32 y (mm), closest first, at most 64)" />
+    <leaf name="GIVERS_RESULT" description="the server answers (vector uint32 bot static name string ids (CStringManagerClient::getString, with the $title$ part), vector uint16 number of missions, vector sint32 x, vector sint32 y (mm), vector uint8 rite flag (1: the entry is the rites the character could take at the bot, 0: its other missions), vector uint32 string id of the title of the first rite (rite entries), closest first, at most 64 entries)" />
   </branch>
   <branch name="DUEL">
     <leaf name="ASK" sendto="EGS" format="" description="client wants to duel its target" />

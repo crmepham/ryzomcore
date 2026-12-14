@@ -53,8 +53,9 @@ public:
 	
 	void sendInfoToEGS() const NL_OVERRIDE { }
 	
-	// pets are always attackable by bots
-	virtual	bool isBotAttackable() const NL_OVERRIDE { return true; }
+	// pets are attackable by bots, except the ones the EGS made invulnerable (the Classic+ companion: the creatures
+	// drop it as a target instead of fighting it to no effect)
+	virtual	bool isBotAttackable() const NL_OVERRIDE;
 	
 	// Take position from mirror
 	void updatePos();

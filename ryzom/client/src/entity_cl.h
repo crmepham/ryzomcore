@@ -350,6 +350,8 @@ public:
 	{
 		return removeTitleAndShardFromName(_EntityName);
 	}
+	/// Classic+: true when the server named this entity with the "tamed" marker (it is shown as "Tamed <creature name>", in green)
+	bool isNameTamed() const {return _NameTamed;}
 	/// Return the Name ID of the entity.
 	uint32 getNameId() const {return _NameId;}
 	//@}
@@ -954,6 +956,8 @@ protected:
 	std::string						_PermanentStatutIcon;
 	// Has reserved title?
 	bool							_HasReservedTitle;
+	// The name is the "tamed" marker sent by the server (see onStringAvailable)
+	bool							_NameTamed;
 
 	// Extended Name
 	std::string						_NameEx;

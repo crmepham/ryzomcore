@@ -1660,7 +1660,7 @@ void CBankAccessor_PLR::TINVENTORY::TEQUIP::init(ICDBStructNode *parent)
 
 	// branch init
 	
-	for (uint i=0; i<19; ++i)
+	for (uint i=0; i<21; ++i)
 	{
 		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
 		nlassert(node != NULL);
@@ -3522,7 +3522,7 @@ void CBankAccessor_PLR::TCHARACTER_INFO::TSKILLS::init(ICDBStructNode *parent)
 
 	// branch init
 	
-	for (uint i=0; i<235; ++i)
+	for (uint i=0; i<247; ++i)
 	{
 		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("%u", i)), false );
 		nlassert(node != NULL);

@@ -19,6 +19,7 @@
 #include "stdpch.h"
 #include "timed_actions.h"
 #include "player_manager/character.h"
+#include "mission_manager/mission_manager.h"
 #include "player_manager/player_manager.h"
 #include "entity_manager/entity_manager.h"
 #include "phrase_utilities_functions.h"
@@ -32,6 +33,7 @@
 
 #include "egs_sheets/egs_sheets.h"
 #include "player_manager/teleporter_manager.h"
+#include "zone_manager.h"
 //
 #include "nel/net/message.h"
 
@@ -39,6 +41,7 @@
 #include "game_share/magic_fx.h"
 #include "game_share/item_family.h"
 #include "game_share/skills.h"
+#include "game_share/animals_orders.h"
 #include "creature_manager/creature.h"
 #include "creature_manager/creature_manager.h"
 #include "progression/progression_pve.h"
@@ -526,10 +529,16 @@ CVariable<float> TameBaseRangeMeters( "egs", "TameBaseRangeMeters", "Range of a 
 CVariable<float> TameMaxRangeMeters( "egs", "TameMaxRangeMeters", "Longest range of a Tame action in meters, whatever Reach does", 30.0f, 0, true );
 CVariable<float> TameRangeToleranceMeters( "egs", "TameRangeToleranceMeters", "Meters a beast may wander away from the range of a Tame action while it is cast", 2.0f, 0, true );
 CVariable<float> TameEcosystemLorePercent( "egs", "TameEcosystemLorePercent", "Percent added to the chance of a Tame action by Ecosystem Lore in the ecosystem of the beast", 15.0f, 0, true );
-CVariable<float> TameSuccessXPFactor( "egs", "TameSuccessXPFactor", "XP factor of a tamed beast (forage extraction uses 10): a large burst on the taming skill", 40.0f, 0, true );
-CVariable<float> TameFailureXPFactor( "egs", "TameFailureXPFactor", "XP factor of a failed Tame action", 4.0f, 0, true );
+CVariable<float> TameSuccessXPFactor( "egs", "TameSuccessXPFactor", "XP factor of a tamed beast (two forage extractions): Tame succeeds often, the skill is grinded", 20.0f, 0, true );
+CVariable<float> TameFailureXPFactor( "egs", "TameFailureXPFactor", "XP factor of a failed Tame action", 2.0f, 0, true );
+CVariable<float> TameCatchUpXPFactor( "egs", "TameCatchUpXPFactor", "Most XP multiplier (success and failure) of a Tame action in a region whose Taming skill is below the best region of the player (Prime Roots excluded): reached at TameCatchUpFullGap levels behind, it shrinks to 1 as the region catches up. 1 = no catch-up bonus", 2.5f, 0, true );
+CVariable<float> TameCatchUpFullGap( "egs", "TameCatchUpFullGap", "Levels behind the best region at which a Tame action gets the whole TameCatchUpXPFactor (less behind: a share of it)", 200.0f, 0, true );
 CVariable<sint32> TameLevelMargin( "egs", "TameLevelMargin", "Levels a beast may be above the taming skill of the player (the first Beast Level brick tames level 10 at skill 0)", 10, 0, true );
-CVariable<uint32> TameDespawnDelayTicks( "egs", "TameDespawnDelayTicks", "Ticks between the spell effect of a tamed beast and its despawn", 15, 0, true );
+CVariable<uint32> TameDespawnDelayTicks( "egs", "TameDespawnDelayTicks", "Ticks a tamed beast lies down, named 'Tamed <creature>', after the spell effect, before it despawns", 40, 0, true );
+CVariable<float> TameStickQuickSeconds( "egs", "TameStickQuickSeconds", "Seconds a Taming Stick with the best crafted Speed takes off a Tame action (scaled by its crafted Speed, 0 to 1)", 1.5f, 0, true );
+CVariable<float> TameStickSteadyPercent( "egs", "TameStickSteadyPercent", "Percent a Taming Stick with the best crafted Dmg adds to the chance of a Tame action (scaled by its crafted Dmg, 0 to 1)", 8.0f, 0, true );
+CVariable<float> TameStickPenaltyPercent( "egs", "TameStickPenaltyPercent", "Percent of chance a Tame action loses for each level the beast is above the quality of the Taming Stick", 3.0f, 0, true );
+CVariable<sint32> TameStickMaxLevelsAbove( "egs", "TameStickMaxLevelsAbove", "Levels a beast may be above the quality of the Taming Stick before the stick refuses it", 20, 0, true );
 CVariable<uint32> TameKeepAnswerTicks( "egs", "TameKeepAnswerTicks", "Ticks the player has to answer the Keep/Release window of a tamed beast before it is released (default = 60 s)", 600, 0, true );
 
 //-----------------------------------------------
@@ -598,48 +607,40 @@ namespace TAMING
 	}
 
 	//-----------------------------------------------
-	// companionTicket: only the yubos have a companion for now
+	// companionTicket: every tameable beast is kept in the same companion item (iacompanion); the beast it holds is stored on
+	// the item and decides its look, name and ticket icon. The old yubo items (iacyubo) stay valid.
 	//-----------------------------------------------
 	CSheetId companionTicket(EGSPD::CPeople::TPeople race)
 	{
-		static const CSheetId yuboTicket("iacyubo.sitem");
-		switch (race)
-		{
-		case EGSPD::CPeople::Dag:
-			return yuboTicket;
-		default:
+		static const CSheetId companionItem("iacompanion.sitem");
+		if (beastClass(race) == NotTameable)
 			return CSheetId::Unknown;
-		}
+		return companionItem;
 	}
 
 	//-----------------------------------------------
-	bool hasCompanion(CCharacter &player)
+	// isBeastKept: the player owns a companion item of this beast (bag, pack animals or apartment; the equipped one is in the bag)
+	//-----------------------------------------------
+	bool isBeastKept(CCharacter &player, const CSheetId &beastSheet, const CSheetId &ticket)
 	{
-		const std::vector<CPetAnimal> &pets = player.getPlayerPets();
-		return CompanionPetIndex < pets.size() && pets[CompanionPetIndex].TicketPetSheetId != CSheetId::Unknown;
+		return player.ownsCompanionOfBeast(beastSheet, ticket);
 	}
 
 	//-----------------------------------------------
-	TGrantResult grantCompanion(CCharacter &player, EGSPD::CPeople::TPeople race)
+	// grantCompanion: a companion item of the tamed beast, in the bag. The beast starts at level 0 with its Loot role
+	//-----------------------------------------------
+	TGrantResult grantCompanion(CCharacter &player, EGSPD::CPeople::TPeople race, const CSheetId &beastSheet)
 	{
 		const CSheetId ticket = companionTicket(race);
 		if (ticket == CSheetId::Unknown)
 			return NoCompanionForRace;
 
-		if (player.getFreePetSlot(ticket) < 0)
-			return CompanionSlotBusy;
-
-		// same as the addPetAnimal command: the ticket in the bag, then the pet it stands for
-		CGameItemPtr item = player.createItemInInventoryFreeSlot(INVENTORIES::bag, 1, 1, ticket);
-		if (item == 0)
+		CInventoryPtr bag = player.getInventory(INVENTORIES::bag);
+		if (bag == NULL || bag->getFreeSlotCount() == 0)
 			return BagFull;
 
-		if (!player.addCharacterAnimal(ticket, 0, item))
-		{
-			item.deleteItem();
-			return Failed;
-		}
-		return Granted;
+		CGameItemPtr item = player.createCompanionItem(ticket, beastSheet);
+		return item != NULL ? Granted : Failed;
 	}
 
 	//-----------------------------------------------
@@ -700,14 +701,11 @@ namespace TAMING
 			return;
 		}
 
-		// what changed since the tame (a companion got in the slot, the bag filled up) lets the beast go
-		switch (grantCompanion(player, race))
+		// what changed since the tame (the bag filled up) lets the beast go
+		switch (grantCompanion(player, race, beastSheet))
 		{
 		case Granted:
 			sendBeastMessage(player, "TAME_KEPT", beastSheet);
-			break;
-		case CompanionSlotBusy:
-			sendBeastMessage(player, "TAME_KEEP_SLOT_BUSY", beastSheet);
 			break;
 		case BagFull:
 			sendBeastMessage(player, "TAME_KEEP_BAG_FULL", beastSheet);
@@ -742,16 +740,97 @@ namespace TAMING
 }
 
 //-----------------------------------------------
-static SKILLS::ESkills tameTopSkill(TAMING::TBeastClass beastClass)
+// the top Taming skill of the region chain of a beast: its ecosystem decides (desert, forest, jungle, lacustre or primary root).
+// A beast without a regional ecosystem (common, goo or unknown) takes the region where the player stands (the ecotype zones,
+// as the forage does); outside any region the beast is not tameable (SKILLS::unknown).
+static SKILLS::ESkills tameTopSkill(const CStaticCreatures *form, CCharacter *player)
 {
-	return beastClass == TAMING::Carnivore ? SKILLS::STBCAEM : SKILLS::STBHAEM;
+	ECOSYSTEM::EECosystem eco = form->getEcosystem();
+	if (eco != ECOSYSTEM::desert && eco != ECOSYSTEM::forest && eco != ECOSYSTEM::jungle && eco != ECOSYSTEM::lacustre && eco != ECOSYSTEM::primary_root)
+	{
+		NLMISC::CVector pos;
+		player->getState().getVector(pos);
+		eco = CZoneManager::getInstance().getEcotype(pos);
+	}
+	switch (eco)
+	{
+	case ECOSYSTEM::desert:			return SKILLS::STBDAEM;
+	case ECOSYSTEM::forest:			return SKILLS::STBFAEM;
+	case ECOSYSTEM::jungle:			return SKILLS::STBJAEM;
+	case ECOSYSTEM::lacustre:		return SKILLS::STBLAEM;
+	case ECOSYSTEM::primary_root:	return SKILLS::STBPAEM;
+	default:						return SKILLS::unknown;
+	}
+}
+
+//-----------------------------------------------
+// the value of a region chain: the base value of its deepest unlocked skill (the top skill when it is unlocked, else the
+// first unlocked parent: the region skill, then the shared Beast Taming one)
+static sint32 tameChainValue(CCharacter *player, SKILLS::ESkills topSkill)
+{
+	return player->getSkillBaseValue(topSkill);
+}
+
+//-----------------------------------------------
+// the best chain value over the four mainland regions (Prime Roots neither gives nor gets the catch-up bonus)
+static sint32 tameBestChainValue(CCharacter *player)
+{
+	static const SKILLS::ESkills tops[] = { SKILLS::STBDAEM, SKILLS::STBFAEM, SKILLS::STBJAEM, SKILLS::STBLAEM };
+	sint32 best = 0;
+	for (uint i = 0; i < sizeof(tops) / sizeof(tops[0]); ++i)
+		best = std::max(best, tameChainValue(player, tops[i]));
+	return best;
+}
+
+//-----------------------------------------------
+// the stick wears a little with every Tame attempt, a success or a failure (a refusal is no attempt)
+static void wearTamingStick(CCharacter *player)
+{
+	CGameItemPtr stick = player->getItem(INVENTORIES::equipment, SLOT_EQUIPMENT::TAMING_STICK);
+	if (stick == 0 || stick->getItemWornState() == ITEM_WORN_STATE::Worned)
+		return;
+	stick->removeHp(stick->getWearPerAction());
+	if (stick->getItemWornState() == ITEM_WORN_STATE::Worned)
+	{
+		// like a pick: the player is told, and the stick stays in its slot until it is replaced
+		const std::string msgName = ITEM_WORN_STATE::getMessageForState(ITEM_WORN_STATE::Worned);
+		if (!msgName.empty())
+		{
+			SM_STATIC_PARAMS_1(params, STRING_MANAGER::item);
+			params[0].SheetId = stick->getSheetId();
+			PHRASE_UTILITIES::sendDynamicSystemMessage(player->getEntityRowId(), msgName, params);
+		}
+	}
 }
 
 //-----------------------------------------------
 CTameTimedAction::CTameTimedAction()
 :	_MaxBeastLevel(0), _FocusCost(0), _PatienceSeconds(0.f), _QuickSeconds(0.f), _ReachMeters(0.f), _SteadyPercent(0.f),
-	_PredatorLore(false), _EcosystemLore(ECOSYSTEM::unknown), _LastHp(0), _Started(false), _MessageSent(false)
+	_EcosystemLore(ECOSYSTEM::unknown), _LastHp(0), _Started(false), _MessageSent(false), _AnimationOn(false)
 {
+}
+
+//-----------------------------------------------
+void CTameTimedAction::startAnimation(CEntityBase *actor)
+{
+	if (_AnimationOn || !actor)
+		return;
+	_AnimationOn = true;
+	// the animation of the forage prospecting, without the prospection area (range, angle and level at 0)
+	MBEHAV::CBehaviour behav(MBEHAV::PROSPECTING);
+	behav.ForageProspection.Range = 0;
+	behav.ForageProspection.Angle = 0;
+	behav.ForageProspection.Level = 0;
+	PHRASE_UTILITIES::sendUpdateBehaviour(actor->getEntityRowId(), behav);
+}
+
+//-----------------------------------------------
+void CTameTimedAction::endAnimation(CEntityBase *actor)
+{
+	if (!_AnimationOn || !actor)
+		return;
+	_AnimationOn = false;
+	PHRASE_UTILITIES::sendUpdateBehaviour(actor->getEntityRowId(), MBEHAV::PROSPECTING_END);
 }
 
 //-----------------------------------------------
@@ -783,8 +862,6 @@ void CTameTimedAction::addBrickParam(const TBrickParam::IId *param)
 				_ReachMeters += mod->Value;
 			else if (kind == "steady")
 				_SteadyPercent += mod->Value;
-			else if (kind == "predator")
-				_PredatorLore = mod->Value != 0.f;
 			else
 				nlwarning("TAME_MOD: unknown kind '%s'", mod->Kind.c_str());
 		}
@@ -800,6 +877,21 @@ void CTameTimedAction::endBuild(CCharacter *player)
 	// like the forage actions: wearing heavy things costs more focus
 	if (player)
 		_FocusCost = (sint32)(((float)_FocusCost) * (1.0f + player->wearMalus()));
+
+	// a crafted Taming Stick: its Speed (what the shaft and the grip give) is a Quick Hands, its Dmg (the shaft) a Steady Hand
+	if (player)
+	{
+		CGameItemPtr stick = player->getItem(INVENTORIES::equipment, SLOT_EQUIPMENT::TAMING_STICK);
+		if (stick != 0 && stick->getCraftParameters() != NULL)
+		{
+			const CStaticItem *stickForm = stick->getStaticForm();
+			if (stickForm && stickForm->Family == ITEMFAMILY::TAMING_TOOL)
+			{
+				_QuickSeconds += std::max(0.f, std::min(1.f, stick->getCraftParameters()->Speed)) * TameStickQuickSeconds.get();
+				_SteadyPercent += std::max(0.f, std::min(1.f, stick->getCraftParameters()->Dmg)) * TameStickSteadyPercent.get();
+			}
+		}
+	}
 }
 
 //-----------------------------------------------
@@ -837,17 +929,13 @@ bool CTameTimedAction::check(CTimedActionPhrase *phrase, CCharacter *player, CCr
 	if (TheDataset.isAccessible(CPhraseManager::getInstance().getEntityEngagedMeleeBy(playerRow)))
 		TAME_REFUSE("TAME_IN_COMBAT");
 
-	// the taming stick has to be in the right hand, and not worn out (like the forage tool)
-	CGameItemPtr stick = player->getItem(INVENTORIES::handling, INVENTORIES::right);
+	// the taming stick has to be in the Taming Stick slot of the equipment (the hands keep the weapon), and not worn out
+	CGameItemPtr stick = player->getItem(INVENTORIES::equipment, SLOT_EQUIPMENT::TAMING_STICK);
 	if (stick == 0)
 		TAME_REFUSE("TAME_NEED_STICK");
 	const CStaticItem *stickForm = CSheets::getForm(stick->getSheetId());
 	if (!stickForm || stickForm->Family != ITEMFAMILY::TAMING_TOOL || stick->getItemWornState() == ITEM_WORN_STATE::Worned)
 		TAME_REFUSE("TAME_NEED_STICK");
-
-	// one companion at a time
-	if (TAMING::hasCompanion(*player))
-		TAME_REFUSE("TAME_ALREADY_COMPANION");
 
 	// one Keep/Release choice at a time
 	if (player->hasTameKeepPending())
@@ -858,23 +946,29 @@ bool CTameTimedAction::check(CTimedActionPhrase *phrase, CCharacter *player, CCr
 	if (!TheDataset.isAccessible(targetRow))
 		TAME_REFUSE("TAME_NEED_TARGET");
 	CCreature *creature = CreatureManager.getCreature(targetRow);
-	if (!creature || creature->isDead())
+	// a beast somebody tamed is leaving (it stays a few seconds): nobody else can tame it
+	if (!creature || creature->isDead() || creature->isTamed())
 		TAME_REFUSE("TAME_NOT_TAMEABLE");
 	const CStaticCreatures *form = creature->getForm();
 	if (!form)
 		TAME_REFUSE("TAME_NOT_TAMEABLE");
 
-	// only ordinary fauna sheets ("ch..." herbivores and "cc..." carnivores): no npc, no pet ("c_..."), no named
+	// only ordinary fauna sheets ("ch..." herbivores, "cc..." carnivores and "cb..." birds; the "cd..." sheets stay untameable): no npc, no pet ("c_..."), no named
 	// creature or boss. (The AI group alias is not a test: the EGS does not know it for every fauna creature.)
 	const std::string sheetName = creature->getType().toString();
-	if (sheetName.size() < 3 || sheetName[0] != 'c' || (sheetName[1] != 'h' && sheetName[1] != 'c'))
+	if (sheetName.size() < 3 || sheetName[0] != 'c' || (sheetName[1] != 'h' && sheetName[1] != 'c' && sheetName[1] != 'b'))
 		TAME_REFUSE("TAME_NOT_TAMEABLE");
 
 	const TAMING::TBeastClass cls = TAMING::beastClass(form->getRace());
 	if (cls == TAMING::NotTameable)
 		TAME_REFUSE("TAME_NOT_TAMEABLE");
-	if (cls == TAMING::Carnivore && !_PredatorLore)
-		TAME_REFUSE("TAME_NEED_PREDATOR_LORE");
+	// the first release tames herbivores only: the predators come later, with their own companion role
+	if (cls == TAMING::Carnivore)
+		TAME_REFUSE("TAME_NOT_TAMEABLE");
+	// the region of the beast gives the taming skill (its ecosystem, else where the player stands)
+	const SKILLS::ESkills topSkill = tameTopSkill(form, player);
+	if (topSkill == SKILLS::unknown)
+		TAME_REFUSE("TAME_NOT_TAMEABLE");
 
 	// full life and in no fight
 	if (creature->currentHp() < creature->maxHp() || !creature->getAggroList().empty())
@@ -882,10 +976,23 @@ bool CTameTimedAction::check(CTimedActionPhrase *phrase, CCharacter *player, CCr
 
 	// the level of the beast: at most a little above the taming level of the player, and what the phrase tames
 	const sint32 beastLevel = (sint32)form->getXPLevel();
-	if (beastLevel > player->getSkillValue(tameTopSkill(cls)) + TameLevelMargin.get())
+	if (beastLevel > player->getSkillValue(topSkill) + TameLevelMargin.get())
 		TAME_REFUSE("TAME_BEAST_TOO_STRONG");
 	if (beastLevel > (sint32)_MaxBeastLevel)
 		TAME_REFUSE("TAME_BEAST_ABOVE_ACTION");
+	// the quality of the stick: above its quality the chance drops (see apply), and far above it the stick refuses
+	if (beastLevel > (sint32)stick->quality() + TameStickMaxLevelsAbove.get())
+	{
+		if (tell)
+		{
+			SM_STATIC_PARAMS_2(stickParams, STRING_MANAGER::integer, STRING_MANAGER::integer);
+			stickParams[0].Int = (sint32)stick->quality();
+			stickParams[1].Int = beastLevel;
+			PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "TAME_STICK_TOO_WEAK", stickParams);
+			_MessageSent = true;
+		}
+		return false;
+	}
 
 	// range, with a little room for a beast that wanders while it is cast
 	const float range = rangeMeters() + (_Started ? TameRangeToleranceMeters.get() : 0.f);
@@ -928,12 +1035,14 @@ bool CTameTimedAction::validate(CTimedActionPhrase *phrase, CEntityBase *actor)
 		_Started = true;
 		_LastHp = player->currentHp();
 		_Beast = beast->getEntityRowId();
+		startAnimation(player);
 	}
 	else
 	{
 		// the second validation, at the end of the cast
 		if (beast->getEntityRowId() != _Beast || interrupted(player, beast))
 		{
+			endAnimation(player);
 			PHRASE_UTILITIES::sendDynamicSystemMessage(player->getEntityRowId(), "TAME_INTERRUPTED");
 			_MessageSent = true;
 			return false;
@@ -950,6 +1059,7 @@ bool CTameTimedAction::updateAction(CTimedActionPhrase *phrase, CEntityBase *act
 	TAMING::TBeastClass cls;
 	if (!_Started || !check(phrase, player, beast, cls, false) || beast->getEntityRowId() != _Beast || interrupted(player, beast))
 	{
+		endAnimation(actor);
 		if (player)
 			PHRASE_UTILITIES::sendDynamicSystemMessage(player->getEntityRowId(), "TAME_INTERRUPTED");
 		_MessageSent = true;
@@ -961,6 +1071,7 @@ bool CTameTimedAction::updateAction(CTimedActionPhrase *phrase, CEntityBase *act
 //-----------------------------------------------
 void CTameTimedAction::stopAction(CTimedActionPhrase *phrase, CEntityBase *actor)
 {
+	endAnimation(actor);
 	// cancelled (moved, another action...) without a reason given yet
 	if (_Started && !_MessageSent && actor)
 		PHRASE_UTILITIES::sendDynamicSystemMessage(actor->getEntityRowId(), "TAME_INTERRUPTED");
@@ -973,6 +1084,8 @@ void CTameTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *acto
 	CCharacter *player = dynamic_cast<CCharacter *>(actor);
 	CCreature *beast = NULL;
 	TAMING::TBeastClass cls;
+	// the end of the animation goes before the success or failure behaviour, or it would swallow it
+	endAnimation(actor);
 	if (!check(phrase, player, beast, cls, true))
 		return;
 
@@ -980,7 +1093,9 @@ void CTameTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *acto
 	const TDataSetRow playerRow = player->getEntityRowId();
 
 	// the taming skill the player uses: the deepest unlocked one of the chain of the beast
-	const SKILLS::ESkills topSkill = tameTopSkill(cls);
+	const SKILLS::ESkills topSkill = tameTopSkill(form, player);
+	if (topSkill == SKILLS::unknown)
+		return;
 	const SKILLS::ESkills usedSkill = player->getFirstUnlockedParentSkill(topSkill);
 	const sint32 beastLevel = (sint32)form->getXPLevel();
 
@@ -988,6 +1103,12 @@ void CTameTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *acto
 	// for the action (75% at the level of the player, 65% at 10 levels above), then Steady Hand and Ecosystem Lore
 	sint32 chance = (sint32)CStaticSuccessTable::getSuccessChance(SUCCESS_TABLE_TYPE::FightPhrase, player->getSkillValue(topSkill) - beastLevel);
 	chance += (sint32)_SteadyPercent;
+	// a stick of a lower quality than the level of the beast takes some of the chance
+	{
+		CGameItemPtr stick = player->getItem(INVENTORIES::equipment, SLOT_EQUIPMENT::TAMING_STICK);
+		if (stick != 0 && beastLevel > (sint32)stick->quality())
+			chance -= (sint32)((float)(beastLevel - (sint32)stick->quality()) * TameStickPenaltyPercent.get() + 0.5f);
+	}
 	if (_EcosystemLore != ECOSYSTEM::unknown && form->getEcosystem() == _EcosystemLore)
 		chance += (sint32)TameEcosystemLorePercent.get();
 	chance = std::max((sint32)1, std::min((sint32)99, chance));
@@ -1003,21 +1124,42 @@ void CTameTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *acto
 	report.DeltaLvl = player->getSkillBaseValue(usedSkill) - beastLevel;
 	report.Skill = usedSkill;
 	report.factor = success ? TameSuccessXPFactor.get() : TameFailureXPFactor.get();
+	// catch-up: a region chain below the best of the five gains faster, until it reaches that best value
+	// catch-up: a mainland region behind the best one gains more, the more it is behind (the whole factor at
+	// TameCatchUpFullGap levels, nothing more once caught up)
+	if (topSkill != SKILLS::STBPAEM)
+	{
+		const sint32 gap = tameBestChainValue(player) - tameChainValue(player, topSkill);
+		if (gap > 0)
+		{
+			const float full = std::max(1.f, TameCatchUpFullGap.get());
+			const float share = std::min(1.f, (float)gap / full);
+			report.factor *= 1.f + (std::max(1.f, TameCatchUpXPFactor.get()) - 1.f) * share;
+		}
+	}
+	// a beast far below the player is worth as little as in a fight: the harvest table the report uses falls off
+	// slowly (0.68 at 16 levels below), so the factor follows the fight table instead (0.17 at 16 levels below)
+	if (report.DeltaLvl > 0)
+	{
+		const float harvestGain = CStaticSuccessTable::getXPGain(SUCCESS_TABLE_TYPE::actionNatureToTableType(ACTNATURE::HARVEST), report.DeltaLvl);
+		const float fightGain = CStaticSuccessTable::getXPGain(SUCCESS_TABLE_TYPE::FightPhrase, report.DeltaLvl);
+		if (harvestGain > 0.f && fightGain < harvestGain)
+			report.factor *= fightGain / harvestGain;
+	}
 
 	if (success)
 	{
-		// a beast that could not be kept anyway (no room for the companion or its ticket) stays where it is, and nothing
-		// is spent. The companion itself is only given when the player answers Keep (TAMING::answerKeep).
+		// a beast that could not be kept anyway (no room in the bag for its item) stays where it is, and nothing is spent.
+		// The item itself is only given when the player answers Keep (TAMING::answerKeep).
 		const EGSPD::CPeople::TPeople race = form->getRace();
 		const CSheetId ticket = TAMING::companionTicket(race);
 		const bool keepable = ticket != CSheetId::Unknown;
-		if (keepable)
+		// a beast the player has kept already (a companion item of it, anywhere in its own inventories) gives the XP and goes back to the wild:
+		// there is nothing to keep and no room to make
+		const bool known = keepable && TAMING::isBeastKept(*player, beast->getType(), ticket);
+		if (keepable && !known)
 		{
-			if (player->getFreePetSlot(ticket) < 0)
-			{
-				PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "TAME_ALREADY_COMPANION");
-				return;
-			}
+			// the companion item goes in the bag
 			CInventoryPtr bag = player->getInventory(INVENTORIES::bag);
 			if (bag == NULL || bag->getFreeSlotCount() == 0)
 			{
@@ -1027,6 +1169,7 @@ void CTameTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *acto
 		}
 
 		spendFocus(player);
+		wearTamingStick(player);
 
 		// the spell effect on the beast, then it is gone (it is the companion now, or it is back in the wild)
 		MBEHAV::CBehaviour behav = MBEHAV::CAST_CUR_SUCCESS;
@@ -1038,11 +1181,30 @@ void CTameTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *acto
 		targetList.clear();
 		PHRASE_UTILITIES::updateMirrorTargetList(targetList, beast->getEntityRowId(), (float)PHRASE_UTILITIES::getDistance(playerRow, beast->getEntityRowId()), false);
 		PHRASE_UTILITIES::sendUpdateBehaviour(playerRow, behav);
-		beast->requestDespawn(TameDespawnDelayTicks.get());
+		// the beast lies down and is named with the marker the client shows as "Tamed <creature name>", in green, until it is gone
+		beast->setMode(MBEHAV::REST);
+		{
+			// same literal as in CEntityCL::onStringAvailable (client)
+			static const char *const TAMED_NAME_MARKER = "~tamed~";
+			ucstring name;
+			name.fromUtf8(TAMED_NAME_MARKER);
+			TDataSetRow beastRow = beast->getEntityRowId();
+			NLNET::CMessage msgout("CHARACTER_NAME");
+			msgout.serial(beastRow);
+			msgout.serial(name);
+			sendMessageViaMirror("IOS", msgout);
+		}
+		beast->requestTamedDespawn(TameDespawnDelayTicks.get());
 
 		PROGRESSIONPVE::CCharacterProgressionPVE::getInstance()->actionReport(report, true, false);
 
-		if (keepable)
+		if (known)
+		{
+			SM_STATIC_PARAMS_1(knownParams, STRING_MANAGER::creature_model);
+			knownParams[0].SheetId = beast->getType();
+			PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "TAME_ALREADY_KNOWN", knownParams);
+		}
+		else if (keepable)
 		{
 			// the Keep/Release window: the companion comes on Keep, the beast is gone either way
 			PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "TAME_SUCCESS_CALMED");
@@ -1054,6 +1216,7 @@ void CTameTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *acto
 	else
 	{
 		spendFocus(player);
+		wearTamingStick(player);
 
 		// the beast turns on the player: a full aggro through the AI event reports, like a hit would give
 		CAiEventReport aggro;
@@ -1074,4 +1237,147 @@ void CTameTimedAction::spendFocus(CCharacter *player)
 {
 	SCharacteristicsAndScores &focus = player->getScores()._PhysicalScores[SCORES::focus];
 	focus.Current = std::max((sint32)0, (sint32)focus.Current - _FocusCost);
+}
+
+//-----------------------------------------------
+// CCallCompanionTimedAction
+//-----------------------------------------------
+CVariable<float> CallCompanionCastSeconds( "egs", "CallCompanionCastSeconds", "Seconds a Call Companion action takes", 2.0f, 0, true );
+
+//-----------------------------------------------
+void CCallCompanionTimedAction::addBrickParam(const TBrickParam::IId *param)
+{
+	switch (param->id())
+	{
+	case TBrickParam::COMPANION_ROLE:
+		{
+			const std::string role = NLMISC::toLowerAscii(((const CSBrickParamCompanionRole *)param)->Role);
+			uint bit = 3;
+			if (role == "loot")
+				bit = CCharacter::CompanionLoot;
+			else if (role == "heal")
+				bit = CCharacter::CompanionHeal;
+			else if (role == "care")
+				bit = CCharacter::CompanionCare;
+			else
+			{
+				nlwarning("COMPANION_ROLE: unknown role '%s'", role.c_str());
+				break;
+			}
+			if ((_Roles & (1 << bit)) == 0)
+			{
+				_Roles |= (uint8)(1 << bit);
+				++_NbRoles;
+			}
+		}
+		break;
+
+	case TBrickParam::COMPANION_BOND:
+		_BondRoles = std::max(_BondRoles, (uint)((const CSBrickParamCompanionBond *)param)->Roles);
+		break;
+
+	default:;
+	}
+}
+
+//-----------------------------------------------
+float CCallCompanionTimedAction::castSeconds() const
+{
+	return CallCompanionCastSeconds.get();
+}
+
+//-----------------------------------------------
+bool CCallCompanionTimedAction::check(CCharacter *player, bool tell)
+{
+	if (!player || player->isDead())
+		return false;
+
+	const TDataSetRow playerRow = player->getEntityRowId();
+	#define CALL_REFUSE(msg) { if (tell) { PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, msg); _MessageSent = true; } return false; }
+
+	if (!player->canEntityUseAction(CBypassCheckFlags::NoFlags, tell))
+	{
+		_MessageSent = true;
+		return false;
+	}
+
+	// not while fighting
+	if (TheDataset.isAccessible(CPhraseManager::getInstance().getEntityEngagedMeleeBy(playerRow)))
+		CALL_REFUSE("CALL_COMPANION_IN_COMBAT");
+
+	// a Call needs a Bond and at least one role
+	if (_NbRoles == 0 || _BondRoles == 0)
+		CALL_REFUSE("CALL_COMPANION_NO_ROLE");
+
+	// the roles are paid by the Bond brick of the stanza: the composer and the balance of the phrase refuse a stanza that does not
+	// pay them, but the server never trusts it
+	if (_NbRoles > _BondRoles)
+	{
+		if (tell)
+		{
+			SM_STATIC_PARAMS_1(params, STRING_MANAGER::integer);
+			params[0].Int = (sint32)_NbRoles;
+			PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "CALL_COMPANION_BOND", params);
+			_MessageSent = true;
+		}
+		return false;
+	}
+
+	CGameItemPtr item = player->getEquippedCompanionItem();
+	if (item == NULL)
+		CALL_REFUSE("CALL_COMPANION_NO_ITEM");
+
+	#undef CALL_REFUSE
+	return true;
+}
+
+//-----------------------------------------------
+bool CCallCompanionTimedAction::validate(CTimedActionPhrase *phrase, CEntityBase *actor)
+{
+	CCharacter *player = dynamic_cast<CCharacter *>(actor);
+	if (!check(player, true))
+		return false;
+
+	// the caller beckons the companion (the "follow" emote) while it is called, once: the phrase manager validates the
+	// phrase again when the cast ends
+	if (_EmotePlayed)
+		return true;
+	_EmotePlayed = true;
+	static uint32 followEmote = ~0u;
+	if (followEmote == ~0u && !CMissionManager::getEmoteId("follow", followEmote))
+		followEmote = ~0u - 1;
+	if (followEmote < ~0u - 1)
+		player->setEmote((MBEHAV::EBehaviour)(MBEHAV::EMOTE_BEGIN + followEmote));
+	return true;
+}
+
+//-----------------------------------------------
+bool CCallCompanionTimedAction::updateAction(CTimedActionPhrase *phrase, CEntityBase *actor)
+{
+	if (!check(dynamic_cast<CCharacter *>(actor), false))
+	{
+		if (actor && !_MessageSent)
+			PHRASE_UTILITIES::sendDynamicSystemMessage(actor->getEntityRowId(), "CALL_COMPANION_INTERRUPTED");
+		_MessageSent = true;
+		return false;
+	}
+	return true;
+}
+
+//-----------------------------------------------
+void CCallCompanionTimedAction::stopAction(CTimedActionPhrase *phrase, CEntityBase *actor)
+{
+	if (!_MessageSent && actor)
+		PHRASE_UTILITIES::sendDynamicSystemMessage(actor->getEntityRowId(), "CALL_COMPANION_INTERRUPTED");
+	_MessageSent = true;
+}
+
+//-----------------------------------------------
+void CCallCompanionTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *actor)
+{
+	CCharacter *player = dynamic_cast<CCharacter *>(actor);
+	if (!check(player, true))
+		return;
+	if (!player->callCompanion(_Roles))
+		PHRASE_UTILITIES::sendDynamicSystemMessage(player->getEntityRowId(), "CALL_COMPANION_NO_ITEM");
 }

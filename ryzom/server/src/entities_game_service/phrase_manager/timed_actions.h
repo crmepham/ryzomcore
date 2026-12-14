@@ -262,24 +262,24 @@ namespace TAMING
 	/// the companion ticket of a tamed race, CSheetId::Unknown if the race has no companion yet
 	NLMISC::CSheetId companionTicket(EGSPD::CPeople::TPeople race);
 
-	/// true if the character has a companion already (the companion slot of the pets is taken)
-	bool hasCompanion(CCharacter &player);
-
 	enum TGrantResult
 	{
-		Granted = 0,			// the companion is in the pets of the character and follows it
+		Granted = 0,			// the companion item is in the bag of the character
 		NoCompanionForRace,		// this race has no companion yet, nothing was given
-		CompanionSlotBusy,		// the character has a companion already
-		BagFull,				// no room in the bag for the ticket
-		Failed					// the EGS refused the pet
+		BagFull,				// no room in the bag for the item
+		Failed					// the item could not be made
 	};
 
 	/**
-	 * Give a tamed beast to a character as its companion (the ticket of the race in the bag, then the pet, like the
-	 * addPetAnimal command). The one place that makes the companion of a tamed beast: the Keep window of the taming
-	 * calls it too.
+	 * Give a tamed beast to a character: a companion item of the race in its bag (it carries the beast, its name and its skills;
+	 * the player equips it in the companion slot). The one place that makes the companion of a tamed beast: the Keep window of
+	 * the taming calls it.
 	 */
-	TGrantResult grantCompanion(CCharacter &player, EGSPD::CPeople::TPeople race);
+	TGrantResult grantCompanion(CCharacter &player, EGSPD::CPeople::TPeople race, const NLMISC::CSheetId &beastSheet);
+
+	/// true if the character owns a companion item of this beast (bag, pack animals or apartment, equipped or not). An item without a
+	/// creature sheet (given by hand) stands for every beast that gives the same ticket
+	bool isBeastKept(CCharacter &player, const NLMISC::CSheetId &beastSheet, const NLMISC::CSheetId &ticket);
 
 	/**
 	 * The Keep/Release choice after a successful tame of a beast that can be kept: remember the beast on the character
@@ -287,7 +287,7 @@ namespace TAMING
 	 */
 	void askKeep(CCharacter &player, const NLMISC::CSheetId &beastSheet, EGSPD::CPeople::TPeople race);
 
-	/// the answer of the player (ANIMALS:TAME_KEEP_ANSWER): Keep gives the companion, Release lets the beast go. Ignored if nothing is pending
+	/// the answer of the player (ANIMALS:TAME_KEEP_ANSWER): Keep gives the companion item, Release lets the beast go. Ignored if nothing is pending
 	void answerKeep(CCharacter &player, bool keep);
 
 	/// let the pending beast go (no answer in time, teleport, disconnection): tell, close the window of the client
@@ -333,7 +333,7 @@ public:
 	virtual void stopAction(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE;
 
 	/// stop action before execution of the phrase
-	virtual void stopBeforeExecution(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE {}
+	virtual void stopBeforeExecution(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE { endAnimation(actor); }
 
 	/// the player or the beast are checked at each tick: a hit or an aggro cancels the taming
 	virtual bool updateAction(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE;
@@ -351,6 +351,11 @@ private:
 	/// take the focus of the action from the player
 	void spendFocus(CCharacter *player);
 
+	/// the cast plays the prospecting animation of the player (the one of the forage), started with the cast
+	void startAnimation(CEntityBase *actor);
+	/// end the prospecting animation if it plays, before any other behaviour (success or failure) is sent
+	void endAnimation(CEntityBase *actor);
+
 	/// the highest level of beast of the phrase (the beast level brick)
 	uint32	_MaxBeastLevel;
 	/// the focus the action takes
@@ -362,8 +367,6 @@ private:
 	float	_ReachMeters;
 	/// percent added to the success chance by Steady Hand
 	float	_SteadyPercent;
-	/// Predator Lore: the carnivores can be tamed
-	bool	_PredatorLore;
 	/// Ecosystem Lore: the ecosystem where the success chance has a bonus (ECOSYSTEM::unknown for none)
 	ECOSYSTEM::EECosystem _EcosystemLore;
 
@@ -373,10 +376,51 @@ private:
 	bool	_Started;
 	/// the player was told why the taming ends
 	bool	_MessageSent;
+	/// the prospecting animation plays on the player
+	bool	_AnimationOn;
 	/// the beast being tamed
 	TDataSetRow	_Beast;
 };
 
+
+/**
+ * Timed action of the Call Companion stanza: the beast of the companion item equipped in the Companion slot comes out beside the
+ * player doing the roles of the stanza (the Loot, Heal and Care role bricks), or, if it is out already, changes its roles. The
+ * Companion Bond brick of the stanza (its credit) says how many roles it pays: the server counts them again at the cast.
+ */
+class CCallCompanionTimedAction : public CTimedAction
+{
+public:
+	CCallCompanionTimedAction() : _Roles(0), _NbRoles(0), _BondRoles(0), _MessageSent(false), _EmotePlayed(false) {}
+
+	virtual ~CCallCompanionTimedAction() NL_OVERRIDE {}
+
+	/// read the properties of a brick of the phrase
+	void addBrickParam(const TBrickParam::IId *param);
+
+	/// the time to cast, in seconds
+	float castSeconds() const;
+
+	virtual bool validate(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE;
+	virtual void applyAction(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE;
+	virtual void stopAction(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE;
+	virtual bool updateAction(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE;
+	/// a hit on the player breaks the call
+	virtual bool testCancelOnHit( sint32 attackSkillValue, CEntityBase * attacker, CEntityBase * defender) NL_OVERRIDE { return true; }
+
+private:
+	/// check the character and the stanza. tell: send the reason to the player
+	bool check(CCharacter *player, bool tell);
+
+	/// the roles of the stanza, a bit per CCharacter::TCompanionSkill
+	uint8	_Roles;
+	uint	_NbRoles;
+	/// how many roles the Bond brick of the stanza pays (0: no Bond brick)
+	uint	_BondRoles;
+	bool	_MessageSent;
+	/// the beckoning emote is played at the first validation only (the phrase is validated again when the cast ends)
+	bool	_EmotePlayed;
+};
 
 #endif // RY_TIMED_ACTIONS_H
 

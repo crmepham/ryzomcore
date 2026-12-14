@@ -948,6 +948,12 @@ void	CChangeCreatureModeMsgImp::callback (const std::string &name, NLNET::TServi
 	if	(!phys)
 		return;
 
+	// Classic+: the EGS puts a tamed beast to REST until it despawns. The profile of a fauna bot sets its mode again
+	// at each update (and walks it), so the bot is held (stunned: its profile is not updated) where it lies.
+	// It is the same as a stun effect, and goes with the bot when it despawns.
+	if (MBEHAV::EMode(NewMode) == MBEHAV::REST && dynamic_cast<CSpawnBotFauna*>(phys) != NULL && !phys->isStuned())
+		phys->stun() = 1;
+
 	static_cast<CModEntityPhysical*>(phys)->setMode( MBEHAV::EMode(NewMode) );
 }
 

@@ -87,7 +87,7 @@
 		<view type="text" id="jewTitle" posref="TL BL" posparent="jewelry" hardtext="uiJewelryTitle" fontsize="10" y="2" shadow="true" />
 		
 		<!-- Armor -->
-		<group id="armors" posparent="jewelry" posref="TR TL" w="86" h="192" x="8" y="0">
+		<group id="armors" posparent="jewelry" posref="TR TL" w="130" h="192" x="8" y="0">
 
 			<ctrl style="armor_jewelry_item" id="head" posref="TL TL" x="0" y="0"
 						tx_noitem="W_AR_helmet.tga" item_slot="HEAD" value="%head" tooltip="uittHelmet" />
@@ -106,6 +106,14 @@
 
 			<ctrl style="armor_jewelry_item" id="hands" posref="BL TL" posparent="arms" x="0" y="-2"
 						tx_noitem="W_AR_hand.tga" item_slot="HANDS" value="%hands" tooltip="uittHands" />
+
+			<!-- Classic+: the Taming Stick slot, only takes a Taming Stick. Nothing is drawn on the character for it. -->
+			<ctrl style="armor_jewelry_item" id="taming_stick" posref="TR TL" posparent="feet" x="2" y="0"
+						tx_noitem="w_ar_tamingstick.tga" item_slot="TAMING_STICK" value="%taming_stick" tooltip="uittTamingStick" />
+
+			<!-- Classic+: the companion slot, only takes a companion item (a kept tamed beast). Equipping it does not call the beast: a Call Companion stanza does. -->
+			<ctrl style="armor_jewelry_item" id="companion" posref="TR TL" posparent="taming_stick" x="2" y="0"
+						tx_noitem="w_ar_companion.tga" item_slot="COMPANION" value="%companion" tooltip="uittCompanion" />
 
 		</group>
 		<view type="text" id="armTitle" posref="TL BL" posparent="armors" hardtext="uiArmorTitle" fontsize="10" y="2" shadow="true" />
@@ -147,8 +155,8 @@
 <!-- Equipment -->
 
 
-<group type="container" id="inv_equip" w="246" h="230" title="uiInvEquipTitle" locked="true"
-		resizer="true" pop_min_w="246" pop_min_h="230" pop_max_w="800" pop_max_h="600"
+<group type="container" id="inv_equip" w="290" h="230" title="uiInvEquipTitle" locked="true"
+		resizer="true" pop_min_w="290" pop_min_h="230" pop_max_w="800" pop_max_h="600"
 		movable="true" active="false" opened="true" openable="false" global_color="false" header_color="UI:SAVE:WIN:COLORS:INV"
 		on_active="set" on_active_params="dblink=UI:VARIABLES:ISACTIVE:INV_EQUIP|value=1"
 		on_deactive="set" on_deactive_params="dblink=UI:VARIABLES:ISACTIVE:INV_EQUIP|value=0"
@@ -1160,5 +1168,22 @@
 
 </group>
 <tree node="edit_custom" />
+
+<!-- Classic+: the name of a companion item (right click on it, Rename) -->
+<group id="rename_companion" type="container" modal="true" escapable="true" savable="false" openable="false" opened="true" movable="true"
+	header_color="UI:SAVE:WIN:COLORS:LAB" global_color="false"
+	on_close_button="set" on_close_button_params="target_property=ui:interface:rename_companion:active|value=0"
+	active="false" posparent="parent" title_opened="uiRenameCompanionTitle" w="300" h="70"
+	pop_min_w="240" pop_min_h="70" pop_max_w="600" pop_max_h="70">
+	<group id="header_opened"/>
+	<group id="content" x="0" y="0" w="0" h="0" posref="TL TL">
+		<instance template="edit_box_widget" id="eb" sizeref="w" posparent="content" posref="TL TL" x="2" y="-12" w="-4"
+			onenter="validate_rename_companion" params="" entry_type="text"/>
+		<instance posref="BR BR" sizeref="wh" x="-2" y="2" template="button_ok_cancel"
+			onclick_ok="validate_rename_companion" onclick_ok_param=""
+			onclick_cancel="set" onclick_cancel_param="target_property=ui:interface:rename_companion:active|value=0" />
+	</group>
+</group>
+<tree node="rename_companion" />
 
 </interface_config>

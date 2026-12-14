@@ -101,6 +101,7 @@ namespace ITEM_TYPE
 		JOB_ELEMENT,
 		GENERIC,
 		COMPANION_TICKET,	// appended at the end: do not insert before, saved values would shift
+		TAMING_STICK,		// Classic+: the crafted Taming Stick (family TAMING_TOOL), appended at the end
 
 		UNDEFINED,
 		NB_ITEM_TYPE = UNDEFINED,

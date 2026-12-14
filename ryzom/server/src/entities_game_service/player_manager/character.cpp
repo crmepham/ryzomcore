@@ -224,11 +224,11 @@ CVariable<bool>				AllowAnimalInventoryAccessFromAnyStable("egs", "AllowAnimalIn
 // companion pet skills (Classic+)
 CVariable<float>			CompanionHealCastSeconds("egs", "CompanionHealCastSeconds", "Fewest seconds between two heals of a companion on its owner (a player healer's cadence)", 3.0f, 0, true );
 CVariable<float>			CompanionLootPickSecondsMax("egs", "CompanionLootPickSecondsMax", "Seconds between two items a level 0 companion picks up from a corpse", 1.2f, 0, true );
-CVariable<float>			CompanionLootPickSecondsMin("egs", "CompanionLootPickSecondsMin", "Seconds between two items a max level (250) companion picks up from a corpse", 0.4f, 0, true );
-CVariable<float>			CompanionCareSecondsMax("egs", "CompanionCareSecondsMax", "Seconds between two cares of a level 0 companion on the forage source its owner extracts", 3.0f, 0, true );
-CVariable<float>			CompanionCareSecondsMin("egs", "CompanionCareSecondsMin", "Seconds between two cares of a max level (250) companion on the forage source its owner extracts", 2.0f, 0, true );
-CVariable<float>			CompanionCareDeltaMin("egs", "CompanionCareDeltaMin", "Preservation and stability of a care of a level 0 companion (the player care bricks give 3 to 9)", 3.0f, 0, true );
-CVariable<float>			CompanionCareDeltaMax("egs", "CompanionCareDeltaMax", "Preservation and stability of a care of a max level (250) companion (the player care bricks give 3 to 9)", 9.0f, 0, true );
+CVariable<float>			CompanionLootPickSecondsMin("egs", "CompanionLootPickSecondsMin", "Seconds between two items a maxed companion picks up from a corpse", 0.4f, 0, true );
+CVariable<float>			CompanionCareSecondsMax("egs", "CompanionCareSecondsMax", "Seconds between two cares of a companion on the forage source its owner extracts, at care level E 0 (E: owner forage skill * role fraction * beast bonus)", 3.0f, 0, true );
+CVariable<float>			CompanionCareSecondsMin("egs", "CompanionCareSecondsMin", "Seconds between two cares of a companion on the forage source its owner extracts, at care level E 250", 2.0f, 0, true );
+CVariable<float>			CompanionCareDeltaMin("egs", "CompanionCareDeltaMin", "Preservation and stability of a care of a companion at care level E 0 (the player care bricks give 3 to 9)", 3.0f, 0, true );
+CVariable<float>			CompanionCareDeltaMax("egs", "CompanionCareDeltaMax", "Preservation and stability of a care of a companion at care level E 250 (the player care bricks give 3 to 9)", 9.0f, 0, true );
 #ifdef RYZOM_FORGE
 CVariable<uint32>			FreeTrialSkillLimit("egs", "FreeTrialSkillLimit", "Level limit for characters belonging to free trial accounts", 125,0,true);
 #else
@@ -506,18 +506,27 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_CompanionHiddenByPvP = false;
 	_CompanionLootReadyCycle = 0;
 	_CompanionFetchRetryCycle = 0;
+	_CompanionBagFreeAtFull = ~0u;
 	_CompanionFetchStartCycle = 0;
 	_CompanionFetching = false;
 	_CompanionFetchArrived = false;
 	_CompanionFetchGotoCycle = 0;
 	_CompanionHealNextCycle = 0;
+	_CompanionRoles = 0;
 	_CompanionRespawnCycle = 0;
 	_CompanionFarSinceCycle = 0;
 	_CompanionLeashFollowCycle = 0;
 	_CompanionHealXpRemainder = 0;
+	_CompanionHealActiveCycle = 0;
+	_CompanionHitCycle = 0;
+	_CompanionItemPushCycle = 0;
+	_CompanionRenameCycle = 0;
+	_CompanionLootScanCycle = 0;
+	_CompanionRespawnFailures = 0;
 	_CompanionCareCheckCycle = 0;
 	_CompanionCareNextCycle = 0;
 	_CompanionCareGotoCycle = 0;
+	_CompanionCareGotoTries = 0;
 	_CompanionCareStarted = false;
 	_CompanionCareMoved = false;
 	clearTameKeepPending();
@@ -839,10 +848,20 @@ void CCharacter::clear()
 	_CompanionFarSinceCycle = 0;
 	_CompanionLeashFollowCycle = 0;
 	_CompanionHealXpRemainder = 0;
+	_CompanionHealActiveCycle = 0;
+	_CompanionHitCycle = 0;
+	_CompanionItemPushCycle = 0;
+	_CompanionRenameCycle = 0;
+	_CompanionLootScanCycle = 0;
+	_CompanionRespawnFailures = 0;
 	clearTameKeepPending();
+	_LegacyCompanions.clear();
+	_CompanionStaleRow = TDataSetRow();
+	_CompanionRoles = 0;
 	_CompanionLootReadyCycle = 0;
 	_CompanionLootCorpses.clear();
 	_CompanionFetchRetryCycle = 0;
+	_CompanionBagFreeAtFull = ~0u;
 	_CompanionFetchStartCycle = 0;
 	_CompanionFetching = false;
 	_CompanionFetchArrived = false;
@@ -853,6 +872,7 @@ void CCharacter::clear()
 	_CompanionCareCheckCycle = 0;
 	_CompanionCareNextCycle = 0;
 	_CompanionCareGotoCycle = 0;
+	_CompanionCareGotoTries = 0;
 	_CompanionCareStarted = false;
 	_CompanionCareMoved = false;
 
@@ -2063,6 +2083,11 @@ void CCharacter::respawn( uint16 index )
 
 	forbidNearPetTp();
 
+	// Classic+: a character respawning after its death comes back without its companion (it is dismissed as by Free: the
+	// item stays equipped, a Call Companion calls it again)
+	if( CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].TicketPetSheetId != CSheetId::Unknown )
+		clearCompanionPet();
+
 	// set player to intangible state
 	_IntangibleEndDate = ~0;
 
@@ -3147,11 +3172,24 @@ void CCharacter::postLoadTreatment()
 
 	{
 	H_AUTO(FixPetTicket);
+	// Classic+: the companion and the bestiary of a save from before the companion items become companion items
+	migrateLegacyCompanions();
+	// a character that knows the Tame root brick gets the first Call Companion stanza bricks too
+	if( _KnownBricks.find( CSheetId( "bttr01.sbrick" ) ) != _KnownBricks.end() )
+	{
+		grantCallCompanionBricks();
+		// and the ready made Tame and Call Companion actions (the phrase book is sent at the connection)
+		grantTamingStarterPhrases();
+	}
+
 	/* fix the pets to their tickets */
 	vector< bool > tickets;
 	tickets.resize( INVENTORIES::NbPackerSlots, false );
 	for( uint i = 0; i < _PlayerPets.size(); ++i )
 	{
+		// the companion is the item of the companion slot, it is not linked to a ticket of the bag
+		if( isCompanionIndex( i ) )
+			continue;
 		if( _PlayerPets[ i ].PetStatus != CPetAnimal::not_present )
 		{
 			if( _PlayerPets[ i ].Slot >= 0 && _PlayerPets[ i ].Slot < INVENTORIES::NbPackerSlots )
@@ -4600,7 +4638,14 @@ void CCharacter::addKnownBrick( const CSheetId& brickId )
 		// the Tame root brick (the reward of the taming rite) unlocks the Taming skill tree
 		static const CSheetId tameBrick("bttr01.sbrick");
 		if ( brickId == tameBrick )
+		{
 			unlockTamingSkill();
+			// the rite also gives what calls the companion: the Call Companion root, Companion Loot and Companion Bond 1,
+			// and the Tame and Call Companion actions ready made in the action book
+			grantCallCompanionBricks();
+			if ( grantTamingStarterPhrases() )
+				sendPhrasesToClient();
+		}
 
 		// if the brick is a training brick, then apply charac increase
 		if ( BRICK_FAMILIES::brickType(brickForm->Family) == BRICK_TYPE::TRAINING)
@@ -4671,6 +4716,45 @@ void CCharacter::addKnownBrick( const CSheetId& brickId )
 		nlwarning("<CCharacter::addKnownBrick> Can't add new known brick cause static form of idSheet (%s) missing", brickId.toString().c_str() );
 	}
 } //addKnownBrick//
+
+//-----------------------------------------------
+// Classic+: the bricks of the first Call Companion stanza (root, Loot role, Bond 1), given with the Tame root brick
+//-----------------------------------------------
+void CCharacter::grantCallCompanionBricks()
+{
+	static const CSheetId bricks[ 3 ] = { CSheetId( "bttk01.sbrick" ), CSheetId( "bttkl01.sbrick" ), CSheetId( "bttkb01.sbrick" ) };
+	for ( uint i = 0; i < 3; ++i )
+		addKnownBrick( bricks[ i ] );
+}
+
+//-----------------------------------------------
+// Classic+: the Tame and Call Companion actions, named and ready to use, in free slots of the action book. A phrase is
+// given once (it is then recorded as bought, so an action the player deletes does not come back), and not to a player
+// who already has an action on the same root brick (one composed by hand before the ready made ones existed).
+// Returns whether a phrase was added (the client then needs the phrase book again).
+//-----------------------------------------------
+bool CCharacter::grantTamingStarterPhrases()
+{
+	static const CSheetId phrases[ 2 ] = { CSheetId( "abttr01.sphrase" ), CSheetId( "abttk01.sphrase" ) };
+	static const CSheetId roots[ 2 ] = { CSheetId( "bttr01.sbrick" ), CSheetId( "bttk01.sbrick" ) };
+	bool added = false;
+	for ( uint i = 0; i < 2; ++i )
+	{
+		if ( phrases[ i ] == CSheetId::Unknown || _BoughtPhrases.find( phrases[ i ] ) != _BoughtPhrases.end() )
+			continue;
+		bool hasRoot = false;
+		for ( uint p = 0; p < _KnownPhrases.size() && !hasRoot; ++p )
+		{
+			const std::vector<CSheetId> &bricks = _KnownPhrases[ p ].PhraseDesc.Bricks;
+			hasRoot = _KnownPhrases[ p ].PhraseSheetId == phrases[ i ] || ( !bricks.empty() && bricks[ 0 ] == roots[ i ] );
+		}
+		if ( hasRoot )
+			continue;
+		if ( learnPrebuiltPhrase( phrases[ i ], getFirstFreeSlotInKnownPhrase() ) )
+			added = true;
+	}
+	return added;
+}
 
 //-----------------------------------------------
 // Classic+: unlock the Taming root skill (as the other root skills are at creation), once the Tame brick is learned
@@ -5201,6 +5285,10 @@ void CCharacter::consumeFaberRms(bool failed)
 //-----------------------------------------------
 void CCharacter::updateVisualInformation( uint16 InventoryEmpty, uint16 SlotEmpty, uint16 InventoryFull, uint16 SlotFull, const CSheetId& IdSheetItem, CGameItemPtr Item )
 {
+	// Classic+: the right hand changes for real, the shown Taming Stick is over
+	if( _TamingStickShown && ( ( InventoryEmpty == INVENTORIES::handling && SlotEmpty == INVENTORIES::right ) || ( InventoryFull == INVENTORIES::handling && SlotFull == INVENTORIES::right ) ) )
+		_TamingStickShown = false;
+
 	if( InventoryEmpty == INVENTORIES::handling )
 	{
 		if( SlotEmpty == INVENTORIES::right )
@@ -5330,6 +5418,39 @@ void CCharacter::updateVisualInformation( uint16 InventoryEmpty, uint16 SlotEmpt
 		}
 	}
 } // updateVisualInformation //
+
+//-----------------------------------------------
+// CCharacter::showTamingStick : Classic+, the Taming Stick in the right hand, for show
+//-----------------------------------------------
+void CCharacter::showTamingStick( bool show )
+{
+	if( show )
+	{
+		CGameItemPtr stick = getItem( INVENTORIES::equipment, SLOT_EQUIPMENT::TAMING_STICK );
+		const CStaticItem * form = ( stick != 0 ) ? stick->getStaticForm() : NULL;
+		// no stick, nothing to show; not while fighting or dead (the stick has its own animations, not the ones of a weapon)
+		if( form == NULL || form->Family != ITEMFAMILY::TAMING_TOOL || form->ItemIdSheetToModelNumber == 0 )
+			return;
+		const sint32 mode = (sint32)_Mode.getValue().Mode;
+		if( mode == (sint32)MBEHAV::COMBAT || mode == (sint32)MBEHAV::COMBAT_FLOAT || mode == (sint32)MBEHAV::DEATH )
+			return;
+
+		_TamingStickShown = true;
+		SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.WeaponRightHand, form->ItemIdSheetToModelNumber );
+		SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.RTrail, 0 );
+		_Items.Sheath[ 0 ].HandR = SMirrorEquipment( form->SheetId, stick->quality() );
+	}
+	else if( _TamingStickShown )
+	{
+		// back to what the right hand really holds (the flag goes first: updateVisualInformation clears it too)
+		_TamingStickShown = false;
+		CGameItemPtr weapon = getItem( INVENTORIES::handling, INVENTORIES::right );
+		if( weapon != 0 )
+			updateVisualInformation( INVENTORIES::handling, INVENTORIES::right, INVENTORIES::handling, INVENTORIES::right, weapon->getSheetId(), weapon );
+		else
+			updateVisualInformation( INVENTORIES::handling, INVENTORIES::right, INVENTORIES::NUM_INVENTORY, 0, CSheetId(), NULL );
+	}
+}
 
 //-----------------------------------------------
 // CCharacter::setVisualPropertyForEquipment : update visual properties after equipment inventory manipulation
@@ -5490,8 +5611,10 @@ void CCharacter::teleportCharacter( sint32 x, sint32 y, sint32 z, bool teleportW
 					getState().getVector2f(characterPos);
 					float squareDistance = (animalPos - characterPos).sqrnorm();
 
-					// Teleport as well pets that are following or mounted and in the neighbourhood
-					if( ( isNearPetTpIsAllowed() && (_PlayerPets[ i ].IsFollowing || _PlayerPets[ i ].IsMounted) && squareDistance <= 50.0f * 50.0f ) )
+					// Teleport as well pets that are following or mounted and in the neighbourhood.
+					// Classic+: the companion that is out always goes with its owner, wherever it is and whatever the teleport
+					// (respawnPetAfterTp spawns it beside the owner at the destination)
+					if( isCompanionIndex( i ) || ( isNearPetTpIsAllowed() && (_PlayerPets[ i ].IsFollowing || _PlayerPets[ i ].IsMounted) && squareDistance <= 50.0f * 50.0f ) )
 					{
 						// despawn it
 						sendPetCommand( CPetCommandMsg::DESPAWN, i, true );
@@ -5693,6 +5816,117 @@ bool CCharacter::isCompanionTicket( const CSheetId& petTicket )
 {
 	const CStaticItem* form = CSheets::getForm( petTicket );
 	return form != NULL && form->Type == ITEM_TYPE::COMPANION_TICKET;
+}
+
+
+//-----------------------------------------------
+// CCharacter::getDefaultCompanionBeast: the species of a companion item that was given without one. Only the tickets that exist
+// are listed (iacyubo: the Suckling Yubo, the beast the yubo tickets are tamed from; its pet sheet c_yubo1 is its copy)
+//-----------------------------------------------
+CSheetId CCharacter::getDefaultCompanionBeast( const CSheetId& petTicket )
+{
+	static const CSheetId yuboTicket( "iacyubo.sitem" );
+	static const CSheetId sucklingYubo( "chdda1.creature" );
+	if( petTicket == yuboTicket )
+		return sucklingYubo;
+	return CSheetId::Unknown;
+}
+
+
+//-----------------------------------------------
+// CCharacter::getCompanionRoleCap
+//-----------------------------------------------
+CVariable<uint32> CompanionRoleCapBase( "egs", "CompanionRoleCapBase", "Highest level of the skills of a companion of a level 0 beast", 10, 0, true );
+CVariable<uint32> CompanionRoleCapLevelsPerStep( "egs", "CompanionRoleCapLevelsPerStep", "Levels of the beast that add one level to the highest level of the skills of its companion", 5, 0, true );
+uint8 CCharacter::getCompanionRoleCap( const CSheetId& beast )
+{
+	const CStaticCreatures *form = beast != CSheetId::Unknown ? CSheets::getCreaturesForm( beast ) : NULL;
+	if( form == NULL )
+		return CompanionSkillMaxLevel;
+	const uint32 perStep = std::max( (uint32)1, CompanionRoleCapLevelsPerStep.get() );
+	const uint32 cap = CompanionRoleCapBase.get() + (uint32)form->getXPLevel() / perStep;
+	return (uint8)std::max( (uint32)1, std::min( cap, (uint32)CompanionSkillMaxLevel ) );
+}
+
+
+//-----------------------------------------------
+// CCharacter::getCompanionBeastBonus: 1 + CompanionBeastBonusMax * min(level of the beast, 250) / 250 (an unknown beast: 1)
+//-----------------------------------------------
+CVariable<float> CompanionBeastBonusMax( "egs", "CompanionBeastBonusMax", "Extra strength of the roles of a companion of a level 250 beast (0.2: 20% more than the same role of a level 0 beast), proportional to the level of the beast", 0.20f, 0, true );
+float CCharacter::getCompanionBeastBonus( const CSheetId& beast )
+{
+	const CStaticCreatures *form = beast != CSheetId::Unknown ? CSheets::getCreaturesForm( beast ) : NULL;
+	if( form == NULL )
+		return 1.f;
+	const float beastLevel = (float)std::min( (uint32)form->getXPLevel(), (uint32)250 );
+	return 1.f + std::max( 0.f, CompanionBeastBonusMax.get() ) * beastLevel / 250.f;
+}
+
+
+//-----------------------------------------------
+// CCharacter::getCompanionRoleFraction: level / cap of the beast (a maxed role is 1 on any beast)
+//-----------------------------------------------
+float CCharacter::getCompanionRoleFraction( uint8 level, const CSheetId& beast )
+{
+	return std::min( 1.f, (float)level / (float)getCompanionRoleCap( beast ) );
+}
+
+
+//-----------------------------------------------
+// CCharacter::getCompanionBeastOf: the species of a companion (the one of its item, or the default one of its ticket)
+//-----------------------------------------------
+CSheetId CCharacter::getCompanionBeastOf( const CPetAnimal& pet )
+{
+	return pet.CompanionBeastSheet != CSheetId::Unknown ? pet.CompanionBeastSheet : getDefaultCompanionBeast( pet.TicketPetSheetId );
+}
+
+
+//-----------------------------------------------
+// the role cap and strength bonus of the beast of a companion, looked up once when it comes out (cacheCompanionBeast) instead of
+// at every heal, care and loot update; a companion that was not cached (not called by callCompanion) is looked up each time
+//-----------------------------------------------
+void CCharacter::cacheCompanionBeast( CPetAnimal& pet )
+{
+	const CSheetId beast = getCompanionBeastOf( pet );
+	pet.BeastRoleCap = getCompanionRoleCap( beast );
+	pet.BeastBonus = getCompanionBeastBonus( beast );
+	pet.BeastCacheValid = true;
+}
+
+uint8 CCharacter::getCompanionRoleCapOf( const CPetAnimal& pet )
+{
+	return pet.BeastCacheValid ? pet.BeastRoleCap : getCompanionRoleCap( getCompanionBeastOf( pet ) );
+}
+
+float CCharacter::getCompanionRoleFractionOf( uint8 level, const CPetAnimal& pet )
+{
+	return std::min( 1.f, (float)level / (float)getCompanionRoleCapOf( pet ) );
+}
+
+float CCharacter::getCompanionBeastBonusOf( const CPetAnimal& pet )
+{
+	return pet.BeastCacheValid ? pet.BeastBonus : getCompanionBeastBonus( getCompanionBeastOf( pet ) );
+}
+
+
+//-----------------------------------------------
+// CCharacter::getCompanionPetSheet: the creature sheet the companion of a tamed beast is spawned with. Each tameable fauna sheet
+// has a companion copy named c_<sheet> (it keeps the look and scale of the beast, with the pet properties; they are made by
+// leveldesign/scripts/companions/generate_companion_sheets.py). The sheet of the ticket is the one of a beast that has none.
+//-----------------------------------------------
+CSheetId CCharacter::getCompanionPetSheet( const CSheetId& beast, const CSheetId& ticketPetSheet )
+{
+	if( beast != CSheetId::Unknown )
+	{
+		const std::string name = beast.toString();
+		if( name.size() > 9 && name.compare( name.size() - 9, 9, ".creature" ) == 0 )
+		{
+			const CSheetId companionSheet( "c_" + name );
+			if( companionSheet != CSheetId::Unknown && CSheets::getCreaturesForm( companionSheet ) != NULL )
+				return companionSheet;
+		}
+	}
+	return ticketPetSheet;
 }
 
 
@@ -6129,6 +6363,29 @@ bool CCharacter::spawnCharacterAnimal(uint index )
 void CCharacter::onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnStatus, uint32 PetIdx, const TDataSetRow& PetMirrorRow )
 {
 	CPetAnimal& animal = _PlayerPets[PetIdx];
+	// the creature that answers is the companion that was just removed, the AIS has not despawned it yet: do not take it
+	// back, ask again in half a second (the AIS despawns at its next update) instead of waiting for the 10 s check
+	if( SpawnStatus == CPetSpawnConfirmationMsg::PET_ALREADY_SPAWNED && isCompanionIndex( PetIdx )
+		&& !_CompanionStaleRow.isNull() && PetMirrorRow == _CompanionStaleRow )
+	{
+		_CompanionRespawnCycle = CTickEventHandler::getGameCycle() + 5;
+		return;
+	}
+	// the companion item was taken off while the AIS spawned its beast: the beast goes
+	if( isCompanionIndex( PetIdx ) && animal.PetStatus == CPetAnimal::not_present )
+	{
+		if( SpawnStatus == CPetSpawnConfirmationMsg::NO_ERROR_SPAWN && TheDataset.isAccessible( PetMirrorRow ) )
+		{
+			animal.PetStatus = CPetAnimal::landscape;
+			animal.SpawnedPets = PetMirrorRow;
+			sendPetCommand( CPetCommandMsg::DESPAWN, PetIdx, true );
+			_CompanionStaleRow = PetMirrorRow;
+			animal = CPetAnimal();
+		}
+		return;
+	}
+	if( SpawnStatus == CPetSpawnConfirmationMsg::NO_ERROR_SPAWN && isCompanionIndex( PetIdx ) )
+		_CompanionStaleRow = TDataSetRow();
 	// the companion is already out on the AIS but this side lost it (its spawn answer was lost): take it back
 	if( SpawnStatus == CPetSpawnConfirmationMsg::PET_ALREADY_SPAWNED && isCompanionIndex( PetIdx )
 		&& !TheDataset.isAccessible( animal.SpawnedPets ) && TheDataset.isAccessible( PetMirrorRow ) )
@@ -6160,6 +6417,10 @@ void CCharacter::onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnSta
 
 				bool isInit = animal.SpawnedPets.isNull();
 				animal.SpawnedPets = PetMirrorRow;
+
+				// the name of the companion item over its beast
+				if( isCompanionIndex( PetIdx ) )
+					sendCompanionNameToWorld();
 
 				if ( isInit )
 				{
@@ -6901,6 +7162,572 @@ void CCharacter::updatePetCoordinateAndDatabase()
 
 
 //-----------------------------------------------
+// Classic+ companion items: a kept tamed beast is an item (COMPANION_TICKET) that carries the beast, its name and its skills.
+// Equipped in the companion slot of the equipment it is the companion: the pet slot CompanionPetIndex is its runtime state.
+//-----------------------------------------------
+
+//-----------------------------------------------
+CGameItemPtr CCharacter::getEquippedCompanionItem()
+{
+	CInventoryPtr equip = getInventory( INVENTORIES::equipment );
+	if( equip == NULL || SLOT_EQUIPMENT::COMPANION >= equip->getSlotCount() )
+		return NULL;
+	return equip->getItem( SLOT_EQUIPMENT::COMPANION );
+}
+
+
+//-----------------------------------------------
+// the xp a companion skill needs for its next level is getCompanionXpForNextLevel, the skills of an item are stored in the
+// order of CGameItem::TCompanionSkill (the same as TCompanionSkill)
+//-----------------------------------------------
+void CCharacter::onCompanionEquipped( const CGameItemPtr &item )
+{
+	// equipping a companion item does not call its beast: it only makes it the one the Call Companion stanzas call. The beast of
+	// the item that was equipped before (if it was out) is dismissed
+	if( CompanionPetIndex >= _PlayerPets.size() )
+		return;
+	if( _PlayerPets[ CompanionPetIndex ].TicketPetSheetId != CSheetId::Unknown && _PlayerPets[ CompanionPetIndex ].ItemPtr != item )
+		clearCompanionPet();
+}
+
+
+//-----------------------------------------------
+// the stanza of the Call Companion action: the beast of the equipped item comes out beside the character doing the roles of the
+// stanza (a bit per TCompanionSkill), or, if it is out already, only changes its roles
+//-----------------------------------------------
+bool CCharacter::callCompanion( uint8 roles )
+{
+	CGameItemPtr item = getEquippedCompanionItem();
+	if( item == NULL || CompanionPetIndex >= _PlayerPets.size() || !PackAnimalSystemEnabled )
+		return false;
+	const CStaticItem * form = item->getStaticForm();
+	if( form == NULL || form->Type != ITEM_TYPE::COMPANION_TICKET )
+		return false;
+
+	if( _PlayerPets[ CompanionPetIndex ].TicketPetSheetId != CSheetId::Unknown && _PlayerPets[ CompanionPetIndex ].ItemPtr == item )
+	{
+		// out already: only the roles change. A companion that was ordered to stop (IsFollowing false) is not out of action for
+		// good: the call brings it back to its owner (the leash takes over if it is far, getActiveCompanion needs it following)
+		CPetAnimal& outPet = _PlayerPets[ CompanionPetIndex ];
+		if( !outPet.IsFollowing && outPet.PetStatus == CPetAnimal::landscape && TheDataset.isAccessible( outPet.SpawnedPets ) && !_CompanionHiddenByPvP )
+			sendPetCommand( CPetCommandMsg::FOLLOW, CompanionPetIndex, true );
+		setCompanionRoles( roles );
+		sendCompanionCalledMessage( item, true );
+		return true;
+	}
+
+	// no creature sheet for this beast (nothing to spawn): refuse, or it would be asked again forever
+	{
+		const CSheetId beast = item->getCompanionBeast() != CSheetId::Unknown ? item->getCompanionBeast() : getDefaultCompanionBeast( item->getSheetId() );
+		if( getCompanionPetSheet( beast, form->PetSheet ) == CSheetId::Unknown )
+		{
+			nlwarning( "COMPANION: %s has no creature sheet for the beast %s of its companion", _Id.toString().c_str(), beast.toString().c_str() );
+			return false;
+		}
+	}
+
+	// another companion first
+	if( _PlayerPets[ CompanionPetIndex ].PetStatus != CPetAnimal::not_present )
+		clearCompanionPet();
+
+	if( item->getCompanionBeast() == CSheetId::Unknown )
+		item->setCompanionBeast( getDefaultCompanionBeast( item->getSheetId() ) );
+
+	CPetAnimal pet;
+	pet.PetStatus = CPetAnimal::waiting_spawn;
+	pet.TicketPetSheetId = item->getSheetId();
+	pet.PetSheetId = getCompanionPetSheet( item->getCompanionBeast(), form->PetSheet );
+	pet.Price = 0;
+	pet.ItemPtr = item;
+	pet.OwnerId = _Id;
+	pet.Slot = item->getInventorySlot();
+	pet.Satiety = form->PetHungerCount;
+	pet.MaxSatiety = form->PetHungerCount;
+	pet.CompanionBeastSheet = item->getCompanionBeast();
+	pet.setLootSkill( item->getCompanionLevel( CGameItem::CompanionLoot ), item->getCompanionXp( CGameItem::CompanionLoot ) );
+	pet.setHealSkill( item->getCompanionLevel( CGameItem::CompanionHeal ), item->getCompanionXp( CGameItem::CompanionHeal ) );
+	pet.setCareSkill( item->getCompanionLevel( CGameItem::CompanionCare ), item->getCompanionXp( CGameItem::CompanionCare ) );
+	cacheCompanionBeast( pet );
+	_PlayerPets[ CompanionPetIndex ] = pet;
+	item->setPetIndex( (uint8)CompanionPetIndex );
+	_CompanionRoles = roles;
+
+	_CompanionHealNextCycle = 0;
+	_CompanionHealXpRemainder = 0;
+	_CompanionHealActiveCycle = 0;
+	_CompanionRespawnFailures = 0;
+	_CompanionRespawnCycle = 0;
+	_CompanionFarSinceCycle = 0;
+	_CompanionLeashFollowCycle = 0;
+
+	initPetInventory( (uint8)CompanionPetIndex );
+	updateOnePetDatabase( CompanionPetIndex, true );
+	sendCompanionNameToWorld();
+	if( !IsRingShard )
+		spawnCharacterAnimal( CompanionPetIndex );
+	item->callItemChanged( INVENTORIES::TItemChangeFlags( INVENTORIES::itc_enchant ) );
+	sendCompanionCalledMessage( item, false );
+	return true;
+}
+
+
+//-----------------------------------------------
+// the system message of a Call Companion that worked: the beast comes (by its name, or its species when it has none), or, when it
+// was out already, its roles changed
+//-----------------------------------------------
+void CCharacter::sendCompanionCalledMessage( const CGameItemPtr &item, bool rolesOnly )
+{
+	if( rolesOnly )
+	{
+		std::string roles;
+		static const char * const roleNames[] = { "Loot", "Heal", "Care" };
+		for( uint r = 0; r < 3; ++r )
+		{
+			if( _CompanionRoles & ( 1 << r ) )
+				roles += ( roles.empty() ? "" : ", " ) + std::string( roleNames[ r ] );
+		}
+		SM_STATIC_PARAMS_1( params, STRING_MANAGER::literal );
+		params[0].Literal = ucstring( roles );
+		sendDynamicSystemMessage( _Id, "EGS_COMPANION_ROLES", params );
+		return;
+	}
+
+	ucstring name;
+	name.fromUtf8( item->getPhraseId() );
+	if( !name.empty() )
+	{
+		SM_STATIC_PARAMS_1( params, STRING_MANAGER::literal );
+		params[0].Literal = name;
+		sendDynamicSystemMessage( _Id, "EGS_COMPANION_CALLED_NAMED", params );
+	}
+	else
+	{
+		SM_STATIC_PARAMS_1( params, STRING_MANAGER::creature_model );
+		params[0].SheetId = item->getCompanionBeast();
+		sendDynamicSystemMessage( _Id, "EGS_COMPANION_CALLED", params );
+	}
+}
+
+
+//-----------------------------------------------
+// the beast of this item is out now
+//-----------------------------------------------
+bool CCharacter::isCompanionCalled( const CGameItemPtr &item )
+{
+	return item != NULL && CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].ItemPtr == item
+		&& _PlayerPets[ CompanionPetIndex ].TicketPetSheetId != CSheetId::Unknown;
+}
+
+
+//-----------------------------------------------
+void CCharacter::onCompanionUnequipped()
+{
+	if( CompanionPetIndex >= _PlayerPets.size() )
+		return;
+	if( _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::not_present && _PlayerPets[ CompanionPetIndex ].TicketPetSheetId == CSheetId::Unknown )
+		return;
+	clearCompanionPet();
+}
+
+
+//-----------------------------------------------
+void CCharacter::clearCompanionPet()
+{
+	if( CompanionPetIndex >= _PlayerPets.size() )
+		return;
+	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+
+	// the skills are written to the item at each change: it is up to date, but make sure
+	syncCompanionToItem();
+
+	stopCompanionFetch( false, 0 );
+	stopCompanionCare( false );
+
+	// the AIS despawns the companion at its next update: remember which creature it is (see onAnimalSpawned)
+	if( TheDataset.isAccessible( pet.SpawnedPets ) )
+	{
+		_CompanionStaleRow = pet.SpawnedPets;
+		if( pet.PetStatus != CPetAnimal::landscape && pet.PetStatus != CPetAnimal::death )
+			pet.PetStatus = CPetAnimal::landscape; // sendPetCommand only talks to a pet that is out
+		sendPetCommand( CPetCommandMsg::DESPAWN, CompanionPetIndex, true );
+	}
+	if( pet.ItemPtr != 0 )
+		pet.ItemPtr->setPetIndex( (uint8)~0 );
+
+	CGameItemPtr dismissedItem = pet.ItemPtr;
+	_PlayerPets[ CompanionPetIndex ] = CPetAnimal();
+	_CompanionRoles = 0;
+	_CompanionHealActiveCycle = 0;
+	_CompanionHiddenByPvP = false;
+	_CompanionRespawnCycle = 0;
+	_CompanionFarSinceCycle = 0;
+	_CompanionLeashFollowCycle = 0;
+
+	if( getEnterFlag() )
+	{
+		updateOnePetDatabase( CompanionPetIndex, true );
+		CBankAccessor_PLR::getPACK_ANIMAL().getBEAST( CompanionPetIndex ).setNAME( _PropertyDatabase, 0 );
+	}
+
+	// the item is not called any more: its info (Active roles) changed, the client asks it again
+	if( dismissedItem != 0 )
+		dismissedItem->callItemChanged( INVENTORIES::TItemChangeFlags( INVENTORIES::itc_enchant ) );
+}
+
+
+//-----------------------------------------------
+void CCharacter::syncCompanionToItem( bool force )
+{
+	if( CompanionPetIndex >= _PlayerPets.size() )
+		return;
+	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+	if( pet.ItemPtr == 0 )
+		return;
+
+	CGameItemPtr item = pet.ItemPtr;
+	const uint8 lootLevel = item->getCompanionLevel( CGameItem::CompanionLoot );
+	const uint8 healLevel = item->getCompanionLevel( CGameItem::CompanionHeal );
+	const uint8 careLevel = item->getCompanionLevel( CGameItem::CompanionCare );
+	const bool changed = lootLevel != pet.LootLevel || item->getCompanionXp( CGameItem::CompanionLoot ) != pet.LootXp
+		|| healLevel != pet.HealLevel || item->getCompanionXp( CGameItem::CompanionHeal ) != pet.HealXp
+		|| careLevel != pet.CareLevel || item->getCompanionXp( CGameItem::CompanionCare ) != pet.CareXp;
+	if( !changed )
+		return;
+
+	// the item is what is saved: it always gets the skills at once (nothing is lost on a logout or a crash)
+	item->setCompanionSkill( CGameItem::CompanionLoot, pet.LootLevel, pet.LootXp );
+	item->setCompanionSkill( CGameItem::CompanionHeal, pet.HealLevel, pet.HealXp );
+	item->setCompanionSkill( CGameItem::CompanionCare, pet.CareLevel, pet.CareXp );
+
+	// the client is told only on a level change, when forced, or at most every 5 s while xp comes in (each push makes it ask the
+	// item info again). A dismissed companion always announces its item (clearCompanionPet)
+	const bool levelChanged = lootLevel != pet.LootLevel || healLevel != pet.HealLevel || careLevel != pet.CareLevel;
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( force || levelChanged || now - _CompanionItemPushCycle >= 50 )
+	{
+		_CompanionItemPushCycle = now;
+		// the info of the item changed: the client asks it again (the Info window shows the skills)
+		item->callItemChanged( INVENTORIES::TItemChangeFlags( INVENTORIES::itc_enchant ) );
+	}
+}
+
+
+//-----------------------------------------------
+CGameItemPtr CCharacter::createCompanionItem( const CSheetId &ticket, const CSheetId &beast, uint8 lootLevel, uint32 lootXp,
+	uint8 healLevel, uint32 healXp, uint8 careLevel, uint32 careXp, const std::string &name )
+{
+	if( !isCompanionTicket( ticket ) )
+		return NULL;
+
+	CGameItemPtr item = createItemInInventoryFreeSlot( INVENTORIES::bag, 1, 1, ticket );
+	if( item == NULL )
+		return NULL;
+
+	item->setCompanionBeast( beast != CSheetId::Unknown ? beast : getDefaultCompanionBeast( ticket ) );
+	item->setCompanionSkill( CGameItem::CompanionLoot, std::min( lootLevel, CompanionSkillMaxLevel ), lootXp );
+	item->setCompanionSkill( CGameItem::CompanionHeal, std::min( healLevel, CompanionSkillMaxLevel ), healXp );
+	item->setCompanionSkill( CGameItem::CompanionCare, std::min( careLevel, CompanionSkillMaxLevel ), careXp );
+	if( !name.empty() )
+		item->setPhraseId( name, true );
+	// the slot was sent to the client at its insertion: the data came after
+	item->callItemChanged( INVENTORIES::TItemChangeFlags( INVENTORIES::itc_enchant ) );
+	return item;
+}
+
+
+//-----------------------------------------------
+void CCharacter::getCompanionItems( std::vector< std::pair< INVENTORIES::TInventory, CGameItemPtr > > &items )
+{
+	std::vector< INVENTORIES::TInventory > invs;
+	invs.push_back( INVENTORIES::bag );
+	invs.push_back( INVENTORIES::player_room );
+	for( uint i = 0; i < CompanionPetIndex; ++i )
+		invs.push_back( (INVENTORIES::TInventory)( INVENTORIES::pet_animal + i ) );
+
+	for( uint k = 0; k < invs.size(); ++k )
+	{
+		CInventoryPtr inv = getInventory( invs[ k ] );
+		if( inv == NULL )
+			continue;
+		for( uint slot = 0; slot < inv->getSlotCount(); ++slot )
+		{
+			CGameItemPtr item = inv->getItem( slot );
+			if( item != NULL && item->getStaticForm() != NULL && item->getStaticForm()->Type == ITEM_TYPE::COMPANION_TICKET )
+				items.push_back( std::make_pair( invs[ k ], item ) );
+		}
+	}
+}
+
+
+//-----------------------------------------------
+bool CCharacter::ownsCompanionOfBeast( const CSheetId &beast, const CSheetId &ticket )
+{
+	std::vector< std::pair< INVENTORIES::TInventory, CGameItemPtr > > items;
+	getCompanionItems( items );
+	for( uint i = 0; i < items.size(); ++i )
+	{
+		const CGameItemPtr &item = items[ i ].second;
+		// a companion item without a beast (given by hand) stands for every beast of its ticket
+		if( item->getCompanionBeast() != CSheetId::Unknown ? item->getCompanionBeast() == beast : item->getSheetId() == ticket )
+			return true;
+	}
+	return false;
+}
+
+
+//-----------------------------------------------
+CGameItemPtr CCharacter::getCompanionItemAt( INVENTORIES::TInventory inventory, uint32 slot )
+{
+	// the bag, the pack animals, the apartment, or the equipment slot of the companion: the items they list
+	CGameItemPtr item;
+	if( inventory == INVENTORIES::equipment )
+	{
+		if( slot == SLOT_EQUIPMENT::COMPANION )
+			item = getEquippedCompanionItem();
+	}
+	else if( inventory == INVENTORIES::bag || inventory == INVENTORIES::player_room
+		|| ( inventory >= INVENTORIES::pet_animal && inventory < INVENTORIES::pet_animal + CompanionPetIndex ) )
+	{
+		CInventoryPtr inv = getInventory( inventory );
+		if( inv != NULL && slot < inv->getSlotCount() )
+			item = inv->getItem( slot );
+	}
+	if( item == NULL || item->getStaticForm() == NULL || item->getStaticForm()->Type != ITEM_TYPE::COMPANION_TICKET )
+		return NULL;
+	return item;
+}
+
+
+//-----------------------------------------------
+bool CCharacter::isCompanionRoleActive( TCompanionSkill role )
+{
+	if( CompanionPetIndex >= _PlayerPets.size() || _PlayerPets[ CompanionPetIndex ].ItemPtr == 0 )
+		return false;
+	return ( _CompanionRoles & ( 1 << (uint)role ) ) != 0;
+}
+
+
+//-----------------------------------------------
+// the roles of the called beast change (a Call Companion stanza cast while it is out): the work of a role that went off stops
+//-----------------------------------------------
+void CCharacter::setCompanionRoles( uint8 roles )
+{
+	const uint8 off = _CompanionRoles & ~roles;
+	_CompanionRoles = roles;
+	if( off & ( 1 << CompanionLoot ) )
+		stopCompanionFetch( true, 0 );
+	if( off & ( 1 << CompanionCare ) )
+		stopCompanionCare( true );
+	CGameItemPtr item = getEquippedCompanionItem();
+	if( item != NULL )
+		item->callItemChanged( INVENTORIES::TItemChangeFlags( INVENTORIES::itc_enchant ) );
+}
+
+
+//-----------------------------------------------
+// the rules of the name of a companion: up to 20 characters, letters (any alphabet), digits, spaces, apostrophes, hyphens and dots,
+// no leading, trailing or double space. An empty name gives the beast its own name back.
+//-----------------------------------------------
+static bool isValidCompanionName( const ucstring &name )
+{
+	if( name.size() > 20 )
+		return false;
+	for( uint i = 0; i < name.size(); ++i )
+	{
+		const ucchar c = name[ i ];
+		const bool ascii = ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= '0' && c <= '9' ) || c == '\'' || c == '-' || c == '.';
+		if( c == ' ' )
+		{
+			if( i == 0 || i + 1 == name.size() || name[ i - 1 ] == ' ' )
+				return false;
+		}
+		else if( !ascii )
+		{
+			// the letters of the other alphabets (accents, cyrillic...): not the controls, the symbols of Latin-1, the general
+			// punctuation (zero width and direction marks) and the specials
+			if( c < 0xC0 || c == 0xD7 || c == 0xF7 || ( c >= 0x2000 && c <= 0x206F ) || ( c >= 0xFFF0 ) )
+				return false;
+			// no combining marks (they stack on the neighbours): diacritics and their extended and supplement blocks, marks for
+			// symbols, variation selectors, half marks
+			if( ( c >= 0x0300 && c <= 0x036F ) || ( c >= 0x1AB0 && c <= 0x1AFF ) || ( c >= 0x1DC0 && c <= 0x1DFF )
+				|| ( c >= 0x20D0 && c <= 0x20FF ) || ( c >= 0xFE00 && c <= 0xFE0F ) || ( c >= 0xFE20 && c <= 0xFE2F ) )
+				return false;
+		}
+	}
+	return true;
+}
+
+
+//-----------------------------------------------
+void CCharacter::renameCompanionItem( INVENTORIES::TInventory inventory, uint32 slot, const std::string &utf8Name )
+{
+	CGameItemPtr item = getCompanionItemAt( inventory, slot );
+	if( item == NULL )
+	{
+		nlwarning( "<CCharacter::renameCompanionItem> %s: inventory %u slot %u is not a companion item", _Id.toString().c_str(), (uint)inventory, slot );
+		return;
+	}
+
+	// one rename per 5 s (each one goes to the world and the client): a faster one is dropped
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( _CompanionRenameCycle != 0 && now - _CompanionRenameCycle < 50 )
+		return;
+
+	ucstring name;
+	name.fromUtf8( utf8Name );
+	if( !isValidCompanionName( name ) )
+	{
+		sendDynamicSystemMessage( _Id, "EGS_COMPANION_NAME_INVALID" );
+		return;
+	}
+	_CompanionRenameCycle = now;
+
+	item->setPhraseId( name.toUtf8(), true );
+
+	// the pet that stands for this item: the name above its head
+	if( CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].ItemPtr == item )
+		sendCompanionNameToWorld();
+
+	SM_STATIC_PARAMS_1( params, STRING_MANAGER::literal );
+	params[0].Literal = name;
+	sendDynamicSystemMessage( _Id, name.empty() ? "EGS_COMPANION_NAME_CLEARED" : "EGS_COMPANION_RENAMED", params );
+}
+
+
+//-----------------------------------------------
+void CCharacter::sendCompanionNameToWorld()
+{
+	if( CompanionPetIndex >= _PlayerPets.size() )
+		return;
+	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+	if( pet.ItemPtr == 0 )
+		return;
+
+	ucstring name;
+	name.fromUtf8( pet.ItemPtr->getPhraseId() );
+
+	// the name of the animal slot of the client
+	uint32 textId = 0;
+	if( !name.empty() )
+	{
+		SM_STATIC_PARAMS_1( params, STRING_MANAGER::literal );
+		params[0].Literal = name;
+		textId = STRING_MANAGER::sendStringToUser( PlayerManager.getPlayerId( _Id ), "LITERAL", params );
+	}
+	CBankAccessor_PLR::getPACK_ANIMAL().getBEAST( CompanionPetIndex ).setNAME( _PropertyDatabase, textId );
+
+	// the name over the beast
+	if( !name.empty() && TheDataset.isAccessible( pet.SpawnedPets ) )
+	{
+		TDataSetRow row = pet.SpawnedPets;
+		NLNET::CMessage msgout( "CHARACTER_NAME" );
+		msgout.serial( row );
+		msgout.serial( name );
+		sendMessageViaMirror( "IOS", msgout );
+	}
+}
+
+
+//-----------------------------------------------
+// migrateLegacyCompanions: a save from before the companion items has its companion in the pet slot (its ticket in the bag)
+// and a bestiary of the other beasts. They all become companion items: the companion keeps its ticket (it gets the data of the
+// beast) and is equipped, the others are new items in the bag. A bag that is full is logged, and the entries that found no room
+// are saved as they were until the next login (the bestiary is saved only while it is not empty).
+//-----------------------------------------------
+void CCharacter::migrateLegacyCompanions()
+{
+	// a ticket of the pet slot companion that is in the bag already without a beast (made by hand, or by a migration that stopped)
+	// is reused instead of making another one; found before the items without a beast get their default one
+	CGameItemPtr reusableTicket;
+	if( CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].TicketPetSheetId != CSheetId::Unknown
+		&& _PlayerPets[ CompanionPetIndex ].ItemPtr == 0 )
+	{
+		CInventoryPtr bag = getInventory( INVENTORIES::bag );
+		for( uint slot = 0; bag != NULL && slot < bag->getSlotCount() && reusableTicket == NULL; ++slot )
+		{
+			CGameItemPtr item = bag->getItem( slot );
+			if( item != NULL && item->getStaticForm() != NULL && item->getStaticForm()->Type == ITEM_TYPE::COMPANION_TICKET
+				&& item->getSheetId() == _PlayerPets[ CompanionPetIndex ].TicketPetSheetId && item->getCompanionBeast() == CSheetId::Unknown )
+				reusableTicket = item;
+		}
+	}
+
+	// the companion items without a species (made before it was kept, or by hand) get the one of their ticket
+	{
+		std::vector< std::pair< INVENTORIES::TInventory, CGameItemPtr > > items;
+		getCompanionItems( items );
+		for( uint i = 0; i < items.size(); ++i )
+		{
+			const CGameItemPtr &item = items[ i ].second;
+			if( item->getCompanionBeast() == CSheetId::Unknown )
+				item->setCompanionBeast( getDefaultCompanionBeast( item->getSheetId() ) );
+		}
+	}
+
+	if( CompanionPetIndex >= _PlayerPets.size() )
+		return;
+	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+
+	// the companion of the pet slot: not one of an item equipped (those have their item pointer)
+	if( pet.TicketPetSheetId != CSheetId::Unknown && pet.ItemPtr == 0 )
+	{
+		CGameItemPtr ticket = getItem( INVENTORIES::bag, pet.Slot );
+		if( ticket == NULL || ticket->getStaticForm() == NULL || ticket->getStaticForm()->Type != ITEM_TYPE::COMPANION_TICKET
+			|| ticket->getSheetId() != pet.TicketPetSheetId )
+		{
+			// the ticket is gone: reuse a ticket of the bag without a beast, else make another one
+			ticket = reusableTicket != NULL ? reusableTicket : createItemInInventoryFreeSlot( INVENTORIES::bag, 1, 1, pet.TicketPetSheetId );
+		}
+		if( ticket != NULL )
+		{
+			ticket->setCompanionBeast( pet.CompanionBeastSheet != CSheetId::Unknown ? pet.CompanionBeastSheet : getDefaultCompanionBeast( ticket->getSheetId() ) );
+			ticket->setCompanionSkill( CGameItem::CompanionLoot, pet.LootLevel, pet.LootXp );
+			ticket->setCompanionSkill( CGameItem::CompanionHeal, pet.HealLevel, pet.HealXp );
+			ticket->setCompanionSkill( CGameItem::CompanionCare, pet.CareLevel, pet.CareXp );
+			_PlayerPets[ CompanionPetIndex ] = CPetAnimal();
+			nlinfo( "COMPANION: migrating the companion of %s (beast %s) to an item", _Id.toString().c_str(), ticket->getCompanionBeast().toString().c_str() );
+			// the pet follows the item in the slot of its kind (what a load does for an equipped item), it spawns when the
+			// character enters the world
+			CInventoryPtr equip = getInventory( INVENTORIES::equipment );
+			if( equip != NULL && ticket->getRefInventory() == NULL && equip->getItem( SLOT_EQUIPMENT::COMPANION ) == NULL )
+				equip->insertItem( ticket, SLOT_EQUIPMENT::COMPANION );
+		}
+		else
+		{
+			// no room for its ticket: it waits with the bestiary entries, which are saved while they are not items
+			nlwarning( "COMPANION: the bag of %s is full, its companion waits to become an item", _Id.toString().c_str() );
+			CLegacyCompanionEntry entry;
+			entry.BeastSheet = pet.CompanionBeastSheet;
+			entry.TicketSheet = pet.TicketPetSheetId;
+			entry.LootLevel = pet.LootLevel;
+			entry.LootXp = pet.LootXp;
+			entry.HealLevel = pet.HealLevel;
+			entry.HealXp = pet.HealXp;
+			entry.CareLevel = pet.CareLevel;
+			entry.CareXp = pet.CareXp;
+			_LegacyCompanions.push_back( entry );
+			_PlayerPets[ CompanionPetIndex ] = CPetAnimal();
+		}
+	}
+
+	// the bestiary
+	std::vector< CLegacyCompanionEntry > left;
+	for( uint i = 0; i < _LegacyCompanions.size(); ++i )
+	{
+		const CLegacyCompanionEntry &entry = _LegacyCompanions[ i ];
+		if( createCompanionItem( entry.TicketSheet, entry.BeastSheet, entry.LootLevel, entry.LootXp, entry.HealLevel, entry.HealXp, entry.CareLevel, entry.CareXp ) != NULL )
+			nlinfo( "COMPANION: migrated the bestiary entry %s of %s to an item", entry.BeastSheet.toString().c_str(), _Id.toString().c_str() );
+		else
+		{
+			nlwarning( "COMPANION: no room in the bag of %s for its bestiary entry %s (it is kept for the next login)", _Id.toString().c_str(), entry.BeastSheet.toString().c_str() );
+			left.push_back( entry );
+		}
+	}
+	_LegacyCompanions.swap( left );
+}
+
+
+//-----------------------------------------------
 // CCharacter::getActiveCompanion
 //-----------------------------------------------
 bool CCharacter::getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CCreature ** creature )
@@ -6947,7 +7774,10 @@ void CCharacter::updateCompanionRespawn()
 		// remove the corpse and bring it back beside its owner
 		nlinfo( "COMPANION: companion of %s was dead, bringing it back", _Id.toString().c_str() );
 		if( TheDataset.isAccessible( pet.SpawnedPets ) )
+		{
+			_CompanionStaleRow = pet.SpawnedPets; // the AIS despawns it at its next update (see onAnimalSpawned)
 			sendPetCommand( CPetCommandMsg::DESPAWN, CompanionPetIndex, true );
+		}
 		pet.SpawnedPets = TDataSetRow();
 		pet.PetStatus = CPetAnimal::waiting_spawn;
 		pet.DeathTick = 0;
@@ -6958,11 +7788,15 @@ void CCharacter::updateCompanionRespawn()
 	if( pet.TicketPetSheetId == CSheetId::Unknown || _CompanionHiddenByPvP || TheDataset.isAccessible( pet.SpawnedPets )
 		|| ( pet.PetStatus != CPetAnimal::landscape && pet.PetStatus != CPetAnimal::waiting_spawn ) )
 	{
+		// (the far-since and follow cycles of the leash are not touched here: it resets them itself, and this branch runs at
+		// every update while the companion is out)
 		_CompanionRespawnCycle = 0;
-	_CompanionFarSinceCycle = 0;
-	_CompanionLeashFollowCycle = 0;
+		_CompanionRespawnFailures = 0;
 		return;
 	}
+	// a ring shard has no pet spawn (same as callCompanion)
+	if( IsRingShard )
+		return;
 	if( !getEnterFlag() || teleportInProgress() || isDead() )
 		return;
 
@@ -6977,7 +7811,10 @@ void CCharacter::updateCompanionRespawn()
 		return;
 	_CompanionRespawnCycle = now + 100;
 
-	nlinfo( "COMPANION: companion of %s is not spawned (status %u), asking the AIS again", _Id.toString().c_str(), (uint)pet.PetStatus );
+	// the first failure is logged, then one in ten
+	if( _CompanionRespawnFailures % 10 == 0 )
+		nlinfo( "COMPANION: companion of %s is not spawned (status %u), asking the AIS again (try %u)", _Id.toString().c_str(), (uint)pet.PetStatus, (uint)_CompanionRespawnFailures + 1 );
+	_CompanionRespawnFailures = (uint8)( ( _CompanionRespawnFailures + 1 ) % 250 );
 	pet.SpawnedPets = TDataSetRow();
 	spawnCharacterAnimal( CompanionPetIndex );
 }
@@ -7029,6 +7866,7 @@ void CCharacter::updateCompanionLeash()
 	// still far: bring it back beside its owner
 	nlinfo( "COMPANION: companion of %s stayed %.0f m away, bringing it back", _Id.toString().c_str(), sqrt( distSq ) / 1000.0 );
 	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+	_CompanionStaleRow = pet.SpawnedPets; // the AIS despawns it at its next update (see onAnimalSpawned)
 	sendPetCommand( CPetCommandMsg::DESPAWN, CompanionPetIndex, true );
 	pet.SpawnedPets = TDataSetRow();
 	pet.PetStatus = CPetAnimal::waiting_spawn;
@@ -7042,21 +7880,42 @@ void CCharacter::updateCompanionLeash()
 // CCharacter::updateCompanionHeal
 // Checked at every pet update (every 0.8 to 1.6 s): if the companion is active and within 30 m, heals the owner (only)
 // by casting a spell, as soon as a heal would not be mostly wasted: missing hp >= min(heal amount / 2, max hp / 4).
-// Level L (0..250, the player scale): heal 20 + 4.08 L hp per spell (a level L player hp heal), never more than the
-// missing hp, at most one cast every CompanionHealCastSeconds (a player healer's cadence), never stacked on a cast in progress.
+// Strength: a player healer's heal 20 + 4.08 E hp per spell with E = owner heal level * min(1, role level / cap of the
+// beast) * beast bonus (see getCompanionBeastBonus), E at most 250 * (1 + CompanionBeastBonusMax): a maxed role heals like a
+// healer of the owner's level whatever the beast. Never more than the missing hp, at most one cast every
+// CompanionHealCastSeconds (a player healer's cadence), never stacked on a cast in progress.
 // The responsible entity is left empty: it is only used on a kill, and a heal never kills.
 //-----------------------------------------------
+// the level a player healer of this owner would heal with: the best of its fight and magic skills (a healer casts a magic
+// spell, but a fighter has no magic skill and a companion is meant to replace the second account that heals)
+sint32 CCharacter::getCompanionOwnerHealLevel() const
+{
+	return std::max( 0, std::max( getBestChildSkillValue( SKILLS::SF ), getBestChildSkillValue( SKILLS::SM ) ) );
+}
+
 void CCharacter::updateCompanionHeal()
 {
-	// the minimum gap between two casts
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
-	if( now < _CompanionHealNextCycle )
-		return;
 
 	uint petIndex;
 	CPetAnimal * companion = NULL;
 	CCreature * creature = NULL;
 	if( !getActiveCompanion( petIndex, companion, &creature ) || companion == NULL || creature == NULL )
+		return;
+	if( !isCompanionRoleActive( CompanionHeal ) )
+		return;
+
+	// within 30 m of the companion (positions are in mm)
+	const double dx = (double)getState().X() - (double)creature->getState().X();
+	const double dy = (double)getState().Y() - (double)creature->getState().Y();
+	if( dx * dx + dy * dy > 30000.0 * 30000.0 )
+		return;
+
+	// the Heal role is able to work now (out, following, in range): the kill xp cut counts it (see CSkillProgress::applyXp)
+	_CompanionHealActiveCycle = now;
+
+	// the minimum gap between two casts
+	if( now < _CompanionHealNextCycle )
 		return;
 
 	// dead or in coma owner (changeCurrentHp would still heal a coma), or teleporting
@@ -7067,15 +7926,11 @@ void CCharacter::updateCompanionHeal()
 	if( maxHpValue <= 0 )
 		return;
 
-	// within 30 m of the companion (positions are in mm)
-	const double dx = (double)getState().X() - (double)creature->getState().X();
-	const double dy = (double)getState().Y() - (double)creature->getState().Y();
-	if( dx * dx + dy * dy > 30000.0 * 30000.0 )
-		return;
-
-	// a level L companion heals what a level L player's hp heal spell does (the bmdhtma bricks: about 4.16 hp per level,
-	// 1040 hp at 250); never more than the missing hp
-	sint32 healAmount = 20 + (sint32)( 4.08f * (float)companion->getHealLevel() );
+	// a maxed companion heals what a player healer of its owner's level does (the bmdhtma bricks: about 4.16 hp per level,
+	// 1040 hp at 250), a less trained one a fraction of it, a stronger beast a bit more; never more than the missing hp
+	const float healLevel = (float)getCompanionOwnerHealLevel() * getCompanionRoleFractionOf( companion->getHealLevel(), *companion ) * getCompanionBeastBonusOf( *companion );
+	const float healLevelMax = 250.f * ( 1.f + std::max( 0.f, CompanionBeastBonusMax.get() ) );
+	sint32 healAmount = 20 + (sint32)( 4.08f * std::min( healLevel, healLevelMax ) );
 	if( healAmount < 1 )
 		healAmount = 1;
 
@@ -7096,11 +7951,15 @@ void CCharacter::updateCompanionHeal()
 	CPhraseManager& phraseManager = CPhraseManager::getInstance();
 	if( phraseManager.hasActionInProgress( creature->getEntityRowId() ) )
 		return;
-	if( !phraseManager.executeAiHealAction( creature->getEntityRowId(), _EntityRowId, CSheetId( "companion_heal.aiaction" ), healAmount ) )
+	static const CSheetId healActionSheet( "companion_heal.aiaction" );
+	if( !phraseManager.executeAiHealAction( creature->getEntityRowId(), _EntityRowId, healActionSheet, healAmount ) )
 		changeCurrentHp( std::min( healAmount, maxHp() - currentHp() ) );
 	_CompanionHealNextCycle = now + std::max( (NLMISC::TGameCycle)1, (NLMISC::TGameCycle)( std::max( 0.f, CompanionHealCastSeconds.get() ) / CTickEventHandler::getGameTimeStep() ) );
 
-	// xp: 1 per 10 hp healed (the clamped amount, given when the spell is started), the remainder is kept for the next heals
+	// xp: 1 per 10 hp healed (the clamped amount, given when the spell is started), the remainder is kept for the next heals.
+	// Only in a fight (an entity hurt the owner in the last 15 s): no xp for a fall or the hp a stanza costs
+	if( _CompanionHitCycle == 0 || now - _CompanionHitCycle >= 150 )
+		return;
 	_CompanionHealXpRemainder += (uint32)usedHeal;
 	const uint32 xp = _CompanionHealXpRemainder / 10;
 	_CompanionHealXpRemainder %= 10;
@@ -7129,17 +7988,19 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 	case CompanionHeal:	level = pet.getHealLevel(); total = pet.getHealXp(); break;
 	default:			level = pet.getCareLevel(); total = pet.getCareXp(); break;
 	}
-	if( level >= CompanionSkillMaxLevel )
+	// the skills of a companion stop at the cap of its beast
+	const uint8 cap = getCompanionRoleCapOf( pet );
+	if( level >= cap )
 		return;
 
 	const uint8 startLevel = level;
 	total += xp;
-	while( level < CompanionSkillMaxLevel && total >= getCompanionXpForNextLevel( level ) )
+	while( level < cap && total >= getCompanionXpForNextLevel( level ) )
 	{
 		total -= getCompanionXpForNextLevel( level );
 		++level;
 	}
-	if( level >= CompanionSkillMaxLevel )
+	if( level >= cap )
 		total = 0;
 
 	const char * levelMsg;
@@ -7149,6 +8010,9 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 	case CompanionHeal:	pet.setHealSkill( level, total ); levelMsg = "EGS_COMPANION_HEAL_LEVEL"; break;
 	default:			pet.setCareSkill( level, total ); levelMsg = "EGS_COMPANION_CARE_LEVEL"; break;
 	}
+
+	// the skills are those of the companion item: it holds them (the client is told of a level change, else every 5 s)
+	syncCompanionToItem( false );
 
 	if( level != startLevel )
 	{
@@ -7164,9 +8028,8 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 //-----------------------------------------------
 void CCharacter::noteCompanionLootCorpse( const TDataSetRow& creatureRow )
 {
-	// only characters with a companion in its slot care
-	if( CompanionPetIndex >= _PlayerPets.size() || _PlayerPets[ CompanionPetIndex ].TicketPetSheetId == CSheetId::Unknown )
-		return;
+	// noted whether a companion is out or not: one called after the kill (or whose Loot role is turned on after it) still
+	// fetches it while it lasts (the entry expires with the loot rights, and only the last 32 are kept)
 
 	const NLMISC::TGameCycle expiry = CTickEventHandler::getGameCycle() + 900 + 100;
 	for( uint i = 0; i < _CompanionLootCorpses.size(); ++i )
@@ -7238,10 +8101,18 @@ void CCharacter::stopCompanionFetch( bool follow, NLMISC::TGameCycle retryDelay 
 // the companion takes from a corpse when this close to it (mm); the AIS goto order ends about 3 m from the point
 static const sint32 CompanionFetchArriveMm = 4000;
 
-float CCharacter::getCompanionLootInterval( uint8 level )
+float CCharacter::getCompanionLootRange( uint8 level, const CPetAnimal& pet )
 {
-	const float ratio = (float)std::min( level, CompanionSkillMaxLevel ) / (float)CompanionSkillMaxLevel;
-	return std::max( 0.f, CompanionLootPickSecondsMax.get() + ( CompanionLootPickSecondsMin.get() - CompanionLootPickSecondsMax.get() ) * ratio );
+	return 15.f + 5.f * getCompanionRoleFractionOf( level, pet );
+}
+
+// CompanionLootPickSecondsMax (level 0) to CompanionLootPickSecondsMin (maxed role, whatever the beast); a stronger beast
+// picks a bit faster, never faster than CompanionLootPickSecondsMin
+float CCharacter::getCompanionLootInterval( uint8 level, const CPetAnimal& pet )
+{
+	const float ratio = getCompanionRoleFractionOf( level, pet );
+	const float seconds = std::max( 0.f, CompanionLootPickSecondsMax.get() + ( CompanionLootPickSecondsMin.get() - CompanionLootPickSecondsMax.get() ) * ratio );
+	return std::max( std::max( 0.f, CompanionLootPickSecondsMin.get() ), seconds / getCompanionBeastBonusOf( pet ) );
 }
 
 void CCharacter::updateCompanionLoot()
@@ -7250,6 +8121,22 @@ void CCharacter::updateCompanionLoot()
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
 	if( !_CompanionFetching && _CompanionLootCorpses.empty() )
 		return;
+
+	// the Loot role is off: nothing to fetch
+	if( !isCompanionRoleActive( CompanionLoot ) )
+	{
+		// the corpses noted are kept: a companion called (or the role turned on) later still fetches them
+		stopCompanionFetch( true, 0 );
+		return;
+	}
+
+	// not fetching: look for a corpse every 5 cycles only (0.5 s is prompt enough); a fetch in progress runs every call
+	if( !_CompanionFetching )
+	{
+		if( now < _CompanionLootScanCycle )
+			return;
+		_CompanionLootScanCycle = now + 5;
+	}
 
 	uint petIndex;
 	CPetAnimal * companion = NULL;
@@ -7282,11 +8169,18 @@ void CCharacter::updateCompanionLoot()
 		}
 	}
 	else if( now < _CompanionFetchRetryCycle )
-		return;
+	{
+		// waiting because the bag was full: go again as soon as the owner makes room in it
+		CInventoryPtr bag = ( _CompanionBagFreeAtFull != ~0u ) ? getInventory( INVENTORIES::bag ) : CInventoryPtr();
+		if( bag == NULL || bag->getFreeSlotCount() <= _CompanionBagFreeAtFull )
+			return;
+		_CompanionFetchRetryCycle = 0;
+		_CompanionBagFreeAtFull = ~0u;
+	}
 
 	const uint8 level = companion->getLootLevel();
-	const TGameCycle intervalCycles = std::max( TGameCycle( 1 ), TGameCycle( getCompanionLootInterval( level ) / CTickEventHandler::getGameTimeStep() ) );
-	const sint32 rangeMm = (sint32)( getCompanionLootRange( level ) * 1000.f );
+	const TGameCycle intervalCycles = std::max( TGameCycle( 1 ), TGameCycle( getCompanionLootInterval( level, *companion ) / CTickEventHandler::getGameTimeStep() ) );
+	const sint32 rangeMm = (sint32)( getCompanionLootRange( level, *companion ) * 1000.f );
 	const sint64 rangeSq = (sint64)rangeMm * (sint64)rangeMm;
 	const sint32 ownerX = getState().X();
 	const sint32 ownerY = getState().Y();
@@ -7330,7 +8224,15 @@ void CCharacter::updateCompanionLoot()
 		const sint64 dx = (sint64)c->getState().X() - ownerX;
 		const sint64 dy = (sint64)c->getState().Y() - ownerY;
 		if( dx * dx + dy * dy > rangeSq || c->getInstanceNumber() != instance )
+		{
+			// out of range for more than 10 s (an entry is noted for 100 s): forget it
+			if( now + 900 > _CompanionLootCorpses[ i - 1 ].second )
+			{
+				_CompanionLootCorpses.erase( _CompanionLootCorpses.begin() + ( i - 1 ) );
+				--i;
+			}
 			continue;
+		}
 		const sint64 cdx = (sint64)c->getState().X() - cx;
 		const sint64 cdy = (sint64)c->getState().Y() - cy;
 		corpse.CompanionDistSq = cdx * cdx + cdy * cdy;
@@ -7549,6 +8451,11 @@ void CCharacter::updateCompanionLoot()
 	}
 	else if( bagFull )
 		stopCompanionFetch( true, 300 );
+	if( bagFull )
+	{
+		CInventoryPtr bag = getInventory( INVENTORIES::bag );
+		_CompanionBagFreeAtFull = bag != NULL ? bag->getFreeSlotCount() : ~0u;
+	}
 }
 
 
@@ -7576,6 +8483,7 @@ void CCharacter::stopCompanionCare( bool follow )
 	_CompanionCareSource = TDataSetRow();
 	_CompanionCareNextCycle = 0;
 	_CompanionCareGotoCycle = 0;
+	_CompanionCareGotoTries = 0;
 	_CompanionCareStarted = false;
 	_CompanionCareMoved = false;
 
@@ -7592,20 +8500,33 @@ void CCharacter::stopCompanionCare( bool follow )
 // CCharacter::updateCompanionCare
 // While the owner extracts a forage source (an extraction session in progress on a living source, the owner one of its
 // foragers), the active companion goes next to the source (pet goto command, sent again now and then while it is far)
-// and, once within 6 m of it, cares for it like a player care action of its level: every CompanionCareSecondsMax (level 0)
-// to CompanionCareSecondsMin (level 250) seconds it lowers D and E by CompanionCareDeltaMin to CompanionCareDeltaMax
+// and, once within 6 m of it, cares for it like a player care action of the level E (see below): every
+// CompanionCareSecondsMax (E 0) to CompanionCareSecondsMin (E 250) seconds it lowers D and E by CompanionCareDeltaMin to CompanionCareDeltaMax
 // (the player care bricks bhfemc/bhfemd give 3 to 9). A useful care (not from the begin zone) gives the source stat
 // quality as care xp. Fetching a corpse has priority (no order is sent while fetching). When the session ends, the
 // companion follows its owner again.
 //-----------------------------------------------
 // the companion cares for a source when this close to it (mm)
 static const sint32 CompanionCareRangeMm = 6000;
+// the companion walks to a point CompanionCareStandMm from the source, and counts as there within CompanionCareArriveMm
+static const sint32 CompanionCareStandMm = 1000;
+static const sint32 CompanionCareArriveMm = 1800;
+// once within care range, the goto order is sent again at most this many times
+static const uint8 CompanionCareGotoTriesMax = 3;
 
 void CCharacter::updateCompanionCare()
 {
 	// cheap: no forage session and no care session
 	if( _ForageProgress == NULL && _CompanionCareSource.isNull() )
 		return;
+
+	// the Care role is off: end a session that was running
+	if( !isCompanionRoleActive( CompanionCare ) )
+	{
+		if( !_CompanionCareSource.isNull() )
+			stopCompanionCare( true );
+		return;
+	}
 
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
 	if( now < _CompanionCareCheckCycle )
@@ -7637,6 +8558,7 @@ void CCharacter::updateCompanionCare()
 		_CompanionCareSource = source->rowId();
 		_CompanionCareNextCycle = 0;
 		_CompanionCareGotoCycle = 0;
+	_CompanionCareGotoTries = 0;
 		_CompanionCareStarted = false;
 		_CompanionCareMoved = false;
 	}
@@ -7650,6 +8572,7 @@ void CCharacter::updateCompanionCare()
 	{
 		// gone (despawned, hidden by PvP...): it is respawned following, send it again when it is back
 		_CompanionCareGotoCycle = 0;
+	_CompanionCareGotoTries = 0;
 		_CompanionCareMoved = false;
 		return;
 	}
@@ -7657,6 +8580,7 @@ void CCharacter::updateCompanionCare()
 	{
 		// the fetch sends it back to its owner when done: send it to the source again then
 		_CompanionCareGotoCycle = 0;
+	_CompanionCareGotoTries = 0;
 		_CompanionCareMoved = false;
 		return;
 	}
@@ -7668,28 +8592,39 @@ void CCharacter::updateCompanionCare()
 	const sint32 sourceY = (sint32)( source->pos().y * 1000.f );
 	const sint64 dx = (sint64)companionCreature->getState().X() - sourceX;
 	const sint64 dy = (sint64)companionCreature->getState().Y() - sourceY;
-	if( dx * dx + dy * dy > (sint64)CompanionCareRangeMm * CompanionCareRangeMm )
+	const sint64 distSq = dx * dx + dy * dy;
+	// it walks right up to the source: to a point 1 m from it, on its own side (the source itself may stand in a rock);
+	// the order is sent again now and then while it is not there yet (the AIS goto order can end early)
+	if( distSq > (sint64)CompanionCareArriveMm * CompanionCareArriveMm && now >= _CompanionCareGotoCycle
+		&& ( distSq > (sint64)CompanionCareRangeMm * CompanionCareRangeMm || _CompanionCareGotoTries < CompanionCareGotoTriesMax ) )
 	{
-		// sent once, then again now and then while still far (the AIS goto order ends early)
-		if( now >= _CompanionCareGotoCycle )
-		{
-			_CompanionCareGotoCycle = now + 15;
-			_CompanionCareMoved = true;
-			COfflineEntityState sourceState;
-			sourceState.X = sourceX;
-			sourceState.Y = sourceY;
-			sourceState.Z = getState().Z();
-			sendPetCommand( CPetCommandMsg::GOTO_POINT, CompanionPetIndex, true, &sourceState );
-		}
-		return;
+		_CompanionCareGotoCycle = now + 15;
+		_CompanionCareMoved = true;
+		if( distSq <= (sint64)CompanionCareRangeMm * CompanionCareRangeMm )
+			++_CompanionCareGotoTries;	// already within care range: a few tries only, the last metres may be blocked
+		const double dist = sqrt( (double)distSq );
+		COfflineEntityState sourceState;
+		sourceState.X = sourceX + (sint32)( (double)dx * CompanionCareStandMm / dist );
+		sourceState.Y = sourceY + (sint32)( (double)dy * CompanionCareStandMm / dist );
+		sourceState.Z = getState().Z();
+		sendPetCommand( CPetCommandMsg::GOTO_POINT, CompanionPetIndex, true, &sourceState );
 	}
+	if( distSq > (sint64)CompanionCareRangeMm * CompanionCareRangeMm )
+		return;
 
 	// at the source: care at the pace of its level (the first care at once)
 	if( now < _CompanionCareNextCycle )
 		return;
-	const uint8 level = companion->getCareLevel();
-	const float ratio = (float)std::min( level, CompanionSkillMaxLevel ) / (float)CompanionSkillMaxLevel;
-	const float seconds = std::max( 0.f, CompanionCareSecondsMax.get() + ( CompanionCareSecondsMin.get() - CompanionCareSecondsMax.get() ) * ratio );
+	// a maxed companion cares like a player care brick of the level of its owner's forage skill for this extraction
+	// (E = owner skill * min(1, role level / cap of the beast) * beast bonus; ratio = E / 250, at most 1 + CompanionBeastBonusMax)
+	sint32 ownerForageLevel = 0;
+	if( _ForageProgress != NULL )
+		ownerForageLevel = std::max( (sint32)0, std::min( (sint32)250, getSkillValue( _ForageProgress->_UsedSkill ) ) );
+	const float careLevel = (float)ownerForageLevel * getCompanionRoleFractionOf( companion->getCareLevel(), *companion ) * getCompanionBeastBonusOf( *companion );
+	const float ratio = std::min( 1.f + std::max( 0.f, CompanionBeastBonusMax.get() ), careLevel / 250.f );
+	// the pace: the same ratio, from CompanionCareSecondsMax (level 0) to CompanionCareSecondsMin (level 250), no faster
+	const float paceRatio = std::min( 1.f, ratio );
+	const float seconds = std::max( 0.f, CompanionCareSecondsMax.get() + ( CompanionCareSecondsMin.get() - CompanionCareSecondsMax.get() ) * paceRatio );
 	_CompanionCareNextCycle = now + std::max( (NLMISC::TGameCycle)1, (NLMISC::TGameCycle)( seconds / CTickEventHandler::getGameTimeStep() ) );
 
 	if( !_CompanionCareStarted )
@@ -7698,7 +8633,7 @@ void CCharacter::updateCompanionCare()
 		sendDynamicSystemMessage( _Id, "EGS_COMPANION_CARE_START" );
 	}
 
-	// a level L companion cares like a player care brick of level L (preservation and stability)
+	// preservation and stability like a player care brick of level E (3 at level 0 to 9 at 250)
 	const float delta = std::max( 0.f, CompanionCareDeltaMin.get() + ( CompanionCareDeltaMax.get() - CompanionCareDeltaMin.get() ) * ratio );
 	float deltas[ CHarvestSource::NbCareDeltas ];
 	for( uint i = 0; i < CHarvestSource::NbCareDeltas; ++i )
@@ -7736,6 +8671,10 @@ bool CCharacter::isInCompanionForbiddenPvP() const
 	if( _PVPFlagLastTimeChange != 0 && getPVPFlag( false ) )
 		return true;
 
+	// in a duel, or in a PvP session (challenge, PvP or outpost zone session)
+	if( getDuelOpponent() != NULL || getPVPInterface().isValid() )
+		return true;
+
 	// recent PvP action
 	return getPvPRecentActionFlag();
 }
@@ -7767,7 +8706,10 @@ void CCharacter::updateCompanionPvPState()
 			// despawn it without any penalty (same as for a teleport), it will be respawned near the character
 			// (also when a spawn that was requested before the PvP was confirmed after it)
 			if( TheDataset.isAccessible( pet.SpawnedPets ) )
+			{
+				_CompanionStaleRow = pet.SpawnedPets; // the AIS despawns it at its next update (see onAnimalSpawned)
 				sendPetCommand( CPetCommandMsg::DESPAWN, CompanionPetIndex, true );
+			}
 			pet.SpawnedPets = TDataSetRow();
 			pet.PetStatus = CPetAnimal::waiting_spawn;
 			stopCompanionFetch( false, 0 );
@@ -7818,6 +8760,23 @@ void CCharacter::updateAnimalDespawnDb( uint petIndex )
 void CCharacter::removePetCharacterAfterDeath( uint32 index )
 {
 	TLogContext_Item_PetDespawn logContext(_Id);
+
+	// the companion is an item that never goes with its beast: the beast comes back beside its owner
+	if( isCompanionIndex( index ) )
+	{
+		CPetAnimal& companion = _PlayerPets[ index ];
+		if( TheDataset.isAccessible( companion.SpawnedPets ) )
+		{
+			_CompanionStaleRow = companion.SpawnedPets;
+			sendPetCommand( CPetCommandMsg::DESPAWN, index, true );
+		}
+		companion.SpawnedPets = TDataSetRow();
+		companion.PetStatus = CPetAnimal::waiting_spawn;
+		companion.DeathTick = 0;
+		_CompanionRespawnCycle = CTickEventHandler::getGameCycle() + 20;
+		return;
+	}
+
 	// pet founded
 	if( index < MAX_INVENTORY_ANIMAL )
 	{
@@ -7837,6 +8796,10 @@ void CCharacter::removePetCharacterAfterDeath( uint32 index )
 	{
 		nlwarning("<CCharacter::removePetCharacterAfterDeath> Invalid pack animal index, abort !");
 	}
+
+	// the AIS despawns the companion at its next update: remember which creature it is (see onAnimalSpawned)
+	if( isCompanionIndex( index ) && TheDataset.isAccessible( _PlayerPets[ index ].SpawnedPets ) )
+		_CompanionStaleRow = _PlayerPets[ index ].SpawnedPets;
 
 	// Send despawn pet command
 	sendPetCommand( CPetCommandMsg::DESPAWN, index, true );
@@ -8199,6 +9162,12 @@ void CCharacter::sendAnimalCommand( uint8 petIndexCode, uint8 command )
 				break;
 
 			case ANIMALS_ORDERS::FREE:
+				// the companion is an item: Free dismisses its beast (the item stays equipped, a Call Companion stanza calls it again)
+				if( isCompanionIndex( petIndex ) )
+				{
+					clearCompanionPet();
+					continue;
+				}
 				if( _PlayerPets[ petIndex ].IsMounted  )
 					continue;
 
@@ -8211,6 +9180,9 @@ void CCharacter::sendAnimalCommand( uint8 petIndexCode, uint8 command )
 				continue;
 
 			case ANIMALS_ORDERS::STOP:
+				// the companion always follows its owner (a stopped one would be out of action: no heal, care or leash): Stop is ignored
+				if( isCompanionIndex( petIndex ) )
+					continue;
 				petCommand = CPetCommandMsg::STAND;
 				break;
 
@@ -9084,6 +10056,12 @@ void CCharacter::setSkillValue(SKILLS::ESkills skill, sint32 value)
 	s.Base = max( (sint32)0, min( value, (sint32)SkillsTree->SkillsTree[ skill ].MaxSkillValue ) );
 	s.Current = s.Base + s.Modifier;
 	s.MaxLvlReached = s.Base;
+	// the parents keep the best level reached by their children, as when the skill is earned (requirements read the root skills)
+	for( SKILLS::ESkills parent = SkillsTree->SkillsTree[ skill ].ParentSkill; (uint)parent < SKILLS::NUM_SKILLS; parent = SkillsTree->SkillsTree[ parent ].ParentSkill )
+	{
+		if( _Skills._Skills[ parent ].MaxLvlReached < s.MaxLvlReached )
+			_Skills._Skills[ parent ].MaxLvlReached = s.MaxLvlReached;
+	}
 	CBankAccessor_PLR::getCHARACTER_INFO().getSKILLS().getArray(skill).setBaseSKILL(_PropertyDatabase, checkedCast<uint16>(s.Base) );
 	CBankAccessor_PLR::getCHARACTER_INFO().getSKILLS().getArray(skill).setSKILL(_PropertyDatabase, checkedCast<uint16>(max((sint32)0, s.Current)) );
 	CBankAccessor_PLR::getCHARACTER_INFO().getSKILLS().getArray(skill).setPROGRESS_BAR(_PropertyDatabase, 0 );
@@ -10874,6 +11852,12 @@ static uint8 getRolemasterFlags(const CCreature *bot, EGSPD::CSPType::TSPType *r
 		flags |= (1<<ROLEMASTER_FLAGS::CraftActions);
 		if (rolemasterType) *rolemasterType = EGSPD::CSPType::Craft;
 	}
+	if( bot->isSellingTamingAction() )
+	{
+		// the taming trainers sell the taming phrases and the Focus characteristics, paid with the taming skill points
+		flags |= (1<<ROLEMASTER_FLAGS::TamingActions);
+		if (rolemasterType) *rolemasterType = EGSPD::CSPType::Taming;
+	}
 
 	if (flags != 0)
 		flags |= (1<<ROLEMASTER_FLAGS::SpecialPowers);
@@ -11335,7 +12319,11 @@ bool CCharacter::buyRolemasterPhrase( const NLMISC::CSheetId &phraseId, uint16 k
 	if (testRestrictions)
 	{
 		if ( bot->getOriginShopSelector().empty() )
+		{
+			nlwarning("Server refused buy sheet action for player %s, sheet %s, rolemaster %s has no origin shop selector",
+				_Id.toString().c_str(), phraseId.toString().c_str(), bot->getId().toString().c_str());
 			return false;
+		}
 
 		EGSPD::CPeople::TPeople people = EGSPD::CPeople::Common;
 		for( vector< uint32 >::const_iterator it = bot->getOriginShopSelector().begin(); it != bot->getOriginShopSelector().end(); ++it )
@@ -11369,7 +12357,7 @@ bool CCharacter::buyRolemasterPhrase( const NLMISC::CSheetId &phraseId, uint16 k
 		}
 	}
 
-	// the taming phrases (abtt...) are paid with the taming skill points, whichever rolemaster teaches them
+	// the taming phrases (abtt...) are paid with the taming skill points (only the taming trainers sell them, canSellPhrase)
 	if ( phraseId.toString().compare(0, 4, "abtt") == 0 )
 		spType = EGSPD::CSPType::Taming;
 
@@ -11385,7 +12373,11 @@ bool CCharacter::buyRolemasterPhrase( const NLMISC::CSheetId &phraseId, uint16 k
 //	EGSPD::buyAction(_Id, phraseId.toString(), spPrice);
 
 	if ( ! learnPrebuiltPhrase(phraseId, knownPhraseIndex, false, (knownPhraseIndex==0) ) )
+	{
+		nlwarning("Server refused buy sheet action for player %s, sheet %s: the phrase could not be learnt (already bought or known, or slot %u taken)",
+			_Id.toString().c_str(), phraseId.toString().c_str(), (uint)knownPhraseIndex);
 		return false;
+	}
 
 	spendSP( (double)spPrice, spType );
 
@@ -11794,8 +12786,8 @@ void CCharacter::sellItem( INVENTORIES::TInventory inv, uint32 slot, uint32 quan
 			nlwarning("<CCharacter sellItem> character %s Invalid item sheet %s : the sheet is invalid",_Id.toString().c_str(),sheet.toString().c_str());
 			return;
 		}
-		// a teleport ticket is permanent: it cannot be sold
-		if ( itemForm->Family == ITEMFAMILY::TELEPORT )
+		// a teleport ticket is permanent: it cannot be sold, and neither can a companion item (a kept tamed beast)
+		if ( itemForm->Family == ITEMFAMILY::TELEPORT || itemForm->Type == ITEM_TYPE::COMPANION_TICKET )
 		{
 			sendDynamicSystemMessage(_EntityRowId, "NON_DROPABLE_ITEM");
 			return;
@@ -14745,6 +15737,7 @@ void CCharacter::botChatMissionAdvance( uint8 index )
 			idx++;
 		}
 	}
+
 	nlwarning("<CCharacter botChatMissionAdvance> invalid index %u", index );
 }// botChatMissionAdvance
 
@@ -16313,15 +17306,30 @@ uint16 CCharacter::getFirstFreePhraseSlot()
 //-----------------------------------------------
 bool CCharacter::learnPrebuiltPhrase( const CSheetId &phraseId, uint16 knownPhraseIndex, bool replace, bool onlyLearnBricks)
 {
-	// if phrase already learnt and not in replace mode, return false
-	if (_BoughtPhrases.find(phraseId) != _BoughtPhrases.end())
-		return false;
-
 	// Try to get the phrase sheet from the ID.
 	const CStaticRolemasterPhrase *phrase = CSheets::getSRolemasterPhrase(phraseId);
 	if(phrase == 0)
 	{
 		return false;
+	}
+
+	// if phrase already learnt and not in replace mode, return false
+	// Classic+: a phrase recorded as bought whose bricks are no longer all known (bricks taken away, e.g. by
+	// resetTaming or unlearnBrick) can be learnt again: the record alone made the rolemaster refuse it silently
+	if (_BoughtPhrases.find(phraseId) != _BoughtPhrases.end())
+	{
+		bool allBricksKnown = true;
+		for (uint i = 0; i < phrase->Bricks.size(); ++i)
+		{
+			if (phrase->Bricks[i] != CSheetId::Unknown && _KnownBricks.find(phrase->Bricks[i]) == _KnownBricks.end())
+			{
+				allBricksKnown = false;
+				break;
+			}
+		}
+		if (allBricksKnown)
+			return false;
+		_BoughtPhrases.erase(phraseId);
 	}
 
 	if ( !onlyLearnBricks )
@@ -19481,6 +20489,10 @@ void CCharacter::setMode( MBEHAV::EMode mode, bool forceUpdate, bool disengage )
 		}
 	}
 
+	// Classic+: a fight starts, the shown Taming Stick goes away
+	if( _TamingStickShown && ( mode == MBEHAV::COMBAT || mode == MBEHAV::COMBAT_FLOAT ) )
+		showTamingStick( false );
+
 	if	(	_Mode.getValue().Mode != MBEHAV::DEATH
 		||	forceUpdate )
 	{
@@ -19541,6 +20553,10 @@ void CCharacter::setMode( MBEHAV::TMode mode )
 			}
 		}
 	}
+
+	// Classic+: a fight starts, the shown Taming Stick goes away
+	if( _TamingStickShown && ( mode.Mode == MBEHAV::COMBAT || mode.Mode == MBEHAV::COMBAT_FLOAT ) )
+		showTamingStick( false );
 
 	if	(_Mode.getValue().Mode != MBEHAV::DEATH)
 	{
@@ -19789,6 +20805,10 @@ bool CCharacter::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEntit
 	}
 
 	_PhysScores._PhysicalScores[SCORES::hit_points].Current = _PhysScores._PhysicalScores[SCORES::hit_points].Current + deltaValue;
+
+	// Classic+: hurt by another entity (not a fall or a stanza cost): the companion heal xp only counts in a fight
+	if (deltaValue < 0 && responsibleEntity != _EntityRowId && TheDataset.isAccessible(responsibleEntity))
+		_CompanionHitCycle = CTickEventHandler::getGameCycle();
 
 	// if entity is mezzed and delta is != 0 unmezz it
 	if (_MezzCount && deltaValue != 0)
@@ -22044,6 +23064,10 @@ void CPetAnimal::clear()
 	HealXp = 0;
 	CareLevel = 0;
 	CareXp = 0;
+	CompanionBeastSheet = NLMISC::CSheetId::Unknown;
+	BeastCacheValid = false;
+	BeastRoleCap = CompanionSkillMaxLevel;
+	BeastBonus = 1.f;
 }
 
 //-----------------------------------------------------------------------------

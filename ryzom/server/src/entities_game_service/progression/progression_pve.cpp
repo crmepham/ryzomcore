@@ -2198,9 +2198,21 @@ void CSkillProgress::incNbAction( SKILLS::ESkills skill )
 //----------------------------------------------------------------------------
 // applyXp: add xp to skill
 //----------------------------------------------------------------------------
+// Classic+: a companion that heals its owner stands in for a healer teammate, who would have taken a share of the kill xp
+CVariable<float> CompanionHealKillXpCut( "egs", "CompanionHealKillXpCut", "Part of the kill xp a player loses while the companion that is out has its Heal role (0 to 1)", 0.15f, 0, true );
+
+CVariable<float> CompanionHealXpCutWindowSeconds( "egs", "CompanionHealXpCutWindowSeconds", "Seconds after the Heal role of the companion last worked (companion out, following, in range) during which the kill xp cut applies", 30.0f, 0, true );
+
 bool CSkillProgress::applyXp( CCharacter * c, float xpGainPerOpponent )
 {
 	TLogContext_Character_SkillProgress logContext(c->getId());
+
+	// only if the Heal role was able to work lately (out, following, in range of its owner): not while it is hidden by PvP,
+	// waiting to respawn or stopped; turning the role off just before the kill does not save the cut (the window counts from the last time it worked)
+	if( c != NULL && c->getCompanionHealActiveCycle() != 0
+		&& CTickEventHandler::getGameCycle() - c->getCompanionHealActiveCycle()
+			< (NLMISC::TGameCycle)( std::max( 0.f, CompanionHealXpCutWindowSeconds.get() ) / CTickEventHandler::getGameTimeStep() ) )
+		xpGainPerOpponent *= std::max( 0.f, 1.f - std::min( 1.f, CompanionHealKillXpCut.get() ) );
 
 
 	// compute total number of action  (BUT skip all 'unknown' skills actions)

@@ -506,6 +506,28 @@ sint32 clientItemWrite(CCharacter* character, INVENTORIES::TInventory inventory,
 	return 0;
 }
 
+// Classic+: the client renames a companion item (bag or companion slot of the equipment)
+void cbClientItemRenameCompanion( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId eid;
+	INVENTORIES::TInventory inventory;
+	uint16 slot;
+	string text;
+	msgin.serial(eid);
+	msgin.serialShortEnum(inventory);
+	msgin.serial(slot);
+	msgin.serial(text);
+
+	CCharacter* character = PlayerManager.getChar(eid);
+	if (!character || !character->getEnterFlag()) return;
+	if (inventory != INVENTORIES::bag && inventory != INVENTORIES::equipment)
+	{
+		nlwarning("HACK: %s tries to rename a companion in inventory %u", eid.toString().c_str(), (uint)inventory);
+		return;
+	}
+	character->renameCompanionItem(inventory, slot, text);
+}
+
 void cbClientItemWrite( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
 {
 	CEntityId eid;
@@ -1551,6 +1573,21 @@ void cbClientAnimalsTameKeepAnswer( NLNET::CMessage& msgin, const std::string &s
 		TAMING::answerKeep( *c, keep );
 	else
 		nlwarning("<cbClientAnimalsTameKeepAnswer> received message from unknown client %s", id.toString().c_str() );
+}
+
+// Classic+: show the Taming Stick in the right hand (true), or put it away (false)
+void cbClientAnimalsTameStickShow( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
+{
+	CEntityId id;
+	msgin.serial( id );
+	bool show;
+	msgin.serial( show );
+
+	CCharacter * c = PlayerManager.getChar( id );
+	if( c && c->getEnterFlag() )
+		c->showTamingStick( show );
+	else
+		nlwarning("<cbClientAnimalsTameStickShow> received message from unknown client %s", id.toString().c_str() );
 }
 
 /*
@@ -3810,6 +3847,7 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:ITEM:STOP_USE_XP_CAT",		cbClientItemStopUseXpCat },
 	{ "CLIENT:ITEM:LOCK",                   cbClientItemLock },
 	{ "CLIENT:ITEM:WRITE",                  cbClientItemWrite },
+	{ "CLIENT:ITEM:RENAME_COMPANION",       cbClientItemRenameCompanion },
 	{ "CLIENT:ITEM:VIEW_ROOM",              cbClientItemViewRoom },
 
 
@@ -3867,6 +3905,7 @@ TUnifiedCallbackItem CbClientArray[]=
 //	{ "CLIENT:ANIMALS:DISBAND_CONVOY",		cbClientAnimalsDisbandConvoy },
 	{ "CLIENT:ANIMALS:BEAST",				cbClientAnimalsBeast },
 	{ "CLIENT:ANIMALS:TAME_KEEP_ANSWER",	cbClientAnimalsTameKeepAnswer },
+	{ "CLIENT:ANIMALS:TAME_STICK_SHOW",		cbClientAnimalsTameStickShow },
 //	{ "CLIENT:ANIMALS:MOUNT",				cbAnimalMount },
 //	{ "CLIENT:ANIMALS:UNSEAT",				cbAnimalUnseat },
 

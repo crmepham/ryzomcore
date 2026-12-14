@@ -186,6 +186,23 @@ bool CTimedActionPhrase::build( const TDataSetRow & actorRowId, const std::vecto
 				}
 				break;
 
+			case TBrickParam::TA_CALL_COMPANION:
+				{
+					_TimedAction = new CCallCompanionTimedAction();
+					_ActionType = CLIENT_ACTION_TYPE::Tame;
+				}
+				break;
+
+			case TBrickParam::COMPANION_ROLE:
+			case TBrickParam::COMPANION_BOND:
+				{
+					// the roles and the bond of a Call Companion phrase, after its root brick
+					CCallCompanionTimedAction *call = dynamic_cast<CCallCompanionTimedAction *>(_TimedAction);
+					if (call)
+						call->addBrickParam(param);
+				}
+				break;
+
 			case TBrickParam::TAME_LEVEL:
 			case TBrickParam::TAME_MOD:
 			case TBrickParam::FOCUS:
@@ -202,6 +219,10 @@ bool CTimedActionPhrase::build( const TDataSetRow & actorRowId, const std::vecto
 			};
 		}
 	}
+
+	CCallCompanionTimedAction *call = dynamic_cast<CCallCompanionTimedAction *>(_TimedAction);
+	if (call)
+		_ExecutionDuration = (TGameCycle)ceil(call->castSeconds() / CTickEventHandler::getGameTimeStep());
 
 	CTameTimedAction *tame = dynamic_cast<CTameTimedAction *>(_TimedAction);
 	if (tame)

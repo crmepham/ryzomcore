@@ -282,6 +282,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_TP|value=1" />
@@ -290,6 +291,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_PA0:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA0:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA0:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA0:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA0:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA0:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:SORT_TYPE|value=0" />
@@ -297,6 +299,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_TP|value=1" />
@@ -305,6 +308,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_TP|value=1" />
@@ -313,6 +317,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_TP|value=1" />
@@ -321,6 +326,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_TP|value=1" />
@@ -329,6 +335,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_TP|value=1" />

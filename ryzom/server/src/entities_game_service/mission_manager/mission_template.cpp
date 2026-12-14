@@ -117,10 +117,12 @@ uint8 CMissionTemplate::getOfferType()
 			{ "skill", MISSION_DESC::OfferTraining }, { "cast", MISSION_DESC::OfferTraining },
 			{ "mission", MISSION_DESC::OfferTasks }
 		};
-		static const char *delivery[] = { "talk_to", "give_item", "give_money", "dyn_chat" };
+		static const char *delivery[] = { "give_item", "give_money" };
+		static const char *talk[] = { "talk_to", "dyn_chat" };
 
 		MISSION_DESC::TOfferType type = MISSION_DESC::OfferNone;
 		bool hasDelivery = false;
+		bool hasTalk = false;
 		for ( uint i = 0; i < Steps.size() && type == MISSION_DESC::OfferNone; i++ )
 		{
 			if ( Steps[i] == NULL )
@@ -137,9 +139,14 @@ uint8 CMissionTemplate::getOfferType()
 			for ( uint j = 0; j < sizeofarray(delivery); j++ )
 				if ( keyword == delivery[j] )
 					hasDelivery = true;
+			for ( uint j = 0; j < sizeofarray(talk); j++ )
+				if ( keyword == talk[j] )
+					hasTalk = true;
 		}
 		if ( type == MISSION_DESC::OfferNone && hasDelivery )
 			type = MISSION_DESC::OfferDelivery;
+		else if ( type == MISSION_DESC::OfferNone && hasTalk )
+			type = MISSION_DESC::OfferTalk;
 		OfferType = (uint8)type;
 		OfferTypeReady = true;
 	}

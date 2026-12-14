@@ -69,7 +69,7 @@
 		</branch>
 		<branch name="EQUIP">
 			<!-- jewelry + armor -->
-			<branch name="" count="19">
+			<branch name="" count="21">
 				<leaf name="INDEX_IN_BAG" type="I9" />
 				<!-- same as hand -->
 			</branch>

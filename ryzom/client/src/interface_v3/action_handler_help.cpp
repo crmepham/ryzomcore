@@ -125,6 +125,8 @@ static void requestItemUsedIn(uint32 sheetId);
 #define INFO_LIST_BRICK_REQUIREMENT		"list_brick_requirement"
 #define INFO_GROUP_MP_STAT				"mp_stats"
 #define INFO_GROUP_CHAR_3D				"char3d"
+#define INFO_GROUP_COMPANION			"companion"
+#define COMPANION_SPLIT_MARK			"@@COMPANION_SPLIT@@"
 #define INFO_ITEM_PREVIEW				"item_preview"
 #define INFO_ITEM_PREVIEW_SCENE_3D		"scene_item_preview"
 #define ITEM_PREVIEW_WIDTH				200
@@ -2018,7 +2020,7 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 	case ITEMFAMILY::JEWELRY : itemText= CI18N::get("uihelpItemJewelFormat"); break;
 	case ITEMFAMILY::CRYSTALLIZED_SPELL	 : itemText= CI18N::get("uihelpItemCrystalSpell"); break;
 	case ITEMFAMILY::ITEM_SAP_RECHARGE : itemText= CI18N::get("uihelpItemChargeSpell"); break;
-	case ITEMFAMILY::PET_ANIMAL_TICKET : itemText= CI18N::get("uihelpItemAnimal"); break;
+	case ITEMFAMILY::PET_ANIMAL_TICKET : itemText= CI18N::get(pIS->ItemType == ITEM_TYPE::COMPANION_TICKET ? "uihelpItemCompanion" : "uihelpItemAnimal"); break;
 	case ITEMFAMILY::TELEPORT : itemText= CI18N::get("uihelpItemTeleport"); break;
 	case ITEMFAMILY::COSMETIC : itemText= CI18N::get("uihelpItemCosmetic"); break;
 	case ITEMFAMILY::SCROLL : itemText= CI18N::get("uihelpItemScroll"); break;
@@ -2253,6 +2255,42 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 		}
 		break;
 	case ITEMFAMILY::PET_ANIMAL_TICKET:
+		if (pIS->ItemType == ITEM_TYPE::COMPANION_TICKET)
+		{
+			// Classic+: a companion item: the beast, its name, the roles it does while it is out (the three skill rows with
+			// their progress bars are views of the help window, see setupItemCompanion)
+			const bool known = getInventory().isItemInfoUpToDate(itemSlotId) && itemInfo.IsCompanion;
+			string species = "...";
+			string name = "...";
+			string roles;
+			// the text is cut here by setupItemCompanion: the skill rows are views between the two parts
+			const string rows = COMPANION_SPLIT_MARK;
+			if (known)
+			{
+				const char *creature = itemInfo.CompanionBeast != CSheetId::Unknown ? STRING_MANAGER::CStringManagerClient::getCreatureLocalizedName(itemInfo.CompanionBeast) : nullptr;
+				species = (creature != nullptr && *creature != 0) ? string(creature) : string("-");
+				name = itemInfo.CompanionName.empty() ? CI18N::get("uihelpCompanionNoName") : itemInfo.CompanionName;
+				if (itemInfo.CompanionCalled)
+				{
+					string list;
+					static const char *roleNames[3] = { "uihelpCompanionRoleLoot", "uihelpCompanionRoleHeal", "uihelpCompanionRoleCare" };
+					for (uint sk = 0; sk < 3; ++sk)
+						if (itemInfo.CompanionRoles & (1 << sk))
+							list += (list.empty() ? "" : ", ") + CI18N::get(roleNames[sk]);
+					if (list.empty())
+						list = CI18N::get("uihelpCompanionRoleNone");
+					roles = CI18N::get("uihelpCompanionRoles");
+					strFindReplace(roles, "%roles", list);
+				}
+				else
+					roles = CI18N::get("uihelpCompanionNotCalled");
+			}
+			strFindReplace(itemText, "%companion_species", species);
+			strFindReplace(itemText, "%companion_name", name);
+			strFindReplace(itemText, "%companion_rows", rows);
+			strFindReplace(itemText, "%companion_roles", roles);
+		}
+		else
 		{
 #ifdef RYZOM_FORGE
 			string nr = (itemInfo.PetNumber > 0) ? toString(itemInfo.PetNumber) : "(slot)" + toString(item->getIndexInDB());
@@ -2501,6 +2539,10 @@ void resetSheetHelp(CSheetHelpSetup &setup)
 	CInterfaceGroup		*groupCosmetic = dynamic_cast<CInterfaceGroup*>(group->getElement(group->getId()+setup.PrefixForExtra+INFO_GROUP_CHAR_3D));
 	if(groupCosmetic)
 		groupCosmetic->setActive(false);
+	// Hide the companion skill rows by default
+	CInterfaceGroup		*groupCompanion = dynamic_cast<CInterfaceGroup*>(group->getElement(group->getId()+setup.PrefixForExtra+INFO_GROUP_COMPANION));
+	if(groupCompanion)
+		groupCompanion->setActive(false);
 }
 
 
@@ -3040,6 +3082,72 @@ void setupItemPreview(CSheetHelpSetup &setup, CItemSheet *pIS)
 }
 
 // ***************************************************************************
+// Classic+: the three skill rows of a companion item (label with the level, and a skill progress bar of the xp towards the
+// next level). They are views of the "companion" group of the help window, between the first part of the text (species and
+// name) and the rest of it (roles, description...), which the text is cut into at COMPANION_SPLIT_MARK.
+static void setupItemCompanion(CSheetHelpSetup &setup, const CItemSheet *pIS, string &itemText)
+{
+	CInterfaceGroup	*group = setup.HelpWindow;
+	CInterfaceGroup	*groupCompanion = NULL;
+	if (group && setup.SrcSheet)
+		groupCompanion = dynamic_cast<CInterfaceGroup*>(group->getElement(group->getId() + setup.PrefixForExtra + INFO_GROUP_COMPANION));
+	if (groupCompanion)
+		groupCompanion->setActive(false);
+
+	const string::size_type pos = itemText.find(COMPANION_SPLIT_MARK);
+	if (pos == string::npos)
+		return;
+	const string rest = itemText.substr(pos + strlen(COMPANION_SPLIT_MARK));
+	CViewText *restView = groupCompanion ? dynamic_cast<CViewText*>(groupCompanion->getView("rest")) : NULL;
+	if (!groupCompanion || !restView)
+	{
+		// a help window without the rows (bot chat): the text goes on after the name
+		itemText = itemText.substr(0, pos) + "\n" + rest;
+		return;
+	}
+	// a third (blank) line so that the rows start below the item picture at the top right of the window (the setHelp text
+	// removes trailing new lines, hence the space)
+	itemText.resize(pos);
+	itemText += "\n ";
+
+	string restText = rest;
+	while (!restText.empty() && restText[restText.size()-1] == '\n')
+		restText.resize(restText.size()-1);
+	restView->setTextFormatTaged(restText);
+	groupCompanion->setActive(true);
+
+	const uint itemSlotId = getInventory().getItemSlotId(setup.SrcSheet);
+	const bool known = getInventory().isItemInfoUpToDate(itemSlotId) && getInventory().getItemInfo(itemSlotId).IsCompanion;
+	for (uint sk = 0; sk < CItemInfos::NbCompanionSkills; ++sk)
+	{
+		CViewText *label = dynamic_cast<CViewText*>(groupCompanion->getView(toString("row%u:label", sk)));
+		CDBViewBar *bar = dynamic_cast<CDBViewBar*>(groupCompanion->getView(toString("row%u:bar", sk)));
+		sint32 value = 0, range = 1;
+		string level = "...";
+		if (known)
+		{
+			const CClientItemInfo &itemInfo = getInventory().getItemInfo(itemSlotId);
+			// the highest level the skills of this beast can reach (CCharacter::getCompanionRoleCap on the server)
+			level = toString("%d/%d", (int)itemInfo.CompanionLevel[sk], (int)itemInfo.CompanionMaxLevel);
+			// the xp of the level (a full bar at the highest level)
+			const uint32 next = itemInfo.CompanionXpNext[sk];
+			range = next == 0 ? 1 : (sint32)std::min<uint32>(next, 0x7FFFFFFF);
+			value = next == 0 ? 1 : (sint32)std::min<uint32>(itemInfo.CompanionXp[sk], 0x7FFFFFFF);
+		}
+		// a one line view: plain text (the tagged format is for multi line views, and complains in the chat on the others)
+		if (label)
+			label->setText(level);
+		if (bar)
+		{
+			bar->setRange(range);
+			bar->setValue(value);
+		}
+	}
+	groupCompanion->invalidateCoords();
+}
+
+
+// ***************************************************************************
 void refreshItemHelp(CSheetHelpSetup &setup)
 {
 	// Setup creator name view
@@ -3056,6 +3164,9 @@ void refreshItemHelp(CSheetHelpSetup &setup)
 		string title = setup.SrcSheet->getItemActualName();
 		setupHelpTitle(setup.HelpWindow, title );
 		getItemText (setup.SrcSheet, itemText, pIS);
+
+		// ---- Companion only: cuts the text around the skill rows
+		setupItemCompanion(setup, pIS, itemText);
 
 		// ---- Enchanted items only
 		setupEnchantedItem(setup, itemText);

@@ -208,6 +208,9 @@ NLMISC_COMMAND(listShopContent, "list the item of a shop category", "<shop_categ
 	uint32 emptyShop = 0;
 	for (uint s = 0; s < merchant.getMerchantTradeList().size(); ++s)
 	{
+		// a dynamic shop (player resale) keeps its content per continent: CONTINENT::UNKNOWN would assert
+		if (merchant.getMerchantTradeList()[s]->getShopUnitType() != IShopUnit::StaticShop)
+			continue;
 		if (merchant.getMerchantTradeList()[s]->getShopContent(CONTINENT::UNKNOWN).size() == 0 )
 			emptyShop ++;
 		for (uint i=0; i<merchant.getMerchantTradeList()[s]->getShopContent(CONTINENT::UNKNOWN).size(); ++i)
@@ -763,7 +766,7 @@ void CShopTypeManager::mountItemShopBase( const std::string& type )
 
 		for( CAllStaticItems::const_iterator it2 = CSheets::getItemMapForm().begin(); it2 != CSheets::getItemMapForm().end(); ++it2 )
 		{
-			if( ((*it2).first.toString().c_str() [0] != '_') && ( (*it2).second.Family == ITEMFAMILY::CRAFTING_TOOL || (*it2).second.Family == ITEMFAMILY::HARVEST_TOOL  || (*it2).second.Family == ITEMFAMILY::PET_ANIMAL_TICKET || (*it2).second.Family == ITEMFAMILY::COSMETIC || (*it2).second.Family == ITEMFAMILY::FOOD || (*it2).second.Family == ITEMFAMILY::SERVICE) ) // TODO: remove this horrible hardcoding
+			if( ((*it2).first.toString().c_str() [0] != '_') && ( (*it2).second.Family == ITEMFAMILY::CRAFTING_TOOL || (*it2).second.Family == ITEMFAMILY::HARVEST_TOOL  || (*it2).second.Family == ITEMFAMILY::TAMING_TOOL || (*it2).second.Family == ITEMFAMILY::PET_ANIMAL_TICKET || (*it2).second.Family == ITEMFAMILY::COSMETIC || (*it2).second.Family == ITEMFAMILY::FOOD || (*it2).second.Family == ITEMFAMILY::SERVICE) ) // TODO: remove this horrible hardcoding
 			{
 				if( (*it2).second.Type == ITEM_TYPE::stringToItemType( type ) && (*it2).second.Saleable )
 				{
@@ -1360,8 +1363,8 @@ uint32 CShopTypeManager::computeBasePrice( const CSheetId& sheet, uint16 level, 
 	if( itemForm->Family == ITEMFAMILY::PET_ANIMAL_TICKET || itemForm->Family == ITEMFAMILY::TELEPORT )
 		return itemForm->ItemPrice;
 
-	// tool price are in sheet
-	if(itemForm->Family == ITEMFAMILY::CRAFTING_TOOL  || itemForm->Family == ITEMFAMILY::HARVEST_TOOL) 
+	// tool price are in sheet (Classic+: the Taming Stick too, priced like a forage pick)
+	if(itemForm->Family == ITEMFAMILY::CRAFTING_TOOL  || itemForm->Family == ITEMFAMILY::HARVEST_TOOL || itemForm->Family == ITEMFAMILY::TAMING_TOOL) 
 		return itemForm->ItemPrice;
 
 	if( itemForm->Family == ITEMFAMILY::COSMETIC || itemForm->Family == ITEMFAMILY::FOOD || itemForm->Family == ITEMFAMILY::SERVICE || itemForm->Family == ITEMFAMILY::HANDLED_ITEM || itemForm->Family == ITEMFAMILY::GENERIC_ITEM ) 

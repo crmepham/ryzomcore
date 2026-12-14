@@ -102,6 +102,9 @@ struct CMapGiverMark
 	uint32		NameId;		// static string id: name of the bot
 	uint16		Count;		// number of missions it offers to the player now
 	sint32		X, Y;		// world position in millimeters
+	bool		Rite;		// the mark is for the rites (encyclopedia) of the bot: Count of them, the first one is named by TitleId
+	uint32		TitleId;	// string id of the title of the rite (0: none), Rite marks only
+	bool		Locked;		// Rite marks only: rites the player cannot take yet (shown dimmed)
 };
 extern std::vector<CMapGiverMark> MapGiverMarks;
 extern uint32 MapGiverMarksGeneration; // changes each time MapGiverMarks does
@@ -112,6 +115,8 @@ extern uint32 MapGiverMarksGeneration; // changes each time MapGiverMarks does
  * that drop it, per creature its level (the quality of what it drops, as the EGS does) and its spawn zones.
  * The nearest zones of the creatures able to drop the item at the quality asked are chosen for the mission selected
  * in the journal; the choice is only recomputed when the mission, its items or the 100 m cell of the player change.
+ * Also the mission places: the TARGET entries of the selected mission that are the centre of a place of the file
+ * (add_compass_place of the mission scripts) show the area of that place.
  */
 class CMissionLootZones
 {
@@ -132,6 +137,7 @@ public:
 		bool		Deposit;		// forage deposit: the next two are valid
 		uint16		MaxQuality;		// best quality a deposit zone here gives
 		uint16		Mask;			// bit 0..3 spring..winter, 4..7 weather best..worst, 8 day, 9 night: when the zones here give it
+		uint32		PlaceTitle;		// Sheet 0 = a mission place (area of a target of the mission): string id of its name
 	};
 	static CMissionLootZones &getInstance();
 	/// the mission selection or its items may have changed (cheap)
@@ -182,6 +188,13 @@ private:
 	std::map<std::string, uint16>	_DepItems;		// forage material sheet -> index
 	std::vector<CDepRecord>		_DepRecords;
 	std::vector<std::vector<uint32> > _DepByItem;	// per forage material, the records that give it
+	// mission places (MLZ3): the area (a zone) of a place a mission step points at, found by the centre the server sends
+	struct CPlace
+	{
+		uint32					Zone;
+		sint32					X, Y;		// centre, millimetres (as SERVER:MISSIONS:i:TARGET:j:X/Y)
+	};
+	std::vector<CPlace>			_Places;
 	std::vector<CChosen>		_Chosen;
 	std::vector<uint32>			_ChosenIds;
 	std::string					_TitlePath;
@@ -189,6 +202,7 @@ private:
 	std::vector<std::vector<uint32> > _ItemZoneIds;
 	std::vector<uint8>			_ItemDeposit;		// per needed item: its zones are deposit zones (else creature zones)
 	std::vector<std::vector<uint32> > _ItemZoneInfo;	// deposit zones: MaxQuality << 16 | Mask, parallel to _ItemZoneIds
+	std::vector<uint32>			_ItemTitles;		// per group: string id of the name of the place (groups of sheet 0 = mission places)
 	NLMISC::CRGBA				_Color;
 };
 
@@ -639,6 +653,8 @@ private:
 		NLMISC::CVector2f	_GiverMapMin, _GiverMapMax; // corners of the map they were placed on
 		NLMISC::CCDBNodeLeaf *_GiverToggleDB;		// UI:SAVE:MAP_GIVERS (the toggle button of the toolbar)
 		CLandMarkOptions	_GiverLMOptions;
+		CLandMarkOptions	_RiteLMOptions;			// the amber cube of the rites the player could take
+		CLandMarkOptions	_RiteLockedLMOptions;	// the same cube, dimmed: rites the player cannot take yet
 		CLandMarkOptions	_ApartmentLMOptions;
 		CLandMarkOptions	_GuildHallLMOptions;
 

@@ -885,8 +885,15 @@ void CCharacter::moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVE
 		return;
 
 	// cannot move a pet animal ticket
-	if (srcForm->Family == ITEMFAMILY::PET_ANIMAL_TICKET)
+	if (srcForm->Family == ITEMFAMILY::PET_ANIMAL_TICKET && srcForm->Type != ITEM_TYPE::COMPANION_TICKET)
 		return;
+
+	// Classic+: a companion item goes between the bag, the pack animals and the apartment, never to the guild
+	if (srcForm->Type == ITEM_TYPE::COMPANION_TICKET && !canPutNonDropableItemInInventory(dstInvId))
+	{
+		sendDynamicSystemMessage(_EntityRowId, "NON_DROPABLE_ITEM");
+		return;
+	}
 
 	// a teleport ticket stays in the bag (it can come back to it from an apartment or a pack animal)
 	if (srcForm->Family == ITEMFAMILY::TELEPORT && dstInvId != INVENTORIES::bag)
@@ -896,7 +903,7 @@ void CCharacter::moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVE
 	}
 
 	// worned items (except tools) are no longer 'movable'
-	if (srcItem->getItemWornState() == ITEM_WORN_STATE::Worned && (srcForm->Family != ITEMFAMILY::CRAFTING_TOOL && srcForm->Family != ITEMFAMILY::HARVEST_TOOL))
+	if (srcItem->getItemWornState() == ITEM_WORN_STATE::Worned && (srcForm->Family != ITEMFAMILY::CRAFTING_TOOL && srcForm->Family != ITEMFAMILY::HARVEST_TOOL && srcForm->Family != ITEMFAMILY::TAMING_TOOL))
 	{
 		/// TODO : send more explicit message
 		sendDynamicSystemMessage(_Id, "NON_DROPABLE_ITEM");
@@ -1019,7 +1026,7 @@ void CCharacter::equipCharacter(INVENTORIES::TInventory dstInvId, uint32 dstSlot
 		return;
 
 	// cannot equip a worned item(except tools)
-	if (item->getItemWornState() == ITEM_WORN_STATE::Worned && (form->Family != ITEMFAMILY::CRAFTING_TOOL && form->Family != ITEMFAMILY::HARVEST_TOOL) )
+	if (item->getItemWornState() == ITEM_WORN_STATE::Worned && (form->Family != ITEMFAMILY::CRAFTING_TOOL && form->Family != ITEMFAMILY::HARVEST_TOOL && form->Family != ITEMFAMILY::TAMING_TOOL) )
 		return;
 
 	// if an item is equipped in destination slot unequip it
@@ -1191,6 +1198,10 @@ bool CCharacter::checkItemValidityWithSlot( const CSheetId& sheet, INVENTORIES::
 	// if hands inventory, check if item match with slot (right hand and left hand)
 	if( inv == INVENTORIES::handling )
 	{
+		// Classic+: a Taming Stick only goes in the Taming Stick slot of the equipment, never in a hand
+		if( form->Family == ITEMFAMILY::TAMING_TOOL || form->Type == ITEM_TYPE::COMPANION_TICKET )
+			return false;
+
 		bool result;
 		if( slot == INVENTORIES::right )
 		{
@@ -1308,6 +1319,12 @@ bool CCharacter::checkItemValidityWithEquipmentSlot( const CSheetId& sheet, uint
 		case SLOT_EQUIPMENT::ANKLER:
 			slots.push_back( SLOTTYPE::ANKLE );
 			return checkIfItemCompatibleWithSlots( form->Slots, slots );
+		case SLOT_EQUIPMENT::TAMING_STICK:
+			// Classic+: the Taming Stick slot takes the taming tools, whatever slots their sheet lists
+			return form->Family == ITEMFAMILY::TAMING_TOOL;
+		case SLOT_EQUIPMENT::COMPANION:
+			// Classic+: the companion slot takes the companion items only
+			return form->Type == ITEM_TYPE::COMPANION_TICKET;
 		default:
 			break;
 		}
@@ -1843,7 +1860,7 @@ CGameItemPtr CCharacter::removeItemFromInventory(INVENTORIES::TInventory invId, 
 	}
 
 	// worned items (except tools) are no longer 'movable'
-	if (item->getItemWornState() == ITEM_WORN_STATE::Worned && (form->Family != ITEMFAMILY::CRAFTING_TOOL && form->Family != ITEMFAMILY::HARVEST_TOOL))
+	if (item->getItemWornState() == ITEM_WORN_STATE::Worned && (form->Family != ITEMFAMILY::CRAFTING_TOOL && form->Family != ITEMFAMILY::HARVEST_TOOL && form->Family != ITEMFAMILY::TAMING_TOOL))
 	{
 		/// TODO : send more explicit message
 		sendDynamicSystemMessage(_Id, "NON_DROPABLE_ITEM");
@@ -2529,6 +2546,27 @@ void CCharacter::sendItemInfos( uint16 slotId )
 		infos.TypeSkillMods = item->getTypeSkillMods();
 
 		infos.CustomText = item->getCustomText();
+
+		// Classic+: a companion item (a kept tamed beast)
+		if( item->getStaticForm() != NULL && item->getStaticForm()->Type == ITEM_TYPE::COMPANION_TICKET )
+		{
+			infos.IsCompanion = true;
+			// an item given without a species (or loaded before it was kept) is the one of its ticket
+			if( item->getCompanionBeast() == CSheetId::Unknown )
+				item->setCompanionBeast( getDefaultCompanionBeast( item->getSheetId() ) );
+			infos.CompanionBeast = item->getCompanionBeast();
+			infos.CompanionName = item->getPhraseId();
+			infos.CompanionMaxLevel = getCompanionRoleCap( infos.CompanionBeast );
+			for( uint sk = 0; sk < CItemInfos::NbCompanionSkills; ++sk )
+			{
+				infos.CompanionLevel[ sk ] = item->getCompanionLevel( sk );
+				infos.CompanionXp[ sk ] = item->getCompanionXp( sk );
+				infos.CompanionXpNext[ sk ] = infos.CompanionLevel[ sk ] >= infos.CompanionMaxLevel ? 0 : getCompanionXpForNextLevel( infos.CompanionLevel[ sk ] );
+			}
+			// the roles are the ones of the stanza that called the beast: only the item of the beast that is out has them
+			infos.CompanionCalled = isCompanionCalled( item );
+			infos.CompanionRoles = infos.CompanionCalled ? _CompanionRoles : 0;
+		}
 
 		CMessage msgout( "IMPULSION_ID" );
 		CBitMemStream bms;

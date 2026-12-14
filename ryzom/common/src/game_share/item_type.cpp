@@ -100,6 +100,7 @@ namespace ITEM_TYPE
 		{ "JOB_ELEMENT", JOB_ELEMENT },
 		{ "GENERIC", GENERIC },
 		{ "COMPANION_TICKET", COMPANION_TICKET },
+		{ "TAMING_STICK", TAMING_STICK },
 	};
 
 	CStringConversion<TItemType> conversion(stringTable, sizeof(stringTable) / sizeof(stringTable[0]),  UNDEFINED);

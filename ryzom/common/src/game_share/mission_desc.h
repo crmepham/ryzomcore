@@ -174,6 +174,7 @@ namespace MISSION_DESC
 		OfferTraining,
 		OfferDelivery,
 		OfferTasks,
+		OfferTalk,		// only talking to someone (talk_to / dyn_chat, nothing to hand over)
 		NbOfferTypes
 	};
 

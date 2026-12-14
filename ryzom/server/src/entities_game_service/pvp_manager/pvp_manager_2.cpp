@@ -1606,7 +1606,10 @@ void CPVPManager2::acceptDuel( const NLMISC::CEntityId & userId )
 
 			invitor->setDuelOpponent( invited );
 			invited->setDuelOpponent( invitor );
-			
+			// the companion is never out in PvP: it leaves at once
+			invitor->updateCompanionPvPState();
+			invited->updateCompanionPvPState();
+
 			std::list< CDuelAsked >::iterator itErase = it;
 			++it;
 			_DuelsAsked.erase(itErase);

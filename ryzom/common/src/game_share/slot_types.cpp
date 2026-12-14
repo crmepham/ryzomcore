@@ -87,6 +87,12 @@ namespace SLOTTYPE
 		if (str == "AMMO" || str == "Ammo" )
 			return AMMO;
 
+		if (str == "TAMING_STICK" || str == "TamingStick" )
+			return TAMING_STICK;
+
+		if (str == "COMPANION" || str == "Companion" )
+			return COMPANION;
+
 //		if (str == "SHEATH" || str == "Sheath" ) // fourreau
 //			return SHEATH;
 

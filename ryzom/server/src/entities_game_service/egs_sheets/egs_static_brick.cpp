@@ -1728,6 +1728,23 @@ bool addParam(const std::string &paramStr, std::vector<TBrickParam::IIdPtr> &Par
 		Params.push_back(new CSBrickParamTameLevel(tail));
 		break;
 
+	case TBrickParam::TA_CALL_COMPANION:
+		// $*STRUCT CSBrickParamCallCompanion TBrickParam::TA_CALL_COMPANION
+		Params.push_back(new CSBrickParamCallCompanion(tail));
+		break;
+
+	case TBrickParam::COMPANION_ROLE:
+		// $*STRUCT CSBrickParamCompanionRole TBrickParam::COMPANION_ROLE
+		// $*-s std::string Role	// loot, heal or care
+		Params.push_back(new CSBrickParamCompanionRole(tail));
+		break;
+
+	case TBrickParam::COMPANION_BOND:
+		// $*STRUCT CSBrickParamCompanionBond TBrickParam::COMPANION_BOND
+		// $*-i uint32 Roles	// how many roles the bond pays
+		Params.push_back(new CSBrickParamCompanionBond(tail));
+		break;
+
 	case TBrickParam::TAME_MOD:
 		// $*STRUCT CSBrickParamTameMod TBrickParam::TAME_MOD
 		// $*-s std::string Kind	// patience, quick, reach, steady or predator

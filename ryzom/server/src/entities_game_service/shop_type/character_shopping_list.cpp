@@ -263,6 +263,7 @@ bool CCharacterShoppingList::passThruFilter(TItemTradePtr itemTrade, bool dynnam
 			case ITEMFAMILY::PET_ANIMAL_TICKET:
 			case ITEMFAMILY::FOOD:
 			case ITEMFAMILY::HARVEST_TOOL:
+			case ITEMFAMILY::TAMING_TOOL:
 			case ITEMFAMILY::CRAFTING_TOOL:
 			case ITEMFAMILY::COSMETIC:
 			case ITEMFAMILY::CONSUMABLE:
@@ -278,6 +279,7 @@ bool CCharacterShoppingList::passThruFilter(TItemTradePtr itemTrade, bool dynnam
 		const bool classFiltered = form->Family != ITEMFAMILY::PET_ANIMAL_TICKET
 		    && form->Family != ITEMFAMILY::FOOD
 		    && form->Family != ITEMFAMILY::HARVEST_TOOL
+		    && form->Family != ITEMFAMILY::TAMING_TOOL
 		    && form->Family != ITEMFAMILY::CRAFTING_TOOL
 		    && form->Family != ITEMFAMILY::COSMETIC
 		    && form->Family != ITEMFAMILY::TELEPORT
@@ -341,7 +343,7 @@ bool CCharacterShoppingList::passThruFilter(TItemTradePtr itemTrade, bool dynnam
 		// The level filter applies to the families with a class and to the tools, which a merchant lists once
 		// per level. The other families keep passing it (haircuts, tattoos, mount tickets, food and stable
 		// services are listed at a single level).
-		if (classFiltered || form->Family == ITEMFAMILY::HARVEST_TOOL || form->Family == ITEMFAMILY::CRAFTING_TOOL)
+		if (classFiltered || form->Family == ITEMFAMILY::HARVEST_TOOL || form->Family == ITEMFAMILY::TAMING_TOOL || form->Family == ITEMFAMILY::CRAFTING_TOOL)
 		{
 			if( _Character->getMinQualityFilter() > itemTrade->getLevel() )
 				return false;

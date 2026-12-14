@@ -530,6 +530,8 @@ void CInventoryManager::init()
 	UIEquip[SLOT_EQUIPMENT::FEET]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_ARMOR_FEET));
 	UIEquip[SLOT_EQUIPMENT::LEGS]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_ARMOR_LEGS));
 	UIEquip[SLOT_EQUIPMENT::HANDS]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_ARMOR_HANDS));
+	UIEquip[SLOT_EQUIPMENT::TAMING_STICK]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_TAMING_STICK));
+	UIEquip[SLOT_EQUIPMENT::COMPANION]		= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_COMPANION));
 
 	UIEquip2[SLOT_EQUIPMENT::HEADDRESS]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_JEWL2_HEADDRESS));
 	UIEquip2[SLOT_EQUIPMENT::EARL]		= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_JEWL2_EARING_LEFT));
@@ -548,6 +550,8 @@ void CInventoryManager::init()
 	UIEquip2[SLOT_EQUIPMENT::FEET]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_ARMR2_FEET));
 	UIEquip2[SLOT_EQUIPMENT::LEGS]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_ARMR2_LEGS));
 	UIEquip2[SLOT_EQUIPMENT::HANDS]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_ARMR2_HANDS));
+	UIEquip2[SLOT_EQUIPMENT::TAMING_STICK]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_TAMING_STICK2));
+	UIEquip2[SLOT_EQUIPMENT::COMPANION]		= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_COMPANION2));
 
 
 	// Init ItemInfoObservers
@@ -1253,6 +1257,12 @@ void CInventoryManager::CDBEquipObs::update(ICDBNode* node)
 											sIE2= CTRL_ARMR2_LEGS;		break;
 			case SLOT_EQUIPMENT::HANDS:		sIE = CTRL_ARMOR_HANDS;
 											sIE2= CTRL_ARMR2_HANDS;		break;
+
+			case SLOT_EQUIPMENT::TAMING_STICK:	sIE = CTRL_TAMING_STICK;
+											sIE2= CTRL_TAMING_STICK2;	break;
+
+			case SLOT_EQUIPMENT::COMPANION:		sIE = CTRL_COMPANION;
+											sIE2= CTRL_COMPANION2;		break;
 
 			default:
 				nlwarning("entry not handled");

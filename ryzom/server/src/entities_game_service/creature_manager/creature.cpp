@@ -117,6 +117,7 @@ CCreature::CCreature() : CEntityBase(true)
 	_MagicAction = false;
 	_CraftAction = false;
 	_HarvestAction = false;
+	_TamingAction = false;
 	_CharacteristicsSeller = false;
 	_GuildBuilding = NULL;
 	_PlayerBuilding = NULL;
@@ -135,6 +136,7 @@ CCreature::CCreature() : CEntityBase(true)
 
 	_DespawnRequested = false;
 	_DespawnSentToAI = false;
+	_Tamed = false;
 
 //#ifdef NL_DEBUG
 	// Looking for a 'Zombie' bug (creature dead on EGS, but not on AIS)
@@ -330,6 +332,7 @@ CCreature * CCreature::getCreatureCopy( const NLMISC::CEntityId & entityId, sint
 	creature->_MagicAction = _MagicAction;
 	creature->_CraftAction = _CraftAction;
 	creature->_HarvestAction = _HarvestAction;
+	creature->_TamingAction = _TamingAction;
 	creature->_CharacteristicsSeller = _CharacteristicsSeller;
 	creature->_GuildCreator = _GuildCreator;
 
@@ -1013,6 +1016,7 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 	_MagicAction = false;
 	_CraftAction = false;
 	_HarvestAction = false;
+	_TamingAction = false;
 	_CharacteristicsSeller = false;
 	_GuildBuilding = NULL;
 	_PlayerBuilding = NULL;
@@ -1110,6 +1114,10 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 		else if( CShopTypeManager::getCategoryName()[*it] == string("harvest_action") )
 		{
 			_HarvestAction = true;
+		}
+		else if( CShopTypeManager::getCategoryName()[*it] == string("taming_action") )
+		{
+			_TamingAction = true;
 		}
 		else if( CShopTypeManager::getCategoryName()[*it] == string("characteristics_seller") )
 		{
@@ -1283,7 +1291,7 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 		_BotChatProgram |= 1 << BOTCHATTYPE::TradeFactionFlag;
 	}
 	// Trade phrase if some trade action filter or if explicit action setuped
-	if( _FightAction || _MagicAction || _CraftAction || _HarvestAction || !_ExplicitActionTradeList.empty())
+	if( _FightAction || _MagicAction || _CraftAction || _HarvestAction || _TamingAction || !_ExplicitActionTradeList.empty())
 	{
 		_BotChatProgram |= 1 << BOTCHATTYPE::TradePhraseFlag;
 	}
@@ -2231,9 +2239,9 @@ void CCreature::setMode( MBEHAV::EMode mode, bool, bool)
 //---------------------------------------------------
 // request despawn
 //---------------------------------------------------
-void CCreature::requestDespawn(NLMISC::TGameCycle waitCycles)
+void CCreature::requestDespawn(NLMISC::TGameCycle waitCycles, bool warnIfAlive)
 {
-	WARN_IF(!isDead(), "<CCreature::requestDespawn> trying to despawn a living creature.");
+	WARN_IF(warnIfAlive && !isDead(), "<CCreature::requestDespawn> trying to despawn a living creature.");
 
 	if (_DespawnSentToAI)
 		return;

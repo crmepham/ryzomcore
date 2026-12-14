@@ -674,6 +674,7 @@ protected:
 #endif
 
 	void setupItem();
+	void updateCompanionTicketIcon();
 	void setupPact();
 	void setupMacro();
 	void setupGuildFlag();
@@ -873,6 +874,8 @@ protected:
 
 	// keep pointer on item sheet
 	const CItemSheet	*_ItemSheet;
+	// Classic+: look index (ENCHANT leaf) of the companion ticket whose icon is shown, -1 if the sheet icon is shown
+	sint32				_TicketLook;
 
 	// unique persistent phrase exposed to lua script
 	static NLMISC::CSmartPtr<CSPhraseComAdpater> _PhraseAdapter;

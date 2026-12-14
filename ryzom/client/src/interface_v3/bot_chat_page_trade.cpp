@@ -1402,8 +1402,9 @@ void CBotChatPageTrade::cancelTrade()
 }
 
 // ***************************************************************************
-// the skill points type that pays a phrase: the one of the rolemaster, but the taming phrases (the harvest guild trainers
-// teach them too) are paid with the taming skill points
+// the skill points type that pays a phrase: the one of the rolemaster (the server sets it from what the trainer sells, so the
+// Tamer Trainer, which teaches the taming phrases and the Focus characteristics, shows the taming skill points), and the
+// taming phrases are always paid with the taming skill points
 static uint getSkillPointTypeForRolemaster(const CDBCtrlSheet *currItem)
 {
 	uint	rmt= NLGUI::CDBManager::getInstance()->getDbProp("SERVER:BOTCHAT:ROLEMASTER_TYPE")->getValue32();

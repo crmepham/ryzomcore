@@ -145,6 +145,7 @@ private:
 	CViewTextMenuPtr _TextPAStop;
 	CViewTextMenuPtr _TextPAFree;
 	CViewTextMenuPtr _TextPAEnterStable;
+	CViewTextMenuPtr _TextPAStroke;
 
 	// BotChat and player talk
 	CViewTextMenuPtr _TextNews;

@@ -221,6 +221,7 @@ CVariable<float>			RifleWearPerAction("egs","RifleWearPerAction","define the 'we
 
 CVariable<float>			CraftingToolWearPerAction("egs","CraftingToolWearPerAction","define the 'wear per action' for CraftingTool (1.0 = -1 HP for each action)", 0.01f,0,true);
 CVariable<float>			ForageToolWearPerAction("egs","ForageToolWearPerAction","define the 'wear per action' for ForageTool (1.0 = -1 HP for each action)", 0.01f,0,true);
+CVariable<float>			TamingStickWearPerAction("egs","TamingStickWearPerAction","Classic+: define the 'wear per action' for the Taming Stick (1.0 = -1 HP for each Tame attempt, like a pick: 0.2 and 100 HP last 500 attempts)", 0.2f,0,true);
 CVariable<float>			ArmorWearPerAction("egs","ArmorWearPerAction","define the 'wear per action' for Armor (1.0 = -1 HP for each action)", 0.01f,0,true);
 CVariable<float>			JewelryWearPerAction("egs","JewelryWearPerAction","define the 'wear per action' for Jewels (1.0 = -1 HP for each action)", 0.01f,0,true);
 CVariable<float>			ShieldWearPerAction("egs","ShieldWearPerAction","define the 'wear per action' for Shield (1.0 = -1 HP for each action)", 0.01f,0,true);

@@ -549,7 +549,7 @@ protected:
 								scoresAllowed[SCORES::focus]=false;
 								scoresAllowed[SCORES::sap]=false;
 							}
-							else if( family==ITEMFAMILY::CRAFTING_TOOL || family==ITEMFAMILY::HARVEST_TOOL )
+							else if( family==ITEMFAMILY::CRAFTING_TOOL || family==ITEMFAMILY::HARVEST_TOOL || family==ITEMFAMILY::TAMING_TOOL )
 							{
 								scoresAllowed[SCORES::hit_points]=false;
 								scoresAllowed[SCORES::stamina]=false;
@@ -1827,6 +1827,12 @@ class CFaberActionMakeToolMaker : public CFaberActionMakeTool
 {
 };
 FABER_ACTION_FACTORY( CFaberActionMakeToolMaker, ITEM_TYPE::ToolMaker )
+
+// Classic+: the Taming Stick, a TAMING_TOOL crafted like a staff (shaft and grip), its Speed and Dmg stats give Quick Hands and Steady Hand
+class CFaberActionMakeTamingStick : public CFaberActionMakeGeneric
+{
+};
+FABER_ACTION_FACTORY( CFaberActionMakeTamingStick, ITEM_TYPE::TAMING_STICK )
 
 
 //////////////////////////////////////////////////////////////////////////////

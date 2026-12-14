@@ -31,6 +31,7 @@ namespace ROLEMASTER_FLAGS
 		NL_STRING_CONVERSION_TABLE_ENTRY(CraftActions)
 		NL_STRING_CONVERSION_TABLE_ENTRY(CaracteristicUpgrades)
 		NL_STRING_CONVERSION_TABLE_ENTRY(SpecialPowers)
+		NL_STRING_CONVERSION_TABLE_ENTRY(TamingActions)
 		NL_STRING_CONVERSION_TABLE_ENTRY(NbFlags)
 	NL_END_STRING_CONVERSION_TABLE(TRolemasterFlag, ConversionTable, NbFlags)
 
@@ -104,6 +105,12 @@ namespace ROLEMASTER_FLAGS
 				if(isPhraseAvailable("bppd", sheetName))	return true;
 				if(isPhraseAvailable("bppl", sheetName))	return true;
 			}
+			// the Focus characteristics (dexterity: Focus max, will: Focus regen), the harvest trainers sell them too
+			if(rmfBitField & (1<<TamingActions) )
+			{
+				if(isPhraseAvailable("bppd", sheetName))	return true;
+				if(isPhraseAvailable("bppl", sheetName))	return true;
+			}
 		}
 
 		// *** Test Special Power
@@ -150,7 +157,10 @@ namespace ROLEMASTER_FLAGS
 		if(rmfBitField & (1<<ForageActions) )
 		{
 			if(isPhraseAvailable("bhf", sheetName))	return true;
-			// the harvest guild trainers also teach the taming (paid with the taming skill points)
+		}
+		if(rmfBitField & (1<<TamingActions) )
+		{
+			// the taming phrases are sold by the taming trainers only
 			if(isPhraseAvailable("btt", sheetName))	return true;
 		}
 		if(rmfBitField & (1<<CraftActions) )

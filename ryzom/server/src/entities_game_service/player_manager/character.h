@@ -275,7 +275,7 @@ typedef float TSatiety;
 const TSatiety SatietyNotInit = -9999.0f;
 
 /// max level of a companion pet skill (the player skill scale: a level L skill does what a level L player does)
-const uint8 CompanionSkillMaxLevel = 250;
+const uint8 CompanionSkillMaxLevel = 50;
 
 /// index of the pet slot of the companion (the last one, it has no inventory)
 const uint CompanionPetIndex = MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT;
@@ -332,6 +332,18 @@ struct CPetAnimal
 	uint8				CareLevel;
 	uint32				CareXp;
 
+	// the creature sheet of the tamed beast this companion stands for. The companion of the pet slot is a copy of the companion
+	// item that is equipped (CCharacter::onCompanionEquipped): the item holds the beast, the name and the skills. Only a save
+	// from before the companion items has it saved (see CCharacter::migrateLegacyCompanions); Unknown for a companion kept
+	// before the beasts were recorded
+	NLMISC::CSheetId	CompanionBeastSheet;
+
+	// runtime cache (not saved) of what the beast of a companion that is out gives: the highest level of its skills and its
+	// strength bonus (set by CCharacter::cacheCompanionBeast when it is called, so the heal, care and loot updates need no sheet lookup)
+	bool				BeastCacheValid;
+	uint8				BeastRoleCap;
+	float				BeastBonus;
+
 	// ctor
 	CPetAnimal();
 
@@ -358,6 +370,26 @@ struct CPetAnimal
 #ifdef RYZOM_FORGE_PET_NAME
 	void setCustomName(const std::string &customName) { CustomName = customName; }
 #endif
+};
+
+/**
+ * CLegacyCompanionEntry: a tamed beast of the bestiary of a save from before the companion items. It is only loaded (never
+ * saved): CCharacter::migrateLegacyCompanions turns it into a companion item of the bag.
+ */
+struct CLegacyCompanionEntry
+{
+	DECLARE_PERSISTENCE_METHODS
+
+	NLMISC::CSheetId	BeastSheet;		// creature sheet of the tamed beast, Unknown for a companion kept before the beasts were recorded
+	NLMISC::CSheetId	TicketSheet;	// ticket item of the companion it gives
+	uint8				LootLevel;
+	uint32				LootXp;
+	uint8				HealLevel;
+	uint32				HealXp;
+	uint8				CareLevel;
+	uint32				CareXp;
+
+	CLegacyCompanionEntry() : LootLevel(0), LootXp(0), HealLevel(0), HealXp(0), CareLevel(0), CareXp(0) {}
 };
 
 /**
@@ -790,6 +822,10 @@ public:
 	void addKnownBrick( const NLMISC::CSheetId& brickId);
 
 	/// Classic+: unlock the Taming root skill (called when the Tame brick is learned)
+	/// Classic+: the Call Companion root, Companion Loot and Companion Bond 1, given with the Tame root brick
+	void grantCallCompanionBricks();
+	/// Classic+: the ready made Tame and Call Companion actions (once each); true if one was added
+	bool grantTamingStarterPhrases();
 	void unlockTamingSkill();
 
 	/// add a known brick bonus
@@ -991,6 +1027,30 @@ public:
 	/// true if this pet ticket is a companion ticket
 	static bool isCompanionTicket( const NLMISC::CSheetId& petTicket );
 
+	/// the wild creature a companion ticket stands for when its item has no species (made by hand or before the species was kept); Unknown if none
+	static NLMISC::CSheetId getDefaultCompanionBeast( const NLMISC::CSheetId& petTicket );
+	/// the highest level the skills of a companion of this beast can reach: CompanionRoleCapBase + level of the beast /
+	/// CompanionRoleCapLevelsPerStep, at most CompanionSkillMaxLevel (an unknown beast has the max). The strength of a skill
+	/// is its level / cap of the beast (getCompanionRoleFraction): a maxed skill is at full strength on any beast
+	static uint8 getCompanionRoleCap( const NLMISC::CSheetId& beast );
+	/// min(1, level / cap of the beast)
+	static float getCompanionRoleFraction( uint8 level, const NLMISC::CSheetId& beast );
+	/// 1 + CompanionBeastBonusMax * min(level of the beast, 250) / 250 (1 for an unknown beast)
+	static float getCompanionBeastBonus( const NLMISC::CSheetId& beast );
+	/// the species of a companion: the one of its item, or the default one of its ticket
+	static NLMISC::CSheetId getCompanionBeastOf( const CPetAnimal& pet );
+	/// fill the beast cache of a companion that comes out (see CPetAnimal::BeastCacheValid)
+	static void cacheCompanionBeast( CPetAnimal& pet );
+	/// the same as getCompanionRoleCap / getCompanionRoleFraction / getCompanionBeastBonus for the beast of a companion (cached when it is out)
+	static uint8 getCompanionRoleCapOf( const CPetAnimal& pet );
+	static float getCompanionRoleFractionOf( uint8 level, const CPetAnimal& pet );
+	static float getCompanionBeastBonusOf( const CPetAnimal& pet );
+	/// the level a player healer of this character would heal with: its best fight or magic skill
+	sint32 getCompanionOwnerHealLevel() const;
+
+	/// the creature sheet a companion of this beast is spawned with (its c_<beast> companion sheet if it exists, else the pet sheet of its ticket)
+	static NLMISC::CSheetId getCompanionPetSheet( const NLMISC::CSheetId& beast, const NLMISC::CSheetId& ticketPetSheet );
+
 	/// true if this pet index is the companion slot
 	static bool isCompanionIndex( uint petIndex ) { return petIndex == CompanionPetIndex; }
 
@@ -1023,9 +1083,10 @@ public:
 	bool isCompanionHiddenByPvP() const { return _CompanionHiddenByPvP; }
 
 	/// companion loot skill: range (meters, linear, 15 m at level 0 to 20 m at the max level) and pickup interval (seconds, linear,
-	/// CompanionLootPickSecondsMax at level 0 to CompanionLootPickSecondsMin at the max level) at a given skill level
-	static float getCompanionLootRange( uint8 level ) { return 15.f + 5.f * (float)std::min( level, CompanionSkillMaxLevel ) / (float)CompanionSkillMaxLevel; }
-	static float getCompanionLootInterval( uint8 level );
+	/// CompanionLootPickSecondsMax at level 0 to CompanionLootPickSecondsMin when maxed, a stronger beast a bit faster) at a
+	/// given skill level of a beast (the level counts as a fraction of the cap of the beast)
+	static float getCompanionLootRange( uint8 level, const CPetAnimal& pet );
+	static float getCompanionLootInterval( uint8 level, const CPetAnimal& pet );
 
 	/// companion loot skill: pick up (timed) the loot this character may take from dead creatures near the active companion, into the bag
 	void updateCompanionLoot();
@@ -1058,6 +1119,70 @@ public:
 	NLMISC::TGameCycle getTameKeepDeadline() const { return _TameKeepDeadline; }
 	void setTameKeepPending( const NLMISC::CSheetId &beast, EGSPD::CPeople::TPeople race, NLMISC::TGameCycle deadline ) { _TameKeepBeast = beast; _TameKeepRace = race; _TameKeepDeadline = deadline; }
 	void clearTameKeepPending() { _TameKeepBeast = NLMISC::CSheetId::Unknown; _TameKeepRace = EGSPD::CPeople::Undefined; _TameKeepDeadline = 0; }
+
+	/// Classic+: show the Taming Stick in the right hand of the character, for show only (the weapon stays in the hand slot), or put it away.
+	/// Only a visual override: the stick stays in its slot. It goes away by itself when the hands or the stick change, or when a fight starts
+	void showTamingStick( bool show );
+	bool isTamingStickShown() const { return _TamingStickShown; }
+
+	/// forget the bought prebuilt phrases whose sheet name starts with prefix (returns how many); they can be bought again
+	uint forgetBoughtPhrases( const std::string &prefix )
+	{
+		uint n = 0;
+		for( std::set<NLMISC::CSheetId>::iterator it = _BoughtPhrases.begin(); it != _BoughtPhrases.end(); )
+		{
+			if( it->toString().compare( 0, prefix.size(), prefix ) == 0 ) { _BoughtPhrases.erase( it++ ); ++n; }
+			else ++it;
+		}
+		return n;
+	}
+
+	/// Classic+ companion items: a kept tamed beast is an item (ITEM_TYPE::COMPANION_TICKET) that carries the beast, its name and its
+	/// Loot/Heal/Care skills (see CGameItem::getCompanionBeast). Equipped in the companion slot of the equipment it is the companion.
+	/// The item that is in the companion slot of the equipment (NULL if none)
+	CGameItemPtr getEquippedCompanionItem();
+	/// the equipment view calls these when an item enters / leaves the companion slot: equipping only makes the item the one the
+	/// Call Companion stanzas call (the beast of the item equipped before is dismissed), unequipping dismisses the beast
+	/// (the pet slot CompanionPetIndex is the runtime state of the beast that is out)
+	void onCompanionEquipped( const CGameItemPtr &item );
+	void onCompanionUnequipped();
+	/// the Call Companion action: the beast of the equipped item comes out doing the roles (a bit per TCompanionSkill), or only
+	/// changes its roles if it is out. false if no companion item is equipped
+	bool callCompanion( uint8 roles );
+	/// tell the character that the Call Companion worked (the beast came, or only its roles changed)
+	void sendCompanionCalledMessage( const CGameItemPtr &item, bool rolesOnly );
+	/// the beast of this item is out now
+	bool isCompanionCalled( const CGameItemPtr &item );
+	/// write the skills of the active companion to its item and tell the client the item changed (call after the skills changed)
+	/// (the item holds the skills at once, but the client is told only on a level change, every 5 s of xp, or when force is true)
+	void syncCompanionToItem( bool force = true );
+	/// a new companion item of a tamed beast in the first free slot of the bag (NULL if the bag is full or the ticket is not a companion)
+	CGameItemPtr createCompanionItem( const NLMISC::CSheetId &ticket, const NLMISC::CSheetId &beast, uint8 lootLevel = 0, uint32 lootXp = 0,
+		uint8 healLevel = 0, uint32 healXp = 0, uint8 careLevel = 0, uint32 careXp = 0, const std::string &name = std::string() );
+	/// true if the character owns a companion item of this beast (bag, pack animals, apartment; the equipped one is in the bag)
+	bool ownsCompanionOfBeast( const NLMISC::CSheetId &beast, const NLMISC::CSheetId &ticket );
+	/// the companion items of the character with the inventory they are in (bag, pack animals, apartment)
+	void getCompanionItems( std::vector< std::pair< INVENTORIES::TInventory, CGameItemPtr > > &items );
+	/// the item of the bag, a pack animal, the apartment or the companion slot of the equipment the client names (NULL if it is not a companion item)
+	CGameItemPtr getCompanionItemAt( INVENTORIES::TInventory inventory, uint32 slot );
+	/// companion roles: the Loot, Heal and Care jobs of the companion are roles, only the roles of the Call Companion stanza that
+	/// called the beast run
+	/// the roles of the beast that is out (a bit per TCompanionSkill, 0 if none is out)
+	uint8 getCompanionRoles() const { return _CompanionRoles; }
+	/// last game cycle the Heal role of the companion was able to work (0: never), see CompanionHealKillXpCut
+	NLMISC::TGameCycle getCompanionHealActiveCycle() const { return _CompanionHealActiveCycle; }
+	/// true if the role is active on the beast that is out
+	bool isCompanionRoleActive( TCompanionSkill role );
+	/// the roles of the beast that is out change
+	void setCompanionRoles( uint8 roles );
+	/// the client asks to rename a companion item (ITEM:RENAME_COMPANION): checks the name and the owner of the item
+	void renameCompanionItem( INVENTORIES::TInventory inventory, uint32 slot, const std::string &utf8Name );
+	/// the name of a companion item to the spawned beast (over its head) and the animal slot of the client
+	void sendCompanionNameToWorld();
+	/// the active companion pet slot is cleared and its beast despawned; the item is not touched
+	void clearCompanionPet();
+	/// turn the companion and the bestiary of a save from before the companion items into companion items (once, after the load)
+	void migrateLegacyCompanions();
 
 	// return true if can add 'delta' pets to current player pets
 	bool checkAnimalCount( const NLMISC::CSheetId& PetTicket, bool sendMessage, sint32 delta );
@@ -2814,7 +2939,8 @@ public:
 	/** Classic+: take back the items that the mission of the alias handed out (CGameItem::getMissionAlias), from the
 	 *	temporary inventory, the bag and the pack animals. The items the character found, crafted or bought are not touched.
 	 *	Tells the character what was taken back.
-	 *	eturn the number of items taken back
+	 *	
+eturn the number of items taken back
 	 */
 	uint takeBackMissionItems(uint32 missionAlias);
 
@@ -3266,7 +3392,8 @@ public:
 	 * Classic+: dry run of addXpToSkillInternal (AddXpToSkillSingle) for the craft window XP preview. Changes nothing
 	 * (no XP, no catalyser used, no message): gives the total XP the gain would really add (bonuses included) and the XP
 	 * a level of the skill it would go to needs.
-	 * eturn false when the gain would add nothing (skill at its limit, no XP...)
+	 * 
+eturn false when the gain would add nothing (skill at its limit, no XP...)
 	 */
 	bool previewXpToSkill( double xpGain, SKILLS::ESkills skill, double &totalGain, double &xpForLevel, SKILLS::ESkills &usedSkill );
 
@@ -3627,11 +3754,18 @@ private:
 	TDataSetRow					_CompanionFetchPet;
 	NLMISC::TGameCycle			_CompanionFetchStartCycle;
 	NLMISC::TGameCycle			_CompanionFetchRetryCycle;	// no new fetch before this cycle (bag full, owner too far)
+	uint32						_CompanionBagFreeAtFull;	// free bag slots when the bag was found full (~0: not waiting for room)
 	NLMISC::TGameCycle			_CompanionFetchGotoCycle;	// while fetching: when the goto order is sent again
 	// companion heal skill (not saved): game cycle from which the next heal may be cast (minimum gap between casts), and xp
 	// not yet given (hp healed modulo 10)
 	NLMISC::TGameCycle			_CompanionHealNextCycle;
 	uint32						_CompanionHealXpRemainder;
+	NLMISC::TGameCycle			_CompanionHealActiveCycle;	// last cycle the Heal role was able to work (companion out, following, within heal range)
+	NLMISC::TGameCycle			_CompanionHitCycle;			// last cycle another entity hurt this character (heal xp only counts in a fight)
+	NLMISC::TGameCycle			_CompanionItemPushCycle;	// last time the companion item was announced to the client after an xp gain
+	NLMISC::TGameCycle			_CompanionRenameCycle;		// last accepted companion rename
+	NLMISC::TGameCycle			_CompanionLootScanCycle;	// next loot scan while the companion is not fetching
+	uint8						_CompanionRespawnFailures;	// spawn retries of the companion in a row (to log only some)
 	NLMISC::TGameCycle			_CompanionRespawnCycle;	// next time a lost companion spawn is sent again
 	NLMISC::TGameCycle			_CompanionFarSinceCycle;	// since when the companion is far from its owner (0: it is not)
 	NLMISC::TGameCycle			_CompanionLeashFollowCycle;	// next time a FOLLOW order may be sent to a far companion
@@ -3641,12 +3775,22 @@ private:
 	NLMISC::TGameCycle			_CompanionCareCheckCycle;
 	NLMISC::TGameCycle			_CompanionCareNextCycle;
 	NLMISC::TGameCycle			_CompanionCareGotoCycle;
+	uint8 _CompanionCareGotoTries; // goto orders sent while already within care range of the source
 	bool						_CompanionCareStarted;
 	bool						_CompanionCareMoved;
 	// the beast of a successful Tame action waiting for the Keep/Release answer (not saved, see hasTameKeepPending)
 	NLMISC::CSheetId			_TameKeepBeast;
 	EGSPD::CPeople::TPeople		_TameKeepRace;
 	NLMISC::TGameCycle			_TameKeepDeadline;
+
+	// the Taming Stick is shown in the right hand (visual only, not saved)
+	bool						_TamingStickShown = false;
+	// the creature row of the companion that was just removed (Free, Keep, stable swap): the AIS despawns it at its next
+	// update, so a spawn asked at once for the new companion is answered "already spawned" with this row (not saved)
+	TDataSetRow					_CompanionStaleRow;
+	uint8						_CompanionRoles;	// the roles of the beast that is out (a bit per TCompanionSkill), not saved
+	// the bestiary of a save from before the companion items (load only, see migrateLegacyCompanions)
+	std::vector< CLegacyCompanionEntry >	_LegacyCompanions;
 
 	/// vector of the creatures in the current player train
 	std::vector<TDataSetRow>	_BeastTrain;

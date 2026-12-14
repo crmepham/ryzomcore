@@ -2112,10 +2112,15 @@ void impulseMissionGiversResult(NLMISC::CBitMemStream &impulse)
 	impulse.serialCont(counts);
 	impulse.serialCont(xs);
 	impulse.serialCont(ys);
+	std::vector<uint8> rites;
+	std::vector<uint32> riteTitles;
+	impulse.serialCont(rites);
+	impulse.serialCont(riteTitles);
 
 	std::vector<CMapGiverMark> marks;
 	// ignore a malformed body
-	if (counts.size() == names.size() && xs.size() == names.size() && ys.size() == names.size())
+	if (counts.size() == names.size() && xs.size() == names.size() && ys.size() == names.size()
+		&& rites.size() == names.size() && riteTitles.size() == names.size())
 	{
 		for (size_t i = 0; i < names.size(); ++i)
 		{
@@ -2124,6 +2129,9 @@ void impulseMissionGiversResult(NLMISC::CBitMemStream &impulse)
 			mark.Count = counts[i];
 			mark.X = xs[i];
 			mark.Y = ys[i];
+			mark.Rite = rites[i] != 0;
+			mark.Locked = rites[i] == 2;
+			mark.TitleId = riteTitles[i];
 			marks.push_back(mark);
 		}
 	}
@@ -2133,7 +2141,8 @@ void impulseMissionGiversResult(NLMISC::CBitMemStream &impulse)
 	for (size_t i = 0; same && i < marks.size(); ++i)
 	{
 		same = marks[i].NameId == MapGiverMarks[i].NameId && marks[i].Count == MapGiverMarks[i].Count
-			&& marks[i].X == MapGiverMarks[i].X && marks[i].Y == MapGiverMarks[i].Y;
+			&& marks[i].X == MapGiverMarks[i].X && marks[i].Y == MapGiverMarks[i].Y && marks[i].Rite == MapGiverMarks[i].Rite && marks[i].Locked == MapGiverMarks[i].Locked;
+		// (the title of a rite is a new string at each answer: it is not compared, the first one is kept)
 	}
 	if (same)
 		return;

@@ -14,6 +14,11 @@ Reads, in the leveldesign directory:
   - primitives/<continent>/**/*.primitive listed in primitives.cfg and holding zones of class depositzone (forage
         deposits: deposit_*, but also the mission deposits of task_* / *_mission_layer) or ecotypezone (the ecosystem
         a deposit gets)
+  - every primitive file (not in _unpublished_ / events / ...): the zones of class place (CPrimZone) that a mission script
+        names (`add_compass_place : x`, `inside : x : r`, `outside : x`, `target_fauna : codes : x`, ...: any <STRING> of a
+        primitive holding ':' is split into words, a place is kept when its name is one of them) or whose name starts with
+        "mission_". This catches every place-taking step without listing the steps. A place gets the continent of the sibling
+        dynfauna file of its folder, else its top folder (primeroots: region_<x> -> x)
   - game_element/sitem/raw_material/**/*.sitem : the raw materials a deposit can give (Mp.Family / Ecosystem / StatEnergy /
         MaxQuality) and DFN/game_elem/_item/item_mp_family.typ (family label -> number)
 
@@ -33,7 +38,7 @@ and night flags (all true by default) only limit when the zone gives anything: k
 item_parts / craft_civ (a second way to select materials) are not used by any deposit of the data: reported if one shows up.
 
 File format (little endian), see CMissionLootZones in the client (group_map.cpp):
-  u32  magic 'MLZ2' ('MLZ1' = the same without the last section)
+  u32  magic 'MLZ3' ('MLZ2' = the same without the last section, 'MLZ1' = MLZ2 without the deposits)
   u8   nContinents ; nContinents * (u8 len, bytes)
   u32  nZones ; per zone: u8 continent, u8 nPts, i32 x0, i32 y0 (meters), (nPts-1) * (i16 dx, i16 dy) from the previous point
   u16  nCreatures ; per creature: u8 len + sheet name (without .creature), u16 XPLevel, u32 nZones, nZones * varint(delta of the sorted zone ids)
@@ -314,6 +319,37 @@ def read_static(path, continent, zones, stats):
 
 
 # ---------------------------------------------------------------------------------------------------------
+# mission places
+# ---------------------------------------------------------------------------------------------------------
+PLACE_SIMPLIFY_TOLERANCE = 2.0   # meters
+STRING_RE = re.compile(rb'<STRING>([^<]*:[^<]*)</STRING>')
+
+
+def script_words(path, words):
+    """the words of every <STRING> with a ':' (mission steps: `inside : place : 1200`), lower case"""
+    with open(path, 'rb') as f:
+        data = f.read()
+    for m in STRING_RE.finditer(data):
+        for w in re.split(r'[\s:;,]+', m.group(1).decode('ascii', 'replace')):
+            if w:
+                words.add(w.lower())
+
+
+def read_places(path, continent, out):
+    """class place zones: (continent, name, ring)"""
+    root = ET.parse(path).getroot().find('ROOT_PRIMITIVE')
+    for node in root.iter('CHILD'):
+        if node.get('TYPE') != 'CPrimZone':
+            continue
+        pr = props(node)
+        if pr.get('class') != 'place':
+            continue
+        pts = points(node)
+        if len(pts) >= 3 and pr.get('name'):
+            out.append((continent, pr['name'], pts))
+
+
+# ---------------------------------------------------------------------------------------------------------
 # forage deposits
 # ---------------------------------------------------------------------------------------------------------
 ECOSYSTEMS = {'common': 'common', 'desert': 'desert', 'forest': 'forest', 'lacustre': 'lacustre', 'jungle': 'jungle',
@@ -546,6 +582,8 @@ def main():
     cfg_files = primitive_cfg_files(prim)
     deposits = []     # DepositZone
     ecotypes = []     # (ring, ecotype name)
+    places = []       # (continent, name, ring) of every class place zone
+    words = set()     # words of the mission steps
     for top in sorted(os.listdir(prim)):
         tp = os.path.join(prim, top)
         if not os.path.isdir(tp) or top.lower() in skip_dirs or top.startswith('_'):
@@ -555,6 +593,15 @@ def main():
             dyn = [f for f in files if f.lower().startswith('dynfauna') and f.endswith('.primitive')]
             sta = [f for f in files if f.lower().startswith('staticfauna') and f.endswith('.primitive')]
             dep = [f for f in files if f.lower() in cfg_files and has_deposits(os.path.join(d, f))]
+            plc = []
+            for f in files:
+                if f.lower().endswith('.primitive'):
+                    with open(os.path.join(d, f), 'rb') as fh:
+                        raw = fh.read()
+                    if b'<STRING>place</STRING>' in raw:
+                        plc.append(f)
+                    if f.lower() in cfg_files:
+                        script_words(os.path.join(d, f), words)
             cont = None
             for f in dyn:
                 read_dynamic(os.path.join(d, f), zones, stats)
@@ -578,6 +625,14 @@ def main():
                 if c is None:
                     c = continent_of_file(os.path.join(d, f), 'prime_root') if top.lower() == 'primeroots' else top.lower()
                 read_deposits(os.path.join(d, f), c, deposits, ecotypes, stats)
+            for f in sorted(plc):
+                c = cont
+                if c is None:
+                    c = top.lower()
+                    if c == 'primeroots':
+                        m = re.match(r'region_(.+)\.primitive$', f.lower())
+                        c = m.group(1) if m else 'prime_root'
+                read_places(os.path.join(d, f), c, places)
         # newbieland files are directly in the folder (handled by os.walk above)
 
     # creatures
@@ -635,10 +690,39 @@ def main():
     dep_names = sorted(dep_by_item)
     dep_idx = {n: i for i, n in enumerate(dep_names)}
 
+    # mission places: the polygon goes into the zone table, the record keeps the server centre (bounding box, millimetres)
+    place_records = []   # (name, zone id, cx, cy)
+    seen_places = set()
+    for c, name, pts in places:
+        if name.lower() not in words and not name.lower().startswith('mission_'):
+            continue
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        cx = int((min(xs) + max(xs)) * 1000.0 / 2.0)   # as zone_manager.cpp: sint32((minX + maxX) * 1000 / 2)
+        cy = int((min(ys) + max(ys)) * 1000.0 / 2.0)
+        if (c, name, cx, cy) in seen_places:
+            continue
+        seen_places.add((c, name, cx, cy))
+        tol = PLACE_SIMPLIFY_TOLERANCE
+        ring = simplify_ring([(round(x), round(y)) for x, y in pts], tol)
+        while len(ring) > 255:
+            tol *= 1.5
+            ring = simplify_ring(ring, tol)
+        if len(ring) < 3:
+            continue
+        key = (c, tuple(ring))
+        zid = zones.key.get(key)
+        if zid is None:
+            zid = len(zones.zones)
+            zones.key[key] = zid
+            zones.zones.append((c, list(ring)))
+        place_records.append((name, zid, cx, cy))
+    place_records.sort()
+
     conts = sorted({c for c, _ in zones.zones})
     cidx = {c: i for i, c in enumerate(conts)}
     out = bytearray()
-    out += b'MLZ2'
+    out += b'MLZ3'
     out += bytes([len(conts)])
     for c in conts:
         out += pstr(c)
@@ -681,6 +765,9 @@ def main():
         for i in ids:
             out += varint(i - pi)
             pi = i
+    out += struct.pack('<I', len(place_records))
+    for name, zid, cx, cy in place_records:
+        out += pstr(name.encode('ascii', 'replace').decode('ascii')[:255]) + struct.pack('<Iii', zid, cx, cy)
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     with open(a.out, 'wb') as f:
         f.write(out)
@@ -690,6 +777,7 @@ def main():
           '%d restricted by season/weather/time; %d without ecotype zone; item_parts used by %d; bad family entries %d; exact_mp_item of non forage sheets %d, unknown %d'
           % (stats['dep_zones'], stats['dep_zones_used'], stats['dep_disabled'], stats['dep_unusable'], stats['dep_empty'], len(records), len(dep_names),
              stats['dep_restricted'], stats['dep_no_ecotype'], stats['dep_item_parts'], stats['dep_bad_family'], stats['dep_exact_other'], stats['dep_exact_unknown']))
+    print('mission places: %d records (%d class place zones read)' % (len(place_records), len(places)))
     forage_report(forage_items, dep_by_item, deposits, a.where)
     mission_forage_report(prim, cfg_files, skip_dirs, deposits)
     if unknown:

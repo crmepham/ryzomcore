@@ -153,6 +153,8 @@ void CPVPChallenge::addUserToTeam( CTeamEntry & entry, CCharacter *user )
 	CBankAccessor_PLR::getUSER().setIN_PVP_CHALLENGE(user->_PropertyDatabase,true );
 	user->updateTarget();
 	user->getPVPInterface().init(this);
+	// the companion is never out in PvP: it leaves at once
+	user->updateCompanionPvPState();
 }
 
 //----------------------------------------------------------------------------

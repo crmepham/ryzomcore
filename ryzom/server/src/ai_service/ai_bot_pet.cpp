@@ -21,6 +21,7 @@
 #include "nel/misc/random.h"
 #include "ai_grp_pet.h"
 #include "owners.h"
+#include "game_share/properties.h"
 
 using namespace NLMISC;
 using namespace std;
@@ -117,4 +118,12 @@ void CSpawnBotPet::setVisualPropertiesName()
 		return;
 		
 	CVisualPropertiesInterface::setName(dataSetRow(), name);
+}
+
+bool CSpawnBotPet::isBotAttackable() const
+{
+	if (!TheDataset.isAccessible(dataSetRow()))
+		return true;
+	CMirrorPropValueRO<TYPE_CONTEXTUAL> contextual(TheDataset, dataSetRow(), DSPropertyCONTEXTUAL);
+	return !CProperties(contextual()).invulnerable();
 }

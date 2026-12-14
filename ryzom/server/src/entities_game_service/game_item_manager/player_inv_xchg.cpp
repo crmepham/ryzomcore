@@ -89,6 +89,13 @@ bool CExchangeView::putItemInExchange(uint32 bagSlot, uint32 exchangeSlot, uint3
 	if (form->Family == ITEMFAMILY::TELEPORT)
 		return false;
 
+	// Classic+: a companion item (a kept tamed beast) belongs to its owner, it is never traded
+	if (form->Type == ITEM_TYPE::COMPANION_TICKET)
+	{
+		CCharacter::sendDynamicSystemMessage(getCharacter()->getId(), "NON_DROPABLE_ITEM");
+		return false;
+	}
+
 	// if it is an exchange between 2 players
 	// do not permit exchange of non dropable items, but pet animal ticket are NoDrop item but must ne exchangeable
 	if (!item->getMovable() && _InterlocutorView != NULL && form->Family != ITEMFAMILY::PET_ANIMAL_TICKET && (!form->DropOrSell || item->getUnMovable()))

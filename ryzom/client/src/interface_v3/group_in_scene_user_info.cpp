@@ -957,7 +957,8 @@ void CGroupInSceneUserInfo::updateDynamicData ()
 	// Set entity data
 	if (_Name)
 	{
-		_Name->setColor(entityColor);
+		// Classic+: the name of a tamed beast ("Tamed <creature>") is green
+		_Name->setColor(_Entity->isNameTamed() ? NLMISC::CRGBA(80, 220, 80, 255) : entityColor);
 		_Name->setModulateGlobalColor(false);
 		string entityName = _Entity->getDisplayName();
 		if (entityName.empty())

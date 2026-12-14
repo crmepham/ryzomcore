@@ -419,6 +419,13 @@
 			 giver_landmark_color_over="255 255 190 255"
 			 giver_landmark_color_pushed="255 255 255 255"
 
+			 rite_landmark_tex_normal="rite_available.tga"
+			 rite_landmark_tex_over="rite_available.tga"
+			 rite_landmark_tex_pushed="rite_available.tga"
+			 rite_landmark_color_normal="255 255 255 255"
+			 rite_landmark_color_over="255 255 190 255"
+			 rite_landmark_color_pushed="255 255 255 255"
+
 			 player_pos_tex="player_pos.tga"
 
 			 frustum_view_texture = "r2_frustum.tga"

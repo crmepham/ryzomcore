@@ -718,7 +718,22 @@ namespace BRICK_FAMILIES
 			BeginTamingCredit,
 				BTTC = BeginTamingCredit,		// Focus Credit 1-15
 			EndTamingCredit = BTTC,
-		EndTaming = EndTamingCredit,
+
+			// Call Companion: a root brick, the roles (options, a cost each) and the Companion Bond (the credit, which pays the roles)
+			BeginTamingCallRoot,
+				BTTK = BeginTamingCallRoot,		// Call Companion
+			EndTamingCallRoot = BTTK,
+
+			BeginTamingCallOption,
+				BTTKL = BeginTamingCallOption,	// Companion Loot
+				BTTKH,							// Companion Heal
+				BTTKC,							// Companion Care
+			EndTamingCallOption = BTTKC,
+
+			BeginTamingCallCredit,
+				BTTKB = BeginTamingCallCredit,	// Companion Bond 1-3
+			EndTamingCallCredit = BTTKB,
+		EndTaming = EndTamingCallCredit,
 
 
 		NbFamilies,
@@ -773,7 +788,8 @@ namespace BRICK_FAMILIES
 			(family >= BeginForageExtractionRoot && family <=EndForageExtractionRoot) ||
 			(family >= BeginPowerRoot && family <=EndPowerRoot) ||
 			(family >= BeginProcEnchantement && family <=EndProcEnchantement) ||
-			(family >= BeginTamingRoot && family <=EndTamingRoot)
+			(family >= BeginTamingRoot && family <=EndTamingRoot) ||
+			(family >= BeginTamingCallRoot && family <=EndTamingCallRoot)
 			) ;
 	}
 
@@ -804,7 +820,8 @@ namespace BRICK_FAMILIES
 			(family >= BeginHarvestOption && family <=EndHarvestOption) ||
 			(family >= BeginForageProspectionOption && family <=EndForageProspectionOption) ||
 			(family >= BeginForageExtractionOption && family <=EndForageExtractionOption) ||
-			(family >= BeginTamingOption && family <=EndTamingOption)
+			(family >= BeginTamingOption && family <=EndTamingOption) ||
+			(family >= BeginTamingCallOption && family <=EndTamingCallOption)
 			);
 	}
 
@@ -820,7 +837,8 @@ namespace BRICK_FAMILIES
 			(family >= BeginForageProspectionCredit && family <=EndForageProspectionCredit) ||
 			(family >= BeginForageExtractionCredit && family <=EndForageExtractionCredit) ||
 			(family >= BeginMagicPowerCredit && family <=EndMagicPowerCredit) ||
-			(family >= BeginTamingCredit && family <=EndTamingCredit)
+			(family >= BeginTamingCredit && family <=EndTamingCredit) ||
+			(family >= BeginTamingCallCredit && family <=EndTamingCallCredit)
 			);
 	}
 

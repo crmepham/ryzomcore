@@ -254,7 +254,7 @@ void CSPhraseManager::releaseInstance()
 }
 
 // ***************************************************************************
-// Classic+: the skill points type of a skill, by its code: 0 fight (SF), 1 magic (SM), 2 craft (SC), 3 harvest (SH);
+// Classic+: the skill points type of a skill, by its code: 0 fight (SF), 1 magic (SM), 2 craft (SC), 3 harvest (SH), 4 taming (ST);
 // -1 for none (no skill, or one of another kind). The Action Progression window shows the points of that type.
 static sint32 skillPointsTypeOf(SKILLS::ESkills skill)
 {
@@ -269,6 +269,7 @@ static sint32 skillPointsTypeOf(SKILLS::ESkills skill)
 	case 'M': return 1;
 	case 'C': return 2;
 	case 'H': return 3;
+	case 'T': return 4;
 	}
 	return -1;
 }
@@ -1555,6 +1556,10 @@ sint				CSPhraseManager::getPhraseSuccessRate(const CSPhraseCom &phrase)
 	CSBrickSheet	*rootBrick= pBM->getBrick(phrase.Bricks[0]);
 	if(!rootBrick)
 		return 0;
+
+	// Classic+: calling the companion never fails
+	if(rootBrick->BrickFamily == BRICK_FAMILIES::BTTK)
+		return 100;
 
 	// get the Skill value (according to phrase type etc...)
 	TSuccessTable	sTable;
@@ -3211,6 +3216,13 @@ void	CSPhraseManager::updateMemoryCtrlState(uint memorySlot, CDBCtrlSheet	*ctrl,
 			bool	valid= false;
 			if( isGlobalMemPhrase || pSM->areSkillOnSameBranch(phraseRootSkill, itemSkill) )
 				valid= true;
+
+			// Classic+: a taming action uses the Taming Stick of its own equipment slot, whatever the hands hold
+			if( !valid && pSM->areSkillOnSameBranch(phraseRootSkill, SKILLS::ST) )
+			{
+				CCDBNodeLeaf *stickNode= NLGUI::CDBManager::getInstance()->getDbProp(LOCAL_INVENTORY ":EQUIP:" + NLMISC::toString((uint)SLOT_EQUIPMENT::TAMING_STICK) + ":INDEX_IN_BAG", false);
+				valid= stickNode && stickNode->getValue16() > 0;
+			}
 
 			// *** Combat: the item must be compatible with the phrase
 			if( valid && isCombatPhrase && !skillCompatibleWithCombatPhrase(itemSkill, getPhrase(phraseId).Bricks) )

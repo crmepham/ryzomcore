@@ -388,7 +388,7 @@
     </branch>
     <branch name="EQUIP">
       <!-- jewelry + armor -->
-      <branch name="" count="19">
+      <branch name="" count="21">
         <leaf name="INDEX_IN_BAG" type="I9" />
         <!-- same as hand -->
       </branch>
@@ -616,7 +616,7 @@
     <!-- current page ID -->
     <leaf name="HAS_NEXT" type="I1" />
     <!-- are there pages left ? -->
-    <leaf name="ROLEMASTER_FLAGS" type="I6" />
+    <leaf name="ROLEMASTER_FLAGS" type="I7" />
     <!-- flags used to determine actions 'offered' by the rolemaster -->
     <leaf name="ROLEMASTER_RACE" type="I2" />
     <!-- civ of actions offered by the rolemaster (0..3) -->
@@ -1048,7 +1048,7 @@
       <leaf name="Current" type="I9" />
     </branch>
     <branch name="SKILLS">
-      <branch name="" count="235">
+      <branch name="" count="247">
         <leaf name="SKILL" type="I12" />
         <leaf name="BaseSKILL" type="I12" />
         <leaf name="PROGRESS_BAR" type="I8" />

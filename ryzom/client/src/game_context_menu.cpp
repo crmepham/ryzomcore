@@ -205,6 +205,7 @@ void		CGameContextMenu::init(const std::string &srcMenuId)
 	_TextPAStop= "ui:interface:" + menuId + ":pa_stop";
 	_TextPAFree= "ui:interface:" + menuId + ":pa_free";
 	_TextPAEnterStable= "ui:interface:" + menuId + ":pa_enter_stable";
+	_TextPAStroke= "ui:interface:" + menuId + ":pa_stroke";
 
 	// Forage source
 	_TextExtractRM= "ui:interface:" + menuId + ":extract_rm";
@@ -597,6 +598,10 @@ void		CGameContextMenu::update()
 			_TextPAEnterStable, nullptr /*no 'leave stable' in context menu*/, pTextMount,
 		    nullptr /*unmount always active in context menu when the character is riding*/);
 
+		// Stroke the animal: not while riding
+		if ( _TextPAStroke )
+			_TextPAStroke->setActive( UserEntity && !UserEntity->isRiding() );
+
 		// Follow & assist special case
 		if ( _TextFollow )
 			_TextFollow->setActive( false ); // can't follow own pet
@@ -623,6 +628,8 @@ void		CGameContextMenu::update()
 			_TextPAFree->setActive(false);
 		if (_TextPAEnterStable)
 			_TextPAEnterStable->setActive(false);
+		if (_TextPAStroke)
+			_TextPAStroke->setActive(false);
 	}
 
 	// build spire
@@ -1191,6 +1198,12 @@ bool testMenuOptionForPackAnimal( CEntityCL* selectedAnimalInVision, uint index,
 			{
 				pFree->setActive(true);
 				pFree->setGrayed(false);
+				// Classic+: the companion is not freed, it goes to rest (the beast is dismissed, its item stays): "Rest" in
+				// place of "Free" (the context menu entry uses the uimGcm* texts, the animal window menu the uim* ones)
+				// The "all animals" menu calls this for each animal without clearAll after the first: it keeps "Free"
+				const bool companion = clearAll && (index == MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT);
+				const bool gcm = pFree->getId().find(":pa_free") != std::string::npos;
+				if (clearAll) pFree->setText(CI18N::get(companion ? (gcm ? "uimGcmRest" : "uimRest") : (gcm ? "uimGcmFree" : "uimFree")));
 			}
 		}
 

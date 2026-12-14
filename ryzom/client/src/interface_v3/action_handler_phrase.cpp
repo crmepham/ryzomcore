@@ -1400,6 +1400,25 @@ public:
 			if( !rootBrick->isForageExtraction() && pPM->avoidCyclicForPhrase(phraseCom) )
 				cyclic= false;
 
+			// Classic+: Tame (its root brick is a bttr... brick) only on a beast that can be tamed, as the server checks it (the
+			// ordinary fauna sheets "ch..." and "cb..."; the "cc..." predators are not tameable in this release): on a plant, a
+			// goo, a kitin, a predator, an npc or a player the cast does not start. Without a target, the server tells why.
+			if (UserEntity && rootBrick->Id.toString().compare(0, 4, "bttr") == 0)
+			{
+				CEntityCL *tameTarget = EntitiesMngr.entity(UserEntity->targetSlot());
+				if (tameTarget && tameTarget != UserEntity)
+				{
+					const std::string sheet = tameTarget->sheetId().toString();
+					if (sheet.size() < 3 || sheet[0] != 'c' || (sheet[1] != 'h' && sheet[1] != 'b'))
+					{
+						string msg = CI18N::get("uiTameNotTameable");
+						string cat = getStringCategory(msg, msg);
+						CInterfaceManager::getInstance()->displaySystemInfo(msg, cat);
+						return;
+					}
+				}
+			}
+
 			if (UserEntity)
 			{
 				// **** Launch the cast

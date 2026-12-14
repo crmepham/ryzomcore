@@ -1949,12 +1949,23 @@ void	CActionPhraseFaber::updateItemResult()
 		}
 		// enable only one that are relevant for this item
 		uint	groupIndex= 0;
+		// Classic+: a Taming Stick is crafted with the staff stats, but taming reads only its Durability (wear), Damage (more
+		// tame chance) and Speed (a shorter tame): those two get taming names, and the other stats are not shown
+		bool	craftingTamingStick= false;
+		if(_ExecuteFromItemPlanBrick)
+		{
+			const CItemSheet *builtSheet= dynamic_cast<const CItemSheet*>(SheetMngr.get(_ExecuteFromItemPlanBrick->FaberPlan.ItemBuilt));
+			craftingTamingStick= builtSheet && builtSheet->Family == ITEMFAMILY::TAMING_TOOL;
+		}
 		for(i=0;i<RM_FABER_STAT_TYPE::NumRMStatType;i++)
 		{
 			RM_FABER_STAT_TYPE::TRMStatType		statType= RM_FABER_STAT_TYPE::TRMStatType(i);
 
 			// if this stat is not relevant for the item, don't display it!
 			if( (itemStatBF&(uint64(1)<<i)) == 0)
+				continue;
+			// a Taming Stick shows only the stats taming reads
+			if(craftingTamingStick && statType!=RM_FABER_STAT_TYPE::Durability && statType!=RM_FABER_STAT_TYPE::DMG && statType!=RM_FABER_STAT_TYPE::Speed)
 				continue;
 
 			// Is the stat finaly used? (magic protection for instance may not be)
@@ -1975,7 +1986,12 @@ void	CActionPhraseFaber::updateItemResult()
 				uint sv = uint(statArray[i] * 100 + 0.001f);
 				if(statTitle)
 				{
-					statTitle->setText(RM_FABER_STAT_TYPE::toLocalString(statType));
+					if(craftingTamingStick && statType==RM_FABER_STAT_TYPE::DMG)
+						statTitle->setText(CI18N::get("mpstatTamingCalming"));
+					else if(craftingTamingStick && statType==RM_FABER_STAT_TYPE::Speed)
+						statTitle->setText(CI18N::get("mpstatTamingQuickHands"));
+					else
+						statTitle->setText(RM_FABER_STAT_TYPE::toLocalString(statType));
 					statTitle->setColor(usageColor);
 				}
 				if(statValueBar)
@@ -1988,7 +2004,16 @@ void	CActionPhraseFaber::updateItemResult()
 					statValueText->setText(toString(sv)+"/100");
 					statValueText->setColor(usageColor);
 				}
-				if(statToolTip)
+				if(statToolTip && craftingTamingStick)
+				{
+					if(statType==RM_FABER_STAT_TYPE::DMG)
+						statToolTip->setDefaultContextHelp(CI18N::get("uittTamingStickCalming"));
+					else if(statType==RM_FABER_STAT_TYPE::Speed)
+						statToolTip->setDefaultContextHelp(CI18N::get("uittTamingStickQuickHands"));
+					else
+						statToolTip->setDefaultContextHelp(CI18N::get("uittTamingStickDurability"));
+				}
+				else if(statToolTip)
 				{
 					if(finalyUsed)
 					{

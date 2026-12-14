@@ -741,6 +741,7 @@ void CEntityCL::init()
 		_EntityName = "Name";
 	}
 	_NameId = 0;
+	_NameTamed = false;
 
 	_PermanentStatutIcon.clear();
 
@@ -2269,6 +2270,19 @@ void CEntityCL::load()	// virtual
 void CEntityCL::onStringAvailable(uint /* stringId */, const std::string &value)
 {
 	_EntityName = value;
+
+	// Classic+: the EGS names a tamed beast with a marker (same literal as TAMED_NAME_MARKER in the EGS timed_actions.cpp).
+	// The name shown is "Tamed <creature name>", localized here, in green (see CGroupInSceneUserInfo::updateDynamicData).
+	_NameTamed = (value == "~tamed~");
+	if (_NameTamed)
+	{
+		std::string text = CI18N::get("uiTamedCreatureName");
+		strFindReplace(text, "%name", STRING_MANAGER::CStringManagerClient::getCreatureLocalizedName(sheetId()));
+		_EntityName = text;
+		_Title.clear();
+		buildInSceneInterface();
+		return;
+	}
 
 	// remove the shard name if possible
 	_EntityName= removeShardFromName(_EntityName);

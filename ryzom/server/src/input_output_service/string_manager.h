@@ -400,6 +400,9 @@ public:
 		void serial (NLMISC::IStream &s)
 		{
 			s.serial(SheetName);
+			// a companion sheet c_<beast> (generated copy of a tamed beast) has no row in creature_words: messages name it as its beast
+			if (s.isReading() && SheetName.size() > 2 && SheetName.compare(0, 2, "c_") == 0)
+				SheetName = SheetName.substr(2);
 			s.serial(Race);
 			s.serialEnum(Gender);
 //			s.serial(DisplayName);

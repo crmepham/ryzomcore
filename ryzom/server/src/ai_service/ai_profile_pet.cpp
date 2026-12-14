@@ -150,7 +150,9 @@ void CAIPetProfileGotoPoint::updateProfile(uint ticksSinceLastUpdate)
 	CAIVector botPos = _Bot->wpos().toAIVector();
 	float dist = _Bot->runSpeed() * ticksSinceLastUpdate;
 	
-	if ((_PathCont.getDestination()-botPos).quickNorm()>3.f) // follow only if > 6 meters.
+	// Classic+: a pet sent to a point walks right up to it (a companion to the forage source it cares for, or to a
+	// corpse it loots); it used to stop 3 m short
+	if ((_PathCont.getDestination()-botPos).quickNorm()>0.75f)
 	{
 		CFollowPath::TFollowStatus const status = CFollowPath::getInstance()->followPath(
 			_Bot,

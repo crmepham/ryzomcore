@@ -49,7 +49,7 @@ uint64 getGuildOptionMoneyCost(const CItemSheet *sheet);
 const uint MAX_TEMPINV_ENTRIES = INVENTORIES::NbTempInvSlots;
 const uint MAX_BAGINV_ENTRIES = INVENTORIES::NbBagSlots;
 const uint MAX_HANDINV_ENTRIES = 2;
-const uint MAX_EQUIPINV_ENTRIES = 19;
+const uint MAX_EQUIPINV_ENTRIES = 21;
 const uint MAX_ANIMALINV_ENTRIES = INVENTORIES::NbPackerSlots;
 const uint MAX_GUILDINV_ENTRIES = INVENTORIES::NbGuildSlots;
 const uint MAX_ROOMINV_ENTRIES = INVENTORIES::NbRoomSlots;
@@ -932,6 +932,12 @@ private:
 #define CTRL_ARMR2_FEET				"ui:interface:inventory:content:equip:armors:feet"
 #define CTRL_ARMR2_ARMS				"ui:interface:inventory:content:equip:armors:arms"
 #define CTRL_ARMR2_HANDS			"ui:interface:inventory:content:equip:armors:hands"
+
+// Classic+: the Taming Stick slot
+#define CTRL_TAMING_STICK			"ui:interface:inv_equip:content:equip:armors:taming_stick"
+#define CTRL_TAMING_STICK2			"ui:interface:inventory:content:equip:armors:taming_stick"
+#define CTRL_COMPANION				"ui:interface:inv_equip:content:equip:armors:companion"
+#define CTRL_COMPANION2				"ui:interface:inventory:content:equip:armors:companion"
 
 #endif // RY_INVENTORY_MANAGER_H
 

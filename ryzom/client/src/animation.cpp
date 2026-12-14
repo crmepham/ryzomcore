@@ -149,7 +149,7 @@ void CAnimation::computeAnimation(NL3D::UAnimationSet *animationSet, const std::
 //-----------------------------------------------
 // Return the next animation to play or -1
 //-----------------------------------------------
-sint8 CAnimation::getNextAnim(const vector<bool>	&animFilterStates) const
+sint8 CAnimation::getNextAnim(const vector<bool>	&animFilterStates, sint selfIndex, uint selfLoopDivisor) const
 {
 	if(_Sheet)
 	{
@@ -171,6 +171,8 @@ sint8 CAnimation::getNextAnim(const vector<bool>	&animFilterStates) const
 				if(nextAnim<(sint)animFilterStates.size() && animFilterStates[nextAnim])
 				{
 					uint16	nw= _Sheet->NextWeight[i];
+					if (nextAnim == selfIndex && selfLoopDivisor > 1)
+						nw = (uint16)std::max(1u, (uint)nw / selfLoopDivisor);
 					weightSum += nw;
 					filteredNextAnim.push_back(nextAnim);
 					filteredNextWeight.push_back(nw);

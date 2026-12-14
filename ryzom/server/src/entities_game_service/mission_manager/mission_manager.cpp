@@ -627,6 +627,8 @@ void CMissionManager::sendMissionGivers( CCharacter * user )
 	std::vector<uint32> names;
 	std::vector<uint16> counts;
 	std::vector<sint32> xs, ys;
+	std::vector<uint8> rites; // 1: the entry is for the rites (encyclopedia rite missions) of the bot, 0: for its other missions
+	std::vector<uint32> riteTitles; // for a rite entry: the string id of the title of its first rite (0: none)
 	uint nbTested = 0;
 	for ( uint i = 0; i < candidates.size() && names.size() < maxSent; ++i )
 	{
@@ -641,22 +643,72 @@ void CMissionManager::sendMissionGivers( CCharacter * user )
 		// the missions that the bot offers in its list or its context menu and that the character could take now (the same
 		// test and the same exclusions as the icon over the head of the bot)
 		uint count = 0;
+		uint riteCount = 0; // the rites of the encyclopedia (task 0 of a thema): their own marker on the map
+		const CMissionTemplate * firstRite = NULL;
+		uint lockedRiteCount = 0; // the rites the player cannot take yet (not done nor running): a dimmed marker
+		const CMissionTemplate * firstLockedRite = NULL;
 		for ( uint j = 0; j < giver->getMissionVector().size(); ++j )
 		{
 			const CMissionTemplate * templ = getTemplate( giver->getMissionVector()[j] );
-			if ( templ == NULL || templ->Tags.NotProposed || templ->Tags.HideIconOnGiverNPC )
+			if ( templ == NULL || templ->Tags.NotProposed )
+				continue;
+			const bool isRite = ( templ->EncycloAlbum != -1 && templ->EncycloTask == 0 );
+			if ( !isRite && templ->Tags.HideIconOnGiverNPC )
 				continue;
 			++nbTested;
-			if ( templ->testPrerequisits( user, false ) == MISSION_DESC::PreReqSuccess )
-				++count;
+			const uint32 preReq = templ->testPrerequisits( user, false );
+			if ( isRite && preReq == MISSION_DESC::PreReqFail )
+			{
+				if ( firstLockedRite == NULL )
+					firstLockedRite = templ;
+				++lockedRiteCount;
+			}
+			else if ( preReq == MISSION_DESC::PreReqSuccess )
+			{
+				if ( isRite )
+				{
+					if ( firstRite == NULL )
+						firstRite = templ;
+					++riteCount;
+				}
+				else
+					++count;
+			}
 		}
-		if ( count == 0 )
+		if ( count == 0 && riteCount == 0 && lockedRiteCount == 0 )
 			continue;
 
-		names.push_back( (uint32)nameId );
-		counts.push_back( (uint16)std::min<uint>( count, 65535 ) );
-		xs.push_back( giver->getState().X() );
-		ys.push_back( giver->getState().Y() );
+		if ( count > 0 )
+		{
+			names.push_back( (uint32)nameId );
+			counts.push_back( (uint16)std::min<uint>( count, 65535 ) );
+			xs.push_back( giver->getState().X() );
+			ys.push_back( giver->getState().Y() );
+			rites.push_back( 0 );
+			riteTitles.push_back( 0 );
+		}
+		if ( riteCount > 0 )
+		{
+			names.push_back( (uint32)nameId );
+			counts.push_back( (uint16)std::min<uint>( riteCount, 65535 ) );
+			xs.push_back( giver->getState().X() );
+			ys.push_back( giver->getState().Y() );
+			rites.push_back( 1 );
+			// the name of the rite for the tooltip (a string sent to the client, like the title of a mission in the journal)
+			uint32 title = firstRite->sendTitleText( user->getEntityRowId(), giver->getEntityRowId() );
+			riteTitles.push_back( title == 0xFFFFFFFF ? 0 : title );
+		}
+		else if ( lockedRiteCount > 0 )
+		{
+			// rites the player cannot take yet: shown dimmed (2), so the player knows where they are
+			names.push_back( (uint32)nameId );
+			counts.push_back( (uint16)std::min<uint>( lockedRiteCount, 65535 ) );
+			xs.push_back( giver->getState().X() );
+			ys.push_back( giver->getState().Y() );
+			rites.push_back( 2 );
+			uint32 title = firstLockedRite->sendTitleText( user->getEntityRowId(), giver->getEntityRowId() );
+			riteTitles.push_back( title == 0xFFFFFFFF ? 0 : title );
+		}
 	}
 
 	CMessage msgout( "IMPULSION_ID" );
@@ -672,6 +724,8 @@ void CMissionManager::sendMissionGivers( CCharacter * user )
 	bms.serialCont( counts );
 	bms.serialCont( xs );
 	bms.serialCont( ys );
+	bms.serialCont( rites );
+	bms.serialCont( riteTitles );
 	msgout.serialBufferWithSize( (uint8*)bms.buffer(), bms.length() );
 	CUnifiedNetwork::getInstance()->send( NLNET::TServiceId( id.getDynamicId() ), msgout );
 }

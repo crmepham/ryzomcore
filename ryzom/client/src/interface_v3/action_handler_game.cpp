@@ -851,6 +851,65 @@ protected:
 REGISTER_ACTION_HANDLER( CHandlerContextExchange, "context_exchange");
 
 // ***************************************************************************
+// GCM Stroke (Classic+): turn to the own animal and play the "calm" emote with a custom text
+// ***************************************************************************
+
+// the emote checks, defined further down
+static bool isSwimming();
+static bool isStunned();
+static bool isDead();
+
+class CHandlerContextStroke : public IActionHandler
+{
+public:
+	void execute (CCtrlBase *pCaller, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		// not while riding, nor when the emote would be refused (dead, swimming, stunned): the player would only turn
+		if (!UserEntity || UserEntity->isRiding() || isDead() || isSwimming() || isStunned())
+			return;
+		CEntityCL *selection = EntitiesMngr.entity(UserEntity->selection());
+		if (!selection || !(selection->isUserPackAnimal() || selection->isUserMount()))
+			return;
+
+		// Find the behaviour of the "calm" emote by its animation state name
+		CEmotListSheet *emotList = dynamic_cast<CEmotListSheet*>(SheetMngr.get(CSheetId("list.emot")));
+		if (emotList == nullptr)
+			return;
+		sint calm = -1;
+		for (uint i = 0; i < emotList->Emots.size(); ++i)
+		{
+			if (CAnimationStateSheet::getAnimationStateName(emotList->Emots[i]) == "calm")
+			{
+				calm = (sint)i;
+				break;
+			}
+		}
+		if (calm < 0 || calm >= 255)
+			return;
+
+		// Turn to face the animal (horizontal only)
+		if (UserEntity->canChangeFront())
+		{
+			CVector toAnimal = selection->pos() - UserEntity->pos();
+			toAnimal.z = 0.f;
+			if (toAnimal.norm() > 0.01f)
+				UserEntity->front(toAnimal.normed(), false, false);
+		}
+
+		// The server shows the text after the name of the player
+		string name = selection->getDisplayName();
+		if (name.empty())
+			name = "it";
+		string text = CI18N::get("uiStrokeCompanionEmote");
+		strFindReplace(text, "%name", name);
+
+		CAHManager::getInstance()->runActionHandler("emote", pCaller,
+			"nb=0|behav=" + toString(calm) + "|custom_phrase=" + text);
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerContextStroke, "context_stroke");
+
+// ***************************************************************************
 // GCM Free look
 // ***************************************************************************
 class CHandlerContextFreeLook : public IActionHandler
@@ -1513,6 +1572,9 @@ void beastOrder (const std::string &orderStr, const std::string &beastIndexStr, 
 	}
 
 	// if the order is a free, and if confirm, open a message first
+	// Classic+: freeing the companion only sends it to rest (its item stays, Call Companion calls it again): no confirmation
+	if(order == ANIMALS_ORDERS::FREE && confirmFree && beastIndex == MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT + 1)
+		confirmFree = false;
 	if(order == ANIMALS_ORDERS::FREE && confirmFree)
 	{
 		CInterfaceManager	*pIM= CInterfaceManager::getInstance();
@@ -4404,9 +4466,9 @@ static void refreshMissionNextText()
 	if (selected >= 0 && selected < 30)
 	{
 		string path = (selected < 15) ? "SERVER:MISSIONS:" + toString(selected) : "SERVER:GROUP:MISSIONS:" + toString(selected - 15);
-		CCDBNodeLeaf *leaf = db->getDbProp(path + ":NEXT_TEXT", false);
-		id = leaf ? leaf->getValue32() : 0;
-		leaf = db->getDbProp(path + ":ITEMS:0:SHEET", false);
+		// the text of the step after the active one is not shown: read above the active step, it looked like the goal of
+		// now (e.g. "Kill 3 goaris" while only the talk to the NPC counts). Its NPC still gives the map pin (NEXT_TARGET).
+		CCDBNodeLeaf *leaf = db->getDbProp(path + ":ITEMS:0:SHEET", false);
 		hasItems = leaf && leaf->getValue32() != 0;
 	}
 
@@ -4696,7 +4758,7 @@ void getMissionRewardDisplay(const string &rewardsPath, CMissionRewardDisplay &o
 // ***************************************************************************
 string getMissionOfferTypeName(sint32 type)
 {
-	static const char *names[] = { "", "Craft", "Hunt", "Forage", "Fight", "Escort", "Explore", "Trade", "Training", "Delivery", "Tasks" };
+	static const char *names[] = { "", "Craft", "Hunt", "Forage", "Fight", "Escort", "Explore", "Trade", "Training", "Delivery", "Tasks", "Talk" };
 	if (type <= 0 || type >= (sint32) (sizeof(names) / sizeof(names[0])))
 		return string();
 	const string label = string("uiMissionType_") + names[type];

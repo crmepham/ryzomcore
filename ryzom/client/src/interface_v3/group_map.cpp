@@ -477,7 +477,8 @@ void CMissionLootZones::load()
 
 	CLootReader r(&buf[0], buf.size());
 	const uint32 magic = r.get(4);
-	const bool hasDeposits = (magic == 0x325a4c4d);	// 'MLZ2': 'MLZ1' + the forage deposits
+	const bool hasPlaces = (magic == 0x335a4c4d);	// 'MLZ3': 'MLZ2' + the mission places
+	const bool hasDeposits = (magic == 0x325a4c4d) || hasPlaces;	// 'MLZ2': 'MLZ1' + the forage deposits
 	if (magic != 0x315a4c4d && !hasDeposits) return;
 	const uint nbCont = r.get(1);
 	for (uint i = 0; i < nbCont && r.Ok; ++i)
@@ -575,6 +576,7 @@ void CMissionLootZones::load()
 		_DepItems.clear();
 		_DepRecords.clear();
 		_DepByItem.clear();
+		_Places.clear();
 	}
 }
 
@@ -914,6 +916,7 @@ void CMissionLootZones::update()
 	std::vector<uint32> groupSheets;
 	std::vector<uint8> groupDeposit;			// the group is made of forage deposit zones
 	std::vector<std::vector<uint32> > groupInfo;	// deposit zones: MaxQuality << 16 | Mask
+	std::vector<uint32> groupTitles;			// mission places (sheet 0): string id of the name, else 0
 	_TitlePath.clear();
 	do
 	{
@@ -945,10 +948,9 @@ void CMissionLootZones::update()
 			needs.push_back(need);
 		}
 		_TitlePath = path + ":TITLE";
-		if (needs.empty()) break;
 
 		if (!_Loaded) load();
-		if (_Items.empty() && _DepItems.empty()) break;
+		if (_Zones.empty()) break;
 
 		// continent of the player
 		CContinent *cont = ContinentMngr.cur();
@@ -962,6 +964,42 @@ void CMissionLootZones::update()
 
 		CCDBNodeLeaf *col = db->getDbProp("UI:SAVE:LANDMARK:COLORS:MISSION", false);
 		if (col) _Color = col->getValueRGBA();
+
+		// the areas of the places the steps of the mission point at: a TARGET entry (millimetres) that is the centre of a
+		// place of the file (the server sends the centre of the bounding box of the place for add_compass_place)
+		for (uint k = 0; k < 8 && !_Places.empty(); ++k)
+		{
+			const std::string tp = path + ":TARGET:" + toString(k) + ":";
+			CCDBNodeLeaf *lx = db->getDbProp(tp + "X", false), *ly = db->getDbProp(tp + "Y", false);
+			const sint32 tx = lx ? lx->getValue32() : 0, ty = ly ? ly->getValue32() : 0;
+			if (tx == 0 && ty == 0) continue;
+			static const sint32 placeTolerance = 2000;	// 2 m
+			float best = 1e30f;
+			sint32 bestPlace = -1;
+			for (uint i = 0; i < _Places.size(); ++i)
+			{
+				if ((sint32) _Zones[_Places[i].Zone].Continent != playerCont) continue;
+				const sint32 dx = _Places[i].X - tx, dy = _Places[i].Y - ty;
+				if (abs(dx) > placeTolerance || abs(dy) > placeTolerance) continue;
+				const float d = (float) dx * (float) dx + (float) dy * (float) dy;
+				if (d < best) { best = d; bestPlace = (sint32) i; }
+			}
+			if (bestPlace < 0) continue;
+			const uint32 zone = _Places[bestPlace].Zone;
+			bool known = false;
+			for (uint g = 0; g < groups.size() && !known; ++g)
+				known = (groupSheets[g] == 0 && groups[g][0] == zone);
+			if (known) continue;
+			CCDBNodeLeaf *lt = db->getDbProp(tp + "TITLE", false);
+			groups.push_back(std::vector<uint32>(1, zone));
+			groupSheets.push_back(0);
+			groupDeposit.push_back(0);
+			groupInfo.push_back(std::vector<uint32>(1, 0));
+			groupTitles.push_back(lt ? (uint32) lt->getValue32() : 0);
+		}
+
+		if (needs.empty()) break;
+		if (_Items.empty() && _DepItems.empty()) break;
 
 		const float px = (float) UserEntity->pos().x, py = (float) UserEntity->pos().y;
 		static const uint maxPerItem = 6;
@@ -998,6 +1036,7 @@ void CMissionLootZones::update()
 					groupSheets.push_back(needs[n].Sheet);
 					groupDeposit.push_back(1);
 					groupInfo.push_back(depInfo);
+					groupTitles.push_back(0);
 				}
 			}
 
@@ -1030,6 +1069,7 @@ void CMissionLootZones::update()
 				groupSheets.push_back(needs[n].Sheet);
 				groupDeposit.push_back(0);
 				groupInfo.push_back(std::vector<uint32>(ids.size(), 0));
+				groupTitles.push_back(0);
 			}
 		}
 	}
@@ -1038,8 +1078,9 @@ void CMissionLootZones::update()
 	std::vector<uint32> flat;
 	for (uint g = 0; g < groups.size(); ++g)
 	{
-		flat.push_back(groupDeposit[g] ? 0xfffffffe : 0xfffffffd);
+		flat.push_back(groupDeposit[g] ? 0xfffffffe : (groupSheets[g] == 0 ? 0xfffffffc : 0xfffffffd));
 		flat.push_back(groupSheets[g]);
+		if (groupSheets[g] == 0) flat.push_back(groupTitles[g]);
 		flat.insert(flat.end(), groups[g].begin(), groups[g].end());
 		flat.push_back(0xffffffff);
 	}
@@ -1054,6 +1095,7 @@ void CMissionLootZones::update()
 	_ItemZoneIds = groups;
 	_ItemDeposit = groupDeposit;
 	_ItemZoneInfo = groupInfo;
+	_ItemTitles = groupTitles;
 	// the zones of the creatures and the zones of the deposits are two unions, drawn in two colours
 	for (uint pass = 0; pass < 2; ++pass)
 	{
@@ -1111,6 +1153,7 @@ void CMissionLootZones::itemsAt(const NLMISC::CVector2f &w, std::vector<CItemHit
 		hit.Deposit = _ItemDeposit[g] != 0;
 		hit.MaxQuality = 0;
 		hit.Mask = 0;
+		hit.PlaceTitle = (hit.Sheet == 0) ? _ItemTitles[g] : 0;
 		bool inside = false;
 		for (uint k = 0; k < _ItemZoneIds[g].size(); ++k)
 		{
@@ -1453,6 +1496,10 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 	loadLandmarkInfo(cur, "guildhall", _GuildHallLMOptions);
 	// bots that have a mission for the player (Classic+)
 	loadLandmarkInfo(cur, "giver", _GiverLMOptions);
+	loadLandmarkInfo(cur, "rite", _RiteLMOptions);
+	_RiteLockedLMOptions = _RiteLMOptions;
+	_RiteLockedLMOptions.ColorNormal = NLMISC::CRGBA(170, 170, 170, 140);
+	_RiteLockedLMOptions.ColorPushed = NLMISC::CRGBA(170, 170, 170, 140);
 
 	// player pos
 	ptr = (char*) xmlGetProp( cur, (xmlChar*)"player_pos_tex" );
@@ -1960,7 +2007,7 @@ void CGroupMap::updateGiverMarks()
 		_GiverPosDirty = true;
 		for (uint i = 0; i < MapGiverMarks.size(); ++i)
 		{
-			CLandMarkButton *lmb = createLandMarkButton(_GiverLMOptions);
+			CLandMarkButton *lmb = createLandMarkButton(!MapGiverMarks[i].Rite ? _GiverLMOptions : (MapGiverMarks[i].Locked ? _RiteLockedLMOptions : _RiteLMOptions));
 			// the icon is shown at half size, like the buildings
 			lmb->setScale(true);
 			lmb->setW(16);
@@ -1986,10 +2033,15 @@ void CGroupMap::updateGiverMarks()
 				name = CEntityCL::removeTitleAndShardFromName(name);
 				if (name.empty())
 					continue;
+				// a rite is named by its title (a dynamic string, maybe a little after the name of the bot)
+				std::string title;
+				if (MapGiverMarks[i].Rite && MapGiverMarks[i].TitleId != 0 && !sm->getDynString(MapGiverMarks[i].TitleId, title))
+					continue;
 				_GiverNames[i] = name;
 				--_GiverNamesPending;
 				_GiverPosDirty = true;
-				std::string tooltip = CI18N::get("uiMapMissionGiver");
+				std::string tooltip = CI18N::get(!MapGiverMarks[i].Rite ? "uiMapMissionGiver" : (MapGiverMarks[i].Locked ? "uiMapRiteLocked" : "uiMapRite"));
+				strFindReplace(tooltip, "%title", title);
 				strFindReplace(tooltip, "%name", name);
 				strFindReplace(tooltip, "%count", NLMISC::toString("%u", (uint)MapGiverMarks[i].Count));
 				_GiverLM[i]->setDefaultContextHelp(tooltip);
@@ -3053,7 +3105,14 @@ void CGroupMap::updateLootZoneHover(sint32 x, sint32 y)
 	for (uint i = 0; i < hits.size(); ++i)
 	{
 		_LootZoneTipScratch.push_back(hits[i].Sheet);
-		if (hits[i].Deposit)
+		if (hits[i].Sheet == 0)
+		{
+			// a mission place: its name (a dynamic string, may arrive later)
+			std::string placeName;
+			_LootZoneTipScratch.push_back(hits[i].PlaceTitle);
+			_LootZoneTipScratch.push_back(hits[i].PlaceTitle != 0 && STRING_MANAGER::CStringManagerClient::instance()->getDynString(hits[i].PlaceTitle, placeName) ? 1 : 0);
+		}
+		else if (hits[i].Deposit)
 		{
 			_LootZoneTipScratch.push_back(((uint32) hits[i].MaxQuality << 16) | hits[i].Mask);
 			_LootZoneTipScratch.push_back(1);
@@ -3070,6 +3129,13 @@ void CGroupMap::updateLootZoneHover(sint32 x, sint32 y)
 			text += title;
 		for (uint i = 0; i < hits.size(); ++i)
 		{
+			if (hits[i].Sheet == 0)
+			{
+				std::string placeName;
+				if (hits[i].PlaceTitle != 0 && STRING_MANAGER::CStringManagerClient::instance()->getDynString(hits[i].PlaceTitle, placeName) && !placeName.empty())
+					text += std::string("\n") + placeName;
+				continue;
+			}
 			const char *itemName = STRING_MANAGER::CStringManagerClient::getItemLocalizedName(CSheetId(hits[i].Sheet));
 			if (itemName == nullptr || itemName[0] == 0)
 				continue;

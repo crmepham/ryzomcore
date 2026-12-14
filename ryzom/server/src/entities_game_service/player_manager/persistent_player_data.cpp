@@ -583,7 +583,10 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 	STRUCT_MAP(TAIAlias,	TMissionHistory,	_MissionHistories)\
 	/*PROP_MAP(string,	string,	_CustomMissionsParams)*/\
 	LSTRUCT(_WelcomeMissionDesc, if (_WelcomeMissionDesc.isValid()))\
-	STRUCT_ARRAY(_PlayerPets,_PlayerPets.size())\
+	/* the companion slot is not saved: the companion is the companion item of the equipment (it is read from a save of before the items, see migrateLegacyCompanions) */ \
+	LSTRUCT_MAP2(_PlayerPets,uint32,ARRAY_LOGIC(std::min((uint32)_PlayerPets.size(),(uint32)CompanionPetIndex)),i,_PlayerPets[i].store(pdr),if (key<_PlayerPets.size()) _PlayerPets[key].apply(pdr))\
+	/* the bestiary of a save from before the companion items: read, and written only while it holds entries that found no room in the bag */ \
+	_STRUCT(__TokLegacyBestiary,"_Bestiary",VECT_LOGIC(_LegacyCompanions),_LegacyCompanions[i].store(pdr),vectAppend(_LegacyCompanions).apply(pdr))\
 \
 	LPROP_MAP2(SkillPoints, string, double,\
 		for(uint32 i=0;i<CSPType::EndSPType;++i),\
@@ -786,7 +789,29 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 	LPROP(uint32,HealXp,if(HealXp!=0))\
 	LPROP(uint8,CareLevel,if(CareLevel!=0))\
 	LPROP(uint32,CareXp,if(CareXp!=0))\
+	LPROP(CSheetId,CompanionBeastSheet,if(CompanionBeastSheet!=CSheetId::Unknown))\
 	PROP_PET_ANIMAL_CUSTOM_NAME()\
+
+//#pragma message( PERSISTENT_GENERATION_MESSAGE )
+#include "game_share/persistent_data_template.h"
+
+
+
+//-----------------------------------------------------------------------------
+// Persistent data for CLegacyCompanionEntry (only read: the bestiary of a save from before the companion items)
+//-----------------------------------------------------------------------------
+
+#define PERSISTENT_CLASS CLegacyCompanionEntry
+
+#define PERSISTENT_DATA\
+	PROP(CSheetId,BeastSheet)\
+	PROP(CSheetId,TicketSheet)\
+	LPROP(uint8,LootLevel,if(LootLevel!=0))\
+	LPROP(uint32,LootXp,if(LootXp!=0))\
+	LPROP(uint8,HealLevel,if(HealLevel!=0))\
+	LPROP(uint32,HealXp,if(HealXp!=0))\
+	LPROP(uint8,CareLevel,if(CareLevel!=0))\
+	LPROP(uint32,CareXp,if(CareXp!=0))\
 
 //#pragma message( PERSISTENT_GENERATION_MESSAGE )
 #include "game_share/persistent_data_template.h"
@@ -1474,6 +1499,13 @@ private:
 	PROP2(_CustomText,					string,									getCustomText(),					setCustomText(val))\
 	LPROP2(_CustomName,					string,		if (false),					string(),							setPhraseIdInternal(val, true)) /* Ryzom Forge compatibility, replaced by _PhraseLiteral */ \
 	LPROP2(_MissionAlias,				uint32,		if (_MissionAlias != 0),	_MissionAlias,						_MissionAlias=val)\
+	LPROP(CSheetId, _CompanionBeast, if (_CompanionBeast != CSheetId::Unknown))\
+	LPROP2(_CompanionLootLevel,			uint8,		if (_CompanionLevel[0] != 0),	_CompanionLevel[0],				_CompanionLevel[0]=val)\
+	LPROP2(_CompanionLootXp,			uint32,		if (_CompanionXp[0] != 0),	_CompanionXp[0],					_CompanionXp[0]=val)\
+	LPROP2(_CompanionHealLevel,			uint8,		if (_CompanionLevel[1] != 0),	_CompanionLevel[1],				_CompanionLevel[1]=val)\
+	LPROP2(_CompanionHealXp,			uint32,		if (_CompanionXp[1] != 0),	_CompanionXp[1],					_CompanionXp[1]=val)\
+	LPROP2(_CompanionCareLevel,			uint8,		if (_CompanionLevel[2] != 0),	_CompanionLevel[2],				_CompanionLevel[2]=val)\
+	LPROP2(_CompanionCareXp,			uint32,		if (_CompanionXp[2] != 0),	_CompanionXp[2],					_CompanionXp[2]=val)\
 	LPROP(bool, _Movable, if (!_Movable))\
 	LPROP(bool, _UnMovable, if (!_UnMovable))\
 	LPROP(bool, _LockedByOwner, if (!_LockedByOwner))\

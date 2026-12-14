@@ -4424,7 +4424,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 	private:
 		ICDBStructNode	*_BranchNode;
 
-		TArray _Array[19];
+		TArray _Array[21];
 		
 
 	public:
@@ -4438,7 +4438,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 
 		TArray &getArray(uint32 index)
 		{
-			nlassert(index < 19);
+			nlassert(index < 21);
 			return _Array[index];
 		}
 		
@@ -7655,7 +7655,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			
 			// Check that the value is not out of database precision
-			STOP_IF(value > (1<<6)-1, "setROLEMASTER_FLAGS : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 6 bits");
+			STOP_IF(value > (1<<7)-1, "setROLEMASTER_FLAGS : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 7 bits");
 				
 
 			_setProp(dbGroup, _ROLEMASTER_FLAGS, value, forceSending);
@@ -10066,7 +10066,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 	private:
 		ICDBStructNode	*_BranchNode;
 
-		TArray _Array[235];
+		TArray _Array[247];
 		
 
 	public:
@@ -10080,7 +10080,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 
 		TArray &getArray(uint32 index)
 		{
-			nlassert(index < 235);
+			nlassert(index < 247);
 			return _Array[index];
 		}
 		

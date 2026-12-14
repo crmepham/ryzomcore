@@ -2907,7 +2907,9 @@ KeyChosen:
 					index = buIndex;
 				else
 					index = CAnimation::UnknownAnim;
-				animIndex(MOVE, animationState->chooseAnim(_AnimJobSpecialisation, people(), getGender(), angToDest, index));
+				// Classic+: the player's own animals (companion, mount, packers) play the same idle again a quarter as
+				// often as wild ones, so they fidget (look around, sniff...) sooner instead of standing like a statue
+				animIndex(MOVE, animationState->chooseAnim(_AnimJobSpecialisation, people(), getGender(), angToDest, index, isUserPackAnimal() ? 4 : 1));
 				if(animID != NL3D::UAnimationSet::NotFound)
 					animId(MOVE, animID);
 
