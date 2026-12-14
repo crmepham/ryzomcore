@@ -21956,6 +21956,17 @@ void CCharacter::addXpToSkillBranch( double XpGain, const std::string& Skill)
 	while( XpGain>0 );
 }
 
+//------------------------------------------------------------------------------
+
+void CCharacter::addXpToSkillCarryOver( double XpGain, const std::string& Skill)
+{
+	std::map<SKILLS::ESkills,CXpProgressInfos> dummy;
+	// the remainder already has its bonuses: the branch mode does not add them again
+	double remainder = addXpToSkillInternal(XpGain, Skill, AddXpToSkillSingle, dummy);
+	while( remainder > 0 )
+		remainder = addXpToSkillInternal(remainder, Skill, AddXpToSkillBranch, dummy);
+}
+
 
 //------------------------------------------------------------------------------
 

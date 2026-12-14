@@ -343,8 +343,9 @@ void CMissionTaskXp::give(CCharacter &user, const CMissionTemplate &templ, const
 		const double xp = gains[i].Xp * share;
 		if (xp < 0.001)
 			continue;
-		// the very call of the hand-made actions (forage, craft): bonuses (double xp...) and the message "you gain N xp"
-		user.addXpToSkill(xp, SKILLS::toString(gains[i].Skill));
+		// the very call of the hand-made actions (forage, craft): bonuses (double xp...) and the message "you gain N xp";
+		// a reward past a level goes on to the next ones instead of being lost
+		user.addXpToSkillCarryOver(xp, SKILLS::toString(gains[i].Skill));
 	}
 }
 
