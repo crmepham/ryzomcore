@@ -958,6 +958,11 @@ bool CTameTimedAction::check(CTimedActionPhrase *phrase, CCharacter *player, CCr
 	const std::string sheetName = creature->getType().toString();
 	if (sheetName.size() < 3 || sheetName[0] != 'c' || (sheetName[1] != 'h' && sheetName[1] != 'c' && sheetName[1] != 'b'))
 		TAME_REFUSE("TAME_NOT_TAMEABLE");
+	// the fauna sheet names end with a level code (cbajb7.creature): 1 to 4 are the ordinary creatures; 5 the named ones,
+	// 6 a few special ones, 7 the bosses, 8 the invasion ones (Slayer, Destroyer), 9 Tenwo: none of those is tameable
+	// (also their variants, cclgf5_a.creature; the other names, chonari_des_lvl_01.creature, have no level code there)
+	if (sheetName.size() > 5 && sheetName[5] >= '5' && sheetName[5] <= '9')
+		TAME_REFUSE("TAME_NOT_TAMEABLE");
 
 	const TAMING::TBeastClass cls = TAMING::beastClass(form->getRace());
 	if (cls == TAMING::NotTameable)
