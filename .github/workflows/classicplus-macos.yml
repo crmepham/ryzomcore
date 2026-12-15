@@ -42,7 +42,8 @@ jobs:
         restore-keys: vcpkg-${{ matrix.runner }}-
 
     - name: Dependencies macOS
-      run: brew install autoconf autoconf-archive automake libtool
+      # the brew mirror drops downloads now and then
+      run: for i in 1 2 3; do brew install autoconf autoconf-archive automake libtool && break; [ $i -lt 3 ] && sleep 30; done; command -v autoconf automake libtool
 
     - name: Configure CMake
       run: |
