@@ -1,4 +1,3 @@
-        grep -Eq '^[0-9]+ [0-9a-f]+$' "$app/Contents/Resources/ryzom_client.version" || err "ryzom_client.version is not '<epoch> <sha>'"
 name: "Classic+ macOS client app"
 
 on:
@@ -191,6 +190,7 @@ jobs:
 
         [ -f "$app/Contents/Resources/client_default.cfg" ] || err "client_default.cfg missing"
         [ -f "$app/Contents/Resources/ryzom.icns" ] || err "ryzom.icns missing"
+        grep -Eq '^[0-9]+ [0-9a-f]+$' "$app/Contents/Resources/ryzom_client.version" || err "ryzom_client.version is not '<epoch> <sha>'"
         grep -q 'StartupHost = "https://ryzom.mepham.uk"' "$app/Contents/Resources/client_default.cfg" || err "cfg is not the Classic+ one"
         grep -q 'sound_live' "$app/Contents/Resources/client_default.cfg" || err "cfg has no sound_live"
         codesign --verify --deep --strict "$app" || err "signature does not verify"
