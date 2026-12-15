@@ -96,6 +96,11 @@ extern SKILLS::ESkills				BarehandCombatSkill;
 
 CVariable<uint32>			DefaultWeightHands("egs", "DefaultWeightHands", "Weight of hands for calculate STA consumed by action for handed fight", 500,0,true);
 extern CVariable<bool> RingLootEnabled;
+// Classic+: the Taming Stick settings (phrase_manager/timed_actions.cpp), shown in its item info
+extern CVariable<float> TameStickQuickSeconds;
+extern CVariable<float> TameStickSteadyPercent;
+extern CVariable<float> TameStickPenaltyPercent;
+extern CVariable<sint32> TameStickMaxLevelsAbove;
 
 // ****************************************************************************
 void CCharacter::initInventories()
@@ -2546,6 +2551,20 @@ void CCharacter::sendItemInfos( uint16 slotId )
 		infos.TypeSkillMods = item->getTypeSkillMods();
 
 		infos.CustomText = item->getCustomText();
+
+		// Classic+: a Taming Stick has no combat stats: its taming ones go in fields tools do not use (the client reads them
+		// so for a TAMING_TOOL only, see action_handler_help.cpp): HitRate = seconds its crafted Speed takes off a Tame
+		// action, Range = percent its crafted Dmg adds to the chance, MaxDamage = highest beast level it accepts,
+		// ProtectionFactor = percent of chance lost for each level the beast is above its quality
+		if( item->getStaticForm() != NULL && item->getStaticForm()->Family == ITEMFAMILY::TAMING_TOOL )
+		{
+			const CItemCraftParameters *craft = item->getCraftParameters();
+			infos.HitRate = craft ? std::max(0.f, std::min(1.f, craft->Speed)) * TameStickQuickSeconds.get() : 0.f;
+			infos.Range = craft ? std::max(0.f, std::min(1.f, craft->Dmg)) * TameStickSteadyPercent.get() : 0.f;
+			infos.MaxDamage = (uint32)std::max((sint32)0, (sint32)item->quality() + TameStickMaxLevelsAbove.get());
+			infos.CurrentDamage = 0;
+			infos.ProtectionFactor = TameStickPenaltyPercent.get();
+		}
 
 		// Classic+: a companion item (a kept tamed beast)
 		if( item->getStaticForm() != NULL && item->getStaticForm()->Type == ITEM_TYPE::COMPANION_TICKET )

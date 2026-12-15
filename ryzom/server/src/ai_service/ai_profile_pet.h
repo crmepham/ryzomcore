@@ -74,6 +74,10 @@ protected:
 private:
 	NLMISC::CDbgPtr<CSpawnBotPet>	_Bot;
 	TDataSetRow	_PlayerRow;
+	// Classic+: the owner's measured speed (meters per tick), so a companion keeps pace with a mounted or boosted owner
+	CAIVector	_LastOwnerPos;
+	bool		_HasLastOwnerPos;
+	float		_OwnerSpeed;
 };
 
 //////////////////////////////////////////////////////////////////////////////

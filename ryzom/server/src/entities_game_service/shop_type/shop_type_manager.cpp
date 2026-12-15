@@ -587,6 +587,7 @@ IShopUnit * CShopTypeManager::getDynamicShopUnit( const TItemTradePtr& item, uin
 			case ITEMFAMILY::CRYSTALLIZED_SPELL:
 			case ITEMFAMILY::ITEM_SAP_RECHARGE:
 			case ITEMFAMILY::CONSUMABLE:
+			case ITEMFAMILY::TAMING_TOOL:	// Classic+: crafted taming sticks, in the TAMING_STICK category (shop_category.cfg)
 				{
 					uint32 itemType = itemForm->Type;
 					uint32 itemOrigin = itemForm->Origin;

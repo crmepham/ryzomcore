@@ -523,6 +523,10 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_CompanionHealXpRemainder = 0;
 	_CompanionHealActiveCycle = 0;
 	_CompanionHitCycle = 0;
+	_CompanionHealHoldCycle = 0;
+	_CompanionHitBy = TDataSetRow();
+	_CompanionStrikeCycle = 0;
+	_CompanionHealAttackers.clear();
 	_CompanionItemPushCycle = 0;
 	_CompanionRenameCycle = 0;
 	_CompanionLootScanCycle = 0;
@@ -854,6 +858,10 @@ void CCharacter::clear()
 	_CompanionHealXpRemainder = 0;
 	_CompanionHealActiveCycle = 0;
 	_CompanionHitCycle = 0;
+	_CompanionHealHoldCycle = 0;
+	_CompanionHitBy = TDataSetRow();
+	_CompanionStrikeCycle = 0;
+	_CompanionHealAttackers.clear();
 	_CompanionItemPushCycle = 0;
 	_CompanionRenameCycle = 0;
 	_CompanionLootScanCycle = 0;
@@ -5857,6 +5865,11 @@ uint8 CCharacter::getCompanionRoleCap( const CSheetId& beast )
 // CCharacter::getCompanionBeastBonus: 1 + CompanionBeastBonusMax * min(level of the beast, 250) / 250 (an unknown beast: 1)
 //-----------------------------------------------
 CVariable<float> CompanionBeastBonusMax( "egs", "CompanionBeastBonusMax", "Extra strength of the roles of a companion of a level 250 beast (0.2: 20% more than the same role of a level 0 beast), proportional to the level of the beast", 0.20f, 0, true );
+// Classic+: companion Heal xp limits (a creature left hitting an idle owner, a weak creature, one creature for ever)
+CVariable<float> CompanionHealXpActiveSeconds( "egs", "CompanionHealXpActiveSeconds", "The companion Heal role only earns xp if its owner damaged a creature in these last seconds", 10.0f, 0, true );
+CVariable<uint32> CompanionHealXpPerAttackerLevel( "egs", "CompanionHealXpPerAttackerLevel", "Most companion Heal xp one creature can give, per level of the creature (0: no cap)", 2, 0, true );
+CVariable<sint32> CompanionHealXpFullLevels( "egs", "CompanionHealXpFullLevels", "A creature up to this many levels below the owner's best fight or magic skill gives the full companion Heal xp", 20, 0, true );
+CVariable<sint32> CompanionHealXpGreyLevels( "egs", "CompanionHealXpGreyLevels", "A creature this many levels or more below the owner's best fight or magic skill gives no companion Heal xp (linear in between)", 50, 0, true );
 float CCharacter::getCompanionBeastBonus( const CSheetId& beast )
 {
 	const CStaticCreatures *form = beast != CSheetId::Unknown ? CSheets::getCreaturesForm( beast ) : NULL;
@@ -7958,17 +7971,88 @@ void CCharacter::updateCompanionHeal()
 	static const CSheetId healActionSheet( "companion_heal.aiaction" );
 	if( !phraseManager.executeAiHealAction( creature->getEntityRowId(), _EntityRowId, healActionSheet, healAmount ) )
 		changeCurrentHp( std::min( healAmount, maxHp() - currentHp() ) );
+	else if( !_CompanionFetching && _CompanionCareSource.isNull() )
+	{
+		// like a player healer, the companion stands still while it casts: a fleeing owner leaves it behind (see
+		// updateCompanionHealHold, which sends it back to its owner once the cast is over)
+		sendPetCommand( CPetCommandMsg::STAND, petIndex, true, NULL, true );
+		_CompanionHealHoldCycle = std::max( (NLMISC::TGameCycle)1, now );
+	}
 	_CompanionHealNextCycle = now + std::max( (NLMISC::TGameCycle)1, (NLMISC::TGameCycle)( std::max( 0.f, CompanionHealCastSeconds.get() ) / CTickEventHandler::getGameTimeStep() ) );
 
 	// xp: 1 per 10 hp healed (the clamped amount, given when the spell is started), the remainder is kept for the next heals.
 	// Only in a fight (an entity hurt the owner in the last 15 s): no xp for a fall or the hp a stanza costs
 	if( _CompanionHitCycle == 0 || now - _CompanionHitCycle >= 150 )
 		return;
-	_CompanionHealXpRemainder += (uint32)usedHeal;
-	const uint32 xp = _CompanionHealXpRemainder / 10;
+
+	// no xp while the owner only lets a creature hit it: the owner must have damaged a creature lately
+	const NLMISC::TGameCycle activeCycles = (NLMISC::TGameCycle)( std::max( 0.f, CompanionHealXpActiveSeconds.get() ) / CTickEventHandler::getGameTimeStep() );
+	if( _CompanionStrikeCycle == 0 || now - _CompanionStrikeCycle > activeCycles )
+		return;
+
+	// the xp is counted against the creature that hurt the owner last; a player (a duel, pvp) gives none
+	if( !TheDataset.isAccessible( _CompanionHitBy ) )
+		return;
+	const CCreature * attacker = CreatureManager.getCreature( _CompanionHitBy );
+	if( attacker == NULL || attacker->getForm() == NULL )
+		return;
+	const sint32 attackerLevel = (sint32)attacker->getForm()->getXPLevel();
+
+	// a creature far below the owner gives less, then none (full up to CompanionHealXpFullLevels below the owner's best
+	// fight or magic skill, nothing from CompanionHealXpGreyLevels below)
+	const sint32 levelGap = getCompanionOwnerHealLevel() - attackerLevel;
+	const sint32 fullGap = CompanionHealXpFullLevels.get();
+	const sint32 greyGap = std::max( fullGap + 1, (sint32)CompanionHealXpGreyLevels.get() );
+	float xpFactor = 1.f;
+	if( levelGap >= greyGap )
+		return;
+	if( levelGap > fullGap )
+		xpFactor = (float)( greyGap - levelGap ) / (float)( greyGap - fullGap );
+
+	// each creature is worth a capped amount of heal xp (its level x CompanionHealXpPerAttackerLevel, 0: no cap): the
+	// owner has to kill it and move on. The list forgets the creatures that are gone.
+	for( uint i = 0; i < _CompanionHealAttackers.size(); )
+	{
+		if( !TheDataset.isAccessible( _CompanionHealAttackers[ i ].Row ) || CreatureManager.getCreature( _CompanionHealAttackers[ i ].Row ) == NULL )
+		{
+			_CompanionHealAttackers[ i ] = _CompanionHealAttackers.back();
+			_CompanionHealAttackers.pop_back();
+		}
+		else
+			++i;
+	}
+	CCompanionHealAttacker * entry = NULL;
+	for( uint i = 0; i < _CompanionHealAttackers.size() && entry == NULL; ++i )
+		if( _CompanionHealAttackers[ i ].Row == _CompanionHitBy )
+			entry = &_CompanionHealAttackers[ i ];
+	if( entry == NULL )
+	{
+		if( _CompanionHealAttackers.size() >= 32 )
+			_CompanionHealAttackers.erase( _CompanionHealAttackers.begin() );
+		CCompanionHealAttacker newEntry;
+		newEntry.Row = _CompanionHitBy;
+		newEntry.Xp = 0;
+		_CompanionHealAttackers.push_back( newEntry );
+		entry = &_CompanionHealAttackers.back();
+	}
+
+	_CompanionHealXpRemainder += (uint32)( (float)usedHeal * xpFactor );
+	uint32 xp = _CompanionHealXpRemainder / 10;
 	_CompanionHealXpRemainder %= 10;
+	const uint32 perLevel = CompanionHealXpPerAttackerLevel.get();
+	if( perLevel > 0 )
+	{
+		const uint32 cap = (uint32)std::max( (sint32)1, attackerLevel ) * perLevel;
+		xp = ( entry->Xp >= cap ) ? 0 : std::min( xp, cap - entry->Xp );
+	}
+	entry->Xp += xp;
 	if( xp > 0 )
 		addCompanionSkillXp( CompanionHeal, xp );
+}
+
+void CCharacter::noteCompanionOwnerStrike()
+{
+	_CompanionStrikeCycle = CTickEventHandler::getGameCycle();
 }
 
 
@@ -8475,6 +8559,32 @@ void CCharacter::updateCompanionFastActions()
 		return;
 	updateCompanionLoot();
 	updateCompanionCare();
+	updateCompanionHealHold();
+}
+
+//-----------------------------------------------
+// CCharacter::updateCompanionHealHold
+// The companion stood still for its heal cast: once the cast is over (or after 10 s at most), it follows its owner again,
+// unless the owner ordered it to stop meanwhile, or a fetch or a care session sent it elsewhere.
+//-----------------------------------------------
+void CCharacter::updateCompanionHealHold()
+{
+	if( _CompanionHealHoldCycle == 0 )
+		return;
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( CompanionPetIndex >= _PlayerPets.size() )
+	{
+		_CompanionHealHoldCycle = 0;
+		return;
+	}
+	const CPetAnimal & pet = _PlayerPets[ CompanionPetIndex ];
+	const bool spawned = pet.PetStatus == CPetAnimal::landscape && TheDataset.isAccessible( pet.SpawnedPets );
+	const NLMISC::TGameCycle maxHoldCycles = (NLMISC::TGameCycle)( 10.f / CTickEventHandler::getGameTimeStep() );
+	if( spawned && CPhraseManager::getInstance().hasActionInProgress( pet.SpawnedPets ) && now - _CompanionHealHoldCycle < maxHoldCycles )
+		return;
+	_CompanionHealHoldCycle = 0;
+	if( spawned && pet.IsFollowing && !_CompanionFetching && _CompanionCareSource.isNull() && !_CompanionHiddenByPvP )
+		sendPetCommand( CPetCommandMsg::FOLLOW, CompanionPetIndex, true );
 }
 
 
@@ -9006,7 +9116,7 @@ sint32 CCharacter::getPlayerPet( const TDataSetRow& petRowId ) const
 //-----------------------------------------------
 // CCharacter::sendPetCommand character want send a command to his pet
 //-----------------------------------------------
-void CCharacter::sendPetCommand( CPetCommandMsg::TCommand command, uint PetIndex, bool bypassDistanceCheck, const COfflineEntityState * gotoPos )
+void CCharacter::sendPetCommand( CPetCommandMsg::TCommand command, uint PetIndex, bool bypassDistanceCheck, const COfflineEntityState * gotoPos, bool keepFollowState )
 {
 	if( PetIndex < _PlayerPets.size() )
 	{
@@ -9064,6 +9174,8 @@ void CCharacter::sendPetCommand( CPetCommandMsg::TCommand command, uint PetIndex
 				}
 				CWorldInstances::instance().msgToAIInstance(AIInstanceId, msg);
 
+				if( keepFollowState )
+					return;
 				switch ( command )
 				{
 				case CPetCommandMsg::FOLLOW: // set following state
@@ -20860,7 +20972,10 @@ bool CCharacter::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEntit
 
 	// Classic+: hurt by another entity (not a fall or a stanza cost): the companion heal xp only counts in a fight
 	if (deltaValue < 0 && responsibleEntity != _EntityRowId && TheDataset.isAccessible(responsibleEntity))
+	{
 		_CompanionHitCycle = CTickEventHandler::getGameCycle();
+		_CompanionHitBy = responsibleEntity;
+	}
 
 	// if entity is mezzed and delta is != 0 unmezz it
 	if (_MezzCount && deltaValue != 0)

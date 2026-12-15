@@ -108,7 +108,8 @@ namespace ITEMFAMILY
 			fam == JEWELRY ||
 			fam == CRYSTALLIZED_SPELL ||
 			fam == CONSUMABLE ||
-			fam == ITEM_SAP_RECHARGE;
+			fam == ITEM_SAP_RECHARGE ||
+			fam == TAMING_TOOL;	// Classic+: crafted taming sticks can be put up for other players at merchants
 	}
 
 

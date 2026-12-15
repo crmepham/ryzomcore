@@ -528,6 +528,11 @@ CVariable<float> TameMinCastSeconds( "egs", "TameMinCastSeconds", "Fewest second
 CVariable<float> TameBaseRangeMeters( "egs", "TameBaseRangeMeters", "Range of a Tame action in meters before Reach", 5.0f, 0, true );
 CVariable<float> TameMaxRangeMeters( "egs", "TameMaxRangeMeters", "Longest range of a Tame action in meters, whatever Reach does", 30.0f, 0, true );
 CVariable<float> TameRangeToleranceMeters( "egs", "TameRangeToleranceMeters", "Meters a beast may wander away from the range of a Tame action while it is cast", 2.0f, 0, true );
+// Classic+: taming has its own curve above the level of the beast: the fight table is too flat there (80% at 11 levels
+// above), and a failed Tame loses the whole cast and the focus. Below the level of the beast the fight table stays.
+CVariable<float> TameChanceEvenLevel( "egs", "TameChanceEvenLevel", "Chance of a Tame action (percent) when the taming skill equals the level of the beast", 75.0f, 0, true );
+CVariable<float> TameChancePerLevelAbove( "egs", "TameChancePerLevelAbove", "Percent added to the chance of a Tame action for each level the taming skill is above the level of the beast", 2.0f, 0, true );
+CVariable<float> TameChanceMaxAbove( "egs", "TameChanceMaxAbove", "Highest chance of a Tame action (percent) from the skill being above the level of the beast, before the stick and Ecosystem Lore", 95.0f, 0, true );
 CVariable<float> TameEcosystemLorePercent( "egs", "TameEcosystemLorePercent", "Percent added to the chance of a Tame action by Ecosystem Lore in the ecosystem of the beast", 15.0f, 0, true );
 CVariable<float> TameSuccessXPFactor( "egs", "TameSuccessXPFactor", "XP factor of a tamed beast (two forage extractions): Tame succeeds often, the skill is grinded", 20.0f, 0, true );
 CVariable<float> TameFailureXPFactor( "egs", "TameFailureXPFactor", "XP factor of a failed Tame action", 2.0f, 0, true );
@@ -947,8 +952,10 @@ bool CTameTimedAction::check(CTimedActionPhrase *phrase, CCharacter *player, CCr
 		TAME_REFUSE("TAME_NEED_TARGET");
 	CCreature *creature = CreatureManager.getCreature(targetRow);
 	// a beast somebody tamed is leaving (it stays a few seconds): nobody else can tame it
-	if (!creature || creature->isDead() || creature->isTamed())
+	if (!creature || creature->isDead())
 		TAME_REFUSE("TAME_NOT_TAMEABLE");
+	if (creature->isTamed())
+		TAME_REFUSE("TAME_BEAST_LEAVING");
 	const CStaticCreatures *form = creature->getForm();
 	if (!form)
 		TAME_REFUSE("TAME_NOT_TAMEABLE");
@@ -1104,9 +1111,14 @@ void CTameTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *acto
 	const SKILLS::ESkills usedSkill = player->getFirstUnlockedParentSkill(topSkill);
 	const sint32 beastLevel = (sint32)form->getXPLevel();
 
-	// the chance: the fight action success table on (taming skill - level of the beast), the table the client shows
-	// for the action (75% at the level of the player, 65% at 10 levels above), then Steady Hand and Ecosystem Lore
-	sint32 chance = (sint32)CStaticSuccessTable::getSuccessChance(SUCCESS_TABLE_TYPE::FightPhrase, player->getSkillValue(topSkill) - beastLevel);
+	// the chance: at or above the level of the beast, the taming curve (75% at even level, +2% a level, up to 95%); below
+	// it, the fight action success table on (taming skill - level of the beast); then Steady Hand and Ecosystem Lore
+	const sint32 deltaLevel = player->getSkillValue(topSkill) - beastLevel;
+	sint32 chance;
+	if (deltaLevel >= 0)
+		chance = (sint32)(std::min(TameChanceMaxAbove.get(), TameChanceEvenLevel.get() + (float)deltaLevel * TameChancePerLevelAbove.get()) + 0.5f);
+	else
+		chance = (sint32)CStaticSuccessTable::getSuccessChance(SUCCESS_TABLE_TYPE::FightPhrase, deltaLevel);
 	chance += (sint32)_SteadyPercent;
 	// a stick of a lower quality than the level of the beast takes some of the chance
 	{
