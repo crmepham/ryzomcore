@@ -98,6 +98,12 @@
 	<action handler="leave_modal" />
 </proc>
 
+<!-- Classic+: open the achievements window -->
+<proc id="quit_dialog_achievements" >
+	<action handler="leave_modal" />
+	<action handler="show" params="achievements" />
+</proc>
+
 <proc id="quit_dialog_launch_editor" >
 	<action handler="leave_modal" /> <!-- must leave modal first because 'launch game' may pop a message box in some cases if patching was uncomplete -->
 	<action handler="launch_game" params="slot=ingame_auto|edit_mode=1" />	
@@ -125,7 +131,12 @@
 			color="180 250 180 255" col_over="180 250 180 255" col_pushed="180 250 180 255" text_color_normal="180 250 180 160" />
 		<ctrl style="quit_button" id="return_mainland" posparent="config" posref="BL TL" y="%quit_button_delta_y" hardtext="uittReturnToMainland" onclick_l="proc" params_l="quit_dialog_mainland"
 			color="180 250 180 255" col_over="110 250 125 255" col_pushed="110 250 125 255" text_color_normal="110 250 125 160" />
-		<ctrl style="quit_button" id="launch_editor" posparent="return_mainland" posref="BL TL" y="%quit_button_delta_y" hardtext="uittLaunchEditor" onclick_l="proc" params_l="quit_dialog_launch_editor"
+		<!-- Classic+: Achievements, shown when the server has them switched on -->
+		<ctrl style="quit_button" id="achievements" posparent="return_mainland" posref="BL TL" y="%quit_button_delta_y" hardtext="uiAchievements" onclick_l="proc" params_l="quit_dialog_achievements"
+			color="180 250 180 255" col_over="110 250 125 255" col_pushed="110 250 125 255" text_color_normal="110 250 125 160" />
+		<link expr="eq(@UI:VARIABLES:ACHIEVEMENTS_ENABLED,1)" target="achievements:active" />
+		<link expr="ifthenelse(eq(@UI:VARIABLES:ACHIEVEMENTS_ENABLED,1),-4,0)" target="achievements:y" />
+		<ctrl style="quit_button" id="launch_editor" posparent="achievements" posref="BL TL" y="%quit_button_delta_y" hardtext="uittLaunchEditor" onclick_l="proc" params_l="quit_dialog_launch_editor"
 			color="180 250 180 255" col_over="110 250 125 255" col_pushed="110 250 125 255" text_color_normal="110 250 125 160" />
 
 		<ctrl style="quit_button" id="reselect_char" posparent="launch_editor" posref="BL TL" y="%quit_button_delta_y" hardtext="uittQuitGame" onclick_l="proc" params_l="quit_dialog_reselect_char"
@@ -217,6 +228,8 @@
 
 <!-- Variables -->
 <variable entry="UI:VARIABLES:MK_MOVE"		type="sint32" value="0" />
+<!-- Classic+: 1 once the server sent the achievements list (it has them switched on); the Achievements button is hidden before -->
+<variable entry="UI:VARIABLES:ACHIEVEMENTS_ENABLED"	type="sint32" value="0" />
 <variable entry="UI:VARIABLES:MK_MOVE_TMP"	type="sint32" value="0" />
 <variable entry="UI:VARIABLES:MK_ATTACK"	type="sint32" value="0" />
 <variable entry="UI:VARIABLES:MK_KICK"		type="sint32" value="0" />
@@ -429,13 +442,9 @@
 						<instance template="mk_icon_text" id="window3" hardtext="uiMk_window3" posparent="window2" posref="BL TL" c="%color_blue"
 							tooltip="uiMk_window3" onclick_l="show_hide" params_l="phrase_book" tx_normal="tb_spellbook.tga" tx_pushed="tb_spellbook.tga"/>
 						
-						<!-- Encyclopedia (Classic+) -->
-						<instance template="mk_icon_text" id="window_ency" hardtext="uiEncyclopedia" posparent="window3" posref="BL TL" c="%color_green"
-							tooltip="uiEncyclopedia" onclick_l="show_hide" params_l="encyclopedia" tx_normal="tb_encyclopedia.tga" tx_pushed="tb_encyclopedia.tga"/>
-
 						<!-- Tasks -->
-						<instance template="mk_icon_text" id="window4" hardtext="uiMk_window4" posparent="window_ency" posref="BL TL" c="%color_turquoise"
-							tooltip="uiMk_window4" onclick_l="show_hide" params_l="info_player_journal" tx_normal="tb_missions.tga" tx_pushed="tb_missions.tga"/>
+						<instance template="mk_icon_text" id="window4" hardtext="uiMk_window4" posparent="window3" posref="BL TL" c="%color_turquoise"
+							tooltip="uiMk_window4" onclick_l="enter_modal" params_l="group=ui:interface:milko_missions" tx_normal="tb_missions.tga" tx_pushed="tb_missions.tga"/>
 							
 						<!-- Map -->
 						<instance template="mk_icon_text" id="window5" hardtext="uiMk_window5" posparent="window4" posref="BL TL" c="%color_orange"
@@ -540,13 +549,8 @@
 					tx_normal="tb_mode_dodge.tga" tx_pushed="tb_mode_parry.tga"/>
 				<link expr="@SERVER:DEFENSE:DEFENSE_MODE" action="lua:game:taskbarDisableTooltip('ui:interface:milko_pad:content:mode2:action3:icon')" />
 				
-				<!-- Blank (Classic+): keeps the two columns even next to the Encyclopedia button -->
-				<group id="action_blank" posparent="action3" posref="BL TL" w="24" h="24">
-					<view type="bitmap" id="icon" posref="TL TL" x="0" y="0" texture="tb_blank.tga" global_color="false"/>
-				</group>
-
 				<!-- Move/Stop -->
-				<instance template="mk_icon_toggle" id="action4" posparent="action_blank" posref="BL TL"
+				<instance template="mk_icon_toggle" id="action4" posparent="action3" posref="BL TL"
 					tooltip="uiMk_action1_0_tt" tooltip_pushed="uiMk_action1_1_tt"
 					onclick_l="proc" params_l="mk_move" db="UI:VARIABLES:MK_MOVE"
 					tx_normal="tb_action_move.tga" tx_pushed="tb_action_stop.tga"/>
@@ -597,14 +601,9 @@
 					onclick_l="show_hide" params_l="phrase_book"
 					tx_normal="tb_spellbook.tga" tx_pushed="tb_spellbook.tga"/>
 				
-				<!-- Encyclopedia (Classic+) -->
-				<instance template="mk_icon" id="window_ency" tooltip="uiEncyclopedia" posparent="window3" posref="BL TL"
-					onclick_l="show_hide" params_l="encyclopedia"
-					tx_normal="tb_encyclopedia.tga" tx_pushed="tb_encyclopedia.tga"/>
-
 				<!-- Tasks -->
-				<instance template="mk_icon" id="window4" tooltip="uiMk_window4" posparent="window_ency" posref="BL TL"
-					onclick_l="show_hide" params_l="info_player_journal"
+				<instance template="mk_icon" id="window4" tooltip="uiMk_window4" posparent="window3" posref="BL TL"
+					onclick_l="enter_modal" params_l="group=ui:interface:milko_missions"
 					tx_normal="tb_missions.tga" tx_pushed="tb_missions.tga"/>
 					
 				<!-- Map -->
@@ -656,13 +655,8 @@
 					tx_normal="tb_mode_dodge.tga" tx_pushed="tb_mode_parry.tga"/>
 				<link expr="@SERVER:DEFENSE:DEFENSE_MODE" action="lua:game:taskbarDisableTooltip('ui:interface:milko_pad:content:mode4:action3:icon')" />
 				
-				<!-- Blank (Classic+): keeps the two columns even next to the Encyclopedia button -->
-				<group id="action_blank" posparent="action3" posref="TR TL" w="24" h="24">
-					<view type="bitmap" id="icon" posref="TL TL" x="0" y="0" texture="tb_blank.tga" global_color="false"/>
-				</group>
-
 				<!-- Move/Stop -->
-				<instance template="mk_icon_toggle" id="action4" posparent="action_blank" posref="TR TL"
+				<instance template="mk_icon_toggle" id="action4" posparent="action3" posref="TR TL"
 					tooltip="uiMk_action1_0_tt" tooltip_pushed="uiMk_action1_1_tt"
 					onclick_l="proc" params_l="mk_move" db="UI:VARIABLES:MK_MOVE"
 					tx_normal="tb_action_move.tga" tx_pushed="tb_action_stop.tga"/>
@@ -713,14 +707,9 @@
 					onclick_l="show_hide" params_l="phrase_book"
 					tx_normal="tb_spellbook.tga" tx_pushed="tb_spellbook.tga"/>
 				
-				<!-- Encyclopedia (Classic+) -->
-				<instance template="mk_icon" id="window_ency" tooltip="uiEncyclopedia" posparent="window3" posref="TR TL"
-					onclick_l="show_hide" params_l="encyclopedia"
-					tx_normal="tb_encyclopedia.tga" tx_pushed="tb_encyclopedia.tga"/>
-
 				<!-- Tasks -->
-				<instance template="mk_icon" id="window4" tooltip="uiMk_window4" posparent="window_ency" posref="TR TL"
-					onclick_l="show_hide" params_l="info_player_journal"
+				<instance template="mk_icon" id="window4" tooltip="uiMk_window4" posparent="window3" posref="TR TL"
+					onclick_l="enter_modal" params_l="group=ui:interface:milko_missions"
 					tx_normal="tb_missions.tga" tx_pushed="tb_missions.tga"/>
 					
 				<!-- Map -->
@@ -761,6 +750,27 @@
 	movable="true" resizer="false" global_color="true" openable="false" opened="true" active="false" escapable="true" right_button="false"
 	savable="false" header_color="UI:SAVE:WIN:COLORS:MEM"
 	exit_click_out="true" exit_click_l="true" force_inside_screen="true" posref="TL BR" />
+
+<!-- Classic+: the Missions button opens Rites (encyclopedia) and Missions (journal) -->
+<group style="mk_sub_menu" id="milko_missions" modal_parent="milko_pad" child_resize_h="true" child_resize_hmargin="8" >
+
+	<!-- Rites -->
+	<instance template="mk_icon_text" id="mis1" hardtext="uiMk_rites" posparent="parent" posref="TL TL" x="4" y="-4"
+		onclick_l="show_hide" params_l="encyclopedia" tooltip="uiMk_rites"
+		tx_normal="tb_encyclopedia.tga" tx_pushed="tb_encyclopedia.tga" c="%color_turquoise" />
+
+	<!-- Missions -->
+	<instance template="mk_icon_text" id="mis2" hardtext="uiMk_window4" posparent="mis1" posref="BL TL"
+		onclick_l="show_hide" params_l="info_player_journal" tooltip="uiMk_window4"
+		tx_normal="tb_missions.tga" tx_pushed="tb_missions.tga" c="%color_turquoise" />
+
+	<!-- Classic+: Achievements (only once the server has sent the achievements list) -->
+	<instance template="mk_icon_text" id="mis3" hardtext="uiAchievements" posparent="mis2" posref="BL TL"
+		onclick_l="show_hide" params_l="achievements" tooltip="uiAchievements"
+		tx_normal="tb_faction.tga" tx_pushed="tb_faction.tga" c="%color_turquoise" />
+	<link expr="eq(@UI:VARIABLES:ACHIEVEMENTS_ENABLED,1)" target="mis3:active" />
+
+</group>
 
 <group style="mk_sub_menu" id="milko_interaction" modal_parent="milko_pad" child_resize_h="true" child_resize_hmargin="8" >
 
@@ -1021,7 +1031,10 @@
 		<instance template="win_button" id="bonus_malus"		color="UI:SAVE:WIN:COLORS:PLA" text="uimwBonusMalus" posparent="jauge" posref="BL TL" x="0" y="-4"
 			pushflag="UI:VARIABLES:ISACTIVE:BONUS_MALUS"	win_name="bonus_malus" />
 
-		<instance template="win_button" id="ency"		color="UI:SAVE:WIN:COLORS:PLA" text="uimwEncyclopedia" posparent="bonus_malus" posref="BL TL" x="0" y="-4"
+		<instance template="win_button" id="skill_tracker"		color="UI:SAVE:WIN:COLORS:PLA" text="uiSkillTracker" posparent="bonus_malus" posref="BL TL" x="0" y="-4"
+			pushflag="UI:VARIABLES:ISACTIVE:SKILL_TRACKER"	win_name="skill_tracker" />
+
+		<instance template="win_button" id="ency"		color="UI:SAVE:WIN:COLORS:PLA" text="uimwEncyclopedia" posparent="skill_tracker" posref="BL TL" x="0" y="-4"
 			pushflag="UI:VARIABLES:ISACTIVE:ENCYCLOPEDIA"	win_name="encyclopedia" />
 
 	</group>
@@ -1048,10 +1061,7 @@
 		<instance template="win_button" id="action_book" color="UI:SAVE:WIN:COLORS:INV" text="uiPhraseBookTitle" posparent="invent" posref="BL TL" x="0" y="-4"
 			pushflag="UI:VARIABLES:ISACTIVE:ACTIONS" win_name="phrase_book" />
 		
-		<instance template="win_button" id="links" color="UI:SAVE:WIN:COLORS:INV" text="uiLinksTitle" posparent="action_book" posref="BL TL" x="0" y="-4"
-			pushflag="UI:VARIABLES:ISACTIVE:LINKS" win_name="links" />
-		
-		<instance template="win_button" id="defense" color="UI:SAVE:WIN:COLORS:INV" text="uiDefenseTitle" posparent="links" posref="BL TL" x="0" y="-4"
+		<instance template="win_button" id="defense" color="UI:SAVE:WIN:COLORS:INV" text="uiDefenseTitle" posparent="action_book" posref="BL TL" x="0" y="-4"
 			pushflag="UI:VARIABLES:ISACTIVE:DEFENSE" win_name="defense" />
 	</group>
 	<view type="bitmap" id="inv_ico_back" posparent="inventory" posref="TL TL" x="-22" y="22" texture="W_slot_categorie.tga" global_color="false" />
@@ -1221,12 +1231,12 @@
 	<param value="status:target|target" />
 	<param value="status:jauge|player" />
 	<param value="status:bonus_malus|bonus_malus" />
+	<param value="status:skill_tracker|skill_tracker" />
 	<param value="status:ency|encyclopedia" />
 
 	<param value="inventory:hands|gestionsets" />
 	<param value="inventory:invent|inventory" />
 	<param value="inventory:action_book|phrase_book" />
-	<param value="inventory:links|links" />
 
 	<param value="beast:pa|animal_global" />
 

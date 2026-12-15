@@ -85,6 +85,7 @@ NLMISC::CVariable<float> CWeaponCraftParameters::RingDurability("egs_craft", "Ri
 
 	// tool
 NLMISC::CVariable<float> CWeaponCraftParameters::ForageToolDurability("egs_craft", "ForageToolDurability", "Variable ForageToolDurability", 0.0f, 0, true);
+NLMISC::CVariable<float> CWeaponCraftParameters::TamingStickDurability("egs_craft", "TamingStickDurability", "Variable TamingStickDurability (Classic+: hit points of a Taming Stick before craft bonuses)", 100.0f, 0, true);
 NLMISC::CVariable<float> CWeaponCraftParameters::AmmoCraftingToolDurability("egs_craft", "AmmoCraftingToolDurability", "Variable AmmoCraftingToolDurability", 0.0f, 0, true);
 NLMISC::CVariable<float> CWeaponCraftParameters::ArmorCraftingToolDurability("egs_craft", "ArmorCraftingToolDurability", "Variable ArmorCraftingToolDurability", 0.0f, 0, true);
 NLMISC::CVariable<float> CWeaponCraftParameters::JewelryCraftingToolDurability("egs_craft", "JewelryCraftingToolDurability", "Variable JewelryCraftingToolDurability", 0.0f, 0, true);

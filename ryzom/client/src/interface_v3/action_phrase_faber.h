@@ -269,6 +269,11 @@ extern void		validateFaberPlanSelection(CSBrickSheet *itemPlanBrick);
 // Called when something needs to close the crafting window (does nothing if not open)
 extern void		closeFaberCastWindow();
 
+// Classic+: called every frame, to send the craft XP preview ask held back by the delay between two asks
+extern void		updateFaberXpPreview();
+// Classic+: the server's answer to the craft XP preview ask (FABER:XP_PREVIEW)
+extern void		onFaberXpPreview(uint32 xp100, uint16 perMille, uint16 skill);
+
 #endif // NL_ACTION_PHRASE_FABER_H
 
 /* End of action_phrase_faber.h */

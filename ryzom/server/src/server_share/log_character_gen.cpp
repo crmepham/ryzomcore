@@ -51,7 +51,7 @@ public:
 	CCharacterDesc()
 		:	_NoContextCount(0)
 	{
-		_LogDefs.resize(11);
+		_LogDefs.resize(12);
 		
 		{
 			LGS::TLogDefinition  &logDef = _LogDefs[0];
@@ -268,6 +268,25 @@ public:
 				
 		}
 		
+
+		{
+			LGS::TLogDefinition  &logDef = _LogDefs[11];
+
+			logDef.setLogName("Character_RemoveKnownBrick");
+			logDef.setLogText("A character loses a brick");
+
+			logDef.getParams().resize(2);
+			logDef.getListParams().resize(0);
+
+			logDef.getParams()[0].setName("charId");
+			logDef.getParams()[0].setType(LGS::TSupportedParamType::spt_entityId);
+
+			logDef.getParams()[1].setName("brickId");
+			logDef.getParams()[1].setType(LGS::TSupportedParamType::spt_sheetId);
+			logDef.getParams()[1].setList(false);
+
+		}
+
 
 		// Register the log definitions
 		LGS::ILoggerServiceClient::addLogDefinitions(_LogDefs);

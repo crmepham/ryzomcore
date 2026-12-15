@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "stdpch.h"
+#include "player_manager/achievement_manager.h"
 
 #include "game_share/bot_chat_types.h"
 #include "game_share/rm_family.h"
@@ -57,6 +58,8 @@ CCharacterShoppingList::CCharacterShoppingList( CSmartPtr<CMerchant>& merchant, 
 		_CurrentMerchant->addCharacterShowingTradeList( *this );
 	}
 */	_FameFactor = fameFactor;
+	_MerchantFame = 0;
+	_HasMerchantFame = false;
 } 
 
 //-----------------------------------------------------------------------------
@@ -88,10 +91,49 @@ struct TTradeItemCmp
 };
 
 //-----------------------------------------------------------------------------
+// Classic+: player resale is one market across the mainland. Silan (NEWBIELAND), indoors, test room,
+// ring and unknown continents keep a market of their own (the continent itself).
+// Returns a market id: the continent value itself, or NB_CONTINENTS + 1 for the mainland market.
+static uint resaleMarketOf(CONTINENT::TContinent c)
+{
+	if (!ResaleAcrossContinents)
+		return (uint)c;
+
+	switch (c)
+	{
+	case CONTINENT::NEWBIELAND:
+	case CONTINENT::INDOORS:
+	case CONTINENT::TESTROOM:
+	case CONTINENT::R2_ROOTS:
+	case CONTINENT::R2_DESERT:
+	case CONTINENT::R2_LAKES:
+	case CONTINENT::R2_FOREST:
+	case CONTINENT::R2_JUNGLE:
+	case CONTINENT::UNKNOWN:
+		return (uint)c;
+	default:
+		return (uint)CONTINENT::NB_CONTINENTS + 1;
+	}
+}
+
+//-----------------------------------------------------------------------------
 void CCharacterShoppingList::mountShoppingList(CONTINENT::TContinent continent, bool reportRestrictions)
 {
 	set< TItemTradePtr > setOfPlayerItem;
 	set< TItemTradePtr, TTradeItemCmp> setOfNpcItem;
+
+	// continents whose resale listings the buyer sees: his own first (so local items fill the display cap first)
+	const uint buyerMarket = resaleMarketOf(continent);
+	vector<CONTINENT::TContinent> resaleContinents;
+	resaleContinents.push_back(continent);
+	if (continent != CONTINENT::UNKNOWN)
+	{
+		for (uint c = 0; c < (uint)CONTINENT::NB_CONTINENTS; ++c)
+		{
+			if ((CONTINENT::TContinent)c != continent && resaleMarketOf((CONTINENT::TContinent)c) == buyerMarket)
+				resaleContinents.push_back((CONTINENT::TContinent)c);
+		}
+	}
 
 	// mount shop list of current merchant
 	if( _CurrentMerchant )
@@ -106,28 +148,40 @@ void CCharacterShoppingList::mountShoppingList(CONTINENT::TContinent continent, 
 		{
 			const IShopUnit * shop = merchantTradeList [ shopIdx ];
 
-			for( uint32 item = 0; item < shop->getShopContent( continent ).size(); ++item )
+			// dynamic (player resale) shops read every continent of the buyer's market; static stock is read once
+			const bool dynamicShop = shop->getShopUnitType() == IShopUnit::DynamicShop;
+			const uint nbBuckets = dynamicShop ? (uint)resaleContinents.size() : 1;
+
+			for( uint bucket = 0; bucket < nbBuckets; ++bucket )
 			{
-				if( passThruFilter( shop->getShopContent( continent )[ item ], shop->getShopUnitType() == IShopUnit::DynamicShop ) == false )
+			const CONTINENT::TContinent bucketContinent = dynamicShop ? resaleContinents[ bucket ] : continent;
+			const TTradeList &content = shop->getShopContent( bucketContinent );
+
+			for( uint32 item = 0; item < content.size(); ++item )
+			{
+				if( dynamicShop && _CurrentTradeListPlayer.size() >= NBMaxItemPlayerSellDisplay )
+					break;
+
+				if( passThruFilter( content[ item ], dynamicShop ) == false )
 					continue;
 
-				if( shop->getShopUnitType() == IShopUnit::DynamicShop )
+				if( dynamicShop )
 				{
 					// if npc selling players item, player can see it's item in sell and retire them from npc
 					if( _CurrentTradeListPlayer.size() < NBMaxItemPlayerSellDisplay )
 					{
-						if( setOfPlayerItem.find( shop->getShopContent( continent )[ item ] ) == setOfPlayerItem.end() )
+						if( setOfPlayerItem.find( content[ item ] ) == setOfPlayerItem.end() )
 						{
 							bool retirable = false;
-							if( shop->getShopContent( continent )[ item ]->getOwner() == _Character->getId() )
+							if( content[ item ]->getOwner() == _Character->getId() )
 							{
-								if( shop->getShopContent( continent )[ item ]->getContinent() == continent )
+								if( resaleMarketOf( content[ item ]->getContinent() ) == buyerMarket )
 								{
 									retirable = true;
 								}
 							}
-							_CurrentTradeListPlayer.push_back( TShopStruct( shop->getShopContent( continent )[ item ], shop, retirable ) );
-							setOfPlayerItem.insert( shop->getShopContent( continent )[ item ] );
+							_CurrentTradeListPlayer.push_back( TShopStruct( content[ item ], shop, retirable ) );
+							setOfPlayerItem.insert( content[ item ] );
 						}
 					}
 					else
@@ -139,7 +193,7 @@ void CCharacterShoppingList::mountShoppingList(CONTINENT::TContinent continent, 
 					if (_CurrentTradeListNpc.size() >= NBMaxItemNpcSellDisplay)
 						break;
 
-					TItemTradePtr curItem = shop->getShopContent(continent)[item];
+					TItemTradePtr curItem = content[item];
 
 					// if don't allow same item, must check for duplicate item in the list
 					bool bCanInsert = true;
@@ -173,6 +227,7 @@ void CCharacterShoppingList::mountShoppingList(CONTINENT::TContinent continent, 
 					}
 				}
 			}
+			}
 		}
 		if (altarRestrictionReport && reportRestrictions)
 			CCharacter::sendDynamicSystemMessage(_Character->getEntityRowId(), "ALTAR_RESTRICTION");
@@ -184,7 +239,8 @@ void CCharacterShoppingList::mountShoppingList(CONTINENT::TContinent continent, 
 		for( uint32 i = 0; i < _Character->getItemInShop().getContent().size(); ++i )
 		{
 			bool retirable = false;
-			if( _Character->getItemInShop().getContent()[ i ]->getContinent() == continent )
+			if( _Character->getItemInShop().getContent()[ i ]->getContinent() == continent
+				|| resaleMarketOf( _Character->getItemInShop().getContent()[ i ]->getContinent() ) == buyerMarket )
 			{
 				retirable = true;
 			}
@@ -262,6 +318,7 @@ bool CCharacterShoppingList::passThruFilter(TItemTradePtr itemTrade, bool dynnam
 			case ITEMFAMILY::PET_ANIMAL_TICKET:
 			case ITEMFAMILY::FOOD:
 			case ITEMFAMILY::HARVEST_TOOL:
+			case ITEMFAMILY::TAMING_TOOL:
 			case ITEMFAMILY::CRAFTING_TOOL:
 			case ITEMFAMILY::COSMETIC:
 			case ITEMFAMILY::CONSUMABLE:
@@ -277,6 +334,7 @@ bool CCharacterShoppingList::passThruFilter(TItemTradePtr itemTrade, bool dynnam
 		const bool classFiltered = form->Family != ITEMFAMILY::PET_ANIMAL_TICKET
 		    && form->Family != ITEMFAMILY::FOOD
 		    && form->Family != ITEMFAMILY::HARVEST_TOOL
+		    && form->Family != ITEMFAMILY::TAMING_TOOL
 		    && form->Family != ITEMFAMILY::CRAFTING_TOOL
 		    && form->Family != ITEMFAMILY::COSMETIC
 		    && form->Family != ITEMFAMILY::TELEPORT
@@ -340,7 +398,7 @@ bool CCharacterShoppingList::passThruFilter(TItemTradePtr itemTrade, bool dynnam
 		// The level filter applies to the families with a class and to the tools, which a merchant lists once
 		// per level. The other families keep passing it (haircuts, tattoos, mount tickets, food and stable
 		// services are listed at a single level).
-		if (classFiltered || form->Family == ITEMFAMILY::HARVEST_TOOL || form->Family == ITEMFAMILY::CRAFTING_TOOL)
+		if (classFiltered || form->Family == ITEMFAMILY::HARVEST_TOOL || form->Family == ITEMFAMILY::TAMING_TOOL || form->Family == ITEMFAMILY::CRAFTING_TOOL)
 		{
 			if( _Character->getMinQualityFilter() > itemTrade->getLevel() )
 				return false;
@@ -410,9 +468,12 @@ uint32 CCharacterShoppingList::getSellPrice( const TItemTradePtr itemTrade, bool
 			case ITEMFAMILY::AMMO:
 			case ITEMFAMILY::SHIELD:
 			case ITEMFAMILY::JEWELRY:
-			case ITEMFAMILY::RAW_MATERIAL:
 			case ITEMFAMILY::CONSUMABLE:
 				priceFactor *= 4.0f;
+				break;
+			case ITEMFAMILY::RAW_MATERIAL:
+				// Classic+: the lower price only for quality 100 and below (the quality NPCs normally sell up to)
+				priceFactor *= (itemTrade->getLevel() <= 100) ? NPCRawMaterialPriceFactor.get() : 4.0f;
 				break;
 			case ITEMFAMILY::COSMETIC:
 				if( ( form->Type == ITEM_TYPE::HAIR_FEMALE || form->Type == ITEM_TYPE::HAIR_MALE ) && _Character->getHairCutDiscount() )
@@ -422,6 +483,22 @@ uint32 CCharacterShoppingList::getSellPrice( const TItemTradePtr itemTrade, bool
 				break;
 			case ITEMFAMILY::SERVICE:
 				return uint32(CItemServiceManager::getInstance()->getServicePrice(form, _Character) * priceFactor);
+			case ITEMFAMILY::TELEPORT:
+			{
+				// Classic+: the capital tickets have their own base price, much cheaper with a high fame with the faction of the teleporter
+				const std::string sheetName = itemTrade->getSheetId().toString();
+				std::vector<std::string> capitals;
+				NLMISC::splitString( CapitalTpTickets.get(), " ", capitals );
+				if( itemTrade->getPriceInfo().getCurrency().getValue() == RYMSG::TTradeCurrency::tc_dappers
+					&& std::find( capitals.begin(), capitals.end(), sheetName ) != capitals.end() )
+				{
+					if( _HasMerchantFame && _MerchantFame >= CapitalTpHighFame.get() )
+						priceFactor = _CurrentMerchant->getPriceFactor() * CapitalTpHighFameFactor.get();
+					if( CapitalTpPrice.get() > 0 )
+						return (uint32)( CapitalTpPrice.get() * priceFactor );
+				}
+				break;
+			}
 			default:
 				break;
 			}
@@ -964,6 +1041,11 @@ bool CCharacterShoppingList::addBoughtItemToBag( CGameItemPtr item, uint32 price
 				item.deleteItem();
 				return false;
 			}
+
+			// Classic+ achievements: a mektoub bought (a riding one, or a packer) at a stable of this continent
+			// (the companion is not a mektoub)
+			if (form->Type != ITEM_TYPE::COMPANION_TICKET)
+				CAchievementManager::getInstance().onPetBought(*_Character, form->Type == ITEM_TYPE::MEKTOUB_MOUNT_TICKET, (sint)_Character->getCurrentContinent());
 		}
 		return true;
 	}

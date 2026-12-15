@@ -72,6 +72,10 @@ void CDeathPenalties::addDeath(CCharacter& user, float deathPenaltyFactor )
 			_CurrentDeathXP = 0.0;
 	}
 	updataDb(user);
+
+	// Classic+ achievements: the death penalty is at its maximum
+	if ( maxMalus > 0.0 && _DeathXPToGain >= maxMalus )
+		CAchievementManager::getInstance().onDeathPenaltyCap(user);
 	
 	if( _CurrentDeathXP || _DeathXPToGain )
 	{

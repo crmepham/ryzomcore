@@ -695,6 +695,46 @@ namespace BRICK_FAMILIES
 			BEPA = BeginProcEnchantement,
 		EndProcEnchantement = BEPA,
 
+		// TAMING (the player Tame action, built by the action composer like forage, run as a timed action)
+		// ******
+		BeginTaming,
+			BeginTamingRoot = BeginTaming,
+				BTTR = BeginTamingRoot,			// Tame
+			EndTamingRoot = BTTR,
+
+			BeginTamingMandatory,
+				BTTL = BeginTamingMandatory,	// beast level (Tame Beast lv N)
+			EndTamingMandatory = BTTL,
+
+			BeginTamingOption,
+				BTTOP = BeginTamingOption,		// Patience 1-3 (longer cast, credit)
+				BTTOR,							// Reach 1-5 (longer range)
+				BTTOQ,							// Quick Hands 1-2 (shorter cast)
+				BTTOS,							// Steady Hand 1-3 (better success)
+				BTTOL,							// Predator Lore (carnivores)
+				BTTOE,							// Ecosystem Lore (better success in an ecosystem)
+			EndTamingOption = BTTOE,
+
+			BeginTamingCredit,
+				BTTC = BeginTamingCredit,		// Focus Credit 1-15
+			EndTamingCredit = BTTC,
+
+			// Call Companion: a root brick, the roles (options, a cost each) and the Companion Bond (the credit, which pays the roles)
+			BeginTamingCallRoot,
+				BTTK = BeginTamingCallRoot,		// Call Companion
+			EndTamingCallRoot = BTTK,
+
+			BeginTamingCallOption,
+				BTTKL = BeginTamingCallOption,	// Companion Loot
+				BTTKH,							// Companion Heal
+				BTTKC,							// Companion Care
+			EndTamingCallOption = BTTKC,
+
+			BeginTamingCallCredit,
+				BTTKB = BeginTamingCallCredit,	// Companion Bond 1-3
+			EndTamingCallCredit = BTTKB,
+		EndTaming = EndTamingCallCredit,
+
 
 		NbFamilies,
 		Unknown,
@@ -747,7 +787,9 @@ namespace BRICK_FAMILIES
 			(family >= BeginForageProspectionRoot && family <=EndForageProspectionRoot) ||
 			(family >= BeginForageExtractionRoot && family <=EndForageExtractionRoot) ||
 			(family >= BeginPowerRoot && family <=EndPowerRoot) ||
-			(family >= BeginProcEnchantement && family <=EndProcEnchantement)
+			(family >= BeginProcEnchantement && family <=EndProcEnchantement) ||
+			(family >= BeginTamingRoot && family <=EndTamingRoot) ||
+			(family >= BeginTamingCallRoot && family <=EndTamingCallRoot)
 			) ;
 	}
 
@@ -762,7 +804,8 @@ namespace BRICK_FAMILIES
 			(family >= BeginHarvestMandatory && family <=EndHarvestMandatory) ||
 			(family >= BeginForageProspectionMandatory && family <=EndForageProspectionMandatory) ||
 			(family >= BeginForageExtractionMandatory && family <=EndForageExtractionMandatory) ||
-			(family >= BeginPowerMandatory && family <=EndPowerMandatory)
+			(family >= BeginPowerMandatory && family <=EndPowerMandatory) ||
+			(family >= BeginTamingMandatory && family <=EndTamingMandatory)
 			);
 	}
 
@@ -776,7 +819,9 @@ namespace BRICK_FAMILIES
 			(family >= BeginFaberOption && family <=EndFaberOption) ||
 			(family >= BeginHarvestOption && family <=EndHarvestOption) ||
 			(family >= BeginForageProspectionOption && family <=EndForageProspectionOption) ||
-			(family >= BeginForageExtractionOption && family <=EndForageExtractionOption)
+			(family >= BeginForageExtractionOption && family <=EndForageExtractionOption) ||
+			(family >= BeginTamingOption && family <=EndTamingOption) ||
+			(family >= BeginTamingCallOption && family <=EndTamingCallOption)
 			);
 	}
 
@@ -791,7 +836,9 @@ namespace BRICK_FAMILIES
 			(family >= BeginHarvestCredit && family <=EndHarvestCredit) ||
 			(family >= BeginForageProspectionCredit && family <=EndForageProspectionCredit) ||
 			(family >= BeginForageExtractionCredit && family <=EndForageExtractionCredit) ||
-			(family >= BeginMagicPowerCredit && family <=EndMagicPowerCredit)
+			(family >= BeginMagicPowerCredit && family <=EndMagicPowerCredit) ||
+			(family >= BeginTamingCredit && family <=EndTamingCredit) ||
+			(family >= BeginTamingCallCredit && family <=EndTamingCallCredit)
 			);
 	}
 

@@ -183,6 +183,10 @@ sint8 CModifiersInDB::addEffect(const NLMISC::CSheetId &sheetId, bool bonus, CCD
 		}
 	}
 
+	// Classic+: a full window drops the effect silently, say so to help diagnose a missing icon
+	if (freeSlot == -1)
+		nldebug("<CModifiersInDB::addEffect> no free %s slot for sheet %s", bonus ? "bonus" : "malus", sheetId.toString().c_str());
+
 	return freeSlot;
 }
 

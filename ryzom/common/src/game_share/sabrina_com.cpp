@@ -294,6 +294,44 @@ NLMISC::CSheetId	CSabrinaCom::getPhraseBestDisplayBrick(const std::vector<NLMISC
 		return phraseBricks[bestIndex];
 	}
 
+	// Classic+ taming: Tame shows its last option (Patience, Reach, Ecosystem Lore...), else its beast level brick;
+	// Call Companion shows its last role. The credits (Focus Credit, Companion Bond) are never shown.
+	{
+		uint indexInFamily;
+		const BRICK_FAMILIES::TBrickFamily rootFamily = _BC->getBrickFamily(phraseBricks[0], indexInFamily);
+		if (rootFamily == BRICK_FAMILIES::BTTR || rootFamily == BRICK_FAMILIES::BTTK)
+		{
+			sint bestOption = -1;
+			sint levelBrick = -1;
+			sint creditBrick = -1;
+			uint levelIndex = 0;
+			for (uint i = 1; i < phraseBricks.size(); ++i)
+			{
+				const BRICK_FAMILIES::TBrickFamily bf = _BC->getBrickFamily(phraseBricks[i], indexInFamily);
+				if ((bf >= BRICK_FAMILIES::BeginTamingOption && bf <= BRICK_FAMILIES::EndTamingOption)
+					|| (bf >= BRICK_FAMILIES::BeginTamingCallOption && bf <= BRICK_FAMILIES::EndTamingCallOption))
+					bestOption = (sint)i;
+				else if (bf == BRICK_FAMILIES::BTTL)
+				{
+					levelBrick = (sint)i;
+					levelIndex = indexInFamily;
+				}
+				else if (bf == BRICK_FAMILIES::BTTC)
+					creditBrick = (sint)i;
+			}
+			// an option first; then a beast level above the first; then a Focus Credit (the phrases that teach a credit
+			// are built on the first beast level); then the first beast level
+			if (bestOption >= 0)
+				return phraseBricks[bestOption];
+			if (levelBrick >= 0 && levelIndex > 1)
+				return phraseBricks[levelBrick];
+			if (creditBrick >= 0)
+				return phraseBricks[creditBrick];
+			if (levelBrick >= 0)
+				return phraseBricks[levelBrick];
+		}
+	}
+
 	// Other cases: return the rootBrick.
 	return phraseBricks[0];
 }

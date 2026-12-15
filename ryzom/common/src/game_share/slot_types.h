@@ -49,6 +49,8 @@ namespace SLOTTYPE
 		RIGHT_HAND_EXCLUSIVE, // Left hand is empty but used by object in right hand (fire weapons)
 		AMMO,
 		//SHEATH,		// Fourreau
+		TAMING_STICK,	// Classic+: only the Taming Stick slot of the equipment, set by the client for TAMING_TOOL items
+		COMPANION,		// Classic+: only the companion slot of the equipment, set by the client for COMPANION_TICKET items
 
 		NB_SLOT_TYPE
 	};

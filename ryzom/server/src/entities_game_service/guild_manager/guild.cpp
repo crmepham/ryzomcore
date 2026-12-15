@@ -223,6 +223,14 @@ void CGuild::setBuilding(TAIAlias buildingAlias)
 	// set the new guild building
 	CGuildPD::setBuilding(buildingAlias);
 	guildBuilding->addGuild( getId() );
+
+	// Classic+: the guild hall mark of the map of the members in the game
+	for (std::map<TCharacterId, CGuildMemberPD*>::const_iterator it = getMembers().begin(); it != getMembers().end(); ++it)
+	{
+		CCharacter * member = PlayerManager.getChar(it->first);
+		if (member != NULL && member->getEnterFlag())
+			member->sendBuildingMarks();
+	}
 }
 
 //----------------------------------------------------------------------------
@@ -723,6 +731,18 @@ void CGuild::removeMission( uint idx, TMissionResult result)
 		_Missions[idx]->clearUsersJournalEntry();
 	}
 
+	// Classic+: the items that the mission handed out are taken back from the online members when it is abandoned or fails
+	if (result == mr_abandon || result == mr_fail)
+	{
+		const TAIAlias alias = _Missions[idx]->getTemplateId();
+		for (std::map<EGSPD::TCharacterId, EGSPD::CGuildMemberPD*>::iterator it = getMembersBegin(); it != getMembersEnd(); ++it)
+		{
+			CCharacter *member = PlayerManager.getChar(it->first);
+			if (member)
+				member->takeBackMissionItems(alias);
+		}
+	}
+
 	// an abandoned mission is removed without a failure, which would take the entity waiting for it out of its queue
 	_Missions[idx]->leaveWaitingQueue();
 
@@ -967,8 +987,8 @@ void CGuild::putItem( CCharacter * user, uint32 slot, uint32 quantity, uint16 se
 
 	// check if this type of item is legal in the guild inventory
 	CGameItemPtr item = srcItem;
-	// a teleport ticket is permanent: it never goes to the guild hall
-	if (item->getStaticForm() != NULL && item->getStaticForm()->Family == ITEMFAMILY::TELEPORT)
+	// a teleport ticket is permanent: it never goes to the guild hall, and neither does a companion item (a kept tamed beast)
+	if (item->getStaticForm() != NULL && (item->getStaticForm()->Family == ITEMFAMILY::TELEPORT || item->getStaticForm()->Type == ITEM_TYPE::COMPANION_TICKET))
 	{
 		CCharacter::sendDynamicSystemMessage( user->getId(),"GUILD_ITEM_CANT_BE_PUT" );
 		return;

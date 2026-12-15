@@ -1225,6 +1225,26 @@ function game:expandMissionList()
 end
 
 --------------------------------------------------------------------------------------------------------------
+-- Classic+: number of missions in the journal (personal and group), from the database
+function game:countJournalMissions()
+	local n = 0
+	for i = 0, 14 do
+		if getDbProp("SERVER:MISSIONS:" .. i .. ":TITLE") ~= 0 then n = n + 1 end
+		if getDbProp("SERVER:GROUP:MISSIONS:" .. i .. ":TITLE") ~= 0 then n = n + 1 end
+	end
+	return n
+end
+
+-- Classic+: the expanded list follows the number of missions (called on mission changes; cheap when it did not change)
+function game:refreshMissionListHeight()
+	local n = self:countJournalMissions()
+	if n == self.JournalMissionCount then return end
+	self.JournalMissionCount = n
+	if getDbProp("UI:SAVE:EXPAND_MISSION_LIST") == 1 then self:updateMissionWindowLayout() end
+end
+
+--------------------------------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------------------
 function game:updateMissionWindowLayout()
 	if not isInRingMode() then
 		local missionCB = getUI("ui:interface:info_player_journal:content:mission_combo")
@@ -1249,12 +1269,18 @@ function game:updateMissionWindowLayout()
 		else
 			sepBis.active =	true
 			missionList.active = true
-			fake.sizeref="wh5"
+			-- Classic+: the list takes the height of its titles (up to half the window, then it scrolls), not always half the window
+			-- one 18 px line per mission title (the list group may not be laid out yet when a mission was just added)
+			local listH = self:countJournalMissions() * 18 + 4
+			local maxListH = math.floor(win.h_real / 2) - 42
+			if listH > maxListH then listH = maxListH end
+			if listH < 16 then listH = 16 end
+			fake.sizeref=""
 			fake.y = -8
-			fake.h = -42
+			fake.h = listH
 			expanded = 1
-			desc.max_sizeref ="wh5"
-			desc.max_h=16
+			desc.max_sizeref ="wh"
+			desc.max_h = -42 - listH - 16
 			win.pop_min_h = 152 - win.content_y_offset
 		end
 

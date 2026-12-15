@@ -179,6 +179,9 @@
 <variable entry="UI:SAVE:INSCENE:SOURCE:ACTION" type="bool" value="true" />
 
 <variable entry="UI:SAVE:RESPAWN_PT" type="sint32" value="0" />
+<variable entry="UI:SAVE:EMOTE_FAV0" type="sint32" value="0" />
+<variable entry="UI:SAVE:EMOTE_FAV1" type="sint32" value="0" />
+<variable entry="UI:SAVE:EMOTE_FAV2" type="sint32" value="0" />
 <variable entry="UI:SAVE:OPEN_MISSION" type="sint32" value="0" />
 
 <variable entry="UI:SAVE:R2:DISPLAYINFO" type="sint32" value="-1" />
@@ -1096,7 +1099,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 	<param name="add_coef_font" value="1" />
 	<param name="mul_coef_anim" value="0.8" />
 
-	<param name="bubbles_timeout" value="10" />
+	<param name="bubbles_timeout" value="12" />
 	<param name="messages_timeout" value="5" />
 	<param name="context_timeout" value="2" />
 	<param name="context_html_timeout" value="2" />
@@ -1403,17 +1406,20 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <define id="pa_beast1" value="%pa:BEAST1" />
 <define id="pa_beast2" value="%pa:BEAST2" />
 <define id="pa_beast3" value="%pa:BEAST3" />
+<define id="pa_beast4" value="%pa:BEAST4" />
 <!-- MAX_INVENTORY_ANIMAL -->
 <define id="pa_bag0" value="%set_base:PACK_ANIMAL0" />
 <define id="pa_bag1" value="%set_base:PACK_ANIMAL1" />
 <define id="pa_bag2" value="%set_base:PACK_ANIMAL2" />
 <define id="pa_bag3" value="%set_base:PACK_ANIMAL3" />
+<define id="pa_bag4" value="%set_base:PACK_ANIMAL4" />
 
 <define id="money" value="%set_base:MONEY" />
 <define id="skill_points_0" value="LOCAL:USER:SKILL_POINTS_0:VALUE" />
 <define id="skill_points_1" value="LOCAL:USER:SKILL_POINTS_1:VALUE" />
 <define id="skill_points_2" value="LOCAL:USER:SKILL_POINTS_2:VALUE" />
 <define id="skill_points_3" value="LOCAL:USER:SKILL_POINTS_3:VALUE" />
+<define id="skill_points_4" value="LOCAL:USER:SKILL_POINTS_4:VALUE" />
 
 <define id="faction_index_kami" value_from_code="getFactionIndex('kami')" />
 <define id="faction_index_fyros" value_from_code="getFactionIndex('fyros')" />
@@ -1456,6 +1462,8 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <define id="from_code_anklel" value_from_code="getEquipmentSlot('AnkleL')" />
 <define id="from_code_ankler" value_from_code="getEquipmentSlot('AnkleR')" />
 <define id="from_code_feet" value_from_code="getEquipmentSlot('Feet')" />
+<define id="from_code_taming_stick" value_from_code="getEquipmentSlot('TamingStick')" />
+<define id="from_code_companion" value_from_code="getEquipmentSlot('Companion')" />
 <define id="headdress" value="%kit:%from_code_headdress" />
 <define id="head" value="%kit:%from_code_head" />
 <define id="face" value="%kit:%from_code_face" />
@@ -1475,6 +1483,8 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <define id="anklel" value="%kit:%from_code_anklel" />
 <define id="ankler" value="%kit:%from_code_ankler" />
 <define id="feet" value="%kit:%from_code_feet" />
+<define id="taming_stick" value="%kit:%from_code_taming_stick" />
+<define id="companion" value="%kit:%from_code_companion" />
 
 <define id="malus" value="SERVER:MODIFIERS:MALUS" />
 <define id="bonus" value="SERVER:MODIFIERS:BONUS" />
@@ -1682,6 +1692,8 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:SHOW_CLOCK" type="bool" value="false" />
 <variable entry="UI:SAVE:SHOW_CLOCK_12H" type="bool" value="false" />
 <variable entry="UI:SAVE:SHOW_RETICLE" type="bool" value="true" />
+<variable entry="UI:SAVE:SHOW_STANZA_UNLOCK" type="bool" value="true" />
+<variable entry="UI:SAVE:AUTO_MEMORIZE_BOUGHT" type="bool" value="true" />
 <variable entry="UI:SAVE:RADAR:USE_CAMERA" type="bool" value="false" />
 <variable entry="UI:VARIABLES:MISSION_SELECTED_PREV_SESSION" type="sint32" value="-1" />
 
@@ -1747,6 +1759,18 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <!-- The User Target Slot and UID -->
 <variable entry="UI:VARIABLES:TARGET:UID" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:TARGET:SLOT" type="sint64" value="-1" />
+<!-- Classic+ target weaknesses: dataset id of the creature the values are for, then the % of damage taken per damage type (slashing, piercing, blunt, rot, acid, cold, fire, poison, electricity, shockwave) -->
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:UID" type="sint32" value="-1" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V0" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V1" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V2" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V3" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V4" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V5" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V6" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V7" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V8" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:TARGET_WEAKNESS:V9" type="sint32" value="0" />
 
 <!-- Yoyo: just to know if the Phrase Compositon window is active or not -->
 <variable entry="UI:VARIABLES:PHRASE_COMPOSITION:ACTIVE" type="sint64" value="0" />
@@ -1851,6 +1875,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_BAG:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_BAG:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_TP" type="sint32" value="1" />
@@ -1859,6 +1884,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA0:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA0:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_TP" type="sint32" value="1" />
@@ -1867,6 +1893,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA1:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA1:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_TP" type="sint32" value="1" />
@@ -1875,6 +1902,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA2:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA2:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_TP" type="sint32" value="1" />
@@ -1883,6 +1911,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA3:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA3:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_TP" type="sint32" value="1" />
@@ -1892,6 +1921,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_GUILD:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_GUILD:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_TP" type="sint32" value="1" />
@@ -1901,6 +1931,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_ROOM:FILTER_ARMOR" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_WEAPON" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_ROOM:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_TP" type="sint32" value="1" />
@@ -1912,7 +1943,6 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:VARIABLES:ISACTIVE:ACTIONS" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:WINDOWSBAR" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:DEFENSE" type="sint32" value="0" />
-<variable entry="UI:VARIABLES:ISACTIVE:LINKS" type="sint32" value="0" />
 
 <!-- List Menu 2 -->
 <variable entry="UI:VARIABLES:ISACTIVE:ANIMAL_GLOBAL" type="sint32" value="0" />
@@ -1922,6 +1952,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 
 <!-- List Menu 4 -->
 <variable entry="UI:VARIABLES:ISACTIVE:TARGET" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:ISACTIVE:TARGET_WEAKNESS" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:GUILD_FORUM" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:TELL" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:TEAM_CHAT" type="sint32" value="0" />
@@ -2158,6 +2189,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <!-- Misc -->
 <define id="item_type_to_item_sheet_MEKTOUB_PACKER_TICKET" value="iapd.sitem" />
 <define id="item_type_to_item_sheet_MEKTOUB_MOUNT_TICKET" value="iasd.sitem" />
+<define id="item_type_to_item_sheet_COMPANION_TICKET" value="iacyubo.sitem" />
 
 
 <!-- ************************ -->

@@ -71,6 +71,8 @@ CAIPetProfileFollowPlayer::CAIPetProfileFollowPlayer(CSpawnBotPet* bot, TDataSet
 : CAIBaseProfile()
 , _Bot(bot)
 , _PlayerRow(playerRow)
+, _HasLastOwnerPos(false)
+, _OwnerSpeed(0.f)
 {
 }
 
@@ -87,13 +89,40 @@ void CAIPetProfileFollowPlayer::updateProfile(uint ticksSinceLastUpdate)
 	if (dest.x()==0 || dest.y()==0)
 		return;
 	
+	// Classic+: a companion (the only invulnerable pet) keeps pace with its owner, who is faster than the companion's own
+	// run speed with a speed boost or on a mount. The owner's speed is measured from its moves, so whatever makes it
+	// faster counts; it decays slowly when the owner stops, and a jump of more than 30 m/s (a teleport) is not a move.
+	const bool companion = !_Bot->isBotAttackable();
+	if (companion && ticksSinceLastUpdate > 0)
+	{
+		CAIEntityPhysical const* const owner = CAIS::instance().getEntityPhysical(_PlayerRow);
+		if (owner)
+		{
+			CAIVector const ownerPos = owner->wpos().toAIVector();
+			if (_HasLastOwnerPos)
+			{
+				float const moved = (float)(ownerPos - _LastOwnerPos).norm() / (float)ticksSinceLastUpdate;
+				if (moved < 3.f)
+					_OwnerSpeed = std::max(moved, _OwnerSpeed * 0.8f);
+			}
+			_LastOwnerPos = ownerPos;
+			_HasLastOwnerPos = true;
+		}
+		else
+			_HasLastOwnerPos = false;
+	}
+
 	CPathCont& pathCont = _Bot->spawnGrp().getPathCont();
-	if ((pathCont.getDestination()-_Bot->wpos().toAIVector()).quickNorm()>6.f) // follow only if > 6 meters.
+	float const distToDest = (float)(pathCont.getDestination()-_Bot->wpos().toAIVector()).quickNorm();
+	if (distToDest>6.f) // follow only if > 6 meters.
 	{
 		// Handle the hunger of the animal
 		CSpeedLimit speedLimit( TheDataset, _Bot->dataSetRow() );
 		float speedToUse = speedLimit.getSpeedLimit( _Bot->walkSpeed(), _Bot->runSpeed() );
-		
+		// the companion: at least its owner's pace, a bit more to close a gap (20% over 12 m), never over 30 m/s
+		if (companion)
+			speedToUse = std::max(speedToUse, std::min(_OwnerSpeed * (distToDest > 12.f ? 1.2f : 1.05f), 3.f));
+
 		// Move
 		float const dist = speedToUse * ticksSinceLastUpdate;
 		CFollowPath::TFollowStatus const status = CFollowPath::getInstance()->followPath(
@@ -150,7 +179,9 @@ void CAIPetProfileGotoPoint::updateProfile(uint ticksSinceLastUpdate)
 	CAIVector botPos = _Bot->wpos().toAIVector();
 	float dist = _Bot->runSpeed() * ticksSinceLastUpdate;
 	
-	if ((_PathCont.getDestination()-botPos).quickNorm()>3.f) // follow only if > 6 meters.
+	// Classic+: a pet sent to a point walks right up to it (a companion to the forage source it cares for, or to a
+	// corpse it loots); it used to stop 3 m short
+	if ((_PathCont.getDestination()-botPos).quickNorm()>0.75f)
 	{
 		CFollowPath::TFollowStatus const status = CFollowPath::getInstance()->followPath(
 			_Bot,

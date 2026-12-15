@@ -434,6 +434,53 @@ REGISTER_ACTION_HANDLER( CHandlerPhraseSelectMainBrick, "phrase_select_main_bric
 
 
 // ***************************************************************************
+// Click on the icon of the edited action: choose another icon
+class CHandlerPhraseSelectIcon : public IActionHandler
+{
+public:
+	virtual void execute(CCtrlBase *pCaller, const string &/* Params */) NL_OVERRIDE
+	{
+		CDBGroupBuildPhrase	*buildGroup= dynamic_cast<CDBGroupBuildPhrase*>( CWidgetManager::getInstance()->getElementFromId(PhraseCompositionGroup) );
+		if(!buildGroup)
+			return;
+
+		// build the list of possible icons
+		buildGroup->fillSelectionIcon();
+
+		// launch the modal
+		CInterfaceGroup	*group= dynamic_cast<CInterfaceGroup*>( CWidgetManager::getInstance()->getElementFromId( CDBGroupBuildPhrase::BrickIconSelectionModal ) );
+		if(group)
+			CWidgetManager::getInstance()->enableModalWindow(pCaller, group);
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerPhraseSelectIcon, "phrase_select_icon" );
+
+
+// ***************************************************************************
+class CHandlerPhraseValidateIcon : public IActionHandler
+{
+public:
+	virtual void execute(CCtrlBase *pCaller, const string &/* Params */) NL_OVERRIDE
+	{
+		CDBCtrlSheet *pCSSrc = dynamic_cast<CDBCtrlSheet*>(pCaller);
+		if(!pCSSrc || !pCSSrc->isSBrick())
+			return;
+		const CSBrickSheet	*brick= pCSSrc->asSBrickSheet();
+		if(brick == nullptr)
+			return;
+
+		CDBGroupBuildPhrase	*buildGroup= dynamic_cast<CDBGroupBuildPhrase*>( CWidgetManager::getInstance()->getElementFromId(PhraseCompositionGroup) );
+		if(buildGroup)
+			buildGroup->validateIcon(brick);
+
+		// And hide the modal
+		CWidgetManager::getInstance()->disableModalWindow();
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerPhraseValidateIcon, "phrase_validate_icon" );
+
+
+// ***************************************************************************
 class CHandlerPhraseSelectParamBrick : public IActionHandler
 {
 public:
@@ -1012,6 +1059,164 @@ REGISTER_ACTION_HANDLER( CHandlerForgetPhraseOrMacro, "forget_phrase_or_macro");
 
 
 // **********************************************************************************************************
+/** Whole action bar operations (right click menu of a memory slot): clear / copy / paste.
+ *	The bar is the selected memory line (all memory ctrls display it).
+ */
+struct CMemoryBarClipboard
+{
+	struct CSlot
+	{
+		bool		IsMacro;
+		sint32		MacroId;
+		sint32		PhraseId;	// action book slot of the phrase when copied
+		CSPhraseCom	Phrase;	// content of the phrase (empty for an empty slot or a macro)
+		bool		HasPhrase;
+		CSlot() : IsMacro(false), MacroId(0), PhraseId(0), HasPhrase(false) {}
+	};
+	static bool				Filled;
+	static std::vector<CSlot>	Slots;
+};
+bool CMemoryBarClipboard::Filled = false;
+std::vector<CMemoryBarClipboard::CSlot> CMemoryBarClipboard::Slots;
+
+// Clear: forget every slot of the bar (phrases stay in the action book)
+class CHandlerMemoryBarClear : public IActionHandler
+{
+public:
+	virtual void execute (CCtrlBase * /* pCaller */, const string &/* Params */) NL_OVERRIDE
+	{
+		CSPhraseManager	*pPM = CSPhraseManager::getInstance();
+		sint32	memoryLine= pPM->getSelectedMemoryLineDB();
+		if(memoryLine<0)
+			return;
+		for(uint i=0;i<PHRASE_MAX_MEMORY_SLOT;i++)
+		{
+			if(pPM->isMemorizedMacro(memoryLine, i))
+			{
+				pPM->forgetMacro(memoryLine, i);
+			}
+			else if(pPM->getMemorizedPhrase(memoryLine, i))
+			{
+				pPM->forgetPhrase(memoryLine, i);
+				pPM->sendForgetToServer(memoryLine, i);
+			}
+		}
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerMemoryBarClear, "memory_bar_clear");
+
+// Copy: remember the content of every slot of the bar
+class CHandlerMemoryBarCopy : public IActionHandler
+{
+public:
+	virtual void execute (CCtrlBase * /* pCaller */, const string &/* Params */) NL_OVERRIDE
+	{
+		CSPhraseManager	*pPM = CSPhraseManager::getInstance();
+		sint32	memoryLine= pPM->getSelectedMemoryLineDB();
+		if(memoryLine<0)
+			return;
+		CMemoryBarClipboard::Slots.clear();
+		CMemoryBarClipboard::Slots.resize(PHRASE_MAX_MEMORY_SLOT);
+		for(uint i=0;i<PHRASE_MAX_MEMORY_SLOT;i++)
+		{
+			CMemoryBarClipboard::CSlot	&slot= CMemoryBarClipboard::Slots[i];
+			if(pPM->isMemorizedMacro(memoryLine, i))
+			{
+				slot.IsMacro= true;
+				slot.MacroId= pPM->getMemorizedMacro(memoryLine, i);
+			}
+			else
+			{
+				uint32	phraseId= pPM->getMemorizedPhrase(memoryLine, i);
+				if(phraseId)
+				{
+					slot.HasPhrase= true;
+					slot.PhraseId= (sint32)phraseId;
+					slot.Phrase= pPM->getPhrase(phraseId);
+				}
+			}
+		}
+		CMemoryBarClipboard::Filled= true;
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerMemoryBarCopy, "memory_bar_copy");
+
+// Paste: replace every slot of the bar by the copied one
+class CHandlerMemoryBarPaste : public IActionHandler
+{
+public:
+	virtual void execute (CCtrlBase * /* pCaller */, const string &/* Params */) NL_OVERRIDE
+	{
+		if(!CMemoryBarClipboard::Filled || CMemoryBarClipboard::Slots.size()!=PHRASE_MAX_MEMORY_SLOT)
+			return;
+		CSPhraseManager		*pPM = CSPhraseManager::getInstance();
+		CMacroCmdManager	*pMM = CMacroCmdManager::getInstance();
+		sint32	memoryLine= pPM->getSelectedMemoryLineDB();
+		if(memoryLine<0)
+			return;
+
+		for(uint i=0;i<PHRASE_MAX_MEMORY_SLOT;i++)
+		{
+			const CMemoryBarClipboard::CSlot	&slot= CMemoryBarClipboard::Slots[i];
+			if(slot.IsMacro && pMM->getMacroFromMacroID(slot.MacroId))
+			{
+				// We may replace a phrase with a macro => must delete the phrase under us
+				pPM->fullDeletePhraseIfLast(memoryLine, i);
+				pPM->memorizeMacro(memoryLine, i, slot.MacroId);
+			}
+			else if(slot.HasPhrase)
+			{
+				// if the copied phrase still exists in the action book (same slot, same bricks),
+				// memorize that SAME phrase: no new book entry, only the memorize goes to the server
+				if(slot.PhraseId>=CSPhraseManager::BookStartSlot && !pPM->getPhrase(slot.PhraseId).empty() &&
+					pPM->getPhrase(slot.PhraseId)==slot.Phrase)
+				{
+					if(pPM->getMemorizedPhrase(memoryLine, i)!=(uint32)slot.PhraseId)
+					{
+						pPM->memorizePhrase(memoryLine, i, slot.PhraseId);
+						pPM->sendMemorizeToServer(memoryLine, i, slot.PhraseId);
+					}
+					continue;
+				}
+				// original phrase gone: fall back to a copy of its content.
+				// replace the old phrase if it is not used elsewhere, else take a new one
+				// (see CHandlerMemorizePhraseOrMacro: network bug with forget/delete then learn)
+				uint16	newPhraseId= (uint16)pPM->getMemorizedPhraseIfLastOrNewSlot(memoryLine, i);
+				if(!newPhraseId)
+					continue;
+				pPM->setPhrase(newPhraseId, slot.Phrase);
+				pPM->sendLearnToServer(newPhraseId);
+				pPM->memorizePhrase(memoryLine, i, newPhraseId);
+				pPM->sendMemorizeToServer(memoryLine, i, newPhraseId);
+			}
+			else
+			{
+				// empty in the copy => empty here
+				if(pPM->isMemorizedMacro(memoryLine, i))
+				{
+					pPM->forgetMacro(memoryLine, i);
+				}
+				else if(pPM->getMemorizedPhrase(memoryLine, i))
+				{
+					pPM->forgetPhrase(memoryLine, i);
+					pPM->sendForgetToServer(memoryLine, i);
+				}
+			}
+		}
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerMemoryBarPaste, "memory_bar_paste");
+
+// Paste is possible only once a bar has been copied
+static DECLARE_INTERFACE_USER_FCT(isMemoryBarCopied)
+{
+	result.setBool(CMemoryBarClipboard::Filled);
+	return true;
+}
+REGISTER_INTERFACE_USER_FCT("isMemoryBarCopied", isMemoryBarCopied)
+
+
+// **********************************************************************************************************
 /** Forget a Phrase from a Memory slot
  *	Called when the user choose to free a spell memory slot
  */
@@ -1189,8 +1394,30 @@ public:
 				cyclic= true;
 
 			// even for extraction, if AvoidCyclic in any bricks, no cyclic!
-			if( pPM->avoidCyclicForPhrase(phraseCom) )
+			// Classic+: except for forage extraction: the server always runs it as the cyclic action (it repeats and
+			// replaces any combat cycle), so the client must too, else the replaced combat cycle stays displayed as
+			// the next action (the cycle counters would not follow the server's)
+			if( !rootBrick->isForageExtraction() && pPM->avoidCyclicForPhrase(phraseCom) )
 				cyclic= false;
+
+			// Classic+: Tame (its root brick is a bttr... brick) only on a beast that can be tamed, as the server checks it (the
+			// ordinary fauna sheets "ch..." and "cb..."; the "cc..." predators are not tameable in this release): on a plant, a
+			// goo, a kitin, a predator, an npc or a player the cast does not start. Without a target, the server tells why.
+			if (UserEntity && rootBrick->Id.toString().compare(0, 4, "bttr") == 0)
+			{
+				CEntityCL *tameTarget = EntitiesMngr.entity(UserEntity->targetSlot());
+				if (tameTarget && tameTarget != UserEntity)
+				{
+					const std::string sheet = tameTarget->sheetId().toString();
+					if (sheet.size() < 3 || sheet[0] != 'c' || (sheet[1] != 'h' && sheet[1] != 'b'))
+					{
+						string msg = CI18N::get("uiTameNotTameable");
+						string cat = getStringCategory(msg, msg);
+						CInterfaceManager::getInstance()->displaySystemInfo(msg, cat);
+						return;
+					}
+				}
+			}
 
 			if (UserEntity)
 			{
@@ -1655,6 +1882,7 @@ REGISTER_ACTION_HANDLER(CHandlerPhraseSelectShortcutBar2, "select_shortcut_bar_2
 // ***************************************************************************
 // This expr is used only for define in phrase.xml.
 DECLARE_INTERFACE_CONSTANT(getPhraseBrickSelectionMax, CDBGroupBuildPhrase::MaxSelection)
+DECLARE_INTERFACE_CONSTANT(getPhraseIconSelectionMax, CDBGroupBuildPhrase::MaxIconSelection)
 
 
 // ***************************************************************************

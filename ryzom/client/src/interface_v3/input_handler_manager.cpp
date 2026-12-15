@@ -28,6 +28,7 @@
 #include "nel/misc/xml_auto_ptr.h"
 
 #include "input_handler_manager.h"
+#include "../user_entity.h"
 #include "interface_manager.h"
 #include "../actions.h"
 #include "../input.h"
@@ -183,6 +184,11 @@ void CInputHandlerManager::operator ()(const NLMISC::CEvent &event)
 		showInjectedButtons(event);
 	else
 		HandleSystemCursorCapture(event);
+
+	// Classic+: any input of the user counts against the automatic AFK
+	if (!injected && (event == EventMouseMoveId || event == EventMouseDownId || event == EventMouseWheelId ||
+		event == EventKeyDownId || event == EventCharId))
+		noteUserInput();
 
 	if (event == EventDisplayChangeId)
 	{

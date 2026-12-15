@@ -315,6 +315,44 @@ static void prepareCharacterPositionForStore ( COfflineEntityState & state, cons
 
 
 //-----------------------------------------------------------------------------
+// Classic+ map fog of war: a chunk is saved as 64 hex digits, the 4 words in order, most significant digit first
+//-----------------------------------------------------------------------------
+static string mapFogChunkToHex(const CMapFogChunk &chunk)
+{
+	static const char digits[] = "0123456789abcdef";
+	string res;
+	res.reserve(MAP_FOG_CHUNK_WORDS * 16);
+	for (uint w = 0; w < MAP_FOG_CHUNK_WORDS; ++w)
+		for (sint shift = 60; shift >= 0; shift -= 4)
+			res += digits[(chunk.Bits[w] >> shift) & 0xf];
+	return res;
+}
+
+static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
+{
+	if (hex.size() != MAP_FOG_CHUNK_WORDS * 16)
+		return false;
+	CMapFogChunk res;
+	for (uint i = 0; i < hex.size(); ++i)
+	{
+		char c = hex[i];
+		uint64 v;
+		if (c >= '0' && c <= '9')
+			v = c - '0';
+		else if (c >= 'a' && c <= 'f')
+			v = c - 'a' + 10;
+		else if (c >= 'A' && c <= 'F')
+			v = c - 'A' + 10;
+		else
+			return false;
+		uint w = i / 16;
+		res.Bits[w] = (res.Bits[w] << 4) | v;
+	}
+	chunk = res;
+	return true;
+}
+
+//-----------------------------------------------------------------------------
 // Persistent data for CCharacter
 //-----------------------------------------------------------------------------
 
@@ -428,6 +466,31 @@ static void prepareCharacterPositionForStore ( COfflineEntityState & state, cons
 	/*PROP(uint32,_Organization)*/\
 	/*PROP(uint32,_OrganizationStatus)*/\
 	/*PROP(uint32,_OrganizationPoints)*/\
+	/* Classic+ map fog of war: explored cells, one 64 hex digit string (4 x uint64) per chunk; additive, an old save loads an empty map */\
+	PROP(bool,_MapFogStarted)\
+	LPROP_MAP2(MapFog, uint32, string,\
+	for(TMapFog::const_iterator it = _MapFog.begin(); it != _MapFog.end(); ++it),\
+	it->first,\
+	mapFogChunkToHex(it->second),\
+	CMapFogChunk c; if (mapFogChunkFromHex(val, c)) _MapFog[key] = c; else nlwarning("<CCharacter::apply> invalid MapFog chunk %u skipped", key))\
+\
+	/* Classic+ achievements: additive, an old save loads empty. These per-character copies are legacy: read only to build the account record (account_<uid>_achievements_pdr) the first time. Achievements are "<progress> <doneDate>" by id (ids the definitions do not have are kept), counters and regions (date entered) by name */\
+	LPROP_MAP2(Achievements, string, string,\
+	for(CCharacterAchievements::TStates::const_iterator it = _Achievements.States.begin(); it != _Achievements.States.end(); ++it),\
+	it->first,\
+	NLMISC::toString("%u %u", it->second.Progress, it->second.DoneDate),\
+	CAchievementState achState; if (sscanf(val.c_str(), "%u %u", &achState.Progress, &achState.DoneDate) == 2) _Achievements.States[key] = achState; else nlwarning("<CCharacter::apply> invalid Achievements entry %s skipped", key.c_str()))\
+	LPROP_MAP2(AchievementCounters, string, uint32,\
+	for(CCharacterAchievements::TNamedValues::const_iterator it = _Achievements.Counters.begin(); it != _Achievements.Counters.end(); ++it),\
+	it->first,\
+	it->second,\
+	_Achievements.Counters[key] = val)\
+	LPROP_MAP2(AchievementRegions, string, uint32,\
+	for(CCharacterAchievements::TNamedValues::const_iterator it = _Achievements.Regions.begin(); it != _Achievements.Regions.end(); ++it),\
+	it->first,\
+	it->second,\
+	_Achievements.Regions[key] = val)\
+\
 	PROP2(DeclaredCult,string,PVP_CLAN::toString(_DeclaredCult),_DeclaredCult=PVP_CLAN::fromString(val))\
 	PROP2(DeclaredCiv,string,PVP_CLAN::toString(_DeclaredCiv),_DeclaredCiv=PVP_CLAN::fromString(val))\
 \
@@ -520,7 +583,10 @@ static void prepareCharacterPositionForStore ( COfflineEntityState & state, cons
 	STRUCT_MAP(TAIAlias,	TMissionHistory,	_MissionHistories)\
 	/*PROP_MAP(string,	string,	_CustomMissionsParams)*/\
 	LSTRUCT(_WelcomeMissionDesc, if (_WelcomeMissionDesc.isValid()))\
-	STRUCT_ARRAY(_PlayerPets,_PlayerPets.size())\
+	/* the companion slot is not saved: the companion is the companion item of the equipment (it is read from a save of before the items, see migrateLegacyCompanions) */ \
+	LSTRUCT_MAP2(_PlayerPets,uint32,ARRAY_LOGIC(std::min((uint32)_PlayerPets.size(),(uint32)CompanionPetIndex)),i,_PlayerPets[i].store(pdr),if (key<_PlayerPets.size()) _PlayerPets[key].apply(pdr))\
+	/* the bestiary of a save from before the companion items: read, and written only while it holds entries that found no room in the bag */ \
+	_STRUCT(__TokLegacyBestiary,"_Bestiary",VECT_LOGIC(_LegacyCompanions),_LegacyCompanions[i].store(pdr),vectAppend(_LegacyCompanions).apply(pdr))\
 \
 	LPROP_MAP2(SkillPoints, string, double,\
 		for(uint32 i=0;i<CSPType::EndSPType;++i),\
@@ -717,7 +783,35 @@ static void prepareCharacterPositionForStore ( COfflineEntityState & state, cons
 	LPROP(bool,IsMounted,if(IsMounted))\
 	PROP(bool,IsTpAllowed)\
 	PROP(TSatiety,Satiety)\
+	LPROP(uint8,LootLevel,if(LootLevel!=0))\
+	LPROP(uint32,LootXp,if(LootXp!=0))\
+	LPROP(uint8,HealLevel,if(HealLevel!=0))\
+	LPROP(uint32,HealXp,if(HealXp!=0))\
+	LPROP(uint8,CareLevel,if(CareLevel!=0))\
+	LPROP(uint32,CareXp,if(CareXp!=0))\
+	LPROP(CSheetId,CompanionBeastSheet,if(CompanionBeastSheet!=CSheetId::Unknown))\
 	PROP_PET_ANIMAL_CUSTOM_NAME()\
+
+//#pragma message( PERSISTENT_GENERATION_MESSAGE )
+#include "game_share/persistent_data_template.h"
+
+
+
+//-----------------------------------------------------------------------------
+// Persistent data for CLegacyCompanionEntry (only read: the bestiary of a save from before the companion items)
+//-----------------------------------------------------------------------------
+
+#define PERSISTENT_CLASS CLegacyCompanionEntry
+
+#define PERSISTENT_DATA\
+	PROP(CSheetId,BeastSheet)\
+	PROP(CSheetId,TicketSheet)\
+	LPROP(uint8,LootLevel,if(LootLevel!=0))\
+	LPROP(uint32,LootXp,if(LootXp!=0))\
+	LPROP(uint8,HealLevel,if(HealLevel!=0))\
+	LPROP(uint32,HealXp,if(HealXp!=0))\
+	LPROP(uint8,CareLevel,if(CareLevel!=0))\
+	LPROP(uint32,CareXp,if(CareXp!=0))\
 
 //#pragma message( PERSISTENT_GENERATION_MESSAGE )
 #include "game_share/persistent_data_template.h"
@@ -932,6 +1026,34 @@ static void prepareCharacterPositionForStore ( COfflineEntityState & state, cons
 //#pragma message( PERSISTENT_GENERATION_MESSAGE )
 #include "game_share/persistent_data_template.h"
 
+
+
+//-----------------------------------------------------------------------------
+// Persistent data for CAccountAchievements (Classic+): account_<uid>_achievements_pdr
+// States are "<progress> <doneDate> <doneByCharId> <doneByName>" by id (the name is the rest of the line)
+//-----------------------------------------------------------------------------
+
+static void accountAchievementStateFromString(const std::string &key, const std::string &val, CAccountAchievements &target)
+{
+	CAccountAchievementState state;
+	int used = 0;
+	if (sscanf(val.c_str(), "%u %u %n", &state.Progress, &state.DoneDate, &used) < 2 || used == 0)
+	{
+		nlwarning("<CAccountAchievements::apply> invalid state %s skipped", key.c_str());
+		return;
+	}
+	const std::string rest = val.substr(used);
+	const std::string::size_type space = rest.find(' ');
+	state.DoneByCharId.fromString(rest.substr(0, space).c_str());
+	if (space != std::string::npos)
+		state.DoneByName = rest.substr(space + 1);
+	target.States[key] = state;
+}
+
+#define PERSISTENT_CLASS CAccountAchievements
+
+#define PERSISTENT_DATA	FLAG0(CLEAR,clear())	LPROP_MAP2(States, string, string,	for(CAccountAchievements::TStates::const_iterator it = States.begin(); it != States.end(); ++it),	it->first,	NLMISC::toString("%u %u %s %s", it->second.Progress, it->second.DoneDate, it->second.DoneByCharId.toString().c_str(), it->second.DoneByName.c_str()),	accountAchievementStateFromString(key, val, *this))	LPROP_MAP2(Counters, string, uint32,	for(CAccountAchievements::TNamedValues::const_iterator it = Counters.begin(); it != Counters.end(); ++it),	it->first,	it->second,	Counters[key] = val)	LPROP_MAP2(Regions, string, uint32,	for(CAccountAchievements::TNamedValues::const_iterator it = Regions.begin(); it != Regions.end(); ++it),	it->first,	it->second,	Regions[key] = val)
+#include "game_share/persistent_data_template.h"
 
 
 //-----------------------------------------------------------------------------
@@ -1157,6 +1279,7 @@ static void displayWarning(const std::string& s)
 	FLAG0(CLEAR,clear())\
 	PROP2(Name,string,Name.toUtf8(),Name.fromUtf8(val))\
 	PROP_VECT(CSheetId,Bricks)\
+	LPROP(CSheetId,IconBrick,if(IconBrick!=CSheetId::Unknown))\
 
 //#pragma message( PERSISTENT_GENERATION_MESSAGE )
 #include "game_share/persistent_data_template.h"
@@ -1375,9 +1498,17 @@ private:
 	LPROP_VECT(CSheetId, _Enchantment, VECT_LOGIC(_Enchantment) if (_Enchantment[i]!=CSheetId::Unknown))\
 	PROP2(_CustomText,					string,									getCustomText(),					setCustomText(val))\
 	LPROP2(_CustomName,					string,		if (false),					string(),							setPhraseIdInternal(val, true)) /* Ryzom Forge compatibility, replaced by _PhraseLiteral */ \
-	LPROP(bool, _Movable, if (!_Movable))\
-	LPROP(bool, _UnMovable, if (!_UnMovable))\
-	LPROP(bool, _LockedByOwner, if (!_LockedByOwner))\
+	LPROP2(_MissionAlias,				uint32,		if (_MissionAlias != 0),	_MissionAlias,						_MissionAlias=val)\
+	LPROP(CSheetId, _CompanionBeast, if (_CompanionBeast != CSheetId::Unknown))\
+	LPROP2(_CompanionLootLevel,			uint8,		if (_CompanionLevel[0] != 0),	_CompanionLevel[0],				_CompanionLevel[0]=val)\
+	LPROP2(_CompanionLootXp,			uint32,		if (_CompanionXp[0] != 0),	_CompanionXp[0],					_CompanionXp[0]=val)\
+	LPROP2(_CompanionHealLevel,			uint8,		if (_CompanionLevel[1] != 0),	_CompanionLevel[1],				_CompanionLevel[1]=val)\
+	LPROP2(_CompanionHealXp,			uint32,		if (_CompanionXp[1] != 0),	_CompanionXp[1],					_CompanionXp[1]=val)\
+	LPROP2(_CompanionCareLevel,			uint8,		if (_CompanionLevel[2] != 0),	_CompanionLevel[2],				_CompanionLevel[2]=val)\
+	LPROP2(_CompanionCareXp,			uint32,		if (_CompanionXp[2] != 0),	_CompanionXp[2],					_CompanionXp[2]=val)\
+	LPROP(bool, _Movable, if (_Movable))\
+	LPROP(bool, _UnMovable, if (_UnMovable))\
+	LPROP(bool, _LockedByOwner, if (_LockedByOwner))	/* Classic+: was "if (!...)": a lock (and Movable, UnMovable) was never saved */\
 	LPROP2(_AccessGrade,				string,		if (_AccessGrade != DefaultAccessGrade), CGuildGrade::toString(_AccessGrade), _AccessGrade = CGuildGrade::fromString(val); if (_AccessGrade == CGuildGrade::Unknown) _AccessGrade = DefaultAccessGrade)\
 
 //#pragma message( PERSISTENT_GENERATION_MESSAGE )

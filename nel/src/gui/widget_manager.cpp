@@ -2534,6 +2534,33 @@ namespace NLGUI
 		if( eventDesc.getEventTypeExtended() == CEventDescriptorMouse::mouserightup )
 			_Pointer->setButtonState( static_cast< NLMISC::TMouseButton >( _Pointer->getButtonState() & ~NLMISC::rightButton ) );
 
+		// Middle button: only a control under the pointer can take it, the rest of the interface ignores it
+		if( eventDesc.getEventTypeExtended() == CEventDescriptorMouse::mousemiddledown ||
+			eventDesc.getEventTypeExtended() == CEventDescriptorMouse::mousemiddleup )
+		{
+			eventDesc.setX( _Pointer->getX() );
+			eventDesc.setY( _Pointer->getY() );
+
+			if( !isMouseHandlingEnabled() || CInterfaceElement::getEditorMode() )
+				return false;
+
+			CInterfaceGroup *ptr = getWindowUnder( eventDesc.getX(), eventDesc.getY() );
+			if( ptr == nullptr )
+				return false;
+			// a modal window that is not the one under the pointer takes the pointer
+			if( hasModal() && getModal().ModalWindow != ptr )
+				return false;
+
+			const std::vector< CCtrlBase* > &ctrls = getCtrlsUnderPointer();
+			for( sint32 i = (sint32)ctrls.size() - 1; i >= 0; i-- )
+			{
+				CCtrlBase *ctrl = ctrls[ i ];
+				if( ctrl && ctrl->isInGroup( ptr ) && ctrl->handleEvent( evnt ) )
+					return true;
+			}
+			return false;
+		}
+
 		if( eventDesc.getEventTypeExtended() == CEventDescriptorMouse::mousemove )
 			handleMouseMoveEvent( eventDesc );
 

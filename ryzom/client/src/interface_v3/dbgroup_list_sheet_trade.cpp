@@ -424,13 +424,9 @@ void CDBGroupListSheetTrade::CSheetChildTrade::updateViewText(CDBGroupListSheetT
 								colorTag= CI18N::get("uiItemUserSellColorNotRetirable");
 						}
 
-						// Append (NPC) tag if NPC item
-						if(LastSellerType == BOTCHATTYPE::NPC)
-						{
-							text+= "\n" + CI18N::get("uiBotChatNPCTag");
-						}
-						// else display the name of the vendor (not if this is the player himself, to avoid flood)
-						else if (LastSellerType == BOTCHATTYPE::Resale)
+						// Classic+: no "(NPC item)" tag any more
+						// display the name of the vendor (not if this is the player himself, to avoid flood)
+						if (LastSellerType == BOTCHATTYPE::Resale)
 						{
 							text+= "\n" + CI18N::get("uiBotChatVendorTag") + VendorNameString;
 						}

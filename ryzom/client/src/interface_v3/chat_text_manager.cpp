@@ -548,6 +548,50 @@ public:
 REGISTER_ACTION_HANDLER( CHandlerCopyChatPopup, "copy_chat_popup");
 
 // ***************************************************************************
+// Classic+: the text of a chat line without its format tags (colours '@{RGBA}', tabs '@{Tnn}', tooltips '@{Htext}'): the server turns a
+// '@{' that a player sends into '.{', so a pasted line kept them as garbage
+static std::string stripChatFormatTags(const std::string &text)
+{
+	std::string result;
+	result.reserve(text.size());
+	std::string::size_type pos = 0;
+	while (pos < text.size())
+	{
+		if (text[pos] == '@' && pos + 1 < text.size() && text[pos + 1] == '{')
+		{
+			const std::string::size_type end = text.find('}', pos + 2);
+			// tooltip tag '@{Htext}'
+			if (end != std::string::npos && end > pos + 2 && text[pos + 2] == 'H')
+			{
+				pos = end + 1;
+				continue;
+			}
+			if (end != std::string::npos && end - pos - 2 >= 1 && end - pos - 2 <= 8)
+			{
+				bool tag = true;
+				for (std::string::size_type i = pos + 2; i < end; ++i)
+				{
+					const char c = text[i];
+					if (!isxdigit((unsigned char)c) && c != 'T')
+					{
+						tag = false;
+						break;
+					}
+				}
+				if (tag)
+				{
+					pos = end + 1;
+					continue;
+				}
+			}
+		}
+		result += text[pos];
+		++pos;
+	}
+	return result;
+}
+
+// ***************************************************************************
 // Called when we right click on a chat line and choose 'copy' from context menu
 class	CHandlerCopyChat: public IActionHandler
 {
@@ -559,7 +603,7 @@ public:
 		CGroupParagraph *pGP = dynamic_cast<CGroupParagraph *>(pCaller);
 		if (pGP) pGP->disableTempOver();
 
-		CAHManager::getInstance()->runActionHandler("copy_to_clipboard", nullptr, LastSelectedChat);
+		CAHManager::getInstance()->runActionHandler("copy_to_clipboard", nullptr, stripChatFormatTags(LastSelectedChat));
 		CWidgetManager::getInstance()->disableModalWindow();
 	}
 };

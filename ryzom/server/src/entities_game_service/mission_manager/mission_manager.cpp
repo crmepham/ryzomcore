@@ -260,6 +260,7 @@ void CMissionManager::release()
 
 CMissionManager::CMissionManager()
 {
+	_ItemMissionIndexBuilt = false;
 	 //init the mission log system
 	CConfigFile::CVar *varPtr = IService::getInstance()->ConfigFile.getVarPtr("MissionLogFile");
 	if ( !varPtr )
@@ -410,8 +411,324 @@ CMissionManager::CMissionManager()
 		}
 	}
 	MISLOG("Total of %u different missions, %u reference missions (total of %u available mission)", count, countRef, count+countRef);
+
+	// Classic+: the "used in" index is built here, not in the first client request (a hitch in a tick).
+	// reloadMissions builds a new CMissionManager, so the index is built again with the new templates.
+	buildItemMissionIndex();
 }// CMissionManager ctor
 
+
+// Classic+: sheet -> missions index of the "Used in" list of the item window (MISSION:ITEM_USED_IN)
+void CMissionManager::buildItemMissionIndex()
+{
+	_ItemMissionIndex.clear();
+	_ItemMissionIndexBuilt = true;
+	for ( CHashMap< uint,CMissionTemplate* >::const_iterator it = _MissionTemplates.begin(); it != _MissionTemplates.end(); ++it )
+	{
+		const CMissionTemplate * templ = (*it).second;
+		if ( templ == NULL || templ->Alias != (*it).first )
+			continue;
+		// only what a bot offers in its mission list, to a character alone: no automatic missions (a context menu entry),
+		// no hidden ones, no encyclopedia ones (their NPC is set by the encyclopedia), no group or guild ones
+		if ( !templ->AutoText.empty() || templ->Tags.NotProposed || templ->Tags.NoList || templ->EncycloAlbum != -1
+			|| templ->Type != MISSION_DESC::Solo || templ->getDefaultNpcGiver() == CAIAliasTranslator::Invalid )
+			continue;
+		for ( uint i = 0; i < templ->Steps.size(); ++i )
+		{
+			const IMissionStepTemplate * step = templ->Steps[i];
+			if ( step == NULL )
+				continue;
+			// the initial states: every item of the step, with its whole quantity
+			std::vector<uint32> states;
+			const_cast<IMissionStepTemplate *>( step )->getInitState( states );
+			std::vector<IMissionStepTemplate::CNeededItem> items;
+			step->getNeededItems( states, items );
+			for ( uint j = 0; j < items.size(); ++j )
+			{
+				std::vector< TAIAlias > & list = _ItemMissionIndex[ items[j].Sheet.asInt() ];
+				if ( std::find( list.begin(), list.end(), templ->Alias ) == list.end() )
+					list.push_back( templ->Alias );
+			}
+		}
+	}
+	nlinfo( "MISSIONS: %u item sheets are needed by missions that a bot proposes", (uint)_ItemMissionIndex.size() );
+}
+
+void CMissionManager::sendItemUsedIn( CCharacter * user, const CSheetId & sheet )
+{
+	if ( user == NULL || !user->getEnterFlag() )
+		return;
+	if ( !_ItemMissionIndexBuilt )
+		buildItemMissionIndex();
+
+	// the most missions that are sent (the item window shows 5), and the most that are tested (each test is a few comparisons)
+	const uint maxSent = 5;
+	const uint maxTested = 48;
+
+	struct CCandidate
+	{
+		const CMissionTemplate *	Templ;
+		const CCreature *			Giver;
+		double						DistSqr;
+		bool operator<( const CCandidate & other ) const { return DistSqr < other.DistSqr; }
+	};
+	std::vector<CCandidate> candidates;
+
+	std::map< uint32, std::vector< TAIAlias > >::const_iterator itIndex = _ItemMissionIndex.find( sheet.asInt() );
+	if ( itIndex != _ItemMissionIndex.end() )
+	{
+		const double userX = user->getState().X();
+		const double userY = user->getState().Y();
+		const std::vector< TAIAlias > & list = (*itIndex).second;
+		for ( uint i = 0; i < list.size(); ++i )
+		{
+			const CMissionTemplate * templ = getTemplate( list[i] );
+			if ( templ == NULL )
+				continue;
+			// the giver is a bot that is in the world and that proposes the mission
+			const CEntityId & giverId = CAIAliasTranslator::getInstance()->getEntityId( templ->getDefaultNpcGiver() );
+			const CCreature * giver = ( giverId == CEntityId::Unknown ) ? NULL : CreatureManager.getCreature( giverId );
+			if ( giver == NULL || std::find( giver->getMissionVector().begin(), giver->getMissionVector().end(), (uint32)templ->Alias ) == giver->getMissionVector().end() )
+				continue;
+			CCandidate candidate;
+			candidate.Templ = templ;
+			candidate.Giver = giver;
+			const double dx = giver->getState().X() - userX;
+			const double dy = giver->getState().Y() - userY;
+			candidate.DistSqr = dx * dx + dy * dy;
+			candidates.push_back( candidate );
+		}
+	}
+	std::sort( candidates.begin(), candidates.end() );
+
+	// the closest givers first, those whose mission the character could take now
+	std::vector<uint32> titles, giverNames;
+	std::vector<std::string> regions;
+	std::vector<sint32> xs, ys;
+	for ( uint i = 0; i < candidates.size() && i < maxTested && titles.size() < maxSent; ++i )
+	{
+		const CMissionTemplate * templ = candidates[i].Templ;
+		const CCreature * giver = candidates[i].Giver;
+		// the same test as for the missions that a bot offers (skills, fame, replay timers, already done, in the journal...)
+		if ( templ->testPrerequisits( user, false ) != MISSION_DESC::PreReqSuccess )
+			continue;
+
+		// the dynamic strings are only made for the missions that are sent
+		titles.push_back( templ->sendTitleText( user->getEntityRowId(), giver->getEntityRowId() ) );
+		TVectorParamCheck params(1);
+		params[0].Type = STRING_MANAGER::bot;
+		params[0].setEIdAIAlias( giver->getId(), giver->getAlias() );
+		giverNames.push_back( STRING_MANAGER::sendStringToClient( user->getEntityRowId(), "COMPASS_BOT", params ) );
+
+		const CRegion * region = NULL;
+		std::string regionName;
+		if ( CZoneManager::getInstance().getRegion( giver->getState().X(), giver->getState().Y(), &region ) && region )
+			regionName = region->getName();
+		regions.push_back( regionName );
+		xs.push_back( giver->getState().X() );
+		ys.push_back( giver->getState().Y() );
+	}
+
+	CMessage msgout( "IMPULSION_ID" );
+	CEntityId id = user->getId();
+	msgout.serial( id );
+	CBitMemStream bms;
+	if ( ! GenericMsgManager.pushNameToStream( "MISSION:ITEM_USED_IN_RESULT", bms ) )
+	{
+		nlwarning( "<CMissionManager::sendItemUsedIn> Msg name MISSION:ITEM_USED_IN_RESULT not found" );
+		return;
+	}
+	uint32 sheetInt = sheet.asInt();
+	bms.serial( sheetInt );
+	bms.serialCont( titles );
+	bms.serialCont( giverNames );
+	bms.serialCont( regions );
+	bms.serialCont( xs );
+	bms.serialCont( ys );
+	msgout.serialBufferWithSize( (uint8*)bms.buffer(), bms.length() );
+	CUnifiedNetwork::getInstance()->send( NLNET::TServiceId( id.getDynamicId() ), msgout );
+}
+
+// Classic+: the bots near the character that have a mission for it, for the markers of the map (MISSION:GIVERS_ASK).
+// Scope: the bots in the continent of the character (the client only shows those inside the map it displays).
+// Cost: the creatures that propose missions are listed with their continent at most every 60 s (one pass over all the
+// spawned creatures, shared by all the characters). A request then looks at that short list only (a hash lookup, a
+// continent test and a distance each), sorts it, and tests the prerequisites in the order of the distance with a budget
+// (maxTested tests per request, maxSent bots). The name is the static name string of the bot (cached by the client).
+void CMissionManager::sendMissionGivers( CCharacter * user )
+{
+	if ( user == NULL || !user->getEnterFlag() )
+		return;
+
+	const uint maxSent = 64;
+	const uint maxTested = 1500; // calls of testPrerequisits for one request
+	const NLMISC::TTime giverListLifetime = 60000;
+
+	// the list of the bots that have missions and their continent
+	struct CGiverEntry
+	{
+		NLMISC::CEntityId		Id;
+		const CContinent *		Continent;
+	};
+	static std::vector<CGiverEntry> giverList;
+	static NLMISC::TTime giverListTime = 0;
+
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	if ( giverListTime == 0 || now - giverListTime >= giverListLifetime )
+	{
+		giverListTime = now;
+		giverList.clear();
+		const TMapCreatures & creatures = CreatureManager.getCreature();
+		for ( TMapCreatures::const_iterator it = creatures.begin(); it != creatures.end(); ++it )
+		{
+			const CCreature * creature = (*it).second;
+			if ( creature == NULL || creature->getMissionVector().empty() )
+				continue;
+			CGiverEntry entry;
+			entry.Id = creature->getId();
+			entry.Continent = CZoneManager::getInstance().getContinent( creature->getState().X(), creature->getState().Y() );
+			if ( entry.Continent == NULL )
+				continue;
+			giverList.push_back( entry );
+		}
+	}
+
+	struct CCandidate
+	{
+		const CCreature *	Giver;
+		double				DistSqr;
+		bool operator<( const CCandidate & other ) const { return DistSqr < other.DistSqr; }
+	};
+	std::vector<CCandidate> candidates;
+
+	const CContinent * userContinent = CZoneManager::getInstance().getContinent( user->getState().X(), user->getState().Y() );
+	if ( userContinent != NULL )
+	{
+		const double userX = user->getState().X();
+		const double userY = user->getState().Y();
+		for ( uint i = 0; i < giverList.size(); ++i )
+		{
+			if ( giverList[i].Continent != userContinent )
+				continue;
+			// a bot of the list may have despawned since it was made
+			const CCreature * creature = CreatureManager.getCreature( giverList[i].Id );
+			if ( creature == NULL || creature->getMissionVector().empty() )
+				continue;
+			CCandidate candidate;
+			candidate.Giver = creature;
+			const double dx = creature->getState().X() - userX;
+			const double dy = creature->getState().Y() - userY;
+			candidate.DistSqr = dx * dx + dy * dy;
+			candidates.push_back( candidate );
+		}
+	}
+	std::sort( candidates.begin(), candidates.end() );
+
+	std::vector<uint32> names;
+	std::vector<uint16> counts;
+	std::vector<sint32> xs, ys;
+	std::vector<uint8> rites; // 1: the entry is for the rites (encyclopedia rite missions) of the bot, 0: for its other missions
+	std::vector<uint32> riteTitles; // for a rite entry: the string id of the title of its first rite (0: none)
+	uint nbTested = 0;
+	for ( uint i = 0; i < candidates.size() && names.size() < maxSent; ++i )
+	{
+		const CCreature * giver = candidates[i].Giver;
+		// the bot needs a name to be shown
+		CMirrorPropValueRO<TYPE_NAME_STRING_ID> nameId( TheDataset, giver->getEntityRowId(), DSPropertyNAME_STRING_ID );
+		if ( nameId == 0 )
+			continue;
+		// budget of prerequisite tests: the bots farther than the last one tested are not looked at
+		if ( nbTested > 0 && nbTested + giver->getMissionVector().size() > maxTested )
+			break;
+		// the missions that the bot offers in its list or its context menu and that the character could take now (the same
+		// test and the same exclusions as the icon over the head of the bot)
+		uint count = 0;
+		uint riteCount = 0; // the rites of the encyclopedia (task 0 of a thema): their own marker on the map
+		const CMissionTemplate * firstRite = NULL;
+		uint lockedRiteCount = 0; // the rites the player cannot take yet (not done nor running): a dimmed marker
+		const CMissionTemplate * firstLockedRite = NULL;
+		for ( uint j = 0; j < giver->getMissionVector().size(); ++j )
+		{
+			const CMissionTemplate * templ = getTemplate( giver->getMissionVector()[j] );
+			if ( templ == NULL || templ->Tags.NotProposed )
+				continue;
+			const bool isRite = ( templ->EncycloAlbum != -1 && templ->EncycloTask == 0 );
+			if ( !isRite && templ->Tags.HideIconOnGiverNPC )
+				continue;
+			++nbTested;
+			const uint32 preReq = templ->testPrerequisits( user, false );
+			if ( isRite && preReq == MISSION_DESC::PreReqFail )
+			{
+				if ( firstLockedRite == NULL )
+					firstLockedRite = templ;
+				++lockedRiteCount;
+			}
+			else if ( preReq == MISSION_DESC::PreReqSuccess )
+			{
+				if ( isRite )
+				{
+					if ( firstRite == NULL )
+						firstRite = templ;
+					++riteCount;
+				}
+				else
+					++count;
+			}
+		}
+		if ( count == 0 && riteCount == 0 && lockedRiteCount == 0 )
+			continue;
+
+		if ( count > 0 )
+		{
+			names.push_back( (uint32)nameId );
+			counts.push_back( (uint16)std::min<uint>( count, 65535 ) );
+			xs.push_back( giver->getState().X() );
+			ys.push_back( giver->getState().Y() );
+			rites.push_back( 0 );
+			riteTitles.push_back( 0 );
+		}
+		if ( riteCount > 0 )
+		{
+			names.push_back( (uint32)nameId );
+			counts.push_back( (uint16)std::min<uint>( riteCount, 65535 ) );
+			xs.push_back( giver->getState().X() );
+			ys.push_back( giver->getState().Y() );
+			rites.push_back( 1 );
+			// the name of the rite for the tooltip (a string sent to the client, like the title of a mission in the journal)
+			uint32 title = firstRite->sendTitleText( user->getEntityRowId(), giver->getEntityRowId() );
+			riteTitles.push_back( title == 0xFFFFFFFF ? 0 : title );
+		}
+		else if ( lockedRiteCount > 0 )
+		{
+			// rites the player cannot take yet: shown dimmed (2), so the player knows where they are
+			names.push_back( (uint32)nameId );
+			counts.push_back( (uint16)std::min<uint>( lockedRiteCount, 65535 ) );
+			xs.push_back( giver->getState().X() );
+			ys.push_back( giver->getState().Y() );
+			rites.push_back( 2 );
+			uint32 title = firstLockedRite->sendTitleText( user->getEntityRowId(), giver->getEntityRowId() );
+			riteTitles.push_back( title == 0xFFFFFFFF ? 0 : title );
+		}
+	}
+
+	CMessage msgout( "IMPULSION_ID" );
+	CEntityId id = user->getId();
+	msgout.serial( id );
+	CBitMemStream bms;
+	if ( ! GenericMsgManager.pushNameToStream( "MISSION:GIVERS_RESULT", bms ) )
+	{
+		nlwarning( "<CMissionManager::sendMissionGivers> Msg name MISSION:GIVERS_RESULT not found" );
+		return;
+	}
+	bms.serialCont( names );
+	bms.serialCont( counts );
+	bms.serialCont( xs );
+	bms.serialCont( ys );
+	bms.serialCont( rites );
+	bms.serialCont( riteTitles );
+	msgout.serialBufferWithSize( (uint8*)bms.buffer(), bms.length() );
+	CUnifiedNetwork::getInstance()->send( NLNET::TServiceId( id.getDynamicId() ), msgout );
+}
 
 CMissionManager::~CMissionManager()
 {

@@ -208,6 +208,9 @@ NLMISC_COMMAND(listShopContent, "list the item of a shop category", "<shop_categ
 	uint32 emptyShop = 0;
 	for (uint s = 0; s < merchant.getMerchantTradeList().size(); ++s)
 	{
+		// a dynamic shop (player resale) keeps its content per continent: CONTINENT::UNKNOWN would assert
+		if (merchant.getMerchantTradeList()[s]->getShopUnitType() != IShopUnit::StaticShop)
+			continue;
 		if (merchant.getMerchantTradeList()[s]->getShopContent(CONTINENT::UNKNOWN).size() == 0 )
 			emptyShop ++;
 		for (uint i=0; i<merchant.getMerchantTradeList()[s]->getShopContent(CONTINENT::UNKNOWN).size(); ++i)
@@ -584,6 +587,7 @@ IShopUnit * CShopTypeManager::getDynamicShopUnit( const TItemTradePtr& item, uin
 			case ITEMFAMILY::CRYSTALLIZED_SPELL:
 			case ITEMFAMILY::ITEM_SAP_RECHARGE:
 			case ITEMFAMILY::CONSUMABLE:
+			case ITEMFAMILY::TAMING_TOOL:	// Classic+: crafted taming sticks, in the TAMING_STICK category (shop_category.cfg)
 				{
 					uint32 itemType = itemForm->Type;
 					uint32 itemOrigin = itemForm->Origin;
@@ -716,6 +720,9 @@ void CShopTypeManager::mountItemShopBase( const std::string& type )
 								NLMISC::fromString(_CategoryName[ _LevelStart + level + 1 ].substr(1), l);
 								if( l > MaxLevelNpcItemInStore )
 									continue;
+								// Classic+: NPC jewels stop at their own maximum quality (jewellers resell player jewels of any quality)
+								if( itemForm->Family == ITEMFAMILY::JEWELRY && (sint32)l > MaxLevelNpcJewelInStore )
+									continue;
 
 								IShopUnit * shopUnit = shop->getShopUnit( itemForm->Origin, quality, level, IShopUnit::StaticShop );
 								if( shopUnit == 0 )
@@ -739,13 +746,13 @@ void CShopTypeManager::mountItemShopBase( const std::string& type )
 
 								if ( itemTypeEnum == ITEM_TYPE::HAIR_FEMALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_FEMALE || itemTypeEnum == ITEM_TYPE::TATOO_FEMALE ||
 									itemTypeEnum == ITEM_TYPE::HAIR_MALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_MALE || itemTypeEnum == ITEM_TYPE::TATOO_MALE || 
-									itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
+									itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::COMPANION_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
 									itemTypeEnum == ITEM_TYPE::SERVICE_STABLE )
 									break;
 							}
 							if ( itemTypeEnum == ITEM_TYPE::HAIR_FEMALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_FEMALE || itemTypeEnum == ITEM_TYPE::TATOO_FEMALE ||
 								itemTypeEnum == ITEM_TYPE::HAIR_MALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_MALE || itemTypeEnum == ITEM_TYPE::TATOO_MALE || 
-								itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
+								itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::COMPANION_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
 								itemTypeEnum == ITEM_TYPE::SERVICE_STABLE )
 								break;
 						}
@@ -760,7 +767,7 @@ void CShopTypeManager::mountItemShopBase( const std::string& type )
 
 		for( CAllStaticItems::const_iterator it2 = CSheets::getItemMapForm().begin(); it2 != CSheets::getItemMapForm().end(); ++it2 )
 		{
-			if( ((*it2).first.toString().c_str() [0] != '_') && ( (*it2).second.Family == ITEMFAMILY::CRAFTING_TOOL || (*it2).second.Family == ITEMFAMILY::HARVEST_TOOL  || (*it2).second.Family == ITEMFAMILY::PET_ANIMAL_TICKET || (*it2).second.Family == ITEMFAMILY::COSMETIC || (*it2).second.Family == ITEMFAMILY::FOOD || (*it2).second.Family == ITEMFAMILY::SERVICE) ) // TODO: remove this horrible hardcoding
+			if( ((*it2).first.toString().c_str() [0] != '_') && ( (*it2).second.Family == ITEMFAMILY::CRAFTING_TOOL || (*it2).second.Family == ITEMFAMILY::HARVEST_TOOL  || (*it2).second.Family == ITEMFAMILY::TAMING_TOOL || (*it2).second.Family == ITEMFAMILY::PET_ANIMAL_TICKET || (*it2).second.Family == ITEMFAMILY::COSMETIC || (*it2).second.Family == ITEMFAMILY::FOOD || (*it2).second.Family == ITEMFAMILY::SERVICE) ) // TODO: remove this horrible hardcoding
 			{
 				if( (*it2).second.Type == ITEM_TYPE::stringToItemType( type ) && (*it2).second.Saleable )
 				{
@@ -805,14 +812,14 @@ void CShopTypeManager::mountItemShopBase( const std::string& type )
 									}
 									if ( itemTypeEnum == ITEM_TYPE::HAIR_FEMALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_FEMALE || itemTypeEnum == ITEM_TYPE::TATOO_FEMALE ||
 										itemTypeEnum == ITEM_TYPE::HAIR_MALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_MALE || itemTypeEnum == ITEM_TYPE::TATOO_MALE || 
-										itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
+										itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::COMPANION_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
 										itemTypeEnum == ITEM_TYPE::SERVICE_STABLE )
 										break;
 								}
 							}
 							if ( itemTypeEnum == ITEM_TYPE::HAIR_FEMALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_FEMALE || itemTypeEnum == ITEM_TYPE::TATOO_FEMALE ||
 								itemTypeEnum == ITEM_TYPE::HAIR_MALE || itemTypeEnum == ITEM_TYPE::HAIRCOLOR_MALE || itemTypeEnum == ITEM_TYPE::TATOO_MALE || 
-								itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
+								itemTypeEnum == ITEM_TYPE::MEKTOUB_MOUNT_TICKET || itemTypeEnum == ITEM_TYPE::MEKTOUB_PACKER_TICKET || itemTypeEnum == ITEM_TYPE::COMPANION_TICKET || itemTypeEnum == ITEM_TYPE::FOOD ||
 								itemTypeEnum == ITEM_TYPE::SERVICE_STABLE )
 								break;
 						}
@@ -1357,8 +1364,8 @@ uint32 CShopTypeManager::computeBasePrice( const CSheetId& sheet, uint16 level, 
 	if( itemForm->Family == ITEMFAMILY::PET_ANIMAL_TICKET || itemForm->Family == ITEMFAMILY::TELEPORT )
 		return itemForm->ItemPrice;
 
-	// tool price are in sheet
-	if(itemForm->Family == ITEMFAMILY::CRAFTING_TOOL  || itemForm->Family == ITEMFAMILY::HARVEST_TOOL) 
+	// tool price are in sheet (Classic+: the Taming Stick too, priced like a forage pick)
+	if(itemForm->Family == ITEMFAMILY::CRAFTING_TOOL  || itemForm->Family == ITEMFAMILY::HARVEST_TOOL || itemForm->Family == ITEMFAMILY::TAMING_TOOL) 
 		return itemForm->ItemPrice;
 
 	if( itemForm->Family == ITEMFAMILY::COSMETIC || itemForm->Family == ITEMFAMILY::FOOD || itemForm->Family == ITEMFAMILY::SERVICE || itemForm->Family == ITEMFAMILY::HANDLED_ITEM || itemForm->Family == ITEMFAMILY::GENERIC_ITEM ) 

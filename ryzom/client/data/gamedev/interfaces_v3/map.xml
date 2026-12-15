@@ -6,6 +6,10 @@
 
 <!-- flag for game:onLoadMap() handler to override map texture or not -->
 <variable entry="UI:VARIABLES:SHOW_ALT_MAP" type="bool" value="0" />
+<!-- Classic+: show the real map (a render of the ground) instead of the drawn map, where one exists; saved -->
+<variable entry="UI:SAVE:MAP_REAL" type="bool" value="1" />
+<!-- Classic+: show the mission givers on the map, saved -->
+<variable entry="UI:SAVE:MAP_GIVERS" type="bool" value="1" />
 
 <!-- base menu of landmark -->
 <group type="menu" id="land_mark_menu" extends="base_menu">	
@@ -267,8 +271,20 @@
 				onclick_l="map_center" params_l="map=ui:interface:map:content:map_content:actual_map" tooltip="uittCenter" />						
 			<ctrl type="button" id="lm_search_btn" button_type="push_button" posparent="center" posref="TR TL" y="0" x="4" tx_normal="w_help_1.tga" tx_pushed="W_button_16_over.tga" tx_over="W_button_16_over.tga"
 				onclick_l="proc" params_l="map_search_toggle" tooltip="uittMapSearch" />
+			<!-- real map / drawn map -->
+			<ctrl type="button" id="real_map_btn" button_type="toggle_button" posparent="lm_search_btn" posref="TR TL" y="0" x="4"
+				tx_normal="w_real_map.tga" tx_pushed="w_real_map.tga" tx_over="W_button_16_over.tga"
+				color="255 255 255 110" col_pushed="255 255 255 255" col_over="255 255 255 255"
+				onclick_l="lua" params_l="game:toggleRealMap()" tooltip="uittMapReal" />
+			<link expr="@UI:SAVE:MAP_REAL" target="real_map_btn:pushed" />
+			<!-- mission givers on / off -->
+			<ctrl type="button" id="givers_btn" button_type="toggle_button" posparent="real_map_btn" posref="TR TL" y="0" x="4" scale="true" w="16" h="16"
+				tx_normal="mission_available.tga" tx_pushed="mission_available.tga" tx_over="mission_available.tga"
+				color="255 255 255 110" col_pushed="255 255 255 255" col_over="255 255 255 255"
+				onclick_l="lua" params_l="game:toggleMissionGivers()" tooltip="uittMapGivers" />
+			<link expr="@UI:SAVE:MAP_GIVERS" target="givers_btn:pushed" />
 
-			<view type="text" id="time" x="12" y="0" posparent="lm_search_btn" posref="MR ML" color="255 255 255 255" fontsize="12" shadow="true" hardtext="" />
+			<view type="text" id="time" x="12" y="0" posparent="givers_btn" posref="MR ML" color="255 255 255 255" fontsize="12" shadow="true" hardtext="" />
 			<view type="text" id="weather" x="8" y="-16" posref="TL TL" color="255 255 255 255" fontsize="12" shadow="true" hardtext="" />
 			<ctrl type="tooltip" id="weather_tt" posparent="weather" sizeref="wh" w="0" h="0" tooltip="" tooltip_parent="ctrl" tooltip_posref="BL TL" />
 			
@@ -276,7 +292,7 @@
 			
 			<group type="map" id="actual_map" sizeref="wh" w="-4" h="-4" posparent="back" posref="TL TL" x="2" y="-2" render_layer="1"
 			 group_onclick_r="world_map_right_click" 
-			 group_params_r="map=ui:interface:map:content:map_content:actual_map"
+			 group_params_r="map=ui:interface:map:content:map_content:actual_map|menu=ui:interface:map_menu"
 			 
 			 continent_landmark_tex_normal="LM_continent.tga"
 			 continent_landmark_tex_over="LM_over.tga"
@@ -381,7 +397,35 @@
 			 teammate_landmark_color_over="255 255 255 255"
 			 teammate_landmark_color_pushed="255 255 255 255"
 			 teammate_landmark_menu="ui:interface:land_mark_menu"
-			 
+
+			 apartment_landmark_tex_normal="building_state2.tga"
+			 apartment_landmark_tex_over="building_state2.tga"
+			 apartment_landmark_tex_pushed="building_state2.tga"
+			 apartment_landmark_color_normal="255 255 255 255"
+			 apartment_landmark_color_over="255 255 190 255"
+			 apartment_landmark_color_pushed="255 255 255 255"
+
+			 guildhall_landmark_tex_normal="building_state1.tga"
+			 guildhall_landmark_tex_over="building_state1.tga"
+			 guildhall_landmark_tex_pushed="building_state1.tga"
+			 guildhall_landmark_color_normal="255 215 120 255"
+			 guildhall_landmark_color_over="255 235 170 255"
+			 guildhall_landmark_color_pushed="255 215 120 255"
+
+			 giver_landmark_tex_normal="mission_available.tga"
+			 giver_landmark_tex_over="mission_available.tga"
+			 giver_landmark_tex_pushed="mission_available.tga"
+			 giver_landmark_color_normal="255 255 255 255"
+			 giver_landmark_color_over="255 255 190 255"
+			 giver_landmark_color_pushed="255 255 255 255"
+
+			 rite_landmark_tex_normal="rite_available.tga"
+			 rite_landmark_tex_over="rite_available.tga"
+			 rite_landmark_tex_pushed="rite_available.tga"
+			 rite_landmark_color_normal="255 255 255 255"
+			 rite_landmark_color_over="255 255 190 255"
+			 rite_landmark_color_pushed="255 255 255 255"
+
 			 player_pos_tex="player_pos.tga"
 
 			 frustum_view_texture = "r2_frustum.tga"

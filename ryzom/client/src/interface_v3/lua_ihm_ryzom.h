@@ -98,6 +98,17 @@ private:
 	static int  isInRingMode(CLuaState &ls);
 	static int  getUserRace(CLuaState &ls);
 	static int  getSheet2idx(CLuaState &ls);
+	// dev builder tool (Look tab of builder.xml), see builder.lua
+	static int  builderLookItems(CLuaState &ls);
+	static int  builderLookPack(CLuaState &ls);
+	static int  builderLookUnpack(CLuaState &ls);
+	static int  builderLookFromSheet(CLuaState &ls);
+	static int  builderLooksLoad(CLuaState &ls);
+	static int  builderLooksSave(CLuaState &ls);
+	static int  builderDragBot(CLuaState &ls);
+	static int  builderItemList(CLuaState &ls);
+	static int  builderItemInfo(CLuaState &ls);
+	static int  builderObjectInfo(CLuaState &ls);
 	static int	getTargetSlot(CLuaState &ls);
 	static int  getSlotDataSetId(CLuaState &ls);
 
@@ -106,6 +117,7 @@ private:
 	static int	setKeyboardContext(CLuaState &ls);
 
 	static int getCompleteIslands(CLuaState &ls);
+	static int getAchievements(CLuaState &ls);
 	static int getIslandId(CLuaState &ls);//TEMP
 
 	static int addShape(CLuaState &ls);
@@ -211,6 +223,8 @@ private:
 	static std::string	getSkillLocalizedName(sint32 skillId);
 #endif
 	static sint32 getMaxSkillValue(sint32 skillId);
+	/// Classic+: experience (unit of the chat messages) from the current level of the skill to the next, 0 if none
+	static sint32 getSkillXpForNextLevel(sint32 skillId);
 	static sint32 getBaseSkillValueMaxChildren(sint32 skillId);
 	static sint32 getMagicResistChance(bool elementalSpell, sint32 casterSpellLvl, sint32 victimResistLvl);
 	static sint32 getDodgeParryChance(sint32 attLvl, sint32 defLvl);

@@ -53,6 +53,7 @@
 #include "input.h"
 
 #include "continent_manager_build.h"
+#include "client_map_fog.h"
 ///////////
 // USING //
 ///////////
@@ -101,6 +102,12 @@ CContinentManager::CContinentManager()
 
 void CContinentManager::reset()
 {
+	// Classic+: leaving the game, forget the explored map chunks
+	ClientMapFog.reset();
+	// and the apartments and guild hall marks of the map
+	MapBuildingMarks.clear();
+	++MapBuildingMarksGeneration;
+
 	// stop the background sound
 	if (SoundMngr)
 		SoundMngr->stopBackgroundSound();
@@ -201,6 +208,7 @@ void CContinentManager::preloadSheets()
 			{
 				CContinent *pCont = new CContinent;
 				pCont->SheetName = continentSheetName;
+				pCont->SelectionName = clTmp.SelectionName;
 				_Continents.insert(make_pair(clTmp.SelectionName, pCont));
 			}
 			else

@@ -54,6 +54,11 @@
 #include <map>
 #include <string>
 
+/// Number of equipment slots stored in the packed creature and player sheets. The sheets only describe the slots that existed
+/// when the packed format was set (the ones before the Taming Stick slot): do not grow this when SLOT_EQUIPMENT grows,
+/// or every egs_creatures.packed_sheets file would have to be rebuilt.
+static const int NB_SLOT_EQUIPMENT_IN_SHEETS = SLOT_EQUIPMENT::TAMING_STICK;
+
 /**
  * CStaticGameBrick
  *
@@ -794,7 +799,7 @@ public:
 		{
 			f.serial( Skills[ s ] );
 		}
-		for( int e = 0; e < SLOT_EQUIPMENT::NB_SLOT_EQUIPMENT; ++e )
+		for( int e = 0; e < NB_SLOT_EQUIPMENT_IN_SHEETS; ++e )
 		{
 			f.serial( Items[ e ] );
 		}
@@ -1115,19 +1120,19 @@ public:
 		f.serialEnum( Race );
 
 		f.serialCont( MemorizedSentences1 );
-		for( int e = 0; e < SLOT_EQUIPMENT::NB_SLOT_EQUIPMENT; ++e )
+		for( int e = 0; e < NB_SLOT_EQUIPMENT_IN_SHEETS; ++e )
 		{
 			f.serial( Items1[ e ] );
 		}
 
 		f.serialCont( MemorizedSentences2 );
-		for( int e = 0; e < SLOT_EQUIPMENT::NB_SLOT_EQUIPMENT; ++e )
+		for( int e = 0; e < NB_SLOT_EQUIPMENT_IN_SHEETS; ++e )
 		{
 			f.serial( Items2[ e ] );
 		}
 
 		f.serialCont( MemorizedSentences3 );
-		for( int e = 0; e < SLOT_EQUIPMENT::NB_SLOT_EQUIPMENT; ++e )
+		for( int e = 0; e < NB_SLOT_EQUIPMENT_IN_SHEETS; ++e )
 		{
 			f.serial( Items3[ e ] );
 		}

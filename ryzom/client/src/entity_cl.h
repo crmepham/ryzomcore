@@ -350,6 +350,8 @@ public:
 	{
 		return removeTitleAndShardFromName(_EntityName);
 	}
+	/// Classic+: true when the server named this entity with the "tamed" marker (it is shown as "Tamed <creature name>", in green)
+	bool isNameTamed() const {return _NameTamed;}
 	/// Return the Name ID of the entity.
 	uint32 getNameId() const {return _NameId;}
 	//@}
@@ -639,6 +641,18 @@ public:
 	// Add hit points gain/lost by this entity.
 	void addHPOutput(sint16 hp, NLMISC::CRGBA color, float dt=0.0f) { if(_HPModifiers.size()<20) _HPModifiers.push_back(CHPModifier(hp,color,dt));}
 	void addHPOutput(const std::string &text, NLMISC::CRGBA color, float dt=0.0f) { if(_HPModifiers.size()<20 && !text.empty()) _HPModifiers.push_back(CHPModifier(text,color,dt));}
+	/// Classic+: slow floating text (4 seconds, linear rise and fade) starting startZ metres above the name position
+	void addSlowFloatingText(const std::string &text, NLMISC::CRGBA color, float startZ)
+	{
+		if(_HPModifiers.size()<20 && !text.empty())
+		{
+			CHPModifier mod(text,color,0.0f);
+			mod.Slow= true;
+			mod.Duration= 4.f;
+			mod.StartZ= startZ;
+			_HPModifiers.push_back(mod);
+		}
+	}
 
 	/// Return the entity sheet scale. (return 1.0 if there is any problem).
 	virtual float getSheetScale() const {return 1.0f;}
@@ -942,6 +956,8 @@ protected:
 	std::string						_PermanentStatutIcon;
 	// Has reserved title?
 	bool							_HasReservedTitle;
+	// The name is the "tamed" marker sent by the server (see onStringAvailable)
+	bool							_NameTamed;
 
 	// Extended Name
 	std::string						_NameEx;
@@ -992,15 +1008,18 @@ protected:
 	class CHPModifier
 	{
 	public:
-		CHPModifier() {}
+		CHPModifier() : Slow(false), Duration(3.f), StartZ(0.f) {}
 		virtual ~CHPModifier() {}
-		CHPModifier (sint16 value, NLMISC::CRGBA color, float dt) : Value(value), Color(color), DeltaT(dt) {}
-		CHPModifier (const std::string &text, NLMISC::CRGBA color, float dt) : Text(text), Color(color), DeltaT(dt) {}
+		CHPModifier (sint16 value, NLMISC::CRGBA color, float dt) : Value(value), Color(color), DeltaT(dt), Slow(false), Duration(3.f), StartZ(0.f) {}
+		CHPModifier (const std::string &text, NLMISC::CRGBA color, float dt) : Text(text), Color(color), DeltaT(dt), Slow(false), Duration(3.f), StartZ(0.f) {}
 
 		sint16			Value;		// If Text.empty(), take the Value
 		std::string		Text;
 		NLMISC::CRGBA	Color;
 		float			DeltaT;
+		bool			Slow;		// Classic+: slow rise and linear fade over Duration, instead of the quick HP bounce
+		float			Duration;	// seconds
+		float			StartZ;		// metres above the name position
 	};
 	std::list<CHPModifier>			_HPModifiers;
 	//

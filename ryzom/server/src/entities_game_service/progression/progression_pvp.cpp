@@ -1233,6 +1233,9 @@ void CDamageScoreManager::playerDeath(CCharacter * victimChar, const CCharacter 
 				continue;
 			}
 
+			// Classic+ achievements: a homin defeated in faction PvP (a repeated kill that gives no point does not count)
+			CAchievementManager::getInstance().onPvpKill(*winnerChar);
+
 			if (winnerGainFactionPoints)
 			{
 #ifdef RYZOM_FORGE

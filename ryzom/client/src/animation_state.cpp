@@ -235,7 +235,7 @@ uint CAnimationState::chooseAnimationIndex(const vector<uint> &filteredRootAnimL
 // Choose an animation in the list.
 // \return TAnimId : Id of the animation.
 //-----------------------------------------------
-CAnimation::TAnimId CAnimationState::chooseAnim(uint32 jobSpecialisation, EGSPD::CPeople::TPeople race, GSGENDER::EGender gender, double angToDest, CAnimation::TAnimId currentAnimIndex) const
+CAnimation::TAnimId CAnimationState::chooseAnim(uint32 jobSpecialisation, EGSPD::CPeople::TPeople race, GSGENDER::EGender gender, double angToDest, CAnimation::TAnimId currentAnimIndex, uint selfLoopDivisor) const
 {
 	// If there is not animation return CAnimation::UnknownAnim.
 	if(_Animations.empty())
@@ -259,7 +259,7 @@ CAnimation::TAnimId CAnimationState::chooseAnim(uint32 jobSpecialisation, EGSPD:
 			return (CAnimation::TAnimId) chooseAnimationIndex(filteredRootAnimList);
 		}
 		// Get the next animation to play from the animation given.
-		sint8 nextAnim = _Animations[(uint)currentAnimIndex].getNextAnim(animFilterStates);
+		sint8 nextAnim = _Animations[(uint)currentAnimIndex].getNextAnim(animFilterStates, (sint)currentAnimIndex, selfLoopDivisor);
 		// Check the is a next animation defined
 		if(nextAnim >= 0)
 		{

@@ -33,7 +33,10 @@ namespace ROLEMASTER_FLAGS
 		CaracteristicUpgrades = 4,
 		SpecialPowers = 5,
 
-		NbFlags = 6,
+		// the taming trainers: the taming phrases, and the Focus characteristics (paid with the taming skill points)
+		TamingActions = 6,
+
+		NbFlags = 7,
 	};
 
 	/// convert a TRolemasterFlag to a string

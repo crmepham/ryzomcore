@@ -71,6 +71,17 @@ CItemInfos::CItemInfos()
 		MagicProtectionFactor[i] = 0;
 	}
 
+	IsCompanion = false;
+	for(uint i=0;i<NbCompanionSkills;i++)
+	{
+		CompanionLevel[i] = 0;
+		CompanionXp[i] = 0;
+		CompanionXpNext[i] = 0;
+	}
+	CompanionCalled = false;
+	CompanionRoles = 0;
+	CompanionMaxLevel = 0;
+
 	DesertMagicResistance = 0;
 	ForestMagicResistance = 0;
 	LacustreMagicResistance = 0;
@@ -135,5 +146,22 @@ void CItemInfos::serial(NLMISC::IStream & s)
 	s.serial( CustomText );
 	s.serial( R2ItemDescription );
 	s.serial( R2ItemComment );
+
+	// Classic+ companion item, after the end of the original message
+	s.serial( IsCompanion );
+	if( IsCompanion )
+	{
+		s.serial( CompanionBeast );
+		s.serial( CompanionName );
+		for(uint i=0;i<NbCompanionSkills;i++)
+		{
+			s.serial( CompanionLevel[i] );
+			s.serial( CompanionXp[i] );
+			s.serial( CompanionXpNext[i] );
+		}
+		s.serial( CompanionCalled );
+		s.serial( CompanionRoles );
+		s.serial( CompanionMaxLevel );
+	}
 }
 

@@ -28,6 +28,7 @@
 #include "game_share/gender.h"
 #include "game_share/backup_service_interface.h"
 #include "server_share/entity_state.h"
+#include "player_manager/achievement_manager.h"
 
 //
 // different level of priviliges for players
@@ -317,6 +318,18 @@ public:
 	 */
 	void loadAllCharactersPdr();
 
+	/// Classic+ achievements of the account (shared by its characters, saved in their own file)
+	CAccountAchievements &getAchievements() { return _AccountAchievements; }
+	/// file name (without the extension) of the account achievements: account_<uid>_achievements_pdr, with the character path
+	/// (the remote one for the backup service, else the local one; none in stall mode)
+	std::string getAchievementsFileBase(bool remote) const;
+	/// read the account achievements file if there is one (the local files: the synchronous loads)
+	void loadAccountAchievements();
+	/// apply a record read from the file (the backup service load); false if it is not valid
+	bool applyAccountAchievements(CPersistentDataRecord &pdr);
+	/// once every character is loaded: if there is no account record yet, build it from their saved achievements
+	void migrateAchievements();
+
 	/**
 	 * Save a player active Char
 	 */
@@ -474,6 +487,9 @@ private:
 
 	/// characters of the player
 	std::vector<CCharacter *>	_Characters;
+
+	/// Classic+ achievements of the account
+	CAccountAchievements		_AccountAchievements;
 
 	/// Verbose commuted if true, for debug
 	bool						_Verbose;

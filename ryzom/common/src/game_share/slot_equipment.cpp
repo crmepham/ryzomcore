@@ -48,6 +48,8 @@ namespace SLOT_EQUIPMENT
 		{ "AnkleL", ANKLEL },
 		{ "AnkleR", ANKLER },
 		{ "Feet", FEET },
+		{ "TamingStick", TAMING_STICK },
+		{ "Companion", COMPANION },
 	};
 
 	CStringConversion<TSlotEquipment> conversion(stringTable, sizeof(stringTable) / sizeof(stringTable[0]),  UNDEFINED);

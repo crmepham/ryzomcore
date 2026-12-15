@@ -25,6 +25,7 @@
 
 #include "nel/misc/types_nl.h"
 #include "dbgroup_list_sheet_text.h"
+#include "obs_huge_list.h"
 
 // ***************************************************************************
 /**
@@ -47,9 +48,23 @@ public:
 		virtual bool isSheetValid(CDBGroupListSheetText *pFather) NL_OVERRIDE;
 		virtual void update(CDBGroupListSheetText *pFather) NL_OVERRIDE;
 		virtual void init(CDBGroupListSheetText *pFather, uint index) NL_OVERRIDE;
+		virtual void updateLayout(CDBGroupListSheetText *pFather) NL_OVERRIDE;
+		virtual void hide(CDBGroupListSheetText *pFather) NL_OVERRIDE;
+
+		CSheetChildMission() : CachePreReqState(0), Sub(nullptr), CacheSignature(0), HasSub(false) {}
 
 		CInterfaceProperty	CurrentPreReqState;
 		uint8				CachePreReqState;
+
+		// Classic+: second line under the title, "Hunt: 516 dappers, +1 Zorai fame" (type and rewards of the mission)
+		CViewText			*Sub;
+		// the leaves of the type and rewards of the mission (CHugeListObs::getMissionExtraLeafName), null if none
+		NLMISC::CCDBNodeLeaf *ExtraLeaves[CHugeListObs::NbMissionExtra];
+		// hash of the values of those leaves when Sub was built
+		uint32				CacheSignature;
+		bool				HasSub;
+
+		uint32				computeSignature() const;
 	};
 
 	CDBGroupListSheetMission (const TCtorParam &param)

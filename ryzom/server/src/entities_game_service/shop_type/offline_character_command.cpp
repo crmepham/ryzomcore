@@ -190,6 +190,13 @@ void COfflineCharacterCommand::COfflineCommandFileCallback::callback(const CFile
 			}
 		}
 	}
+	// Classic+: pending commands are applied, now keep only the mutual friends
+	{
+		CCharacter *character = PlayerManager.getChar( Id );
+		if (character != NULL && character->getEnterFlag())
+			character->removeOneSidedFriends();
+	}
+
 	if (!fileDescription.FileName.empty())
 		Bsi.deleteFile( fileDescription.FileName, false );
 }

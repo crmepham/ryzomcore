@@ -52,6 +52,17 @@ std::string CPrimitiveCfg::getContinentNameOf(const std::string &fileName)
 	return std::string();
 }
 
+std::vector<std::string> CPrimitiveCfg::getContinentNamesOf(const std::string &fileName)
+{
+	CPrimitiveCfg::readPrimitiveCfg();
+	const string name = CFile::getFilename(fileName);
+	std::vector<std::string> result;
+	for (std::map<std::string, std::vector<std::string> >::iterator it = _ContinentFiles.begin(); it != _ContinentFiles.end(); ++it)
+		if (find(it->second.begin(), it->second.end(), name) != it->second.end())
+			result.push_back(it->first);
+	return result;
+}
+
 // dumb routine to simplify repetitive text parsing code
 inline bool isWhiteSpace(char c)
 {

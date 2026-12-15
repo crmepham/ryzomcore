@@ -957,15 +957,17 @@ void CGroupInSceneUserInfo::updateDynamicData ()
 	// Set entity data
 	if (_Name)
 	{
-		_Name->setColor(entityColor);
+		// Classic+: the name of a tamed beast ("Tamed <creature>") is green
+		_Name->setColor(_Entity->isNameTamed() ? NLMISC::CRGBA(80, 220, 80, 255) : entityColor);
 		_Name->setModulateGlobalColor(false);
 		string entityName = _Entity->getDisplayName();
 		if (entityName.empty())
 			entityName = _Entity->getTitle();
 
+		// Classic+: zZz in front of the name of a player away, instead of {AFK} after it
 		if (pPlayer != nullptr)
 			if (pPlayer->isAFK())
-				entityName += CI18N::get("uiAFK");
+				entityName = "zZz " + entityName;
 		_Name->setText(entityName);
 
 		// Title color get the PVP color

@@ -2050,6 +2050,51 @@ void CUserEntity::checkMountAbleToRun()
 
 
 //-----------------------------------------------
+// Classic+: updateVisible
+//-----------------------------------------------
+void CUserEntity::updateVisible(const TTime &currentTimeInMs, CEntityCL *target)
+{
+	updateLinkSapDisplay();
+	CPlayerCL::updateVisible(currentTimeInMs, target);
+}
+
+//-----------------------------------------------
+// Classic+: updateLinkSapDisplay
+// A link that renews pays its upkeep: the server sets SAP_COST to the Sap paid and increments the COUNTER of its slot.
+// So a COUNTER that changes while the PHRASE of the slot stays the same and non-zero is a renewal (a new link or a
+// removed one changes the PHRASE, and a removal does not touch the COUNTER).
+// The Sap paid is shown in green over the head, like the quantity when harvesting.
+//-----------------------------------------------
+void CUserEntity::updateLinkSapDisplay()
+{
+	const uint nbSlots = sizeof(_LinkSapPhrase) / sizeof(_LinkSapPhrase[0]);
+	uint nbShown = 0;
+	for (uint i = 0; i < nbSlots; ++i)
+	{
+		CCDBNodeLeaf *phraseNode = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:EXECUTE_PHRASE:LINK:%u:PHRASE", i), false);
+		CCDBNodeLeaf *counterNode = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:EXECUTE_PHRASE:LINK:%u:COUNTER", i), false);
+		if (!phraseNode || !counterNode)
+			continue;
+		const sint32 phrase = phraseNode->getValue32();
+		const sint32 counter = counterNode->getValue32();
+		if (_LinkSapInit && phrase != 0 && phrase == _LinkSapPhrase[i] && counter != _LinkSapCounter[i])
+		{
+			CCDBNodeLeaf *costNode = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:EXECUTE_PHRASE:LINK:%u:SAP_COST", i), false);
+			const sint32 cost = costNode ? costNode->getValue32() : 0;
+			if (cost > 0)
+			{
+				// stack the numbers of the renewals of the same moment, so they do not overlap
+				addSlowFloatingText(toString("-%d", cost), CRGBA(0, 220, 0), 0.6f + 0.25f * (float)nbShown);
+				++nbShown;
+			}
+		}
+		_LinkSapPhrase[i] = phrase;
+		_LinkSapCounter[i] = counter;
+	}
+	_LinkSapInit = true;
+}
+
+//-----------------------------------------------
 // Update the position of the entity after the motion.
 // \param t : Time for the position of the entity after the motion.
 // \param target : pointer on the current target.
@@ -3146,6 +3191,39 @@ void CUserEntity::setAFK(bool b, string afkTxt)
 }// setAFK //
 
 //-----------------------------------------------
+// Classic+: automatic AFK
+//-----------------------------------------------
+static const NLMISC::TTime AUTO_AFK_DELAY = 15 * 60 * 1000;	// 15 minutes without input
+static NLMISC::TTime LastUserInputTime = 0;
+static NLMISC::TTime LastAutoAfkTry = 0;
+static bool AutoAfk = false;	// the current AFK was set by the timer (an input clears it, unlike /afk)
+
+void noteUserInput()
+{
+	LastUserInputTime = NLMISC::CTime::getLocalTime();
+	if (!AutoAfk) return;
+	AutoAfk = false;
+	if (UserEntity != nullptr && UserEntity->isAFK())
+		UserEntity->setAFK(false);
+}
+
+void updateAutoAfk()
+{
+	if (UserEntity == nullptr) return;
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	if (LastUserInputTime == 0) LastUserInputTime = now;
+	if (UserEntity->isAFK())
+		return;
+	AutoAfk = false;	// cleared another way (moving, chat...)
+	if (now - LastUserInputTime < AUTO_AFK_DELAY) return;
+	// setAFK refuses while riding, casting, dead...: try again every 10 seconds
+	if (now - LastAutoAfkTry < 10000) return;
+	LastAutoAfkTry = now;
+	UserEntity->setAFK(true);
+	AutoAfk = UserEntity->isAFK();
+}
+
+//-----------------------------------------------
 // rollDice
 //-----------------------------------------------
 void CUserEntity::rollDice(sint16 min, sint16 max, bool local)
@@ -4038,9 +4116,9 @@ void CUserEntity::extractRM()
 		if ( autoFindPhrase )
 		{
 			// decide now if cyclic or not
+			// Classic+: an extraction is always the cyclic action on the server (AvoidCyclic does not apply), the
+			// client counters must follow it
 			_MoveToPhraseCyclic= true;
-			if(pm->avoidCyclicForPhrase(pm->getMemorizedPhrase(memoryLine, index)))
-				_MoveToPhraseCyclic= false;
 
 			// execute on client now
 			pm->clientExecute( memoryLine, index, _MoveToPhraseCyclic);

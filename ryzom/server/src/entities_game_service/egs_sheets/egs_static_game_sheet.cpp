@@ -684,7 +684,7 @@ void CStaticCreatures::readGeorges( const NLMISC::CSmartPtr<NLGEORGES::UForm> &f
 		string sheetName;
 		CSheetId sheet;
 
-		for( i = 0; i < SLOT_EQUIPMENT::NB_SLOT_EQUIPMENT; ++i )
+		for( i = 0; i < NB_SLOT_EQUIPMENT_IN_SHEETS; ++i )
 		{
 			root.getValueByName( sheetName, (string("Basics.Equipment.") + SLOT_EQUIPMENT::toString( (SLOT_EQUIPMENT::TSlotEquipment) i ) + string(".Item" )).c_str() );
 			if( !sheetName.empty() && sheetName.find(".item") != std::string::npos )
@@ -936,7 +936,7 @@ void CStaticCreatures::serial(NLMISC::IStream &f)
 	{
 		f.serial( _Skills[ s ] );
 	}
-	for( int e = 0; e < SLOT_EQUIPMENT::NB_SLOT_EQUIPMENT; ++e )
+	for( int e = 0; e < NB_SLOT_EQUIPMENT_IN_SHEETS; ++e )
 	{
 		f.serial( _Items[ e ] );
 	}
@@ -1766,7 +1766,7 @@ void CStaticCharacters::readGeorges( const NLMISC::CSmartPtr<NLGEORGES::UForm> &
 		string sheetName;
 		CSheetId sheet;
 
-		for( i = 0; i < SLOT_EQUIPMENT::NB_SLOT_EQUIPMENT; ++i )
+		for( i = 0; i < NB_SLOT_EQUIPMENT_IN_SHEETS; ++i )
 		{
 			root.getValueByName( sheetName, "Basics.Equipment." + SLOT_EQUIPMENT::toString( (SLOT_EQUIPMENT::TSlotEquipment) i ) + ".Item" );
 			if (!sheetName.empty())
@@ -2267,7 +2267,7 @@ void CStaticRole::readGeorgesSentenceAndEquipment( UFormElm& root, const NLMISC:
 	string sheetName;
 	CSheetId sheet;
 
-	for( int i = 0; i < SLOT_EQUIPMENT::NB_SLOT_EQUIPMENT; ++i )
+	for( int i = 0; i < NB_SLOT_EQUIPMENT_IN_SHEETS; ++i )
 	{
 		root.getValueByName( sheetName, EquipmentString + "." + SLOT_EQUIPMENT::toString( (SLOT_EQUIPMENT::TSlotEquipment) i ) + ".Item" );
 		if (!sheetName.empty())

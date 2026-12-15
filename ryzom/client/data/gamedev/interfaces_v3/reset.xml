@@ -41,9 +41,18 @@
 	<action handler="set" params="target='ui:interface:target:y'|value=sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),8)" />
 	<action handler="set_transparent" params="ui:interface:target" />
 	
+	<!-- Classic+: XP progress window, open by default, directly below the target window (same gap as player/target) -->
+	<action handler="set" params="target='ui:interface:skill_tracker:active'|value=1" />
+	<action handler="set" params="target='ui:interface:skill_tracker:x'|value=4" />
+	<action handler="set" params="target='ui:interface:skill_tracker:y'|value=sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),getprop('ui:interface:target:h')),12)" />
+
+	<!-- Target weaknesses (Classic+): hidden by default, above the target window -->
+	<action handler="set" params="target='ui:interface:target_weakness:x'|value=4" />
+	<action handler="set" params="target='ui:interface:target_weakness:y'|value=sub(sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),getprop('ui:interface:target:h')),12),getprop('ui:interface:skill_tracker:h'))" />
+	
 	<!-- Team -->
 	<action handler="set" params="target='ui:interface:team_list:x'|value=4" />
-	<action handler="set" params="target='ui:interface:team_list:y'|value=sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),getprop('ui:interface:target:h')),12)" />
+	<action handler="set" params="target='ui:interface:team_list:y'|value=sub(sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),getprop('ui:interface:target:h')),12),getprop('ui:interface:skill_tracker:h'))" />
 	
 	<!-- Compass -->
 	<action handler="set" params="target='ui:interface:compass:active'|value=1" />
@@ -240,6 +249,8 @@
 	<action handler="reset_variables" params="entry=UI:SAVE:SHOW_CLOCK" />
 	<action handler="reset_variables" params="entry=UI:SAVE:SHOW_CLOCK_12H" />
 	<action handler="reset_variables" params="entry=UI:SAVE:SHOW_RETICLE" />
+	<action handler="reset_variables" params="entry=UI:SAVE:SHOW_STANZA_UNLOCK" />
+	<action handler="reset_variables" params="entry=UI:SAVE:AUTO_MEMORIZE_BOUGHT" />
 	<action handler="reset_variables" params="entry=UI:SAVE:RADAR:USE_CAMERA" />
 
 	<action handler="set" params="dblink=UI:SAVE:PLAYER:DISP_SAP|value=1" />
@@ -271,6 +282,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_BAG:FILTER_TP|value=1" />
@@ -279,6 +291,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_PA0:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA0:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA0:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA0:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA0:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA0:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:SORT_TYPE|value=0" />
@@ -286,6 +299,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA1:FILTER_TP|value=1" />
@@ -294,6 +308,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA2:FILTER_TP|value=1" />
@@ -302,6 +317,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_TP|value=1" />
@@ -310,6 +326,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_TP|value=1" />
@@ -318,6 +335,7 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_ARMOR|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_WEAPON|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_PET|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_ROOM:FILTER_TP|value=1" />
@@ -385,6 +403,10 @@
 		<!-- Target -->
 		<action handler="set" params="target='ui:interface:target:x'|value=sub(sub(getprop('ui:interface:w'),getprop('ui:interface:target:w')),4)" />
 		<action handler="set" params="target='ui:interface:target:y'|value=sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')), getprop('ui:interface:compass:h')), 12)" />
+
+		<!-- Classic+: XP progress window, below the target window -->
+		<action handler="set" params="target='ui:interface:skill_tracker:x'|value=sub(sub(getprop('ui:interface:w'),getprop('ui:interface:skill_tracker:w')),4)" />
+		<action handler="set" params="target='ui:interface:skill_tracker:y'|value=sub(sub(sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')), getprop('ui:interface:compass:h')), 12),getprop('ui:interface:target:h')),4)" />
 
 		<!-- BonusMalus -->
 		<action handler="set" params="target='ui:interface:bonus_malus:x'|value=sub(sub(getprop('ui:interface:w'),getprop('ui:interface:bonus_malus:w')),4)" />

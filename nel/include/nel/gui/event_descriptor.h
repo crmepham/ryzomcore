@@ -161,6 +161,8 @@ public:
 		mousemove=5,		// Complementary info stored in x and y
 		mouseleftdblclk= 6,
 		mouserightdblclk= 7,
+		mousemiddledown= 8,
+		mousemiddleup= 9,
 	};
 
 	CEventDescriptorMouse()

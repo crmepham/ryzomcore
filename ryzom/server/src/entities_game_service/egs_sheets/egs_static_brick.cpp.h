@@ -168,6 +168,12 @@ public:
 		TA_MOUNT,
 		TA_UNMOUNT,
 		TA_CONSUME,
+		TA_TAME,
+		TAME_LEVEL,
+		TAME_MOD,
+		TA_CALL_COMPANION,
+		COMPANION_ROLE,
+		COMPANION_BOND,
 		NUM_VALUES,
 		BAD_VALUE= NUM_VALUES
 	};
@@ -347,6 +353,12 @@ public:
 		if (copyOfStr=="ta_mount") {_Value=TA_MOUNT; return *this;}
 		if (copyOfStr=="ta_unmount") {_Value=TA_UNMOUNT; return *this;}
 		if (copyOfStr=="ta_consume") {_Value=TA_CONSUME; return *this;}
+		if (copyOfStr=="ta_tame") {_Value=TA_TAME; return *this;}
+		if (copyOfStr=="tame_level") {_Value=TAME_LEVEL; return *this;}
+		if (copyOfStr=="tame_mod") {_Value=TAME_MOD; return *this;}
+		if (copyOfStr=="ta_call_companion") {_Value=TA_CALL_COMPANION; return *this;}
+		if (copyOfStr=="companion_role") {_Value=COMPANION_ROLE; return *this;}
+		if (copyOfStr=="companion_bond") {_Value=COMPANION_BOND; return *this;}
 
 		_Value=BAD_VALUE;
 		return *this;
@@ -5351,6 +5363,199 @@ struct CSBrickParamConsumeItem : public TBrickParam::IId
 			return *this;
 
 		ParsedOk=true;
+
+		return *this;
+	}
+};
+
+
+struct CSBrickParamTame : public TBrickParam::IId
+{
+
+	CSBrickParamTame()
+	{
+		_Id = TBrickParam::TA_TAME;
+	}
+
+	CSBrickParamTame(const std::string&str)
+	{
+		*this=CSBrickParamTame();
+		*this=str;
+	}
+
+	const CSBrickParamTame& operator=(const std::string& input)
+	{
+		std::vector<std::string> args;
+		convertInput(args, input);
+
+		if (args.size()!=0)
+			return *this;
+
+		ParsedOk=true;
+
+		return *this;
+	}
+};
+
+
+struct CSBrickParamTameLevel : public TBrickParam::IId
+{
+	// highest level of the beast the phrase tames
+	uint32 Level;
+
+	CSBrickParamTameLevel():
+		Level()
+	{
+		_Id = TBrickParam::TAME_LEVEL;
+	}
+
+	CSBrickParamTameLevel(const std::string&str)
+	{
+		*this=CSBrickParamTameLevel();
+		*this=str;
+	}
+
+	const CSBrickParamTameLevel& operator=(const std::string& input)
+	{
+		std::vector<std::string> args;
+		convertInput(args, input);
+
+		if (args.size()!=1)
+			return *this;
+
+		ParsedOk=true;
+		NLMISC::fromString(args[0], Level);
+
+		return *this;
+	}
+};
+
+
+struct CSBrickParamTameMod : public TBrickParam::IId
+{
+	// what the brick changes: patience, quick, reach, steady or predator
+	std::string Kind;
+	// by how much (seconds for patience and quick, meters for reach, percent for steady, 1 for predator)
+	float Value;
+
+	CSBrickParamTameMod():
+		Kind(),
+		Value()
+	{
+		_Id = TBrickParam::TAME_MOD;
+	}
+
+	CSBrickParamTameMod(const std::string&str)
+	{
+		*this=CSBrickParamTameMod();
+		*this=str;
+	}
+
+	const CSBrickParamTameMod& operator=(const std::string& input)
+	{
+		std::vector<std::string> args;
+		convertInput(args, input);
+
+		if (args.size()!=2)
+			return *this;
+
+		ParsedOk=true;
+		Kind=args[0].c_str();
+		NLMISC::fromString(args[1], Value);
+
+		return *this;
+	}
+};
+
+
+struct CSBrickParamCallCompanion : public TBrickParam::IId
+{
+	CSBrickParamCallCompanion()
+	{
+		_Id = TBrickParam::TA_CALL_COMPANION;
+	}
+
+	CSBrickParamCallCompanion(const std::string&str)
+	{
+		*this=CSBrickParamCallCompanion();
+		*this=str;
+	}
+
+	const CSBrickParamCallCompanion& operator=(const std::string& input)
+	{
+		std::vector<std::string> args;
+		convertInput(args, input);
+
+		if (args.size()!=0)
+			return *this;
+
+		ParsedOk=true;
+
+		return *this;
+	}
+};
+
+
+struct CSBrickParamCompanionRole : public TBrickParam::IId
+{
+	// the role the brick adds to a Call Companion phrase: loot, heal or care
+	std::string Role;
+
+	CSBrickParamCompanionRole():
+		Role()
+	{
+		_Id = TBrickParam::COMPANION_ROLE;
+	}
+
+	CSBrickParamCompanionRole(const std::string&str)
+	{
+		*this=CSBrickParamCompanionRole();
+		*this=str;
+	}
+
+	const CSBrickParamCompanionRole& operator=(const std::string& input)
+	{
+		std::vector<std::string> args;
+		convertInput(args, input);
+
+		if (args.size()!=1)
+			return *this;
+
+		ParsedOk=true;
+		Role=args[0].c_str();
+
+		return *this;
+	}
+};
+
+
+struct CSBrickParamCompanionBond : public TBrickParam::IId
+{
+	// how many roles the bond pays
+	uint32 Roles;
+
+	CSBrickParamCompanionBond():
+		Roles()
+	{
+		_Id = TBrickParam::COMPANION_BOND;
+	}
+
+	CSBrickParamCompanionBond(const std::string&str)
+	{
+		*this=CSBrickParamCompanionBond();
+		*this=str;
+	}
+
+	const CSBrickParamCompanionBond& operator=(const std::string& input)
+	{
+		std::vector<std::string> args;
+		convertInput(args, input);
+
+		if (args.size()!=1)
+			return *this;
+
+		ParsedOk=true;
+		NLMISC::fromString(args[0], Roles);
 
 		return *this;
 	}

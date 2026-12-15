@@ -272,18 +272,29 @@ int main(int argc, char **argv)
 	{
 		std::string currentPath = CPath::getApplicationDirectory(RYZOM_CLIENT_APP_DIRECTORY);
 
-		// create parent directory
-		if (!CFile::isExists(currentPath)) CFile::createDirectory(currentPath);
+		// Create the directory and any missing parent. createDirectory() makes
+		// only the last component, so on a system where the parent is absent -
+		// a fresh Linux account with no ~/.local/share, say - it fails, and the
+		// client used to exit silently on the setCurrentPath below.
+		if (!CFile::isExists(currentPath)) CFile::createDirectoryTree(currentPath);
 
 		// append profile ID to directory
 		if (Args.haveArg("p"))
 		{
 			currentPath = NLMISC::CPath::standardizePath(currentPath) + Args.getArg("p").front();
 
-			if (!CFile::isExists(currentPath)) CFile::createDirectory(currentPath);
+			if (!CFile::isExists(currentPath)) CFile::createDirectoryTree(currentPath);
 		}
 
-		if (!CPath::setCurrentPath(currentPath)) return 1;
+		// Say which directory and why. This is the client's first use of the
+		// per-user directory and runs before the log file exists, so a bare
+		// exit code here leaves the player with a window that never opens and
+		// nothing at all to go on.
+		if (!CPath::setCurrentPath(currentPath))
+		{
+			nlerror("The client can't use '%s', the directory where it keeps its files (client.cfg, logs, saves), because %s: create that directory, or make its parent writable",
+			    currentPath.c_str(), profileDirectoryReason);
+		}
 	}
 
 	// The client keeps client.cfg, its logs and its saves in the current directory, which the rules above chose.
@@ -416,6 +427,17 @@ int main(int argc, char **argv)
 	// initialize patch manager and set the ryzom full path, before it's used
 	CPatchManager *pPM = CPatchManager::getInstance();
 	pPM->setRyzomFilename(Args.getProgramPath() + Args.getProgramName());
+
+#if defined(NL_OS_UNIX) && !defined(NL_OS_MAC)
+	// Run from an AppImage, the executable is in a mount that goes away when the client quits: a restart
+	// after a patch must start the AppImage file itself, and wait for this process by its own name.
+	const char *appImage = getenv("APPIMAGE");
+	if (appImage && *appImage && CFile::fileExists(appImage))
+	{
+		pPM->setRyzomFilename(appImage);
+		pPM->setRyzomProcessName(Args.getProgramName());
+	}
+#endif
 
 	/////////////////////////////////
 	// Initialize the application. //

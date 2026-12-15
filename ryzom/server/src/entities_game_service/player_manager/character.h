@@ -29,11 +29,14 @@
 #include "game_share/power_types.h"
 #include "game_share/roles.h"
 #include "game_share/temp_inventory_mode.h"
+#include "game_share/inventories.h"
 #include "game_share/dyn_chat.h"
 #include "game_share/timer.h"
 #include "game_share/mission_desc.h"
 #include "game_share/people.h"
 #include "game_share/pvp_clan.h"
+#include "game_share/map_fog.h"
+#include "player_manager/achievement_manager.h"
 #include "game_share/string_manager_sender.h"
 #include "game_share/r2_types.h"
 
@@ -100,6 +103,12 @@ typedef EGSPD::CMissionPD CMission;
 
 // max number of historics in a mission
 #define NB_HISTO_PER_MISSION	30
+
+// Classic+: max number of needed item sheets sent to the client in the journal of a mission (MISSIONS:i:ITEMS)
+#define NB_MISSION_NEEDED_ITEMS	4
+// Classic+: max number of fame rewards and of item rewards sent to the client in the journal of a mission (MISSIONS:i:REWARDS)
+#define NB_MISSION_REWARD_FAME	2
+#define NB_MISSION_REWARD_ITEMS	4
 
 #define INVALID_POSITION_ID		0
 
@@ -265,6 +274,12 @@ struct CWelcomeMissionDesc
 typedef float TSatiety;
 const TSatiety SatietyNotInit = -9999.0f;
 
+/// max level of a companion pet skill (the player skill scale: a level L skill does what a level L player does)
+const uint8 CompanionSkillMaxLevel = 50;
+
+/// index of the pet slot of the companion (the last one, it has no inventory)
+const uint CompanionPetIndex = MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT;
+
 
 /**
  * CPetAnimal
@@ -308,7 +323,27 @@ struct CPetAnimal
 #ifdef RYZOM_FORGE_PET_NAME
 	std::string			CustomName;
 #endif
-	
+
+	// skills of a companion pet (level 0 = not learned), saved with the pet
+	uint8				LootLevel;
+	uint32				LootXp;
+	uint8				HealLevel;
+	uint32				HealXp;
+	uint8				CareLevel;
+	uint32				CareXp;
+
+	// the creature sheet of the tamed beast this companion stands for. The companion of the pet slot is a copy of the companion
+	// item that is equipped (CCharacter::onCompanionEquipped): the item holds the beast, the name and the skills. Only a save
+	// from before the companion items has it saved (see CCharacter::migrateLegacyCompanions); Unknown for a companion kept
+	// before the beasts were recorded
+	NLMISC::CSheetId	CompanionBeastSheet;
+
+	// runtime cache (not saved) of what the beast of a companion that is out gives: the highest level of its skills and its
+	// strength bonus (set by CCharacter::cacheCompanionBeast when it is called, so the heal, care and loot updates need no sheet lookup)
+	bool				BeastCacheValid;
+	uint8				BeastRoleCap;
+	float				BeastBonus;
+
 	// ctor
 	CPetAnimal();
 
@@ -321,9 +356,40 @@ struct CPetAnimal
 	// get the max bulk of the animal inventory
 	uint32 getAnimalMaxBulk();
 
+	// companion skills accessors (levels are clamped to CompanionSkillMaxLevel)
+	uint8  getLootLevel() const { return LootLevel; }
+	uint32 getLootXp() const { return LootXp; }
+	uint8  getHealLevel() const { return HealLevel; }
+	uint32 getHealXp() const { return HealXp; }
+	void   setLootSkill(uint8 level, uint32 xp) { LootLevel = std::min(level, CompanionSkillMaxLevel); LootXp = xp; }
+	void   setHealSkill(uint8 level, uint32 xp) { HealLevel = std::min(level, CompanionSkillMaxLevel); HealXp = xp; }
+	uint8  getCareLevel() const { return CareLevel; }
+	uint32 getCareXp() const { return CareXp; }
+	void   setCareSkill(uint8 level, uint32 xp) { CareLevel = std::min(level, CompanionSkillMaxLevel); CareXp = xp; }
+
 #ifdef RYZOM_FORGE_PET_NAME
 	void setCustomName(const std::string &customName) { CustomName = customName; }
 #endif
+};
+
+/**
+ * CLegacyCompanionEntry: a tamed beast of the bestiary of a save from before the companion items. It is only loaded (never
+ * saved): CCharacter::migrateLegacyCompanions turns it into a companion item of the bag.
+ */
+struct CLegacyCompanionEntry
+{
+	DECLARE_PERSISTENCE_METHODS
+
+	NLMISC::CSheetId	BeastSheet;		// creature sheet of the tamed beast, Unknown for a companion kept before the beasts were recorded
+	NLMISC::CSheetId	TicketSheet;	// ticket item of the companion it gives
+	uint8				LootLevel;
+	uint32				LootXp;
+	uint8				HealLevel;
+	uint32				HealXp;
+	uint8				CareLevel;
+	uint32				CareXp;
+
+	CLegacyCompanionEntry() : LootLevel(0), LootXp(0), HealLevel(0), HealXp(0), CareLevel(0), CareXp(0) {}
 };
 
 /**
@@ -393,6 +459,7 @@ struct CXpProgressInfos
 	double	RingXpBonus;
 	uint32	RingCatalyserCount;
 	uint32	RingCatalyserLvl;
+	double	XpForLevel;		// Classic+: xp of the current skill level, to give the gain as a share of the level
 
 	CXpProgressInfos()
 	{
@@ -403,8 +470,19 @@ struct CXpProgressInfos
 		RingXpBonus = 0;
 		RingCatalyserCount = 0;
 		RingCatalyserLvl = 0;
+		XpForLevel = 0;
 	}
 };
+
+// Classic+: an xp gain as a share of a skill level, for the gain messages ("12", "0.4"; "?" if unknown)
+inline ucstring xpLevelPercent(double gain, double xpForLevel)
+{
+	if (xpForLevel <= 0) return ucstring("?");
+	double pct = 100.0 * gain / xpForLevel;
+	if (pct >= 10.0) return ucstring(NLMISC::toString("%.0f", pct));
+	if (pct < 0.1) pct = 0.1;
+	return ucstring(NLMISC::toString("%.1f", pct));
+}
 
 enum TFriendVisibility
 {
@@ -422,6 +500,13 @@ enum TFriendVisibility
  * \author Nevrax France
  * \date 2001
  */
+/// Classic+ map fog of war: the explored cells of one chunk (see game_share/map_fog.h)
+struct CMapFogChunk
+{
+	uint64	Bits[MAP_FOG_CHUNK_WORDS];
+	CMapFogChunk() { for (uint i = 0; i < MAP_FOG_CHUNK_WORDS; ++i) Bits[i] = 0; }
+};
+
 class CCharacter 
 	:	public CCharacterPersistantData, 
 		public CEntityBase, 
@@ -736,6 +821,13 @@ public:
 	/// add a known brick
 	void addKnownBrick( const NLMISC::CSheetId& brickId);
 
+	/// Classic+: unlock the Taming root skill (called when the Tame brick is learned)
+	/// Classic+: the Call Companion root, Companion Loot and Companion Bond 1, given with the Tame root brick
+	void grantCallCompanionBricks();
+	/// Classic+: the ready made Tame and Call Companion actions (once each); true if one was added
+	bool grantTamingStarterPhrases();
+	void unlockTamingSkill();
+
 	/// add a known brick bonus
 	void addKnownBrickBonus( const NLMISC::CSheetId& brickId);
 
@@ -910,11 +1002,22 @@ public:
 	 */
 	void addXpToSkillBranch( double XpGain, const std::string& Skill);
 
+	/**
+	 * Classic+: as addXpToSkill (bonuses and messages of a single gain), but the XP past a new level is not lost: it
+	 * goes on to the next levels as addXpToSkillBranch does (without the bonuses again). For big gains: mission rewards.
+	 */
+	void addXpToSkillCarryOver( double XpGain, const std::string& Skill);
+
 	// Set skill tree of character to max value of each skill
 	void setSkillsToMaxValue();
 
 	// Set skill tree of character to specified value
 	void setSkillsToValue(const sint32& value);
+
+	// Classic+ dev: set one skill to a value (up or down)
+	void setSkillValue(SKILLS::ESkills skill, sint32 value);
+	/// Classic+: rewrite the journal entries of the missions (the XP estimate of a task follows the skills)
+	void refreshMissionJournalRewards();
 
 	// for respawn management, need to modify _TimeDeath in cbTpAcknownledge callback
 	NLMISC::TGameTime& getTimeOfDeath();
@@ -923,8 +1026,173 @@ public:
 	// character buy a creature
 	bool addCharacterAnimal( const NLMISC::CSheetId& PetTicket, uint32 Price, CGameItemPtr ptr );
 
-	// return free slot for pet spawn or -1 if there are no free slot
-	sint32 getFreePetSlot();
+	// return free slot for the pet of this ticket or -1 if there are no free slot
+	// (a companion ticket only fits in the companion slot, other tickets never take it)
+	sint32 getFreePetSlot( const NLMISC::CSheetId& petTicket );
+
+	/// true if this pet ticket is a companion ticket
+	static bool isCompanionTicket( const NLMISC::CSheetId& petTicket );
+
+	/// the wild creature a companion ticket stands for when its item has no species (made by hand or before the species was kept); Unknown if none
+	static NLMISC::CSheetId getDefaultCompanionBeast( const NLMISC::CSheetId& petTicket );
+	/// the highest level the skills of a companion of this beast can reach: CompanionRoleCapBase + level of the beast /
+	/// CompanionRoleCapLevelsPerStep, at most CompanionSkillMaxLevel (an unknown beast has the max). The strength of a skill
+	/// is its level / cap of the beast (getCompanionRoleFraction): a maxed skill is at full strength on any beast
+	static uint8 getCompanionRoleCap( const NLMISC::CSheetId& beast );
+	/// min(1, level / cap of the beast)
+	static float getCompanionRoleFraction( uint8 level, const NLMISC::CSheetId& beast );
+	/// 1 + CompanionBeastBonusMax * min(level of the beast, 250) / 250 (1 for an unknown beast)
+	static float getCompanionBeastBonus( const NLMISC::CSheetId& beast );
+	/// the species of a companion: the one of its item, or the default one of its ticket
+	static NLMISC::CSheetId getCompanionBeastOf( const CPetAnimal& pet );
+	/// fill the beast cache of a companion that comes out (see CPetAnimal::BeastCacheValid)
+	static void cacheCompanionBeast( CPetAnimal& pet );
+	/// the same as getCompanionRoleCap / getCompanionRoleFraction / getCompanionBeastBonus for the beast of a companion (cached when it is out)
+	static uint8 getCompanionRoleCapOf( const CPetAnimal& pet );
+	static float getCompanionRoleFractionOf( uint8 level, const CPetAnimal& pet );
+	static float getCompanionBeastBonusOf( const CPetAnimal& pet );
+	/// the level a player healer of this character would heal with: its best fight or magic skill
+	sint32 getCompanionOwnerHealLevel() const;
+
+	/// the creature sheet a companion of this beast is spawned with (its c_<beast> companion sheet if it exists, else the pet sheet of its ticket)
+	static NLMISC::CSheetId getCompanionPetSheet( const NLMISC::CSheetId& beast, const NLMISC::CSheetId& ticketPetSheet );
+
+	/// true if this pet index is the companion slot
+	static bool isCompanionIndex( uint petIndex ) { return petIndex == CompanionPetIndex; }
+
+	/**
+	 * Get the active companion: present in the companion slot, spawned in the landscape, following the
+	 * character, alive and not hidden by PvP (companions have no hunger for now).
+	 * \param petIndex [out] the pet index (CompanionPetIndex)
+	 * \param companion [out] the pet data
+	 * \param creature [out] the pet creature (not set if NULL is given)
+	 * \return false if there is no active companion
+	 */
+	bool getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CCreature ** creature = NULL );
+
+	/// companion pet skills
+	enum TCompanionSkill { CompanionLoot, CompanionHeal, CompanionCare };
+
+	/// xp a companion skill needs to go from 'level' to the next level
+	static uint32 getCompanionXpForNextLevel( uint8 level ) { return 20 + 12 * (uint32)level; }
+
+	/// give xp to a companion skill (no effect without a companion or at the max level); levels up and tells the character
+	void addCompanionSkillXp( TCompanionSkill skill, uint32 xp );
+
+	/// true if the character is in a PvP situation where the companion must not be out (PvP flag, PvP zone, outpost zone, recent PvP action)
+	bool isInCompanionForbiddenPvP() const;
+
+	/// despawn the companion when the character enters PvP and respawn it when it leaves PvP (call when the PvP situation may have changed)
+	void updateCompanionPvPState();
+
+	/// true if the companion is currently away because the character is in PvP
+	bool isCompanionHiddenByPvP() const { return _CompanionHiddenByPvP; }
+
+	/// companion loot skill: range (meters, linear, 15 m at level 0 to 20 m at the max level) and pickup interval (seconds, linear,
+	/// CompanionLootPickSecondsMax at level 0 to CompanionLootPickSecondsMin when maxed, a stronger beast a bit faster) at a
+	/// given skill level of a beast (the level counts as a fraction of the cap of the beast)
+	static float getCompanionLootRange( uint8 level, const CPetAnimal& pet );
+	static float getCompanionLootInterval( uint8 level, const CPetAnimal& pet );
+
+	/// companion loot skill: pick up (timed) the loot this character may take from dead creatures near the active companion, into the bag
+	void updateCompanionLoot();
+	/// end the companion corpse fetching, optionally send it back to its owner, optionally forbid a new fetch for retryDelay cycles
+	void stopCompanionFetch( bool follow, NLMISC::TGameCycle retryDelay );
+
+	/// a creature gave this character loot rights: remember it for the companion loot skill (only kept if the character has a companion)
+	void noteCompanionLootCorpse( const TDataSetRow& creatureRow );
+	/// companion heal skill: heals the owner (only) when a heal would not be mostly wasted, at most one cast every
+	/// CompanionHealCastSeconds (called from updatePetCoordinateAndDatabase)
+	void updateCompanionHeal();
+	/// the companion stood still for a heal cast: follow the owner again once the cast is over
+	void updateCompanionHealHold();
+	/// this character damaged a creature: the companion heal xp only counts while the owner fights back
+	void noteCompanionOwnerStrike();
+	/// companion care skill: while the owner extracts a forage source, the companion goes next to it and lowers its D and E
+	/// meters like a player care action (rate-limited internally, cheap when the owner is not foraging)
+	void updateCompanionCare();
+	/// end the companion care session, sending the companion back to its owner (once) if the care moved it and follow is true
+	void stopCompanionCare( bool follow );
+	/// the companion actions that must react quickly (loot fetching, source care): called every 2 game cycles from the bar update timer
+	void updateCompanionFastActions();
+	/// the companion should be out but is not (spawn request or answer lost): ask the AIS again, every 10 s
+	void updateCompanionRespawn();
+
+	/// the companion stays near its owner: a FOLLOW order again when it is far, back beside the owner when still far after a while
+	void updateCompanionLeash();
+
+	/// the Keep/Release choice after a successful Tame action (see TAMING::askKeep): the tamed beast sheet, its race and the
+	/// game cycle the answer is due by. Transient (not saved), one per character
+	bool hasTameKeepPending() const { return _TameKeepBeast != NLMISC::CSheetId::Unknown; }
+	const NLMISC::CSheetId &getTameKeepBeast() const { return _TameKeepBeast; }
+	EGSPD::CPeople::TPeople getTameKeepRace() const { return _TameKeepRace; }
+	NLMISC::TGameCycle getTameKeepDeadline() const { return _TameKeepDeadline; }
+	void setTameKeepPending( const NLMISC::CSheetId &beast, EGSPD::CPeople::TPeople race, NLMISC::TGameCycle deadline ) { _TameKeepBeast = beast; _TameKeepRace = race; _TameKeepDeadline = deadline; }
+	void clearTameKeepPending() { _TameKeepBeast = NLMISC::CSheetId::Unknown; _TameKeepRace = EGSPD::CPeople::Undefined; _TameKeepDeadline = 0; }
+
+	/// Classic+: show the Taming Stick in the right hand of the character, for show only (the weapon stays in the hand slot), or put it away.
+	/// Only a visual override: the stick stays in its slot. It goes away by itself when the hands or the stick change, or when a fight starts
+	void showTamingStick( bool show );
+	bool isTamingStickShown() const { return _TamingStickShown; }
+
+	/// forget the bought prebuilt phrases whose sheet name starts with prefix (returns how many); they can be bought again
+	uint forgetBoughtPhrases( const std::string &prefix )
+	{
+		uint n = 0;
+		for( std::set<NLMISC::CSheetId>::iterator it = _BoughtPhrases.begin(); it != _BoughtPhrases.end(); )
+		{
+			if( it->toString().compare( 0, prefix.size(), prefix ) == 0 ) { _BoughtPhrases.erase( it++ ); ++n; }
+			else ++it;
+		}
+		return n;
+	}
+
+	/// Classic+ companion items: a kept tamed beast is an item (ITEM_TYPE::COMPANION_TICKET) that carries the beast, its name and its
+	/// Loot/Heal/Care skills (see CGameItem::getCompanionBeast). Equipped in the companion slot of the equipment it is the companion.
+	/// The item that is in the companion slot of the equipment (NULL if none)
+	CGameItemPtr getEquippedCompanionItem();
+	/// the equipment view calls these when an item enters / leaves the companion slot: equipping only makes the item the one the
+	/// Call Companion stanzas call (the beast of the item equipped before is dismissed), unequipping dismisses the beast
+	/// (the pet slot CompanionPetIndex is the runtime state of the beast that is out)
+	void onCompanionEquipped( const CGameItemPtr &item );
+	void onCompanionUnequipped();
+	/// the Call Companion action: the beast of the equipped item comes out doing the roles (a bit per TCompanionSkill), or only
+	/// changes its roles if it is out. false if no companion item is equipped
+	bool callCompanion( uint8 roles );
+	/// tell the character that the Call Companion worked (the beast came, or only its roles changed)
+	void sendCompanionCalledMessage( const CGameItemPtr &item, bool rolesOnly );
+	/// the beast of this item is out now
+	bool isCompanionCalled( const CGameItemPtr &item );
+	/// write the skills of the active companion to its item and tell the client the item changed (call after the skills changed)
+	/// (the item holds the skills at once, but the client is told only on a level change, every 5 s of xp, or when force is true)
+	void syncCompanionToItem( bool force = true );
+	/// a new companion item of a tamed beast in the first free slot of the bag (NULL if the bag is full or the ticket is not a companion)
+	CGameItemPtr createCompanionItem( const NLMISC::CSheetId &ticket, const NLMISC::CSheetId &beast, uint8 lootLevel = 0, uint32 lootXp = 0,
+		uint8 healLevel = 0, uint32 healXp = 0, uint8 careLevel = 0, uint32 careXp = 0, const std::string &name = std::string() );
+	/// true if the character owns a companion item of this beast (bag, pack animals, apartment; the equipped one is in the bag)
+	bool ownsCompanionOfBeast( const NLMISC::CSheetId &beast, const NLMISC::CSheetId &ticket );
+	/// the companion items of the character with the inventory they are in (bag, pack animals, apartment)
+	void getCompanionItems( std::vector< std::pair< INVENTORIES::TInventory, CGameItemPtr > > &items );
+	/// the item of the bag, a pack animal, the apartment or the companion slot of the equipment the client names (NULL if it is not a companion item)
+	CGameItemPtr getCompanionItemAt( INVENTORIES::TInventory inventory, uint32 slot );
+	/// companion roles: the Loot, Heal and Care jobs of the companion are roles, only the roles of the Call Companion stanza that
+	/// called the beast run
+	/// the roles of the beast that is out (a bit per TCompanionSkill, 0 if none is out)
+	uint8 getCompanionRoles() const { return _CompanionRoles; }
+	/// last game cycle the Heal role of the companion was able to work (0: never), see CompanionHealKillXpCut
+	NLMISC::TGameCycle getCompanionHealActiveCycle() const { return _CompanionHealActiveCycle; }
+	/// true if the role is active on the beast that is out
+	bool isCompanionRoleActive( TCompanionSkill role );
+	/// the roles of the beast that is out change
+	void setCompanionRoles( uint8 roles );
+	/// the client asks to rename a companion item (ITEM:RENAME_COMPANION): checks the name and the owner of the item
+	void renameCompanionItem( INVENTORIES::TInventory inventory, uint32 slot, const std::string &utf8Name );
+	/// the name of a companion item to the spawned beast (over its head) and the animal slot of the client
+	void sendCompanionNameToWorld();
+	/// the active companion pet slot is cleared and its beast despawned; the item is not touched
+	void clearCompanionPet();
+	/// turn the companion and the bestiary of a save from before the companion items into companion items (once, after the load)
+	void migrateLegacyCompanions();
 
 	// return true if can add 'delta' pets to current player pets
 	bool checkAnimalCount( const NLMISC::CSheetId& PetTicket, bool sendMessage, sint32 delta );
@@ -983,7 +1251,9 @@ public:
 	bool isAnimalInStable(uint petIndex, uint16 stableId) const;
 
 	// Player want send a command to his pet
-	void sendPetCommand( CPetCommandMsg::TCommand command, uint index, bool bypassDistanceCheck=false );
+	// gotoPos: the position to reach, for the GOTO_POINT command only (the companion fetching a corpse)
+	/// keepFollowState: an order of the companion's own (the heal cast stop), the following state the player gave stays as it is
+	void sendPetCommand( CPetCommandMsg::TCommand command, uint index, bool bypassDistanceCheck=false, const COfflineEntityState * gotoPos=NULL, bool keepFollowState=false );
 
 	// send pack animal command
 	void sendAnimalCommand( uint8 beastIndex, uint8 command );
@@ -1635,7 +1905,7 @@ public:
 	void forgetPhrase(uint8 memSet, uint8 i);
 
 	/// learn a new phrase
-	void learnPhrase(const std::vector<NLMISC::CSheetId> &bricks, uint16 phraseId, const ucstring &name);
+	void learnPhrase(const std::vector<NLMISC::CSheetId> &bricks, uint16 phraseId, const ucstring &name, const NLMISC::CSheetId &iconBrick = NLMISC::CSheetId::Unknown);
 
 	/// delete a known phrase
 	void deleteKnownPhrase(uint16 phraseId);
@@ -1859,8 +2129,16 @@ public:
 	// remove a link cast by this player
 	virtual void removeLink( CSLinkEffect * effect, float factorOnSurvivalTime) NL_OVERRIDE;
 
+	// Classic+: a link of this player renewed and paid its upkeep (Sap). Tells the client, which shows the amount over the player's head.
+	void linkRenewed( CSLinkEffect * effect, sint32 sapPaid );
+
 	// stop all links (a broken link last a few more seconds before being deleted)
 	virtual void stopAllLinks(float factorOnSurvivalTime = 1.0f) NL_OVERRIDE;
+
+	// Classic+: the player took goo (toxic cloud) damage: show it in the malus window until a few seconds after the last hit
+	void gooHit();
+	// Classic+: remove the goo entry of the malus window now (death...)
+	void clearGooModifier();
 
 	/**
 	 * apply the effect of the armor/shield on damage. Update the armor items if necessary
@@ -1986,13 +2264,27 @@ public:
 		/// add a player to friend list by id
 		void addPlayerToFriendList(const NLMISC::CEntityId &id);
 
+		/// Classic+: send a friend request to a player (the friendship is created when it accepts)
+		void requestFriend(const NLMISC::CEntityId &id);
+		/// Classic+: this character answers the friend request it received
+		void answerFriendRequest(bool accept);
+		/// Classic+: drop the friend requests this character sent or waits on (disconnection)
+		void dropFriendRequests();
+		/// Classic+: remove the friends who do not have this character as a friend (called at login)
+		void removeOneSidedFriends();
+		/// Classic+: true if the two characters have each other in their friends list
+		bool isMutualFriendWith(const CCharacter *other) const;
+		bool hasFriendShortId(const NLMISC::CEntityId &id) const;
+		/// Classic+: resend ONLINE_ADD between this character and the other (region shown to mutual friends only)
+		void sendOnlineListRefreshWith(CCharacter *other);
+
 		/// get a player from friend or ignore list, by contact id
 		const NLMISC::CEntityId	&getFriendByContactId(uint32 contactId);
 		const NLMISC::CEntityId	&getIgnoreByContactId(uint32 contactId);
 		
 		/// remove player from friend list
 		void removePlayerFromFriendListByContactId(uint32 contactId);
-		void removePlayerFromFriendListByEntityId(const NLMISC::CEntityId &id);
+		void removePlayerFromFriendListByEntityId(const NLMISC::CEntityId &id, bool mirror = true);
 
 #ifdef RYZOM_FORGE_ROOM
 		void setInRoomOfPlayer(const NLMISC::CEntityId &id);
@@ -2017,7 +2309,7 @@ public:
 		void removePlayerFromIgnoreListByEntityId(const NLMISC::CEntityId &id);
 		
 		/// clear friend list
-		void clearFriendList();
+		void clearFriendList(bool mirror = true);
 		
 		/// clear Ignore list
 		void clearIgnoreList();
@@ -2059,6 +2351,27 @@ public:
 
 		/// send the online list (TEAM:ONLINE_INIT) to this character
 		void sendOnlineListInit();
+
+		/** Classic+ map fog of war: the explored cells of the mainland map, saved with the character.
+		  * mapFogUpdate() marks the cells around the character (called from tickUpdate) and sends the changed
+		  * chunks (MAP_FOG:ADD); sendMapFogInit() sends them all (MAP_FOG:INIT) when the character enters the game,
+		  * after revealing the starting areas the first time.
+		  */
+		void mapFogUpdate();
+		void sendMapFogInit();
+
+		/** Classic+ map marks: send the entrances of the apartments of the character and of the hall of its guild
+		  * (MAP_MARKS:SET). Sent when the character enters the game and each time one of them changes.
+		  */
+		void sendBuildingMarks();
+		/** Classic+ target weaknesses: send the percentage of damage the creature target takes for each damage type
+		  * (TARGET_WEAKNESS:SET). Called when the target of the character changes to a creature.
+		  */
+		void sendTargetWeaknesses(const CCreature *creature);
+		/// forget the explored map, then send it again with the starting areas (GM command)
+		void resetMapFog();
+		/// number of chunks and of explored cells
+		void getMapFogInfo(uint32 &chunks, uint32 &cells) const;
 
 		/// place name id of the current region for the online list ("" if unknown)
 		std::string getOnlineListRegion() const;
@@ -2184,6 +2497,8 @@ public:
 
 	/// get death penalties
 	const CDeathPenalties & getDeathPenalties() const;
+	/// Classic+ dev: give a death penalty with that percentage already paid back
+	void setDeathPenaltyPaidPercent(float percent);
 
 	float nextDeathPenaltyFactor() const;
 	void resetNextDeathPenaltyFactor();
@@ -2263,6 +2578,12 @@ public:
 	 * \param available		true if the player can select this title on the client
 	 */
 	void sendReservedTitleStatus(CHARACTER_TITLE::ECharacterTitle title, bool available) const;
+	/// same for several titles at once (the achievement titles at login)
+	void sendReservedTitlesStatus(const std::vector<uint16> &titles, bool available) const;
+
+	/// Classic+ achievements: the progress of the character (see achievement_manager.h)
+	CCharacterAchievements &getAchievements() { return _Achievements; }
+	const CCharacterAchievements &getAchievements() const { return _Achievements; }
 
 	/// get used TP ticket slot in bag, INVALID_INVENTORY_SLOT = unused
 	uint32	getTpTicketSlot() const;
@@ -2626,6 +2947,14 @@ public:
 	 */
 	uint destroyItems(const std::vector<CItemSlotId> &itemSlots, uint32 maxQuantity=-1);
 
+	/** Classic+: take back the items that the mission of the alias handed out (CGameItem::getMissionAlias), from the
+	 *	temporary inventory, the bag and the pack animals. The items the character found, crafted or bought are not touched.
+	 *	Tells the character what was taken back.
+	 *	
+eturn the number of items taken back
+	 */
+	uint takeBackMissionItems(uint32 missionAlias);
+
 	/**
 	 * Move an item from an inventory to another (with autostack support).
 	 * \param srcInvId : source inventory
@@ -2851,7 +3180,7 @@ private:
 	void unreferencedAsFriendBy( const NLMISC::CEntityId &id);
 
 	/// remove player from friend list
-	void removePlayerFromFriendListByIndex(uint16 index);
+	void removePlayerFromFriendListByIndex(uint16 index, bool mirror = true);
 	/// remove player from league list
 	void removePlayerFromLeagueListByIndex(uint16 index);
 	/// remove player from ignore list
@@ -3069,6 +3398,21 @@ private:
 	 */
 	double addXpToSkillInternal( double XpGain, const std::string& ContSkill, TAddXpToSkillMode addXpMode, std::map<SKILLS::ESkills,CXpProgressInfos> &gainBySkill );
 
+public:
+	/**
+	 * Classic+: dry run of addXpToSkillInternal (AddXpToSkillSingle) for the craft window XP preview. Changes nothing
+	 * (no XP, no catalyser used, no message): gives the total XP the gain would really add (bonuses included) and the XP
+	 * a level of the skill it would go to needs.
+	 * 
+eturn false when the gain would add nothing (skill at its limit, no XP...)
+	 */
+	bool previewXpToSkill( double xpGain, SKILLS::ESkills skill, double &totalGain, double &xpForLevel, SKILLS::ESkills &usedSkill );
+
+	/// Classic+: true (and starts the delay) if the character may ask a craft XP preview now: asks are rate limited
+	bool allowCraftXpPreview();
+
+private:
+
 	/// Initialize the specified pet inventory, if it is valid
 	bool initPetInventory(uint8 index);
 
@@ -3077,6 +3421,8 @@ private:
 	///////////////////
 	/// Property database, it's a mirror of client database
 public:
+	/// Classic+ (setCharacteristic command): change a base characteristic as an upgrade does
+	void adminChangeCharacteristic( CHARACTERISTICS::TCharacteristics charac, sint16 mod ) { changeCharacteristic(charac, mod); }
 
 	/// Player-bank database
 //	CCDBSynchronised				_PropertyDatabase;
@@ -3168,6 +3514,26 @@ private:
 
 	/// true while the other players have this character in their online list (see updateOnlineList)
 	bool								_InOnlineList;
+
+	/// Classic+ map fog of war: one bitmask of explored cells per chunk (key: see map_fog.h)
+	typedef std::map<uint32, CMapFogChunk> TMapFog;
+	TMapFog								_MapFog;
+	/// true once the starting areas (capital, respawn points) have been revealed
+	bool								_MapFogStarted;
+	/// position (metres) of the last marking, valid if _MapFogMarked
+	float								_MapFogLastX;
+	float								_MapFogLastY;
+	bool								_MapFogMarked;
+
+	/// Classic+ achievements: progress, counters and regions entered (saved), pending client updates (not saved)
+	CCharacterAchievements				_Achievements;
+
+	/// mark the cells whose centre is within radius metres of the position; the keys of the chunks that changed are added to changed
+	void mapFogReveal(float x, float y, float radius, std::set<uint32> &changed);
+	/// reveal the starting areas: the capital of the nation, the places of the respawn points
+	void mapFogRevealStart();
+	/// send the given chunks (all if keys is NULL) as MAP_FOG:INIT (init = true) or MAP_FOG:ADD
+	void mapFogSend(bool init, const std::set<uint32> *keys);
 
 	/// initial ai instance for ring
 	uint32								_StartupInstance;
@@ -3384,6 +3750,65 @@ private:
 	// Pet Animal of player (Mektoub mount and packer, other pets
 	std::vector< CPetAnimal >	_PlayerPets;
 
+	// true while the companion is despawned because the character is in PvP (not saved: the companion is then saved as waiting to spawn)
+	bool						_CompanionHiddenByPvP;
+
+	/// game cycle from which the companion may pick up its next loot item (not saved)
+	NLMISC::TGameCycle			_CompanionLootReadyCycle;
+
+	/// corpses (creature row, loot rights expiry cycle) that gave this character loot rights, for the companion loot skill (not saved, capped)
+	std::vector< std::pair< TDataSetRow, NLMISC::TGameCycle > >	_CompanionLootCorpses;
+	// companion fetching a corpse (not saved): target corpse row, companion row it was sent with, start cycle, reached, no new fetch before the retry cycle
+	bool						_CompanionFetching;
+	bool						_CompanionFetchArrived;
+	TDataSetRow					_CompanionFetchCorpse;
+	TDataSetRow					_CompanionFetchPet;
+	NLMISC::TGameCycle			_CompanionFetchStartCycle;
+	NLMISC::TGameCycle			_CompanionFetchRetryCycle;	// no new fetch before this cycle (bag full, owner too far)
+	uint32						_CompanionBagFreeAtFull;	// free bag slots when the bag was found full (~0: not waiting for room)
+	NLMISC::TGameCycle			_CompanionFetchGotoCycle;	// while fetching: when the goto order is sent again
+	// companion heal skill (not saved): game cycle from which the next heal may be cast (minimum gap between casts), and xp
+	// not yet given (hp healed modulo 10)
+	NLMISC::TGameCycle			_CompanionHealNextCycle;
+	uint32						_CompanionHealXpRemainder;
+	NLMISC::TGameCycle			_CompanionHealActiveCycle;	// last cycle the Heal role was able to work (companion out, following, within heal range)
+	NLMISC::TGameCycle			_CompanionHitCycle;			// last cycle another entity hurt this character (heal xp only counts in a fight)
+	NLMISC::TGameCycle			_CompanionHealHoldCycle;	// the companion stands still while it casts a heal (since this cycle, 0: not held)
+	TDataSetRow					_CompanionHitBy;			// the entity that hurt this character last (the heal xp is counted against it)
+	NLMISC::TGameCycle			_CompanionStrikeCycle;		// last cycle this character damaged a creature (no heal xp while idle)
+	// heal xp already given against each recent attacker (each creature is worth a capped amount, see CompanionHealXpPerAttackerLevel)
+	struct CCompanionHealAttacker { TDataSetRow Row; uint32 Xp; };
+	std::vector<CCompanionHealAttacker>	_CompanionHealAttackers;
+	NLMISC::TGameCycle			_CompanionItemPushCycle;	// last time the companion item was announced to the client after an xp gain
+	NLMISC::TGameCycle			_CompanionRenameCycle;		// last accepted companion rename
+	NLMISC::TGameCycle			_CompanionLootScanCycle;	// next loot scan while the companion is not fetching
+	uint8						_CompanionRespawnFailures;	// spawn retries of the companion in a row (to log only some)
+	NLMISC::TGameCycle			_CompanionRespawnCycle;	// next time a lost companion spawn is sent again
+	NLMISC::TGameCycle			_CompanionFarSinceCycle;	// since when the companion is far from its owner (0: it is not)
+	NLMISC::TGameCycle			_CompanionLeashFollowCycle;	// next time a FOLLOW order may be sent to a far companion
+	// companion care skill (not saved): the source of the current care session (null: none), next check, next care, next goto
+	// resend (0: send now), the care start message was sent this session, the care sent the companion away from its owner
+	TDataSetRow					_CompanionCareSource;
+	NLMISC::TGameCycle			_CompanionCareCheckCycle;
+	NLMISC::TGameCycle			_CompanionCareNextCycle;
+	NLMISC::TGameCycle			_CompanionCareGotoCycle;
+	uint8 _CompanionCareGotoTries; // goto orders sent while already within care range of the source
+	bool						_CompanionCareStarted;
+	bool						_CompanionCareMoved;
+	// the beast of a successful Tame action waiting for the Keep/Release answer (not saved, see hasTameKeepPending)
+	NLMISC::CSheetId			_TameKeepBeast;
+	EGSPD::CPeople::TPeople		_TameKeepRace;
+	NLMISC::TGameCycle			_TameKeepDeadline;
+
+	// the Taming Stick is shown in the right hand (visual only, not saved)
+	bool						_TamingStickShown = false;
+	// the creature row of the companion that was just removed (Free, Keep, stable swap): the AIS despawns it at its next
+	// update, so a spawn asked at once for the new companion is answered "already spawned" with this row (not saved)
+	TDataSetRow					_CompanionStaleRow;
+	uint8						_CompanionRoles;	// the roles of the beast that is out (a bit per TCompanionSkill), not saved
+	// the bestiary of a save from before the companion items (load only, see migrateLegacyCompanions)
+	std::vector< CLegacyCompanionEntry >	_LegacyCompanions;
+
 	/// vector of the creatures in the current player train
 	std::vector<TDataSetRow>	_BeastTrain;
 	/// max number of beasts in the train
@@ -3469,6 +3894,14 @@ private:
 
 	/// disabled modifiers (such as ineffective auras)
 	CModifiersInDB				_ModifiersInDB;
+
+	// Classic+: bonus window entries shown for the links this player maintains (not persistent)
+	std::vector<NLMISC::CSheetId>	_LinkModifierSheets;
+	// Classic+: goo entry of the malus window: slot (-1 = not shown) and tick at which it is removed
+	sint8						_GooModifierIndex;
+	NLMISC::TGameCycle			_GooModifierEndCycle;
+	// Classic+: rewrite the bonus window entries of the links from the links still held
+	void updateLinkModifiersInDB();
 
 	/// nb of auras affecting this player
 	uint8						_NbAuras;
@@ -3644,6 +4077,9 @@ private:
 	sint32							_ConsumedItemSlot;
 	/// currently consumed item inventory
 	INVENTORIES::TInventory			_ConsumedItemInventory;
+
+	/// Classic+: when the last craft XP preview was asked (ms), to rate limit the asks
+	NLMISC::TTime					_LastCraftXpPreviewTime;
 
 	/// slot of xp catalyser used
 	uint32							_XpCatalyserSlot;

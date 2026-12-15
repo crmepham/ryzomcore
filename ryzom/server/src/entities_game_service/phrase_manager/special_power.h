@@ -54,6 +54,9 @@ public:
 	/// set ByPass DisablePowerTimer
 	inline void setByPass(bool flag) { _ByPassDisablePowerTimer = flag; }
 
+	/// cap the reuse (disable) time of the power to maxTicks game cycles (PowerMaxDisableTime)
+	virtual void capDisableTime(NLMISC::TGameCycle maxTicks) { if (_DisablePowerTime > maxTicks) _DisablePowerTime = maxTicks; }
+
 protected:
 	/// actor
 	TDataSetRow			_ActorRowId;
@@ -105,6 +108,13 @@ public:
 
 	/// set ByPass TargetsDisableAuraTime
 	inline void setByPass(bool flag) { _ByPassTargetsDisableAuraTime = flag; }
+
+	/// cap the user and targets disable times
+	virtual void capDisableTime(NLMISC::TGameCycle maxTicks) NL_OVERRIDE
+	{
+		CSpecialPower::capDisableTime(maxTicks);
+		if (_TargetsDisableAuraTime > maxTicks) _TargetsDisableAuraTime = maxTicks;
+	}
 	
 protected:
 	// disable this aura on targets for x ticks

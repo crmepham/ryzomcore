@@ -2907,7 +2907,9 @@ KeyChosen:
 					index = buIndex;
 				else
 					index = CAnimation::UnknownAnim;
-				animIndex(MOVE, animationState->chooseAnim(_AnimJobSpecialisation, people(), getGender(), angToDest, index));
+				// Classic+: the player's own animals (companion, mount, packers) play the same idle again a quarter as
+				// often as wild ones, so they fidget (look around, sniff...) sooner instead of standing like a statue
+				animIndex(MOVE, animationState->chooseAnim(_AnimJobSpecialisation, people(), getGender(), angToDest, index, isUserPackAnimal() ? 4 : 1));
 				if(animID != NL3D::UAnimationSet::NotFound)
 					animId(MOVE, animID);
 
@@ -7887,8 +7889,8 @@ void CCharacterCL::displayModifiers()	// virtual
 	{
 		HPMD &mod = *it;
 		//
-		const	float totalDuration= 3.f;
-		const	float noFadeDuration= 1.f;
+		const	float totalDuration= mod.Duration;
+		const	float noFadeDuration= mod.Slow ? 0.f : 1.f;
 		const	float fadeDuration= totalDuration-noFadeDuration;
 		if(TimeInSec > (mod.Time+totalDuration))
 		{
@@ -7910,7 +7912,9 @@ void CCharacterCL::displayModifiers()	// virtual
 				mod.DeltaZ= currentDeltaZ;
 			// Compute the position for the Modifier.
 			float	dynT= sqrtf((float)t/totalDuration);		// a sqrt just so it looks much more "jumpy"
-			CVector		pos= groundPos + CVector(0.0f, 0.0f, mod.DeltaZ + dynT*1.f);
+			if(mod.Slow)
+				dynT= (float)t/totalDuration*0.6f;			// Classic+: slow linear rise
+			CVector		pos= groundPos + CVector(0.0f, 0.0f, mod.DeltaZ + mod.StartZ + dynT*1.f);
 			// fade
 			if(t<noFadeDuration)
 				mod.Color.A= 255;

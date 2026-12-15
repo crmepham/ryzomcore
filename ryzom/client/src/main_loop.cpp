@@ -1305,9 +1305,6 @@ bool mainLoop()
 			pIMinstance->updateFrameEvents ();
 
 
-			if ((ContinentMngr.cur()) && (UserEntity != nullptr))
-				ContinentMngr.cur()->FoW.explore((float)UserEntity->pos().x, (float)UserEntity->pos().y);
-
 			// Check if the window size has changed.
 			OldWidth = Width; OldHeight = Height;
 			Driver->getWindowSize(Width, Height);
@@ -2010,6 +2007,9 @@ bool mainLoop()
 					// TODO : boris : add sound here !
 					// Needs more explosions
 				}*/
+
+				// Classic+: automatic AFK after a while without input
+				updateAutoAfk();
 
 				// Update the contextual menu
 				{

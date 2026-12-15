@@ -25,6 +25,7 @@
 
 // Interface
 #include "interface_manager.h"
+#include "../achievements.h"
 #include "bot_chat_manager.h"
 #include "nel/gui/action_handler.h"
 #include "nel/gui/group_container.h"
@@ -73,6 +74,9 @@ static bool isContainerAuthorized(CGroupContainer *pGC)
 			return false; // can't open it right now
 		}
 	}
+	// Classic+: no achievements window while the server has the system switched off (no list received)
+	if (shortId == "achievements" && !CAchievements::isEnabled())
+		return false;
 	if (shortId == "inv_room")
 	{
 		if (!getInventory().isInventoryPresent(INVENTORIES::player_room))

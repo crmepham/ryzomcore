@@ -85,6 +85,43 @@ function hof_num($v)
 	return (is_int($v) || is_float($v)) ? (int)$v : 0;
 }
 
+// Account ids (UId) whose account has any privilege (GM, SG, DEV...): their characters are not listed.
+// The shard drops a staff character only when it comes online, so offline staff are filtered here.
+// Returns null when the database cannot be read (then nobody is filtered).
+function hof_staff_uids()
+{
+	global $cfg;
+	if (!isset($cfg['db']['shard']) || !is_array($cfg['db']['shard']))
+		return null;
+	$d = $cfg['db']['shard'];
+	try
+	{
+		$port = isset($d['port']) ? $d['port'] : 3306;
+		$pdo = new PDO('mysql:host='.$d['host'].';port='.$port.';dbname='.$d['name'].';charset=utf8mb4', $d['user'], $d['pass'],
+			array(PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION));
+		$out = array();
+		foreach ($pdo->query('SELECT UId, Privilege FROM user') as $row)
+		{
+			if (trim((string)$row['Privilege'], ": \t") !== '')
+				$out[(int)$row['UId']] = true;
+		}
+		return $out;
+	}
+	catch (Exception $e)
+	{
+		error_log('hof: cannot read the account privileges: '.$e->getMessage());
+		return null;
+	}
+}
+
+// Account id of a character from its entity id "(0x00000000f0:00:00:90)": the id without its 4 slot bits
+function hof_eid_uid($eid)
+{
+	if (!is_string($eid) || !preg_match('/^\(0x([0-9a-fA-F]+):/', $eid, $m))
+		return -1;
+	return (int)(hexdec($m[1]) >> 4);
+}
+
 // Returns array('updated' => int, 'characters' => list), empty when missing or bad
 function hof_load()
 {
@@ -99,9 +136,12 @@ function hof_load()
 	if (!is_array($data) || !isset($data['characters']) || !is_array($data['characters']))
 		return $out;
 	$out['updated'] = hof_num(isset($data['updated']) ? $data['updated'] : 0);
+	$staff = hof_staff_uids();
 	foreach ($data['characters'] as $c)
 	{
 		if (!is_array($c) || !isset($c['name']) || !is_string($c['name']) || $c['name'] === '')
+			continue;
+		if ($staff !== null && isset($c['eid']) && isset($staff[hof_eid_uid($c['eid'])]))
 			continue;
 		$row = array(
 			'name' => $c['name'],

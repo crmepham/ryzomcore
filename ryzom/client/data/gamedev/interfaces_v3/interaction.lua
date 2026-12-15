@@ -38,6 +38,36 @@ function game:teamInvitationRefuse()
 end
 
 ------------------------------------------------------------------------------------------------------------
+-- Classic+: a player asks to be our friend. text is the full sentence to display
+function game:onFriendRequest(text)
+
+	local ui = getUI('ui:interface:friend_request_proposal');
+	ui.content.inside.phrase.hardtext = text;
+	ui.active = true;
+	setTopWindow(ui);
+	ui:center();
+	ui:blink(2);
+end
+
+------------------------------------------------------------------------------------------------------------
+--
+function game:friendRequestAccept()
+
+	local ui = getUI('ui:interface:friend_request_proposal');
+	ui.active = false;
+	sendMsgToServer('TEAM:FRIEND_ACCEPT');
+end
+
+------------------------------------------------------------------------------------------------------------
+--
+function game:friendRequestDecline()
+
+	local ui = getUI('ui:interface:friend_request_proposal');
+	ui.active = false;
+	sendMsgToServer('TEAM:FRIEND_DECLINE');
+end
+
+------------------------------------------------------------------------------------------------------------
 --
 function game:switchChatTab(dbEntry)
 	local	db= 'UI:SAVE:ISENABLED:' .. dbEntry;
@@ -328,6 +358,8 @@ function game:updateTargetConsiderUI()
 	wgImpossible.texture = getDefine("force_level_" .. tostring(levelForce))
 	wgImpossible.active = true
 	if levelForce < 6 then
+		-- Classic+: no strength stars for ordinary targets, the level says enough (the icon stays when the level is hidden)
+		wgImpossible.active = impossible
 		wgToolTip.tooltip = i18n.get("uittConsiderTargetLevel")
 	elseif levelForce == 6 then
 		-- Named creature
@@ -548,3 +580,204 @@ function game:chatUrlCopy()
 	runAH(nil, "copy_to_clipboard", SavedUrl)
 end
 
+
+
+------------------------------------------------------------------------------------------------------------
+-- Skill tracker window: shows the last skill that gained experience
+-- (observers are declared per skill in interaction.xml, they call skillTrackerChanged(skillId))
+local SkillTrackerSeen = {}
+local SkillTrackerStartTick = nil
+local SKILL_TRACKER_GRACE_TICKS = 50 -- ignore the initial database transfer after login (about 5 seconds)
+
+-- Classic+: tooltip of the experience bars of a skill: "X / Y XP", the experience gained in the current level over the
+-- experience needed for the next one (same unit as the chat messages). The server only sends the bar (0..255), so X is
+-- rounded to Y / 255; Y comes from xp_table.txt (getSkillXpForNextLevel, 0 when the skill has no next level).
+-- skill < 0: the skill of the skill tracker; nothing is shown while the tracker shows the death penalty.
+local function formatThousands(n)
+	local s = tostring(math.floor(n))
+	local r
+	repeat
+		s, r = string.gsub(s, "^(-?%d+)(%d%d%d)", "%1,%2")
+	until r == 0
+	return s
+end
+
+function game:tooltipSkillXp(skill)
+	skill = tonumber(skill)
+	if skill == nil then return end
+	if skill < 0 then
+		skill = getDbProp("UI:SAVE:SKILL_TRACKER:SKILL")
+		local malus = getDbProp("SERVER:USER:DEATH_XP_MALUS")
+		if skill < 0 or (malus > 0 and malus < 255) then return end
+	end
+	local total = getSkillXpForNextLevel(skill)
+	if total <= 0 then return end
+	local progress = getDbProp("SERVER:CHARACTER_INFO:SKILLS:" .. skill .. ":PROGRESS_BAR") -- 0..255
+	local gained = math.floor(progress * total / 255)
+	local text = i18n.get("uiSkillXpTooltip")
+	text = findReplaceAll(text, "%x", formatThousands(gained))
+	text = findReplaceAll(text, "%y", formatThousands(total))
+	setContextHelpText(text)
+end
+
+function game:skillTrackerRefresh()
+	local ui = getUI("ui:interface:skill_tracker")
+	if ui == nil then return end
+
+	local wgName = ui:find("name")
+	local wgLevel = ui:find("level")
+	local wgHint = ui:find("hint")
+	local wgLvlBg = ui:find("lvl_bg")
+	local wgPct = ui:find("pct")
+	local wgBar = ui:find("bar")
+	local wgJauge = ui:find("jauge_bar")
+	local wgDeath = ui:find("death")
+	local wgGraph = ui:find("jauge_graph")
+
+	local skill = getDbProp("UI:SAVE:SKILL_TRACKER:SKILL")
+	if skill < 0 then
+		wgName.active = false
+		wgLevel.active = false
+		wgBar.active = false
+		wgLvlBg.active = false
+		wgDeath.active = false
+		wgHint.active = true
+		wgHint.hardtext = i18n.get("uiSkillTrackerHint")
+		return
+	end
+
+	local base = getDbProp("SERVER:CHARACTER_INFO:SKILLS:" .. skill .. ":BaseSKILL")
+	local progress = getDbProp("SERVER:CHARACTER_INFO:SKILLS:" .. skill .. ":PROGRESS_BAR") -- 0..255
+	local pct = math.floor(progress * 100 / 255)
+
+
+	wgHint.active = false
+	wgName.active = true
+	wgLevel.active = true
+	wgBar.active = true
+	wgLvlBg.active = true
+	wgName.hardtext = getSkillLocalizedName(skill)
+	wgLevel.hardtext = tostring(base)
+	-- same colours as the level circle of the target window
+	local forceColor = getDefine("region_force_" .. tostring(levelToForceRegion(base)))
+	wgLvlBg.color = forceColor
+	wgLevel.color = forceColor
+	wgPct.hardtext = tostring(pct) .. "%"
+	wgJauge.w = math.floor(156 * progress / 255)
+
+	-- death penalty: SERVER:USER:DEATH_XP_MALUS is the part still to clear, 254 (all) .. 1; 0 or 255 when there is none.
+	-- The skull replaces the level and the bar goes down from 100% as the penalty is cleared.
+	local malus = getDbProp("SERVER:USER:DEATH_XP_MALUS")
+	local dead = malus > 0 and malus < 255 -- as player.lua: 0 and 255 mean no penalty
+	wgDeath.active = dead
+	wgLevel.active = not dead
+	-- the death penalty bar is grey-white, the skill progress one gold
+	wgGraph.color = dead and "200 200 200 255" or "214 170 40 255"
+	if dead then
+		wgName.hardtext = i18n.get("uiSkillTrackerDeathPenalty")
+		wgPct.hardtext = tostring(math.max(1, math.ceil(malus * 100 / 254))) .. "%"
+		wgJauge.w = math.floor(156 * malus / 254)
+	end
+end
+
+function game:skillTrackerChanged(skill)
+	local base = getDbProp("SERVER:CHARACTER_INFO:SKILLS:" .. skill .. ":BaseSKILL")
+	local progress = getDbProp("SERVER:CHARACTER_INFO:SKILLS:" .. skill .. ":PROGRESS_BAR")
+
+	local tick = getDbProp("UI:VARIABLES:CURRENT_SERVER_TICK")
+	if SkillTrackerStartTick == nil or tick < SkillTrackerStartTick then
+		-- first event of this session (or a new connection)
+		SkillTrackerStartTick = tick
+		SkillTrackerSeen = {}
+	end
+
+	local prev = SkillTrackerSeen[skill]
+	SkillTrackerSeen[skill] = { base, progress }
+
+	local inGrace = (tick - SkillTrackerStartTick) < SKILL_TRACKER_GRACE_TICKS
+	if inGrace then
+		-- initial values: just refresh the display of the remembered skill
+		if skill == getDbProp("UI:SAVE:SKILL_TRACKER:SKILL") then
+			game:skillTrackerRefresh()
+		end
+		return
+	end
+
+	if prev ~= nil and prev[1] == base and prev[2] == progress then
+		return
+	end
+
+	if getDbProp("UI:SAVE:SKILL_TRACKER:SKILL") ~= skill then
+		setDbProp("UI:SAVE:SKILL_TRACKER:SKILL", skill) -- triggers the refresh
+	else
+		game:skillTrackerRefresh()
+	end
+end
+
+-----------------------------------
+-- Classic+ target weaknesses window: one line per percentage of damage taken, highest first, with the icons of
+-- the damage types that have it. The values come from the server (TARGET_WEAKNESS:SET) in UI:VARIABLES:TARGET_WEAKNESS.
+local WEAKNESS_ICONS = { "ico_slashing.tga", "ico_piercing.tga", "ico_blunt.tga", "ico_rot.tga", "ico_acid.tga",
+	"ico_cold.tga", "ico_fire.tga", "ico_poison.tga", "ico_electric.tga", "ico_shockwave.tga" }
+local WEAKNESS_NAMES = { "dtSLASHING", "dtPIERCING", "dtBLUNT", "dtROT", "dtACID", "dtCOLD", "dtFIRE", "dtPOISON",
+	"dtELECTRICITY", "dtSHOCK" }
+
+function game:updateTargetWeaknesses()
+	local win = getUI("ui:interface:target_weakness")
+	if win == nil then return end
+	local rows = win:find("rows")
+
+	-- only an attackable creature, whose values are the ones that were asked for
+	local uid = getDbProp("UI:VARIABLES:TARGET:UID")
+	local shown = uid == getDbProp("UI:VARIABLES:TARGET_WEAKNESS:UID") and not isTargetPlayer() and getTargetLevel() ~= -1
+
+	-- group the damage types by percentage
+	local groups = {}
+	local percents = {}
+	if shown then
+		for i = 0, 9 do
+			local p = getDbProp("UI:VARIABLES:TARGET_WEAKNESS:V" .. tostring(i))
+			if groups[p] == nil then
+				groups[p] = {}
+				table.insert(percents, p)
+			end
+			table.insert(groups[p], i)
+		end
+		table.sort(percents, function(a, b) return a > b end)
+	end
+
+	for r = 0, 9 do
+		local row = rows:find("r" .. tostring(r))
+		local p = percents[r + 1]
+		if p == nil then
+			row.active = false
+		else
+			local types = groups[p]
+			local names = ""
+			for k = 0, 9 do
+				local icon = row:find("i" .. tostring(k))
+				local t = types[k + 1]
+				if t == nil then
+					icon.active = false
+				else
+					icon.texture = WEAKNESS_ICONS[t + 1]
+					icon.active = true
+					if names ~= "" then names = names .. ", " end
+					names = names .. i18n.get(WEAKNESS_NAMES[t + 1])
+				end
+			end
+			local val = row:find("val")
+			val.x = 5 + 15 * #types
+			val.hardtext = tostring(p) .. "%"
+			row:find("tt").tooltip = names
+			row.active = true
+		end
+	end
+	rows.active = #percents > 0
+end
+
+-- Classic+: the skill progress and target weaknesses windows look like the target window (transparent frame, see reset.xml set_transparent)
+function game:transparentWindowShown(win, var)
+	setDbProp("UI:VARIABLES:ISACTIVE:" .. var, 1)
+	runAH(nil, "set_transparent", "ui:interface:" .. win)
+end

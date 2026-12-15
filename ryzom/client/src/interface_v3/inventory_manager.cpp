@@ -98,7 +98,8 @@ const std::string CInventoryManager::InventoryDBs[]=
 static void dummyCheck()
 {
 	// if this raise, correct the 2 tables above and below
-	nlctassert(MAX_INVENTORY_ANIMAL==4);
+	// the companion (last slot) has no inventory: this only lists the animals that have one
+	nlctassert(MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT == 4);
 }
 
 const uint CInventoryManager::InventoryIndexes[]=
@@ -529,6 +530,8 @@ void CInventoryManager::init()
 	UIEquip[SLOT_EQUIPMENT::FEET]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_ARMOR_FEET));
 	UIEquip[SLOT_EQUIPMENT::LEGS]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_ARMOR_LEGS));
 	UIEquip[SLOT_EQUIPMENT::HANDS]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_ARMOR_HANDS));
+	UIEquip[SLOT_EQUIPMENT::TAMING_STICK]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_TAMING_STICK));
+	UIEquip[SLOT_EQUIPMENT::COMPANION]		= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_COMPANION));
 
 	UIEquip2[SLOT_EQUIPMENT::HEADDRESS]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_JEWL2_HEADDRESS));
 	UIEquip2[SLOT_EQUIPMENT::EARL]		= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_JEWL2_EARING_LEFT));
@@ -547,6 +550,8 @@ void CInventoryManager::init()
 	UIEquip2[SLOT_EQUIPMENT::FEET]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_ARMR2_FEET));
 	UIEquip2[SLOT_EQUIPMENT::LEGS]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_ARMR2_LEGS));
 	UIEquip2[SLOT_EQUIPMENT::HANDS]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_ARMR2_HANDS));
+	UIEquip2[SLOT_EQUIPMENT::TAMING_STICK]	= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_TAMING_STICK2));
+	UIEquip2[SLOT_EQUIPMENT::COMPANION]		= dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getElementFromId(CTRL_COMPANION2));
 
 
 	// Init ItemInfoObservers
@@ -1253,6 +1258,12 @@ void CInventoryManager::CDBEquipObs::update(ICDBNode* node)
 			case SLOT_EQUIPMENT::HANDS:		sIE = CTRL_ARMOR_HANDS;
 											sIE2= CTRL_ARMR2_HANDS;		break;
 
+			case SLOT_EQUIPMENT::TAMING_STICK:	sIE = CTRL_TAMING_STICK;
+											sIE2= CTRL_TAMING_STICK2;	break;
+
+			case SLOT_EQUIPMENT::COMPANION:		sIE = CTRL_COMPANION;
+											sIE2= CTRL_COMPANION2;		break;
+
 			default:
 				nlwarning("entry not handled");
 				return;
@@ -1699,7 +1710,8 @@ void CInventoryManager::getBranchSlotCounts(const std::string &basePath, uint& n
 // ***************************************************************************
 double CInventoryManager::getBagBulk(uint32 inventoryIndex)
 {
-	nlctassert(MAX_INVENTORY_ANIMAL==4);
+	// the companion (last slot) has no inventory: this only lists the animals that have one
+	nlctassert(MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT == 4);
 	if (inventoryIndex == 0)
 		return getBranchBulk(LOCAL_INVENTORY ":BAG", 0, MAX_BAGINV_ENTRIES);
 	else if (inventoryIndex == 1)
@@ -1731,7 +1743,8 @@ double CInventoryManager::getItemBulk(uint32 sheetID)
 // ***************************************************************************
 double CInventoryManager::getMaxBagBulk(uint32 inventoryIndex)
 {
-	nlctassert(MAX_INVENTORY_ANIMAL==4);
+	// the companion (last slot) has no inventory: this only lists the animals that have one
+	nlctassert(MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT == 4);
 	CInterfaceManager *pIM = CInterfaceManager::getInstance();
 	CCDBNodeLeaf *pNL = nullptr;
 	if (inventoryIndex == 0)
@@ -3320,7 +3333,8 @@ class CHandlerInvTempAll : public IActionHandler
 		vector <pair <double, double> > BagsBulk;
 		BagsBulk.push_back(pair <double, double>(pInv->getBagBulk(0), pInv->getMaxBagBulk(0)));
 
-		nlctassert(MAX_INVENTORY_ANIMAL==4);
+		// the companion (last slot) has no inventory: this only lists the animals that have one
+		nlctassert(MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT == 4);
 		if (pInv->isInventoryAvailable(INVENTORIES::pet_animal1))
 			BagsBulk.push_back(pair <double, double>(pInv->getBagBulk(1), pInv->getMaxBagBulk(1)));
 		if (pInv->isInventoryAvailable(INVENTORIES::pet_animal2))

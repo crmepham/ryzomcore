@@ -109,7 +109,12 @@ void CSpawnBotNpc::processEvent(CCombatInterface::CEvent const& event)
 			}
 		}
 		addAggroFor(event._originatorRow, aggro, true);
-		spawnGrp().addAggroFor(event._originatorRow, aggro, true);
+		// Classic+: in bandit and tribe camps only the NPC that is hit takes the aggro, unless CampNpcShareAggro
+		// or the camp is on one of the CampNpcShareAggroContinents (the Wastelands)
+		AITYPES::TProfiles const activity = spawnGrp().activityProfile().getAIProfileType();
+		bool shareAggro = CampNpcShareAggro || (activity!=AITYPES::ACTIVITY_BANDIT && activity!=AITYPES::ACTIVITY_TRIBU) || campSharesAggroHere();
+		if (shareAggro)
+			spawnGrp().addAggroFor(event._originatorRow, aggro, true);
 	}
 }
 
@@ -343,9 +348,21 @@ void CSpawnBotNpc::endBotChat(CBotPlayer* plr)
 	nlwarning("Chat pair removed but not previously added!!!");
 }
 
+// Classic+: whether the camps (bandits, tribes) of this bot's continent still fight as one (CampNpcShareAggroContinents)
+bool CSpawnBotNpc::campSharesAggroHere() const
+{
+	std::vector<std::string> continents;
+	NLMISC::splitString(CampNpcShareAggroContinents.get(), " ", continents);
+	CAIInstance const* const instance = getPersistent().getOwner()->getAIInstance();
+	return instance && std::find(continents.begin(), continents.end(), instance->getContinentName()) != continents.end();
+}
+
 void CSpawnBotNpc::propagateAggro() const
 {
 	if (getAggroPropagationRadius()<0.f)
+		return;
+	// Classic+: the groups of a tribe no longer come to help each other, except where camps fight as one
+	if (!CampNpcShareAggro && !campSharesAggroHere())
 		return;
 	CGroup* pGroup = getPersistent().getOwner();
 	CSpawnGroup* spGroup = pGroup->getSpawnObj();
@@ -644,6 +661,10 @@ bool CBotNpc::finalizeSpawnNpc()
 	getSpawn()->setCurrentChatProfile(_ChatProfile);
 	getSpawn()->sendInfoToEGS();
 	
+	// a bot with a posture (builder tool) sits or rests from its spawn; nothing in its profile stands it up (see CSpawnBotNpc::update for the Ring)
+	if (_SpawnMode != MBEHAV::NORMAL)
+		getSpawn()->setMode(_SpawnMode);
+	
 	if (_useVisualProperties)	// use VisualPropertyA, B, C
 	{
 		sendVisualProperties();
@@ -759,6 +780,7 @@ void CBotNpc::equipmentInit()
 {
 	_Sheet->reset();
 	_Hat = false;
+	_SpawnMode = MBEHAV::NORMAL;
 	_useVisualProperties = false;	// default is to use alternate VPA
 	_VisualPropertyA = 0;
 	_VisualPropertyB = 0;
@@ -857,6 +879,15 @@ void CBotNpc::equipmentAdd(std::string const& input)
 			_LootList.push_back(NLMISC::CSheetId(tail));
         }
  	}
+	else if (NLMISC::nlstricmp(keyword,"MODE")==0)
+	{
+		// the posture of a static bot (SIT, REST: the idle postures the humanoid animation sets have; NORMAL is standing)
+		MBEHAV::EMode const mode = MBEHAV::stringToMode(NLMISC::toUpperAscii(tail));
+		if (mode == MBEHAV::NORMAL || mode == MBEHAV::SIT || mode == MBEHAV::REST)
+			_SpawnMode = mode;
+		else
+			nlwarning("Bot '%s'%s: unsupported equipment mode '%s' (NORMAL, SIT or REST)", getAliasFullName().c_str(), getAliasString().c_str(), tail.c_str());
+	}
 	else if (NLMISC::nlstricmp(keyword,"FAUNA_BOT_USE_BOTNAME")==0)
 	{
 		_FaunaBotUseBotName = true;

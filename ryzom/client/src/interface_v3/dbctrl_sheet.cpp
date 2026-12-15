@@ -52,6 +52,7 @@
 #include "nel/gui/lua_ihm.h"
 #include "lua_ihm_ryzom.h"
 #include "game_share/bot_chat_types.h"
+#include "game_share/companion_ticket_icons.h"
 
 #include "../r2/editor.h"
 
@@ -379,6 +380,8 @@ CCtrlSheetInfo::CCtrlSheetInfo()
 	_UseQuality = true;
 	_DisplayItemQuality = true;
 	_UseQuantity = true;
+	_MissionMarker = true;
+	_IconSize = 0;
 	_DuplicateOnDrag = false;
 	_ItemSlot= SLOTTYPE::UNDEFINED;
 	_AutoGrayed= false;
@@ -449,6 +452,9 @@ bool CCtrlSheetInfo::parseCtrlInfo(xmlNodePtr cur, CInterfaceGroup * /* parentGr
 		string TxName = toLowerAscii((const char *) prop);
 		CViewRenderer &rVR = *CViewRenderer::getInstance();
 		_DispNoSheetBmpId = rVR.getTextureIdFromName (TxName);
+		// Classic+: a background that is not in the interface atlas is loaded from its own file (the Taming Stick slot)
+		if (_DispNoSheetBmpId < 0 && !NLMISC::CPath::lookup(TxName, false, false).empty())
+			_DispNoSheetBmpId = rVR.createTexture (TxName);
 	}
 
 	prop = (char*) xmlGetProp( cur, (xmlChar*)"col_noitem" );
@@ -481,6 +487,10 @@ bool CCtrlSheetInfo::parseCtrlInfo(xmlNodePtr cur, CInterfaceGroup * /* parentGr
 	else _SheetSelectionGroup = -1;
 	prop = (char*) xmlGetProp( cur, (xmlChar*)"use_quantity" );
 	if (prop) _UseQuantity = CInterfaceElement::convertBool(prop);
+	prop = (char*) xmlGetProp( cur, (xmlChar*)"icon_size" );
+	if (prop) fromString((const char*)prop, _IconSize);
+	prop = (char*) xmlGetProp( cur, (xmlChar*)"mission_marker" );
+	if (prop) _MissionMarker = CInterfaceElement::convertBool(prop);
 	prop = (char*) xmlGetProp( cur, (xmlChar*)"read_quantity_from_sheet" );
 	if (prop) _ReadQuantityFromSheet = CInterfaceElement::convertBool(prop);
 	prop = (char*) xmlGetProp( cur, (xmlChar*)"use_quality" );
@@ -579,6 +589,7 @@ CDBCtrlSheet::CDBCtrlSheet(const TCtorParam &param) :
 CCtrlDraggable(param)
 {
 	_LastSheetId = 0;
+	_TicketLook = -1;
 	_DispSlotBmpId= -1;
 	_DispBackBmpId = -1;
 	_DispSheetBmpId = -1;
@@ -1048,7 +1059,7 @@ uint CDBCtrlSheet::getInventorySlot( const string &dbBranchId )
 				return INVENTORIES::bag;
 			break;
 		case 'P':
-			nlctassert(MAX_INVENTORY_ANIMAL==4);
+			nlctassert(MAX_INVENTORY_ANIMAL==5);
 			if( strncmp( "PACK_ANIMAL", szName2, 11 ) )
 				break;
 			switch( szName2[11] )
@@ -1061,6 +1072,8 @@ uint CDBCtrlSheet::getInventorySlot( const string &dbBranchId )
 				return INVENTORIES::pet_animal3;
 			case '3':
 				return INVENTORIES::pet_animal4;
+			case '4':
+				return INVENTORIES::pet_animal5;
 			default:
 				break;
 			}
@@ -1130,6 +1143,8 @@ void CDBCtrlSheet::initSheetSize()
 		}
 	}
 	rVR.getTextureSizeFromId (_DispSlotBmpId, _W, _H);
+	// scaled item icons (icon_size): the control is the icon plus the 2 pixels of the slot border
+	if (_IconSize > 0) { _W = _IconSize + 2; _H = _IconSize + 2; }
 }
 
 // ----------------------------------------------------------------------------
@@ -1344,6 +1359,50 @@ bool CDBCtrlSheet::useItemInfoForFamily(ITEMFAMILY::EItemFamily family) const
 #endif
 
 // ***************************************************************************
+// Classic+: the icon of a companion ticket is the one of the beast it holds. The server sends in the ENCHANT leaf of the item
+// the index of the beast in the table companion_ticket_icons.txt (a companion cannot be enchanted). The icons are loose
+// files (not in the interface atlas), loaded once and kept.
+void CDBCtrlSheet::updateCompanionTicketIcon()
+{
+	if (_ItemSheet == nullptr || _ItemSheet->ItemType != ITEM_TYPE::COMPANION_TICKET)
+		return;
+
+	const sint32 look = std::max<sint32>(0, _Enchant.getSInt32());
+	if (look == _TicketLook)
+		return;
+	_TicketLook = look;
+
+	CViewRenderer &rVR = *CViewRenderer::getInstance();
+	sint32 bmpId = -1;
+	if (look > 0)
+	{
+		static std::map<std::string, sint32> iconCache;
+		const std::string &icon = CCompanionTicketIcons::instance().getIcon((uint)look);
+		if (!icon.empty())
+		{
+			std::map<std::string, sint32>::const_iterator it = iconCache.find(icon);
+			if (it != iconCache.end())
+				bmpId = it->second;
+			else
+			{
+				bmpId = rVR.getTextureIdFromName(icon);
+				// uncompressed: the OpenGL3 driver shows nothing for these small 40x40 pictures once they are compressed (DXTC)
+				if (bmpId < 0 && !NLMISC::CPath::lookup(icon, false, false).empty())
+					bmpId = rVR.createTexture(icon, 0, 0, -1, -1, false);
+				iconCache[icon] = bmpId;
+			}
+		}
+	}
+	// an unknown beast or a missing icon: the icon of the sheet
+	if (bmpId < 0)
+		bmpId = rVR.getTextureIdFromName(_ItemSheet->getIconMain());
+	if (bmpId < 0)
+		bmpId = rVR.getSystemTextureId(CViewRenderer::DefaultItemTexture);
+	_DispSheetBmpId = bmpId;
+	updateIconSize();
+}
+
+// ***************************************************************************
 void CDBCtrlSheet::setupItem ()
 {
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
@@ -1374,6 +1433,7 @@ void CDBCtrlSheet::setupItem ()
 			// if file not found or empty, replace by default icon
 			if( _DispSheetBmpId == -1)
 				_DispSheetBmpId = rVR.getSystemTextureId(CViewRenderer::DefaultItemTexture);
+			_TicketLook = -1; // the icon of a companion ticket is set again by updateCompanionTicketIcon
 			if(_ForceItemBackGroundGeneric)
 				_DispBackBmpId = rVR.getTextureIdFromName ("BK_generic.tga");
 			else
@@ -1461,6 +1521,7 @@ void CDBCtrlSheet::setupItem ()
 		}
 		else
 		{
+			_ItemSheet = nullptr;
 			resetAllTexIDs();
 		}
 	}
@@ -1811,7 +1872,7 @@ void CDBCtrlSheet::setupSBrick ()
 }
 
 // ***************************************************************************
-void CDBCtrlSheet::setupDisplayAsPhrase(const std::vector<NLMISC::CSheetId> &bricks, const string &phraseName)
+void CDBCtrlSheet::setupDisplayAsPhrase(const std::vector<NLMISC::CSheetId> &bricks, const string &phraseName, const NLMISC::CSheetId &iconBrick)
 {
 	CSBrickManager		*pBM = CSBrickManager::getInstance();
 
@@ -1819,6 +1880,9 @@ void CDBCtrlSheet::setupDisplayAsPhrase(const std::vector<NLMISC::CSheetId> &bri
 	CSheetId	rootBrickSheetId= bricks[0];
 	{
 		CSheetId	bestBrickSheetId= pBM->getSabrinaCom().getPhraseBestDisplayBrick(bricks);
+		// the icon chosen by the player replaces the automatic one
+		if(iconBrick!=CSheetId::Unknown && pBM->getBrick(iconBrick))
+			bestBrickSheetId= iconBrick;
 		setupDisplayAsSBrick (rootBrickSheetId.asInt(), bestBrickSheetId.asInt() );
 	}
 
@@ -1945,7 +2009,7 @@ void CDBCtrlSheet::setupSPhraseId ()
 			}
 			else
 			{
-				setupDisplayAsPhrase(phrase.Bricks, phrase.Name.toUtf8()); // FIXME: UTF-8 (serial)
+				setupDisplayAsPhrase(phrase.Bricks, phrase.Name.toUtf8(), phrase.IconBrick); // FIXME: UTF-8 (serial)
 			}
 		}
 
@@ -2582,6 +2646,7 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 		break;
 		case CCtrlSheetInfo::SheetType_Item:
 			setupItem();
+			updateCompanionTicketIcon();
 
 			if(!_Useable)
 				curSheetColor.modulateFromColor(redifyColor, curSheetColor);
@@ -2604,6 +2669,27 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 			}
 			else
 			{
+				// Scaled icon (icon_size): only the bitmaps, scaled, without the numbers, letters, buff icons and overlays
+				if (_IconSize > 0)
+				{
+					rVR.drawRotFlipBitmap (_RenderLayer, x, y, _IconSize, _IconSize, 0, false, _DispBackBmpId, fastMulRGB(curSheetColor, _IconBackColor));
+					rVR.drawRotFlipBitmap (_RenderLayer, x, y, _IconSize, _IconSize, 0, false, _DispSheetBmpId, fastMulRGB(curSheetColor, _IconColor));
+					if (_PackedArmourColor != 0)
+					{
+						CRGBA armourCol;
+						armourCol.setPacked(_PackedArmourColor);
+						armourCol.modulateFromColor(curSheetColor, armourCol);
+						rVR.drawRotFlipBitmap (_RenderLayer, x, y, _IconSize, _IconSize, 0, false, _DispOverBmpId, armourCol);
+						rVR.drawRotFlipBitmap (_RenderLayer+1, x, y, _IconSize, _IconSize, 0, false, _DispOver2BmpId, fastMulRGB(curSheetColor, _IconOverColor));
+					}
+					else
+					{
+						rVR.drawRotFlipBitmap (_RenderLayer+1, x, y, _IconSize, _IconSize, 0, false, _DispOverBmpId, fastMulRGB(curSheetColor, _IconOverColor));
+						rVR.drawRotFlipBitmap (_RenderLayer+1, x, y, _IconSize, _IconSize, 0, false, _DispOver2BmpId, fastMulRGB(curSheetColor, _IconOver2Color));
+					}
+					break;
+				}
+
 				// Background and icon
 				rVR.draw11RotFlipBitmap (_RenderLayer, x, y, 0, false, _DispBackBmpId, fastMulRGB(curSheetColor, _IconBackColor));
 				rVR.draw11RotFlipBitmap (_RenderLayer, x, y, 0, false, _DispSheetBmpId, fastMulRGB(curSheetColor, _IconColor));
@@ -2658,7 +2744,8 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 
 				// Is the item enchanted ?
 				sint32 enchant = _Enchant.getSInt32();
-				if (enchant > 0)
+				// (the ENCHANT leaf of a companion ticket is the look of its beast)
+				if (enchant > 0 && _TicketLook < 0)
 				{
 					// Yes draw the additionnal bitmap and the charge (number of enchanted spell we can launch with the enchanted item)
 					enchant--;
@@ -2729,6 +2816,29 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 				if (getLockedByOwner())
 				{
 					rVR.draw11RotFlipBitmap (_RenderLayer+1, x - 2, y + 8, 0, false, rVR.getSystemTextureId(CViewRenderer::ItemLockedByOwnerTexture), curSheetColor);
+				}
+
+				// Mission marker (a scroll) in the top right corner of the items only of use for missions, with a slight shadow
+				if (_MissionMarker && _SheetId.getSInt32() != 0)
+				{
+					// _ItemSheet is set by setupItem when the sheet changes: no sheet lookup per frame
+					const CItemSheet *missionItemSheet = _ItemSheet;
+					if (missionItemSheet && missionItemSheet->isMissionItem())
+					{
+						static sint32 missionTextureId = -2;
+						if (missionTextureId == -2)
+							missionTextureId = rVR.getTextureIdFromName("radar_mission_16.tga");
+						if (missionTextureId >= 0)
+						{
+							const sint32 markerSize = std::min((sint32)12, std::min(wSheet, hSheet) / 2);
+							const sint32 xMarker = x + wSheet - markerSize - 1;
+							const sint32 yMarker = y + hSheet - markerSize - 1;
+							// shadow: the same scroll in black, half transparent, 1 pixel down and right
+							CRGBA shadowColor(0, 0, 0, (uint8)(curSheetColor.A / 2));
+							rVR.drawRotFlipBitmap(_RenderLayer + 2, xMarker + 1, yMarker - 1, markerSize, markerSize, 0, false, missionTextureId, shadowColor);
+							rVR.drawRotFlipBitmap(_RenderLayer + 2, xMarker, yMarker, markerSize, markerSize, 0, false, missionTextureId, curSheetColor);
+						}
+					}
 				}
 			}
 			break;
@@ -3425,6 +3535,19 @@ bool CDBCtrlSheet::handleEvent (const NLGUI::CEventDescriptor &event)
 			return handled;
 		}
 
+		// Middle click on an item of the bag: moves the whole stack to the apartment or the guild hall
+		if (eventDesc.getEventTypeExtended() == NLGUI::CEventDescriptorMouse::mousemiddleup ||
+			eventDesc.getEventTypeExtended() == NLGUI::CEventDescriptorMouse::mousemiddledown)
+		{
+			if (_Type != SheetType_Item || getSheetId() == 0 || CCtrlDraggable::getDraggedSheet() != nullptr)
+				return false;
+			if (strnicmp(getSheet().c_str(), "LOCAL:INVENTORY:BAG", 19) != 0)
+				return false;
+			if (eventDesc.getEventTypeExtended() == NLGUI::CEventDescriptorMouse::mousemiddleup)
+				CAHManager::getInstance()->runActionHandler("move_bag_item_to_storage", this, "");
+			return true;
+		}
+
 	}
 	return false;
 }
@@ -3887,6 +4010,54 @@ void	CDBCtrlSheet::getContextHelpToolTip(std::string &help) const
 
 	// Default
 	getContextHelp(help);
+
+	// Classic+: a stanza not learnt yet that needs other stanzas first says which ones (the red icons of the
+	// Action Progression window and the trainer lists)
+	if (getType() == CCtrlSheetInfo::SheetType_SPhrase)
+	{
+		CSPhraseSheet *phrase = dynamic_cast<CSPhraseSheet*>(SheetMngr.get(CSheetId(getSheetId())));
+		CSBrickManager *pBM = CSBrickManager::getInstance();
+		if (phrase)
+		{
+			bool known = true;
+			for (uint i = 0; i < phrase->Bricks.size() && known; ++i)
+				known = pBM->isBrickKnown(phrase->Bricks[i]);
+			if (!known)
+			{
+				// the level needed: white if reached, red if not
+				std::string levelText;
+				bool levelMet = true;
+				if (CSPhraseManager::getInstance()->getPhraseRequiredLevelText(phrase->Id.asInt(), levelText, levelMet))
+				{
+					std::string line = CI18N::get("uittPhraseRequiredLevel");
+					strFindReplace(line, "%s", levelText);
+					help += std::string("\n") + (levelMet ? "@{FFFF}" : "@{F80F}") + line;
+				}
+
+				std::vector<NLMISC::CSheetId> bricks;
+				CSPhraseManager::getInstance()->buildPhraseBrickRequirement(phrase->Id.asInt(), bricks);
+				std::string missing;
+				for (uint i = 0; i < bricks.size(); ++i)
+				{
+					if (pBM->isBrickKnown(bricks[i]))
+						continue;
+					if (!missing.empty())
+						missing += ", ";
+					missing += STRING_MANAGER::CStringManagerClient::getSBrickLocalizedName(bricks[i]);
+				}
+				if (!missing.empty())
+				{
+					std::string line = CI18N::get("uittPhraseLearnFirst");
+					strFindReplace(line, "%s", missing);
+					help += std::string("\n") + "@{F80F}" + line;
+				}
+			}
+		}
+	}
+
+	// Classic+: extra line set by the interface (the quality the mission journal needs)
+	if (!_ExtraTooltip.empty())
+		help += "\n" + _ExtraTooltip;
 }
 
 #ifndef RYZOM_FORGE
@@ -4598,6 +4769,8 @@ void CDBCtrlSheet::setSlot(const std::string &textureName)
 	CViewRenderer &rVR = *CViewRenderer::getInstance();
 	_DispSlotBmpId = rVR.getTextureIdFromName (textureName);
 	rVR.getTextureSizeFromId (_DispSlotBmpId, _W, _H);
+	// scaled item icons (icon_size): the control is the icon plus the 2 pixels of the slot border
+	if (_IconSize > 0) { _W = _IconSize + 2; _H = _IconSize + 2; }
 	_DrawSlot = true;
 }
 
@@ -4968,6 +5141,20 @@ string CDBCtrlSheet::getItemActualName() const
 		else
 		{
 			ret = STRING_MANAGER::CStringManagerClient::getItemLocalizedName(pIS->Id);
+
+			// Classic+: a companion item with no name given is named after its beast ("Lesser Izam companion"): the beast is
+			// the one of the ticket icon (its index in companion_ticket_icons.txt, sent in the ENCHANT leaf)
+			if (pIS->ItemType == ITEM_TYPE::COMPANION_TICKET)
+			{
+				const sint32 look = _Enchant.getSInt32();
+				const NLMISC::CSheetId beast = look > 0 ? CCompanionTicketIcons::instance().getBeast((uint)look) : NLMISC::CSheetId::Unknown;
+				const char *creature = beast != NLMISC::CSheetId::Unknown ? STRING_MANAGER::CStringManagerClient::getCreatureLocalizedName(beast) : nullptr;
+				if (creature != nullptr && *creature != 0)
+				{
+					ret = CI18N::get("uiCompanionTicketName");
+					strFindReplace(ret, "%beast", creature);
+				}
+			}
 		}
 
 		if (pIS->Family == ITEMFAMILY::SCROLL_R2)

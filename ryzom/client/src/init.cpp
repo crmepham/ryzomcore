@@ -746,6 +746,17 @@ static void addPaths(IProgressCallback &progress, const std::vector<std::string>
 	// check in same directory as executable
 	directoryPrefixes.push_back(Args.getProgramPath());
 
+	// The AppImage's AppRun may run a program the patcher unpacked into the profile (linux64/): the files that are never
+	// patched (sound_live/) stay inside the AppImage, in usr/bin, next to the program it would have run itself.
+	{
+		const char *appDir = getenv("APPDIR");
+		if (appDir && *appDir)
+		{
+			std::string appBin = CPath::standardizePath(std::string(appDir)) + "usr/bin/";
+			if (CFile::isDirectory(appBin)) directoryPrefixes.push_back(appBin);
+		}
+	}
+
 	// check in installed directory
 	if (CFile::isDirectory(getRyzomSharePrefix())) directoryPrefixes.push_back(CPath::standardizePath(getRyzomSharePrefix()));
 #endif

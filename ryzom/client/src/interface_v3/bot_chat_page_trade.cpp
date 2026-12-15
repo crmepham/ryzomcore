@@ -51,9 +51,13 @@
 #include "../init_main_loop.h"
 #include "guild_manager.h"
 #include "../sheet_manager.h"
+#include "../client_sheets/sbrick_sheet.h"
+#include "../client_sheets/sphrase_sheet.h"
+#include "game_share/brick_families.h"
 #include "../user_entity.h"
 #include "nel/gui/view_bitmap.h"
 #include "nel/misc/common.h"
+#include "../global.h" // Classic+: Driver (Ctrl/Shift+click quick sell)
 
 using namespace std::rel_ops;
 
@@ -288,6 +292,20 @@ void CBotChatPageTrade::begin()
 		{
 			bool activeSkillTabs = (_BuyMean == SkillPoints);
 			pTab->setActive(activeSkillTabs);
+		}
+
+		// Classic+: a merchant opens on its RESALE tab (what players sold to it), not on its own goods
+		if (!_BuyOnly && _BuyMean == Money)
+		{
+			CGroupTab *buyTab = dynamic_cast<CGroupTab*>(gc->getGroup("inventory_select_buy:tab"));
+			if (buyTab)
+			{
+				// the tab group finds its buttons at its first layout: before it, select() does nothing
+				buyTab->updateCoords();
+				buyTab->select(1);
+				// select() does not run the tab's onclick, which sets this (0 = merchant or resale list)
+				NLGUI::CDBManager::getInstance()->getDbProp("UI:VARIABLES:BOTCHAT:BUY_LIST_SELECTED")->setValue32(0);
+			}
 		}
 
 		// unselect any list
@@ -1384,11 +1402,31 @@ void CBotChatPageTrade::cancelTrade()
 }
 
 // ***************************************************************************
+// the skill points type that pays a phrase: the one of the rolemaster (the server sets it from what the trainer sells, so the
+// Tamer Trainer, which teaches the taming phrases and the Focus characteristics, shows the taming skill points), and the
+// taming phrases are always paid with the taming skill points
+static uint getSkillPointTypeForRolemaster(const CDBCtrlSheet *currItem)
+{
+	uint	rmt= NLGUI::CDBManager::getInstance()->getDbProp("SERVER:BOTCHAT:ROLEMASTER_TYPE")->getValue32();
+	if(currItem && currItem->isSPhrase())
+	{
+		const CSPhraseSheet	*phrase= currItem->asSPhraseSheet();
+		if(phrase && !phrase->Bricks.empty())
+		{
+			const CSBrickSheet	*brick= dynamic_cast<const CSBrickSheet*>(SheetMngr.get(phrase->Bricks[0]));
+			if(brick && brick->BrickFamily>=BRICK_FAMILIES::BeginTaming && brick->BrickFamily<=BRICK_FAMILIES::EndTaming)
+				rmt= 4;
+		}
+	}
+	return rmt;
+}
+
+// ***************************************************************************
 sint32 CBotChatPageTrade::getSkillPointUsedForCurrentRoleMaster() const
 {
 	// get the current phrase rolemaster type
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
-	uint	rmt= NLGUI::CDBManager::getInstance()->getDbProp("SERVER:BOTCHAT:ROLEMASTER_TYPE")->getValue32();
+	uint	rmt= getSkillPointTypeForRolemaster(_CurrItemSheet);
 	// get the prop (use local for less lag)
 	CCDBNodeLeaf	*node= NLGUI::CDBManager::getInstance()->getDbProp(toString("LOCAL:USER:SKILL_POINTS_%d:VALUE", rmt), false);
 	if(node)
@@ -1403,7 +1441,7 @@ void	CBotChatPageTrade::addSkillPointForCurrentRoleMaster(sint32 addValue) const
 {
 	// get the current phrase rolemaster type
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
-	uint	rmt= NLGUI::CDBManager::getInstance()->getDbProp("SERVER:BOTCHAT:ROLEMASTER_TYPE")->getValue32();
+	uint	rmt= getSkillPointTypeForRolemaster(_CurrItemSheet);
 	// add the local prop !!
 	CCDBNodeLeaf	*node= NLGUI::CDBManager::getInstance()->getDbProp(toString("LOCAL:USER:SKILL_POINTS_%d:VALUE", rmt), false);
 	if(node)
@@ -2260,6 +2298,18 @@ class CAHSellItem : public IActionHandler
 	{
 		CDBCtrlSheet *sheet = dynamic_cast<CDBCtrlSheet *>(pCaller);
 		BotChatPageAll->Trade->startSellDialog(sheet, pCaller);
+
+		// Classic+: Ctrl+click sells the whole stack to the merchant at once, Shift+click puts it on sale to the
+		// players at the resale margin set in the window. Same checks as the dialog's buttons: if the trade
+		// cannot be done, the dialog stays open.
+		bool ctrl = Driver->AsyncListener.isKeyDown(KeyCONTROL) || Driver->AsyncListener.isKeyDown(KeyLCONTROL) || Driver->AsyncListener.isKeyDown(KeyRCONTROL);
+		bool shift = Driver->AsyncListener.isKeyDown(KeySHIFT) || Driver->AsyncListener.isKeyDown(KeyLSHIFT) || Driver->AsyncListener.isKeyDown(KeyRSHIFT);
+		if (sheet && (ctrl || shift) && !sheet->getLockedByOwner())
+		{
+			CInterfaceElement *dlg = CWidgetManager::getInstance()->getElementFromId(WIN_BOT_CHAT_SELL_BUY_ITEM);
+			if (dlg && dlg->getActive())
+				CAHManager::getInstance()->runActionHandler("confirm_trade", pCaller, ctrl ? "resale=0" : "resale=1");
+		}
 	}
 };
 REGISTER_ACTION_HANDLER(CAHSellItem, "sell_item");

@@ -44,10 +44,13 @@
 // Client.
 #include "nel/gui/group_list.h"
 #include "interface_v3/interface_manager.h"
+#include "interface_v3/action_handler_help.h"
+#include "interface_v3/action_phrase_faber.h"
 #include "net_manager.h"
 #include "client_cfg.h"
 #include "entities.h"
 #include "teleporter_altars.h"
+#include "achievements.h"
 #include "client_chat_manager.h"
 #include "world_database_manager.h"
 #include "continent_manager.h"
@@ -79,6 +82,7 @@
 #include "interface_v3/group_html_webig.h"
 #include "interface_v3/bar_manager.h"
 #include "permanent_ban.h"
+#include "client_map_fog.h"
 #include "global.h"
 #include "connection.h"
 #include "faction_war_manager.h"
@@ -1820,6 +1824,53 @@ void impulseTeamCancelInvitation(NLMISC::CBitMemStream &impulse)
 }// impulseTeamCancelInvitation //
 
 //-----------------------------------------------
+// impulseTeamFriendRequest
+// Classic+: a player wants to add us as a friend, open the Accept / Decline window
+//-----------------------------------------------
+void impulseTeamFriendRequest(NLMISC::CBitMemStream &impulse)
+{
+	ucstring name;
+	impulse.serial(name);
+	if (PermanentlyBanned) return;
+
+	std::string text = CI18N::get("uiFriendRequest");
+	strFindReplace(text, "%s", CEntityCL::removeShardFromName(name.toUtf8()));
+
+	// quote the text for the Lua call
+	std::string quoted;
+	for (uint i = 0; i < text.size(); ++i)
+	{
+		const char c = text[i];
+		if (c == '\n' || c == '\r')
+			continue;
+		if (c == '\\' || c == '"')
+			quoted += '\\';
+		quoted += c;
+	}
+	CLuaManager::getInstance().executeLuaScript("game:onFriendRequest(\"" + quoted + "\")", 0);
+}// impulseTeamFriendRequest //
+
+//-----------------------------------------------
+// impulseTeamFriendResult
+// Classic+: what happened to the friend request we sent (u8 code, name of the other player)
+//-----------------------------------------------
+void impulseTeamFriendResult(NLMISC::CBitMemStream &impulse)
+{
+	uint8 code;
+	ucstring name;
+	impulse.serial(code);
+	impulse.serial(name);
+	if (PermanentlyBanned) return;
+
+	static const char *ids[] = { "uiFriendRequestSent", "uiFriendRequestOffline", "uiFriendRequestDeclined", "uiFriendRequestAccepted", "uiFriendRequestBusy", "uiFriendRequestAlready" };
+	if (code >= sizeofarray(ids)) return;
+
+	std::string text = CI18N::get(ids[code]);
+	strFindReplace(text, "%s", CEntityCL::removeShardFromName(name.toUtf8()));
+	CInterfaceManager::getInstance()->displaySystemInfo(text);
+}// impulseTeamFriendResult //
+
+//-----------------------------------------------
 // impulseTeamShareOpen
 // The server request that the client opens the team sharing system
 //-----------------------------------------------
@@ -2001,6 +2052,162 @@ void impulseTeamOnlineInit(NLMISC::CBitMemStream &impulse)
 }
 
 //-----------------------------------------------
+// impulseMapFogInit / impulseMapFogAdd
+// the explored chunks of the map fog of war (Classic+)
+//-----------------------------------------------
+void impulseMapFogInit(NLMISC::CBitMemStream &impulse)
+{
+	ClientMapFog.init(impulse);
+}
+
+void impulseMapFogAdd(NLMISC::CBitMemStream &impulse)
+{
+	ClientMapFog.add(impulse);
+}
+
+//-----------------------------------------------
+// impulseMapMarksSet
+// the entrances of the apartments and of the guild hall of the player (Classic+)
+//-----------------------------------------------
+void impulseMapMarksSet(NLMISC::CBitMemStream &impulse)
+{
+	std::vector<uint8> types;
+	std::vector<sint32> xs;
+	std::vector<sint32> ys;
+	std::vector<std::string> regions;
+	impulse.serialCont(types);
+	impulse.serialCont(xs);
+	impulse.serialCont(ys);
+	impulse.serialCont(regions);
+
+	MapBuildingMarks.clear();
+	// ignore a malformed body
+	if (xs.size() == types.size() && ys.size() == types.size() && regions.size() == types.size())
+	{
+		for (size_t i = 0; i < types.size(); ++i)
+		{
+			CMapBuildingMark mark;
+			mark.Type = types[i];
+			mark.X = xs[i];
+			mark.Y = ys[i];
+			mark.Region = regions[i];
+			MapBuildingMarks.push_back(mark);
+		}
+	}
+	++MapBuildingMarksGeneration;
+	// Classic+: the guild window shows the region of the guild hall
+	CGuildManager::getInstance()->updateHeadquarters();
+}
+
+//-----------------------------------------------
+// the bots that have a mission the player could take now, for the markers of the map (Classic+)
+//-----------------------------------------------
+void impulseMissionGiversResult(NLMISC::CBitMemStream &impulse)
+{
+	std::vector<uint32> names;
+	std::vector<uint16> counts;
+	std::vector<sint32> xs;
+	std::vector<sint32> ys;
+	impulse.serialCont(names);
+	impulse.serialCont(counts);
+	impulse.serialCont(xs);
+	impulse.serialCont(ys);
+	std::vector<uint8> rites;
+	std::vector<uint32> riteTitles;
+	impulse.serialCont(rites);
+	impulse.serialCont(riteTitles);
+
+	std::vector<CMapGiverMark> marks;
+	// ignore a malformed body
+	if (counts.size() == names.size() && xs.size() == names.size() && ys.size() == names.size()
+		&& rites.size() == names.size() && riteTitles.size() == names.size())
+	{
+		for (size_t i = 0; i < names.size(); ++i)
+		{
+			CMapGiverMark mark;
+			mark.NameId = names[i];
+			mark.Count = counts[i];
+			mark.X = xs[i];
+			mark.Y = ys[i];
+			mark.Rite = rites[i] != 0;
+			mark.Locked = rites[i] == 2;
+			mark.TitleId = riteTitles[i];
+			marks.push_back(mark);
+		}
+	}
+
+	// the same list as before (the usual case at each refresh): the landmarks of the map stay as they are
+	bool same = marks.size() == MapGiverMarks.size();
+	for (size_t i = 0; same && i < marks.size(); ++i)
+	{
+		same = marks[i].NameId == MapGiverMarks[i].NameId && marks[i].Count == MapGiverMarks[i].Count
+			&& marks[i].X == MapGiverMarks[i].X && marks[i].Y == MapGiverMarks[i].Y && marks[i].Rite == MapGiverMarks[i].Rite && marks[i].Locked == MapGiverMarks[i].Locked;
+		// (the title of a rite is a new string at each answer: it is not compared, the first one is kept)
+	}
+	if (same)
+		return;
+	MapGiverMarks.swap(marks);
+	++MapGiverMarksGeneration;
+}
+
+//-----------------------------------------------
+// impulseTargetWeaknessSet
+// the percentage of damage the targeted creature takes for each damage type (Classic+)
+// The values go to UI:VARIABLES:TARGET_WEAKNESS, the UID last, then the target weaknesses window reads them
+//-----------------------------------------------
+void impulseTargetWeaknessSet(NLMISC::CBitMemStream &impulse)
+{
+	uint32 uid = 0;
+	std::vector<uint8> values;
+	impulse.serial(uid);
+	impulse.serialCont(values);
+
+	// the 10 damage types; ignore a malformed body
+	if (values.size() != 10)
+		return;
+	for (uint i = 0; i < values.size(); ++i)
+	{
+		CCDBNodeLeaf *leaf = NLGUI::CDBManager::getInstance()->getDbProp(toString("UI:VARIABLES:TARGET_WEAKNESS:V%u", i), false);
+		if (leaf)
+			leaf->setValue32(values[i]);
+	}
+	CCDBNodeLeaf *leaf = NLGUI::CDBManager::getInstance()->getDbProp("UI:VARIABLES:TARGET_WEAKNESS:UID", false);
+	if (leaf)
+		leaf->setValue32((sint32)uid);
+}
+
+//-----------------------------------------------
+// impulseBuilderState
+// the state of the dev Builder window: one string of lines (see builder_tool.cpp of the EGS), given as is to game:builderState()
+//-----------------------------------------------
+void impulseBuilderState(NLMISC::CBitMemStream &impulse)
+{
+	std::string text;
+	impulse.serial(text);
+
+	// quote the text for the Lua call
+	std::string quoted;
+	for (uint i = 0; i < text.size(); ++i)
+	{
+		const unsigned char c = (unsigned char)text[i];
+		if (c == '\\' || c == '"')
+		{
+			quoted += '\\';
+			quoted += (char)c;
+		}
+		else if (c == '\n')
+			quoted += "\\n";
+		else if (c == '\t')
+			quoted += "\\t";
+		else if (c < 0x20)
+			quoted += NLMISC::toString("\\%03u", (uint)c);
+		else
+			quoted += (char)c;
+	}
+	CLuaManager::getInstance().executeLuaScript("game:builderState(\"" + quoted + "\")", 0);
+}
+
+//-----------------------------------------------
 // impulseTeamOnlineAdd
 // a player enters the online list
 //-----------------------------------------------
@@ -2028,6 +2235,22 @@ void impulseTeamOnlineRemove(NLMISC::CBitMemStream &impulse)
 	if (PermanentlyBanned) return;
 
 	PeopleInterraction.removeOnlinePlayer(name.toUtf8());
+}
+
+//-----------------------------------------------
+// impulseTeamOnlineAfk
+// a player of the online list goes AFK or comes back
+//-----------------------------------------------
+void impulseTeamOnlineAfk(NLMISC::CBitMemStream &impulse)
+{
+	ucstring name;
+	impulse.serial(name);
+	bool afk = false;
+	impulse.serial(afk);
+
+	if (PermanentlyBanned) return;
+
+	PeopleInterraction.setPlayerAfk(name.toUtf8(), afk);
 }
 
 
@@ -2164,6 +2387,39 @@ void impulseCloseEnterCrZoneProposal(NLMISC::CBitMemStream &impulse)
 	if(pIG)
 		pIG->setActive(false);
 }// impulseCloseEnterCrZoneProposal //
+
+//-----------------------------------------------
+// impulseTameKeepAsk
+// server asks the player to keep the beast it tamed (uint32 dynamic string id of the question)
+//-----------------------------------------------
+void impulseTameKeepAsk(NLMISC::CBitMemStream &impulse)
+{
+	uint32 phraseID;
+	impulse.serial(phraseID);
+	if (PermanentlyBanned) return;
+
+	CGroupContainer *gc = dynamic_cast<CGroupContainer *>( CWidgetManager::getInstance()->getElementFromId("ui:interface:tame_keep_proposal"));
+	if (!gc) return;
+	CViewTextID *vti = dynamic_cast<CViewTextID *>(gc->getView("phrase"));
+	if (!vti) return;
+	vti->setTextId(phraseID);
+	gc->setActive(true);
+	CWidgetManager::getInstance()->setTopWindow(gc);
+	gc->updateCoords();
+	gc->center();
+	gc->enableBlink(2);
+}// impulseTameKeepAsk //
+
+//-----------------------------------------------
+// impulseTameKeepClose
+// server closes the keep window (no answer in time, teleport)
+//-----------------------------------------------
+void impulseTameKeepClose(NLMISC::CBitMemStream &impulse)
+{
+	CInterfaceGroup *pIG = dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:tame_keep_proposal"));
+	if(pIG)
+		pIG->setActive(false);
+}// impulseTameKeepClose //
 
 
 //-----------------------------------------------
@@ -3117,6 +3373,42 @@ void impulseTeleporterList(NLMISC::CBitMemStream &impulse)
 }
 
 //-----------------------------------------------
+// impulseAchievementsList : every achievement with the character's progress (the window's data)
+//-----------------------------------------------
+void impulseAchievementsList(NLMISC::CBitMemStream &impulse)
+{
+	CAchievementListMsg msg;
+	impulse.serial(msg);
+	if (PermanentlyBanned) return;
+	CAchievements::setList(msg);
+}
+
+//-----------------------------------------------
+// impulseAchievementsUpdate : achievements whose progress changed (completions are announced)
+//-----------------------------------------------
+void impulseAchievementsUpdate(NLMISC::CBitMemStream &impulse)
+{
+	CAchievementUpdateMsg msg;
+	impulse.serial(msg);
+	if (PermanentlyBanned) return;
+	CAchievements::update(msg);
+}
+
+//-----------------------------------------------
+//-----------------------------------------------
+// impulseFaberXpPreview : Classic+: the XP a successful craft would give, for the craft window
+//-----------------------------------------------
+void impulseFaberXpPreview(NLMISC::CBitMemStream &impulse)
+{
+	uint32 xp100;
+	uint16 perMille, skill;
+	impulse.serial(xp100);
+	impulse.serial(perMille);
+	impulse.serial(skill);
+	if (PermanentlyBanned) return;
+	onFaberXpPreview(xp100, perMille, skill);
+}
+
 //-----------------------------------------------
 void impulseDeathRespawnPoint (NLMISC::CBitMemStream &impulse)
 {
@@ -3774,6 +4066,8 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("CASTING:BEGIN",			impulseBeginCast);
 	GenericMsgHeaderMngr.setCallback("TEAM:INVITATION",			impulseTeamInvitation);
 	GenericMsgHeaderMngr.setCallback("TEAM:CANCEL_INVITATION",	impulseTeamCancelInvitation);
+	GenericMsgHeaderMngr.setCallback("TEAM:FRIEND_REQUEST",		impulseTeamFriendRequest);
+	GenericMsgHeaderMngr.setCallback("TEAM:FRIEND_RESULT",		impulseTeamFriendResult);
 	GenericMsgHeaderMngr.setCallback("TEAM:SHARE_OPEN",			impulseTeamShareOpen);
 	GenericMsgHeaderMngr.setCallback("TEAM:SHARE_INVALID",		impulseTeamShareInvalid);
 	GenericMsgHeaderMngr.setCallback("TEAM:SHARE_CLOSE",		impulseTeamShareClose);
@@ -3784,6 +4078,14 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_INIT",		impulseTeamOnlineInit);
 	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_ADD",			impulseTeamOnlineAdd);
 	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_REMOVE",		impulseTeamOnlineRemove);
+	GenericMsgHeaderMngr.setCallback("TEAM:ONLINE_AFK",			impulseTeamOnlineAfk);
+	GenericMsgHeaderMngr.setCallback("MAP_FOG:INIT",			impulseMapFogInit);
+	GenericMsgHeaderMngr.setCallback("MAP_FOG:ADD",				impulseMapFogAdd);
+	GenericMsgHeaderMngr.setCallback("MAP_MARKS:SET",			impulseMapMarksSet);
+	GenericMsgHeaderMngr.setCallback("MISSION:ITEM_USED_IN_RESULT",	impulseItemUsedInResult);
+	GenericMsgHeaderMngr.setCallback("MISSION:GIVERS_RESULT",	impulseMissionGiversResult);
+	GenericMsgHeaderMngr.setCallback("TARGET_WEAKNESS:SET",		impulseTargetWeaknessSet);
+	GenericMsgHeaderMngr.setCallback("BUILDER:STATE",			impulseBuilderState);
 
 	GenericMsgHeaderMngr.setCallback("EXCHANGE:INVITATION",		impulseExchangeInvitation);
 	GenericMsgHeaderMngr.setCallback("EXCHANGE:CLOSE_INVITATION", impulseExchangeCloseInvitation);
@@ -3841,6 +4143,9 @@ void initializeNetwork()
 
 	GenericMsgHeaderMngr.setCallback("DEATH:RESPAWN_POINT", impulseDeathRespawnPoint);
 	GenericMsgHeaderMngr.setCallback("TELEPORTER:LIST", impulseTeleporterList);
+	GenericMsgHeaderMngr.setCallback("ACHIEVEMENTS:LIST", impulseAchievementsList);
+	GenericMsgHeaderMngr.setCallback("ACHIEVEMENTS:UPDATE", impulseAchievementsUpdate);
+	GenericMsgHeaderMngr.setCallback("FABER:XP_PREVIEW", impulseFaberXpPreview);
 	GenericMsgHeaderMngr.setCallback("DEATH:RESPAWN",		impulseDeathRespawn);
 
 	GenericMsgHeaderMngr.setCallback("DUEL:INVITATION",			impulseDuelInvitation);
@@ -3865,6 +4170,8 @@ void initializeNetwork()
 
 	GenericMsgHeaderMngr.setCallback("MISSION:ASK_ENTER_CRITICAL", impulseEnterCrZoneProposal);
 	GenericMsgHeaderMngr.setCallback("MISSION:CLOSE_ENTER_CRITICAL", impulseCloseEnterCrZoneProposal);
+	GenericMsgHeaderMngr.setCallback("ANIMALS:TAME_KEEP_ASK", impulseTameKeepAsk);
+	GenericMsgHeaderMngr.setCallback("ANIMALS:TAME_KEEP_CLOSE", impulseTameKeepClose);
 
 	// Module gateway message
 	GenericMsgHeaderMngr.setCallback( "MODULE_GATEWAY:FEOPEN",		cbImpulsionGatewayOpen);

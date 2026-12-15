@@ -226,6 +226,8 @@ bool CHugeListObs::init()
 				_Items[k].MissionText = NLGUI::CDBManager::getInstance()->getDbProp(toString((dbPath + ":%d:TEXT").c_str(), (int) k), false);
 				_Items[k].MissionIcon = NLGUI::CDBManager::getInstance()->getDbProp(toString((dbPath + ":%d:ICON").c_str(), (int) k), false);
 				_Items[k].MissionPreReqState = NLGUI::CDBManager::getInstance()->getDbProp(toString((dbPath + ":%d:PREREQ_STATE").c_str(), (int) k), false);
+				for (uint e = 0; e < NbMissionExtra; ++e)
+					_Items[k].MissionExtra[e] = NLGUI::CDBManager::getInstance()->getDbProp(toString((dbPath + ":%d:%s").c_str(), (int) k, getMissionExtraLeafName(e)), false);
 				if ((_Items[k].MissionText == nullptr) || (_Items[k].MissionIcon == nullptr) ||
 					(_Items[k].MissionDetailText == nullptr) || (_Items[k].MissionPreReqState == nullptr))
 					return false;
@@ -237,6 +239,21 @@ bool CHugeListObs::init()
 	}
 	_Init = true;
 	return true;
+}
+
+// ****************************************************************************
+const char *CHugeListObs::getMissionExtraLeafName(uint index)
+{
+	static const char *names[NbMissionExtra] =
+	{
+		"TYPE", "REWARDS:MONEY", "REWARDS:XP",
+		"REWARDS:FAME:0:FACTION", "REWARDS:FAME:0:VALUE", "REWARDS:FAME:1:FACTION", "REWARDS:FAME:1:VALUE",
+		"REWARDS:ITEMS:0:SHEET", "REWARDS:ITEMS:0:QUANTITY", "REWARDS:ITEMS:0:QUALITY",
+		"REWARDS:ITEMS:1:SHEET", "REWARDS:ITEMS:1:QUANTITY", "REWARDS:ITEMS:1:QUALITY",
+		"REWARDS:ITEMS:2:SHEET", "REWARDS:ITEMS:2:QUANTITY", "REWARDS:ITEMS:2:QUALITY",
+		"REWARDS:ITEMS:3:SHEET", "REWARDS:ITEMS:3:QUANTITY", "REWARDS:ITEMS:3:QUALITY"
+	};
+	return index < NbMissionExtra ? names[index] : "";
 }
 
 // ****************************************************************************
@@ -279,6 +296,11 @@ void CHugeListObs::start()
 				if (leaf) leaf->setValue32(0);
 				leaf = NLGUI::CDBManager::getInstance()->getDbProp(toString(DB_LOCAL_BRANCH_FOR_MISSIONS":%d:DETAIL_TEXT", (int) k), false);
 				if (leaf) leaf->setValue32(0);
+				for (uint e = 0; e < NbMissionExtra; ++e)
+				{
+					leaf = NLGUI::CDBManager::getInstance()->getDbProp(toString(DB_LOCAL_BRANCH_FOR_MISSIONS":%d:%s", (int) k, getMissionExtraLeafName(e)), false);
+					if (leaf) leaf->setValue32(0);
+				}
 			break;
 			default:
 				nlassert(0); // You have to provide code for elements in local db to be cleared
@@ -448,6 +470,8 @@ void CHugeListObs::update(ICDBNode * /* node */)
 				page.Items[k].MissionDetailText = (uint32) _Items[k].MissionDetailText->getValue64();
 				page.Items[k].MissionIcon = (uint32) _Items[k].MissionIcon->getValue32();
 				page.Items[k].MissionPreReqState = (uint32) _Items[k].MissionPreReqState->getValue32();
+				for (uint e = 0; e < NbMissionExtra; ++e)
+					page.Items[k].MissionExtra[e] = _Items[k].MissionExtra[e] ? (sint32) _Items[k].MissionExtra[e]->getValue32() : 0;
 				break;
 			default:
 				nlassert(0); // You have to provide code for element that you want to be copied
@@ -660,6 +684,11 @@ void CHugeListObs::updateUIItemPage(uint index)
 				if (leaf) leaf->setValue32(currItem.MissionIcon);
 				leaf = NLGUI::CDBManager::getInstance()->getDbProp(dbPath + toString(k + index * TRADE_PAGE_NUM_ITEMS) + ":PREREQ_STATE", false);
 				if (leaf) leaf->setValue32(currItem.MissionPreReqState);
+				for (uint e = 0; e < NbMissionExtra; ++e)
+				{
+					leaf = NLGUI::CDBManager::getInstance()->getDbProp(dbPath + toString(k + index * TRADE_PAGE_NUM_ITEMS) + ":" + getMissionExtraLeafName(e), false);
+					if (leaf) leaf->setValue32(currItem.MissionExtra[e]);
+				}
 				break;
 			default:
 				nlassert(0); // Implement the temp -> local stuff

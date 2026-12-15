@@ -30,6 +30,7 @@
 #include "dbctrl_sheet.h"
 #include "dbgroup_list_sheet.h"
 #include "nel/gui/group_editbox.h"
+#include "nel/gui/group_container.h"
 #include "nel/gui/interface_expr.h"
 #include "player_trade.h"
 #include "../user_entity.h"
@@ -434,6 +435,8 @@ enum	TStackMode {StackModeSwap= 0, StackModeExchange};
 static	CDBCtrlSheet	*CurrentStackSrc = nullptr;
 static	CDBCtrlSheet	*CurrentStackDst = nullptr;
 static	TStackMode		CurrentStackMode;
+// Set while a move of a bag item to a storage by a middle click runs: the whole stack goes without the quantity dialog
+static	bool			MoveWholeStack = false;
 
 
 static void validateStackItem(CDBCtrlSheet *src, CDBCtrlSheet *dest, sint32 quantity, TStackMode stackMode);
@@ -527,6 +530,11 @@ static void openStackItem(CCtrlBase *pCaller, CDBCtrlSheet *pCSSrc, CDBCtrlSheet
 	if(availableStack==1)
 	{
 		validateStackItem(pCSSrc, pCSDst, 1, stackMode);
+	}
+	// Middle click move means all the STACK
+	else if(MoveWholeStack)
+	{
+		validateStackItem(pCSSrc, pCSDst, availableStack, stackMode);
 	}
 	// Ctrl+Drop means only 1 of the STACK
 	else if(Driver->AsyncListener.isKeyDown(KeyCONTROL) ||
@@ -1478,6 +1486,13 @@ class CHandlerMoveItem : public IActionHandler
 
 		CInterfaceManager *pIM = CInterfaceManager::getInstance();
 		string sDest = getParam(sParams, "to");
+		// "all=1": move the whole stack, without the quantity dialog
+		struct CWholeStackScope
+		{
+			bool Old;
+			CWholeStackScope(bool whole) : Old(MoveWholeStack) { if (whole) MoveWholeStack = true; }
+			~CWholeStackScope() { MoveWholeStack = Old; }
+		} wholeStackScope(getParam(sParams, "all") == "1");
 		// Test With List of Items.
 		if (sDest == "lists")
 		{
@@ -1638,6 +1653,43 @@ class CHandlerMoveItem : public IActionHandler
 };
 REGISTER_ACTION_HANDLER( CHandlerMoveItem, "move_item" );
 
+// MIDDLE CLICK ON A BAG ITEM: move the whole stack to the apartment or the guild hall, whichever is available
+// **********************************************************************************************************
+class CHandlerMoveBagItemToStorage : public IActionHandler
+{
+	void execute (CCtrlBase *pCaller, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		CDBCtrlSheet *item = dynamic_cast<CDBCtrlSheet*>(pCaller);
+		if (item == nullptr || item->getType() != CCtrlSheetInfo::SheetType_Item || item->getSheetId() == 0)
+			return;
+		if (strnicmp(item->getSheet().c_str(), "LOCAL:INVENTORY:BAG", 19) != 0)
+			return;
+
+		CInventoryManager &invMngr = getInventory();
+		const bool roomOk = invMngr.isInventoryAvailable(INVENTORIES::player_room);
+		const bool guildOk = invMngr.isInventoryAvailable(INVENTORIES::guild);
+		if (!roomOk && !guildOk)
+			return;
+
+		// both available: the one which window is shown, else the apartment
+		bool toGuild = !roomOk;
+		if (roomOk && guildOk)
+		{
+			CInterfaceGroup *room = dynamic_cast<CInterfaceGroup*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:inventory:content:room"));
+			CInterfaceGroup *guild = dynamic_cast<CInterfaceGroup*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:inventory:content:guild"));
+			const bool roomShown = room != nullptr && room->isActiveThroughParents();
+			const bool guildShown = guild != nullptr && guild->isActiveThroughParents();
+			toGuild = guildShown && !roomShown;
+		}
+
+		const char *list = toGuild ? "ui:interface:inventory:content:guild:iil:bag_icons"
+		                           : "ui:interface:inventory:content:room:iil:bag_icons";
+		CAHManager::getInstance()->runActionHandler("move_item", item,
+			std::string("to=lists|nblist=1|all=1|listsheet0=") + list);
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerMoveBagItemToStorage, "move_bag_item_to_storage" );
+
 
 // DragNDrop AN ITEM
 // **********************************************************************************************************
@@ -1788,6 +1840,7 @@ class CHandlerItemMenuCheck : public IActionHandler
 		{
 			pMoveToPa[i]= dynamic_cast<CViewTextMenu*>(pMenu->getView(toString("pa%d", i)));
 		}
+		CViewTextMenu	*pRenameCompanion = dynamic_cast<CViewTextMenu*>(pMenu->getView("rename_companion"));
 		CViewTextMenu	*pItemInfos = dynamic_cast<CViewTextMenu*>(pMenu->getView("infos"));
 		CViewTextMenu	*pItemTextDisplay = dynamic_cast<CViewTextMenu*>(pMenu->getView("item_text_display"));
 		CViewTextMenu	*pItemTextEdition = dynamic_cast<CViewTextMenu*>(pMenu->getView("item_text_edition"));
@@ -1806,6 +1859,10 @@ class CHandlerItemMenuCheck : public IActionHandler
 		if(pLockUnlock) pLockUnlock->setActive(true);
 
 		const CItemSheet *pIS = pCS->asItemSheet();
+		// Classic+: a companion item (a kept tamed beast) can be renamed, moved around the own inventories (not the guild) and
+		// destroyed, but never dropped
+		const bool isCompanionItem = pIS != nullptr && pIS->ItemType == ITEM_TYPE::COMPANION_TICKET;
+		if (pRenameCompanion) pRenameCompanion->setActive(isCompanionItem);
 		if (invId != INVENTORIES::guild)
 		if (pIS != nullptr)
 		{
@@ -1879,7 +1936,7 @@ class CHandlerItemMenuCheck : public IActionHandler
 		CInventoryManager	&invMngr= getInventory();
 
 		// If the item is an animal representation or rpjob item
-		if (pIS != nullptr && ((pIS->Family == ITEMFAMILY::PET_ANIMAL_TICKET) || (pIS->Id.toString().substr(0, 6) == "rpjob_")))
+		if (pIS != nullptr && !isCompanionItem && ((pIS->Family == ITEMFAMILY::PET_ANIMAL_TICKET) || (pIS->Id.toString().substr(0, 6) == "rpjob_")))
 		{
 			// cannot move to other animals! :)
 			if(pMoveToBag)		pMoveToBag->setActive(false);
@@ -1917,6 +1974,13 @@ class CHandlerItemMenuCheck : public IActionHandler
 			if(pDrop)		pDrop->setActive(invId!=INVENTORIES::guild);
 			if(pDestroy)	pDestroy->setActive(invId!=INVENTORIES::guild);
 			if(pLockUnlock)	pLockUnlock->setActive(invId!=INVENTORIES::guild);
+
+			if (isCompanionItem)
+			{
+				// never to the guild, never dropped
+				if(pMoveToGuild)	pMoveToGuild->setActive(false);
+				if(pDrop)			pDrop->setActive(false);
+			}
 		}
 
 		// hide the move entry completely?
@@ -1946,6 +2010,7 @@ class CHandlerItemMenuCheck : public IActionHandler
 				 pIS->Family==ITEMFAMILY::CRAFTING_TOOL ||
 				 pIS->Family==ITEMFAMILY::HARVEST_TOOL ||
 				 pIS->Family==ITEMFAMILY::TAMING_TOOL ||
+				 isCompanionItem ||
 				 pIS->Family==ITEMFAMILY::TRAINING_TOOL ||
 				 pIS->Family==ITEMFAMILY::JEWELRY ||
 				 pIS->Family==ITEMFAMILY::HANDLED_ITEM);
@@ -2148,6 +2213,25 @@ class CHandlerItemMenuBaseCheck : public IActionHandler
 		// Get all needed text entries
 		CViewTextMenu	*pDestroy = dynamic_cast<CViewTextMenu*>(pMenu->getView("destroy"));
 		CViewTextMenu	*pLockUnlock = dynamic_cast<CViewTextMenu*>(pMenu->getView("lockunlock"));
+		CViewTextMenu	*pRenameCompanion = dynamic_cast<CViewTextMenu*>(pMenu->getView("rename_companion"));
+		CViewTextMenu	*pUnequipCompanion = dynamic_cast<CViewTextMenu*>(pMenu->getView("unequip_companion"));
+		CViewTextMenu	*pShowStick = dynamic_cast<CViewTextMenu*>(pMenu->getView("show_stick"));
+		CViewTextMenu	*pHideStick = dynamic_cast<CViewTextMenu*>(pMenu->getView("hide_stick"));
+
+		// Classic+: only a companion item can be renamed, and unequipped (when it is in the companion slot of the equipment)
+		const CItemSheet *pCompanionIS = pCS->asItemSheet();
+		const bool isCompanionItem = pCompanionIS != nullptr && pCompanionIS->ItemType == ITEM_TYPE::COMPANION_TICKET;
+		if (pRenameCompanion)
+			pRenameCompanion->setActive(isCompanionItem);
+		if (pUnequipCompanion)
+			pUnequipCompanion->setActive(isCompanionItem && !getInventory().getDBIndexPath(pCS).empty());
+
+		// Classic+: a Taming Stick of the equipment can be shown in the right hand, for show, and put away
+		const bool isEquippedStick = pCompanionIS != nullptr && pCompanionIS->Family == ITEMFAMILY::TAMING_TOOL && !getInventory().getDBIndexPath(pCS).empty();
+		if (pShowStick)
+			pShowStick->setActive(isEquippedStick);
+		if (pHideStick)
+			pHideStick->setActive(isEquippedStick);
 
 		if (pCS->getLockedByOwner()) 
 		{
@@ -2164,6 +2248,107 @@ class CHandlerItemMenuBaseCheck : public IActionHandler
 	}
 };
 REGISTER_ACTION_HANDLER( CHandlerItemMenuBaseCheck, "item_menu_base_check" );
+
+
+// ***************************************************************************
+// Classic+: the rename of a companion item. The menu entry opens a small dialog, its OK sends ITEM:RENAME_COMPANION
+static INVENTORIES::TInventory	RenameCompanionInventory = INVENTORIES::UNDEFINED;
+static uint16					RenameCompanionSlot = 0;
+static const char				*WIN_RENAME_COMPANION = "ui:interface:rename_companion";
+
+class CHandlerRenameCompanion : public IActionHandler
+{
+	void execute (CCtrlBase * /* pCaller */, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		CDBCtrlSheet *pCS = dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getCtrlLaunchingModal());
+		if (pCS == nullptr) return;
+
+		// the item of the companion slot of the equipment is named by that slot, the others by their inventory and slot
+		if (pCS->getId() == "companion")
+		{
+			RenameCompanionInventory = INVENTORIES::equipment;
+			RenameCompanionSlot = (uint16)SLOT_EQUIPMENT::COMPANION;
+		}
+		else
+		{
+			RenameCompanionInventory = (INVENTORIES::TInventory)pCS->getInventoryIndex();
+			RenameCompanionSlot = (uint16)pCS->getIndexInDB();
+		}
+
+		CGroupContainer *gc = dynamic_cast<CGroupContainer *>(CWidgetManager::getInstance()->getElementFromId(WIN_RENAME_COMPANION));
+		if (!gc) return;
+		gc->setActive(true);
+		gc->updateCoords();
+		gc->center();
+		CWidgetManager::getInstance()->setTopWindow(gc);
+
+		CGroupEditBox *eb = dynamic_cast<CGroupEditBox *>(gc->getGroup("content:eb:eb"));
+		if (!eb) return;
+		eb->setInputString(std::string());
+		CWidgetManager::getInstance()->setCaptureKeyboard(eb);
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerRenameCompanion, "rename_companion" );
+
+// Classic+: the Unequip entry of the menu of the equipped companion item (the server dismisses the beast)
+class CHandlerUnequipCompanion : public IActionHandler
+{
+	void execute (CCtrlBase * /* pCaller */, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		CDBCtrlSheet *pCS = dynamic_cast<CDBCtrlSheet*>(CWidgetManager::getInstance()->getCtrlLaunchingModal());
+		if (pCS == nullptr) return;
+		const std::string invPath = getInventory().getDBIndexPath(pCS);
+		if (!invPath.empty())
+			getInventory().unequip(invPath);
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerUnequipCompanion, "unequip_companion" );
+
+// Classic+: the Show stick / Put away entries of the menu of the equipped Taming Stick (params: 1 = show, 0 = put away).
+// The server only changes the look of the right hand: the weapon and the stick stay where they are
+class CHandlerShowTamingStick : public IActionHandler
+{
+	void execute (CCtrlBase * /* pCaller */, const std::string &sParams) NL_OVERRIDE
+	{
+		bool show = (sParams == "1");
+		CBitMemStream out;
+		if (GenericMsgHeaderMngr.pushNameToStream("ANIMALS:TAME_STICK_SHOW", out))
+		{
+			out.serial(show);
+			NetMngr.push(out);
+		}
+		else
+			nlwarning("command : unknown message name : ANIMALS:TAME_STICK_SHOW");
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerShowTamingStick, "show_taming_stick" );
+
+class CHandlerValidateRenameCompanion : public IActionHandler
+{
+	void execute (CCtrlBase * /* pCaller */, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		CGroupContainer *gc = dynamic_cast<CGroupContainer *>(CWidgetManager::getInstance()->getElementFromId(WIN_RENAME_COMPANION));
+		if (!gc) return;
+		CGroupEditBox *eb = dynamic_cast<CGroupEditBox *>(gc->getGroup("content:eb:eb"));
+		if (eb && RenameCompanionInventory != INVENTORIES::UNDEFINED)
+		{
+			CBitMemStream out;
+			if (GenericMsgHeaderMngr.pushNameToStream("ITEM:RENAME_COMPANION", out))
+			{
+				INVENTORIES::TInventory inventory = RenameCompanionInventory;
+				uint16 slot = RenameCompanionSlot;
+				std::string name = eb->getInputString();
+				out.serialShortEnum(inventory);
+				out.serial(slot);
+				out.serial(name);
+				NetMngr.push(out);
+			}
+		}
+		RenameCompanionInventory = INVENTORIES::UNDEFINED;
+		gc->setActive(false);
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerValidateRenameCompanion, "validate_rename_companion" );
 
 
 // ***************************************************************************

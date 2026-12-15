@@ -81,6 +81,14 @@ void CEquipInvView::onItemChanged(uint32 slot, INVENTORIES::TItemChangeFlags cha
 		}
 		
 		getCharacter()->applyItemModifiers(item);
+
+		// Classic+: a companion item in the companion slot: its beast comes out
+		if (slot == SLOT_EQUIPMENT::COMPANION)
+			getCharacter()->onCompanionEquipped(item);
+
+		// Classic+: another Taming Stick, the shown one is put away
+		if (slot == SLOT_EQUIPMENT::TAMING_STICK)
+			getCharacter()->showTamingStick(false);
 		
 		// if equipped item is a jewel, re-compute max protection and resistance
 		if( form )
@@ -106,6 +114,13 @@ void CEquipInvView::onItemChanged(uint32 slot, INVENTORIES::TItemChangeFlags cha
 		const CGameItemPtr item = getInventory()->getItem(slot);
 		// Cleanup the item in player inventory
 		updateClientSlot(slot, NULL);
+
+		// Classic+: the companion item left its slot: its beast goes
+		if (slot == SLOT_EQUIPMENT::COMPANION)
+			getCharacter()->onCompanionUnequipped();
+		// Classic+: the Taming Stick left its slot, it is no longer shown
+		if (slot == SLOT_EQUIPMENT::TAMING_STICK)
+			getCharacter()->showTamingStick(false);
 		if( item != NULL )
 		{
 			const CStaticItem * form = CSheets::getForm( item->getSheetId() );

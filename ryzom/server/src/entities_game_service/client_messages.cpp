@@ -42,11 +42,13 @@
 #include "phrase_manager/phrase_manager_callbacks.h"
 #include "zone_manager.h"
 #include "phrase_manager/phrase_manager.h"
+#include "mission_manager/mission_manager.h"
 #include "mission_manager/mission_queue_manager.h"
 #include "building_manager/building_manager.h"
 #include "team_manager/team_manager.h"
 #include "creature_manager/creature_manager.h"
 #include "egs_sheets/egs_sheets.h"
+#include "phrase_manager/faber_action.h"
 #include "pvp_manager/pvp_manager.h"
 #include "pvp_manager/pvp_manager_2.h"
 #include "pvp_manager/pvp.h"
@@ -63,6 +65,7 @@
 #include "server_share/r2_vision.h"
 #include "server_share/client_text.h"
 #include "server_share/client_refusal.h"
+#include "phrase_manager/timed_actions.h"
 
 using namespace NLMISC;
 using namespace NLNET;
@@ -503,6 +506,28 @@ sint32 clientItemWrite(CCharacter* character, INVENTORIES::TInventory inventory,
 	return 0;
 }
 
+// Classic+: the client renames a companion item (bag or companion slot of the equipment)
+void cbClientItemRenameCompanion( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId eid;
+	INVENTORIES::TInventory inventory;
+	uint16 slot;
+	string text;
+	msgin.serial(eid);
+	msgin.serialShortEnum(inventory);
+	msgin.serial(slot);
+	msgin.serial(text);
+
+	CCharacter* character = PlayerManager.getChar(eid);
+	if (!character || !character->getEnterFlag()) return;
+	if (inventory != INVENTORIES::bag && inventory != INVENTORIES::equipment)
+	{
+		nlwarning("HACK: %s tries to rename a companion in inventory %u", eid.toString().c_str(), (uint)inventory);
+		return;
+	}
+	character->renameCompanionItem(inventory, slot, text);
+}
+
 void cbClientItemWrite( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
 {
 	CEntityId eid;
@@ -857,7 +882,7 @@ void cbClientPhraseLearn( NLNET::CMessage& msgin, const std::string &serviceName
 		phrase.Name.resize(length);
 	}
 
-	ch->learnPhrase( phrase.Bricks, phraseId, phrase.Name );
+	ch->learnPhrase( phrase.Bricks, phraseId, phrase.Name, phrase.IconBrick );
 	ch->setAfkState(false);
 }
 
@@ -1326,6 +1351,29 @@ void cbClientAddToContactList( NLNET::CMessage& msgin, const std::string &servic
 }
 
 //---------------------------------------------------
+// Classic+: the target answers a friend request
+//---------------------------------------------------
+static void friendAnswer(NLNET::CMessage& msgin, bool accept)
+{
+	CEntityId	charId;
+	msgin.serial(charId);
+	CCharacter * c = PlayerManager.getChar( charId );
+	if( c && c->getEnterFlag() )
+	{
+		c->setAfkState(false);
+		c->answerFriendRequest(accept);
+	}
+}
+void cbClientFriendAccept( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	friendAnswer(msgin, true);
+}
+void cbClientFriendDecline( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	friendAnswer(msgin, false);
+}
+
+//---------------------------------------------------
 // remove a player from contact list or ignore list
 //---------------------------------------------------
 void cbClientRemoveFromContactList( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
@@ -1398,7 +1446,8 @@ void cbClientMoveInContactLists( NLNET::CMessage& msgin, const std::string &serv
 			if(eid != CEntityId::Unknown)
 			{
 				c->removePlayerFromIgnoreListByEntityId(eid);
-				c->addPlayerToFriendList(eid);
+				// Classic+: a friend request, not a direct add
+				c->requestFriend(eid);
 			}
 			else
 			{
@@ -1509,6 +1558,36 @@ void cbClientMoveInContactLists( NLNET::CMessage& msgin, const std::string &serv
 void cbClientAnimalsBeast( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
 {
 	cbAnimalCommand(msgin, serviceName, serviceId);
+}
+
+// the Keep/Release answer of the player to the window of a tamed beast (true = keep)
+void cbClientAnimalsTameKeepAnswer( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
+{
+	CEntityId id;
+	msgin.serial( id );
+	bool keep;
+	msgin.serial( keep );
+
+	CCharacter * c = PlayerManager.getChar( id );
+	if( c && c->getEnterFlag() )
+		TAMING::answerKeep( *c, keep );
+	else
+		nlwarning("<cbClientAnimalsTameKeepAnswer> received message from unknown client %s", id.toString().c_str() );
+}
+
+// Classic+: show the Taming Stick in the right hand (true), or put it away (false)
+void cbClientAnimalsTameStickShow( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
+{
+	CEntityId id;
+	msgin.serial( id );
+	bool show;
+	msgin.serial( show );
+
+	CCharacter * c = PlayerManager.getChar( id );
+	if( c && c->getEnterFlag() )
+		c->showTamingStick( show );
+	else
+		nlwarning("<cbClientAnimalsTameStickShow> received message from unknown client %s", id.toString().c_str() );
 }
 
 /*
@@ -2991,7 +3070,7 @@ void cbClientGuildLiftTeleport( NLNET::CMessage& msgin, const std::string & serv
 void cbClientSetCharacterTitle( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
 {
 	CEntityId eId;
-	uint8 title;
+	uint16 title;
 	msgin.serial( eId );
 	msgin.serial( title );
 
@@ -3016,17 +3095,22 @@ void cbClientSetCharacterTitle( NLNET::CMessage& msgin, const std::string & serv
 		nlwarning("<cbClientSetCharacterTitle> user %s sent title %u, there are %u", eId.toString().c_str(), (uint)title, (uint)CHARACTER_TITLE::NB_CHARACTER_TITLE);
 		return;
 	}
-	else if ( title == uint8(CHARACTER_TITLE::FBT) )
+	else if ( title == uint16(CHARACTER_TITLE::FBT) )
 	{
 		if ( !p->isBetaTester() )
 			return;
 	}
-	else if ( title == uint8(CHARACTER_TITLE::WIND) )
+	else if ( title == uint16(CHARACTER_TITLE::WIND) )
 	{
 		if ( !p->isWindermeerCommunity() )
 			return;
 	}
-	else if ( title >= uint8(CHARACTER_TITLE::BeginGmTitle) && title <= uint8(CHARACTER_TITLE::EndGmTitle) )
+	else if ( title >= uint16(CHARACTER_TITLE::BeginGmTitle) && title <= uint16(CHARACTER_TITLE::EndGmTitle) )
+	{
+		return;
+	}
+	// Classic+ achievements: the Title000xx titles are won with an achievement, whatever the client claims
+	else if ( CAchievementManager::isAchievementTitle(title) && !CAchievementManager::getInstance().hasTitle(*c, title) )
 	{
 		return;
 	}
@@ -3086,6 +3170,97 @@ void cbClientAskRespawn( NLNET::CMessage& msgin, const std::string & serviceName
 		user->respawn( index );
 		user->setAfkState(false);
 	}
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+//		CLIENT:ACHIEVEMENTS:REQUEST (Classic+: the achievements window was opened)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+void cbClientAchievementsRequest( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	msgin.serial(userId);
+
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( user && user->getEnterFlag() && AchievementsEnabled )
+		CAchievementManager::getInstance().sendList( *user );
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+//		CLIENT:FABER:XP_PREVIEW_ASK (Classic+: the craft window asks the XP a successful craft would give)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+void cbClientFaberXpPreviewAsk( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	uint32		planSheetId;
+	uint16		recommendedLevel, lowestRmQuality;
+	msgin.serial(userId, planSheetId, recommendedLevel, lowestRmQuality);
+
+	// the values are the client's: sendCraftXpPreview rate limits, checks the plan and clamps the levels
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( user )
+		sendCraftXpPreview( user, CSheetId(planSheetId), recommendedLevel, lowestRmQuality );
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+//		CLIENT:MISSION:ITEM_USED_IN (Classic+: the item window asks the missions that need the item)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+void cbClientMissionItemUsedIn( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	uint32		sheetId;
+	msgin.serial(userId, sheetId);
+
+	// the sheet is the client's: the index only knows the sheets that missions need
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( !user || !user->getEnterFlag() )
+		return;
+
+	// each request may test the prerequisites of many missions: at most one every 250 ms per character
+	// (the client asks once per item window opened, and at most every 30 s for the same item)
+	static std::map<NLMISC::CEntityId, NLMISC::TTime> lastRequest;
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	NLMISC::TTime &last = lastRequest[userId];
+	if ( last != 0 && now - last < 250 )
+		return;
+	last = now;
+	if ( lastRequest.size() > 4096 )
+		lastRequest.clear(); // characters that left: forget them now and then
+
+	CMissionManager::getInstance()->sendItemUsedIn( user, CSheetId(sheetId) );
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+//		CLIENT:MISSION:GIVERS_ASK (Classic+: the map asks the bots that have a mission for the character)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+void cbClientMissionGiversAsk( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	msgin.serial(userId);
+
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( !user || !user->getEnterFlag() )
+		return;
+
+	// each request tests the prerequisites of the missions of many bots: at most one every 2 s per character
+	// (the client asks when the map opens and every 30 s while it stays open)
+	static std::map<NLMISC::CEntityId, NLMISC::TTime> lastRequest;
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	NLMISC::TTime &last = lastRequest[userId];
+	if ( last != 0 && now - last < 2000 )
+		return;
+	last = now;
+	if ( lastRequest.size() > 4096 )
+		lastRequest.clear(); // characters that left: forget them now and then
+
+	CMissionManager::getInstance()->sendMissionGivers( user );
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -3672,6 +3847,7 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:ITEM:STOP_USE_XP_CAT",		cbClientItemStopUseXpCat },
 	{ "CLIENT:ITEM:LOCK",                   cbClientItemLock },
 	{ "CLIENT:ITEM:WRITE",                  cbClientItemWrite },
+	{ "CLIENT:ITEM:RENAME_COMPANION",       cbClientItemRenameCompanion },
 	{ "CLIENT:ITEM:VIEW_ROOM",              cbClientItemViewRoom },
 
 
@@ -3715,6 +3891,8 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:TEAM:SHARE_VALID",			cbClientTeamShareValid },
 
 	{ "CLIENT:TEAM:CONTACT_ADD",			cbClientAddToContactList },
+	{ "CLIENT:TEAM:FRIEND_ACCEPT",			cbClientFriendAccept },
+	{ "CLIENT:TEAM:FRIEND_DECLINE",			cbClientFriendDecline },
 	{ "CLIENT:TEAM:CONTACT_DEL",			cbClientRemoveFromContactList },
 	{ "CLIENT:TEAM:CONTACT_MOVE",			cbClientMoveInContactLists },
 
@@ -3726,6 +3904,8 @@ TUnifiedCallbackItem CbClientArray[]=
 
 //	{ "CLIENT:ANIMALS:DISBAND_CONVOY",		cbClientAnimalsDisbandConvoy },
 	{ "CLIENT:ANIMALS:BEAST",				cbClientAnimalsBeast },
+	{ "CLIENT:ANIMALS:TAME_KEEP_ANSWER",	cbClientAnimalsTameKeepAnswer },
+	{ "CLIENT:ANIMALS:TAME_STICK_SHOW",		cbClientAnimalsTameStickShow },
 //	{ "CLIENT:ANIMALS:MOUNT",				cbAnimalMount },
 //	{ "CLIENT:ANIMALS:UNSEAT",				cbAnimalUnseat },
 
@@ -3867,6 +4047,15 @@ TUnifiedCallbackItem CbClientArray[]=
 
 	// teleporter destination chosen on the teleport map
 	{ "CLIENT:TELEPORTER:GO",					cbClientTeleporterGo },
+
+	// Classic+ achievements window opened
+	{ "CLIENT:ACHIEVEMENTS:REQUEST",			cbClientAchievementsRequest },
+
+	// Classic+ craft window: XP a successful craft would give
+	{ "CLIENT:FABER:XP_PREVIEW_ASK",			cbClientFaberXpPreviewAsk },
+	// Classic+ item window: the missions that need the item
+	{ "CLIENT:MISSION:ITEM_USED_IN",			cbClientMissionItemUsedIn },
+	{ "CLIENT:MISSION:GIVERS_ASK",				cbClientMissionGiversAsk },
 
 	// set compass target
 	{ "CLIENT:TARGET:COMPASS_DYNAMIC",			cbClientCompassEnableDynamic },

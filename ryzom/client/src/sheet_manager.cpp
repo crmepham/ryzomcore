@@ -116,7 +116,7 @@ CTypeVersion TypeVersion [] =
 	CTypeVersion("sbrick",                  32),
 	CTypeVersion("sphrase",                 4),
 	CTypeVersion("skill_tree",              5),
-	CTypeVersion("titles",					1),
+	CTypeVersion("titles",					2),
 	CTypeVersion("succes_chances_table",    1),
 	CTypeVersion("automaton_list",			23),
 	CTypeVersion("animset_list",			25),
@@ -773,7 +773,9 @@ void CSheetManager::computeVS()
 			for(uint j=0; j<SLOTTYPE::NB_SLOT_TYPE; ++j)
 			{
 				SLOTTYPE::TSlotType	slotType= (SLOTTYPE::TSlotType)j;
-				if( item->hasSlot(slotType) )
+				// Classic+: a Taming Stick is equipped in its own slot, but "Show stick" puts its model in the right hand
+				const bool shownStick = item->Family == ITEMFAMILY::TAMING_TOOL && slotType == SLOTTYPE::RIGHT_HAND_EXCLUSIVE;
+				if( item->hasSlot(slotType) || shownStick )
 				{
 					SLOTTYPE::EVisualSlot visualSlot = SLOTTYPE::convertTypeToVisualSlot(slotType);
 					if(visualSlot != SLOTTYPE::HIDDEN_SLOT)

@@ -262,6 +262,13 @@ public:
 	std::string getName() const;
 	void        setName (const std::string &ht);
 
+	// the untransformed bounding box of the shape (0 if there is no shape): the longest side and the center (read only)
+	float getBBoxSize() const;
+	float getBBoxCenterX() const;
+	float getBBoxCenterY() const;
+	float getBBoxCenterZ() const;
+	void  setBBoxIgnored (float) {}
+
 	REFLECT_EXPORT_START(CInterface3DShape, CInterfaceElement)
 		REFLECT_FLOAT ("posx", getPosX, setPosX);
 		REFLECT_FLOAT ("posy", getPosY, setPosY);
@@ -270,6 +277,10 @@ public:
 		REFLECT_FLOAT ("roty", getRotY, setRotY);
 		REFLECT_FLOAT ("rotz", getRotZ, setRotZ);
 		REFLECT_STRING ("name", getName, setName);
+		REFLECT_FLOAT ("bsize", getBBoxSize, setBBoxIgnored);
+		REFLECT_FLOAT ("bcx", getBBoxCenterX, setBBoxIgnored);
+		REFLECT_FLOAT ("bcy", getBBoxCenterY, setBBoxIgnored);
+		REFLECT_FLOAT ("bcz", getBBoxCenterZ, setBBoxIgnored);
 	REFLECT_EXPORT_END
 
 protected:
@@ -320,6 +331,13 @@ public:
 
 	std::string getName() const;
 	void        setName (const std::string &ht);
+
+	// the untransformed bounding box of the shape (0 if there is no shape): the longest side and the center (read only)
+	float getBBoxSize() const;
+	float getBBoxCenterX() const;
+	float getBBoxCenterY() const;
+	float getBBoxCenterZ() const;
+	void  setBBoxIgnored (float) {}
 
 	REFLECT_EXPORT_START(CInterface3DIG, CInterfaceElement)
 		REFLECT_FLOAT ("posx", getPosX, setPosX);
@@ -525,6 +543,13 @@ public:
 
 	std::string getName() const;
 	void        setName (const std::string &ht);
+
+	// the untransformed bounding box of the shape (0 if there is no shape): the longest side and the center (read only)
+	float getBBoxSize() const;
+	float getBBoxCenterX() const;
+	float getBBoxCenterY() const;
+	float getBBoxCenterZ() const;
+	void  setBBoxIgnored (float) {}
 
 	bool getStarted() const;
 	void setStarted (bool b);

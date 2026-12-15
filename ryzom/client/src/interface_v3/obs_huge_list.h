@@ -93,6 +93,10 @@ public:
 		ListTypeCount
 	};
 
+	/// Classic+: number of the extra leaves of a mission offer (type and rewards), and their names under the slot
+	enum { NbMissionExtra = 19 };
+	static const char *getMissionExtraLeafName(uint index);
+
 	CHugeListObs(ListType category = ListTypeCount);
 	~CHugeListObs() NL_OVERRIDE;
 
@@ -139,6 +143,8 @@ private:
 		NLMISC::CCDBNodeLeaf *MissionDetailText;
 		NLMISC::CCDBNodeLeaf *MissionIcon;
 		NLMISC::CCDBNodeLeaf *MissionPreReqState;
+		// Classic+: type and rewards of the mission (see getMissionExtraLeafName), null when the database has none
+		NLMISC::CCDBNodeLeaf *MissionExtra[NbMissionExtra];
 		//	items only
 		NLMISC::CCDBNodeLeaf *Weight;
 		NLMISC::CCDBNodeLeaf *NameId;
@@ -211,7 +217,10 @@ private:
 							FactionPointPrice(nullptr)
 		    ,
 							SellerType(nullptr)
-		{}
+		{
+			for (uint i = 0; i < NbMissionExtra; ++i)
+				MissionExtra[i] = nullptr;
+		}
 	};
 	//
 	virtual void update(NLMISC::ICDBNode *node) NL_OVERRIDE;
@@ -258,6 +267,7 @@ private:
 		uint32 MissionDetailText;	// Valid in Missions
 		uint32 MissionIcon;			// Valid in Missions
 		uint32 MissionPreReqState;	// Valid in Missions
+		sint32 MissionExtra[NbMissionExtra];	// Valid in Missions
 		uint32 Weight;		// Valid for items
 		uint32 NameId;		// Valid for items
 		uint32 InfoVersion; // Valid for items

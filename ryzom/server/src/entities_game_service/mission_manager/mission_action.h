@@ -25,6 +25,63 @@
 #include "mission_manager/mission_event.h"
 #include "mission_types.h"
 
+/// Classic+: rewards of a mission, collected from the reward actions for the mission journal
+struct CMissionRewardInfo
+{
+	struct CFame
+	{
+		uint32	Faction;	// static fame index
+		sint32	Value;		// raw fame, as in the recv_fame action
+	};
+	struct CItem
+	{
+		NLMISC::CSheetId	Sheet;
+		uint32				Quantity;
+		uint16				Quality;
+	};
+
+	CMissionRewardInfo() : Money(0), Xp(0) {}
+
+	uint32					Money;
+	uint32					Xp;
+	std::vector<CFame>		Fame;
+	std::vector<CItem>		Items;
+
+	void addFame(uint32 faction, sint32 value)
+	{
+		for (uint i = 0; i < Fame.size(); i++)
+		{
+			if (Fame[i].Faction == faction)
+			{
+				Fame[i].Value += value;
+				return;
+			}
+		}
+		CFame fame;
+		fame.Faction = faction;
+		fame.Value = value;
+		Fame.push_back(fame);
+	}
+	void addItem(const NLMISC::CSheetId &sheet, uint32 quantity, uint16 quality)
+	{
+		if (sheet == NLMISC::CSheetId::Unknown)
+			return;
+		for (uint i = 0; i < Items.size(); i++)
+		{
+			if (Items[i].Sheet == sheet && Items[i].Quality == quality)
+			{
+				Items[i].Quantity += quantity;
+				return;
+			}
+		}
+		CItem item;
+		item.Sheet = sheet;
+		item.Quantity = quantity;
+		item.Quality = quality;
+		Items.push_back(item);
+	}
+};
+
 /**
  * interface for mission actions
  * \author Nicolas Brigand
@@ -44,6 +101,12 @@ public:
 	virtual bool buildAction ( uint32 line, const std::vector< std::string > & script, CMissionGlobalParsingData & globalData, CMissionSpecificParsingData & missionData) = 0;
 	virtual bool solveTextsParams( CMissionSpecificParsingData & missionData ){return true;}
 	virtual void launch(CMission* instance,std::list< CMissionEvent * > & eventList) = 0;
+	/// Classic+: add what the action gives to the player (money, fame, xp, items) to the info shown in the mission journal
+	virtual void addRewardTo(CMissionRewardInfo & info) {}
+	/// Classic+: true if the action changes the flow of the mission (jump, conditional jump, end, fail): the step that follows the one it belongs to is not known
+	virtual bool changesFlow() const { return false; }
+	/// Classic+: the action jumps to another step (the steps of the mission are then not a simple sequence)
+	virtual bool isJump() const { return false; }
 	virtual bool addReward(const std::vector<std::string>&  script,const std::vector< std::pair<std::string,CMissionItem> >& items,uint32 line)
 	{
 		nlerror("add reward is only implemented for reward blocs. SERIOUS BUG");
@@ -184,6 +247,9 @@ private:
 class CMissionActionJump : public IMissionAction
 {
 	bool buildAction ( uint32 line, const std::vector< std::string > & script, CMissionGlobalParsingData & globalData, CMissionSpecificParsingData & missionData) NL_OVERRIDE;
+public:
+	bool changesFlow() const NL_OVERRIDE { return true; }
+	bool isJump() const NL_OVERRIDE { return true; }
 protected:
 	void launch(CMission* instance,std::list< CMissionEvent * > & eventList) NL_OVERRIDE;
 	IMissionAction* getNewPtr() NL_OVERRIDE;

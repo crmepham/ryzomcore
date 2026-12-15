@@ -48,6 +48,7 @@
 #include "../r2/editor.h"
 #include "chat_window.h"
 #include "people_interraction.h"
+#include "group_map.h"
 
 #include "../misc.h"
 
@@ -65,13 +66,13 @@ NLMISC_REGISTER_OBJECT(CViewBase, CDBGroupListAscensor, std::string, "list_sheet
 #define WIN_GUILD							"ui:interface:guild"
 #define WIN_GUILD_CHAT						"ui:interface:guild_chat"
 #define WIN_GUILD_FORUM						"ui:interface:guild_forum"
-#define VIEW_TEXT_GUILD_QUIT				"ui:interface:guild:content:tab_guild_info:quit_guild"
-#define CTRL_SHEET_GUILD_BLASON				"ui:interface:guild:content:tab_guild_info:blason"
-#define VIEW_TEXT_GUILD_MEMBER_COUNT		"ui:interface:guild:content:tab_guild_info:member_count"
+#define VIEW_TEXT_GUILD_QUIT				"ui:interface:guild:content:tab_guild:quit_guild"
+#define CTRL_SHEET_GUILD_BLASON				"ui:interface:guild:content:tab_guild:blason"
+#define VIEW_TEXT_GUILD_MEMBER_COUNT		"ui:interface:guild:content:tab_guild:member_count"
 
 
 #define LIST_GUILD_MEMBERS					"ui:interface:guild:content:tab_guild:list_member:guild_members"
-#define CTRL_QUIT_GUILD						"ui:interface:guild:content:tab_guild_info:quit_guild"
+#define CTRL_QUIT_GUILD						"ui:interface:guild:content:tab_guild:quit_guild"
 #define TEMPLATE_GUILD_MEMBER				"member_template"
 #define TEMPLATE_GUILD_MEMBER_NAME			"name"
 #define TEMPLATE_GUILD_MEMBER_GRADE			"grade"
@@ -146,6 +147,41 @@ static inline bool lt_member_online(const SGuildMember &m1, const SGuildMember &
 
 
 // ***************************************************************************
+void CGuildManager::updateHeadquarters()
+{
+	CViewText *head = dynamic_cast<CViewText*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:guild:content:tab_guild:head"));
+	if (head == nullptr)
+		return;
+	std::string text;
+	for (uint i = 0; i < MapBuildingMarks.size(); ++i)
+	{
+		if (MapBuildingMarks[i].Type == 1 && !MapBuildingMarks[i].Region.empty())
+		{
+			text = STRING_MANAGER::CStringManagerClient::getPlaceLocalizedName(MapBuildingMarks[i].Region);
+			break;
+		}
+	}
+	head->setText(text);
+}
+
+//-----------------------------------------------
+void CGuildManager::updateMemberLocations()
+{
+	// the rows m<i> of the member list follow _GuildMembers (rebuilt in this order by guild_sheet_open)
+	CWidgetManager *wm = CWidgetManager::getInstance();
+	for (uint i = 0; i < _GuildMembers.size(); ++i)
+	{
+		CInterfaceGroup *line = dynamic_cast<CInterfaceGroup*>(wm->getElementFromId(std::string(LIST_GUILD_MEMBERS ":m") + toString(i)));
+		if (line == nullptr)
+			continue;
+		CViewText *location = dynamic_cast<CViewText*>(line->getView("location"));
+		if (location == nullptr)
+			continue;
+		location->setText(_GuildMembers[i].Online == ccs_offline ? std::string() : PeopleInterraction.getOnlinePlayerRegion(_GuildMembers[i].Name));
+	}
+}
+
+//-----------------------------------------------
 void CGuildManager::sortGuildMembers(TSortOrder order)
 {
 	if (_GuildMembers.size() < 2) return;
@@ -898,6 +934,9 @@ class CAHGuildSheetOpen : public IActionHandler
 				pLine->setParent (pParent);
 				pParent->addChild (pLine);
 			}
+			// Classic+: where the online members are, and where the guild hall is
+			pGM->updateMemberLocations();
+			pGM->updateHeadquarters();
 		}
 	}
 };

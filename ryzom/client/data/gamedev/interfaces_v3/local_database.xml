@@ -1,7 +1,7 @@
 <database_description>
 	<!-- Used because the skill points are locally updated (at buy phrase time)     -->
 	<branch name="USER" bank="PLR">
-		<branch name="SKILL_POINTS_" bank="PLR" count="4">
+		<branch name="SKILL_POINTS_" bank="PLR" count="5">
 			<leaf name="VALUE" type="I32" />
 		</branch>
 		<branch name="FACTION_POINTS_" count="6">
@@ -44,7 +44,7 @@
 			</branch>
 		</branch>
 		<!-- MAX_INVENTORY_ANIMAL -->
-		<branch name="PACK_ANIMAL" count="4">
+		<branch name="PACK_ANIMAL" count="5">
 			<branch name="" count="500">
 				<!-- Common Item Data -->
 				<leaf name="SHEET" type="I32" />
@@ -69,7 +69,7 @@
 		</branch>
 		<branch name="EQUIP">
 			<!-- jewelry + armor -->
-			<branch name="" count="19">
+			<branch name="" count="21">
 				<leaf name="INDEX_IN_BAG" type="I9" />
 				<!-- same as hand -->
 			</branch>
@@ -283,6 +283,25 @@
 			<leaf name="TEXT" type="I32" />
 			<leaf name="DETAIL_TEXT" type="I32" />
 			<leaf name="PREREQ_STATE" type="I8" />
+			<!-- Classic+: type and rewards of the mission, as CHOOSE_MISSIONS in database.xml -->
+			<leaf name="TYPE" type="I8" />
+			<branch name="REWARDS">
+				<leaf name="MONEY" type="I32" />
+				<leaf name="XP" type="I32" />
+				<branch name="FAME">
+					<branch name="" count="2">
+						<leaf name="FACTION" type="I8" />
+						<leaf name="VALUE" type="S32" />
+					</branch>
+				</branch>
+				<branch name="ITEMS">
+					<branch name="" count="4">
+						<leaf name="SHEET" type="I32" />
+						<leaf name="QUANTITY" type="I16" />
+						<leaf name="QUALITY" type="I16" />
+					</branch>
+				</branch>
+			</branch>
 		</branch>
 	</branch>
 	<branch name="CHARACTER_INFO" bank="PLR">

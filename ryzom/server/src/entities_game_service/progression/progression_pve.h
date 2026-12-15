@@ -89,6 +89,22 @@ public:
 	/// return reference on __SkillsProgress
 	std::vector< TSkillProgress >& getSkillsProgress() { return _SkillsProgress; }
 
+	/// Classic+: the known skill used for the most actions (SKILLS::unknown if there is none)
+	SKILLS::ESkills getMainSkill() const
+	{
+		SKILLS::ESkills best = SKILLS::unknown;
+		uint16 bestNb = 0;
+		for (uint i = 0; i < _SkillsProgress.size(); ++i)
+		{
+			if (_SkillsProgress[i].Skill != SKILLS::unknown && _SkillsProgress[i].NbActions > bestNb)
+			{
+				best = _SkillsProgress[i].Skill;
+				bestNb = _SkillsProgress[i].NbActions;
+			}
+		}
+		return best;
+	}
+
 private:
 	std::vector< TSkillProgress > _SkillsProgress;
 };
@@ -124,6 +140,13 @@ public:
 
 	// true if an action on this opponent is remembered (until its death or its aggro is lost)
 	bool hasActedOn(TDataSetRow opponent) const { return _SkillProgressPerOpponent.find(opponent) != _SkillProgressPerOpponent.end(); }
+
+	// Classic+: the known skill used for the most actions on this opponent (SKILLS::unknown if none is remembered)
+	SKILLS::ESkills getMainSkillOn(TDataSetRow opponent) const
+	{
+		TSkillProgressPerOpponentContainer::const_iterator it = _SkillProgressPerOpponent.find(opponent);
+		return it != _SkillProgressPerOpponent.end() ? it->second->getMainSkill() : SKILLS::unknown;
+	}
 
 	// true if an action with a known skill on this opponent is remembered, so not only enchantment uses
 	bool hasSkillActionOn(TDataSetRow opponent) const
@@ -470,6 +493,20 @@ public:
 
 	// game system report an action
 	void actionReport( TReportAction& reportAction, bool incActionCounter = true, bool scaleForNewbies = true );
+
+	// Classic+: xp a simple action (craft...) would give, as simpleActionReported computes it (no newbie scaling)
+	double previewSimpleActionXp( CEntityBase * actor, sint32 deltaLvl, SKILLS::ESkills skill, float factor, SUCCESS_TABLE_TYPE::TSuccessTableType tableType )
+	{
+		return getXpGain( actor, deltaLvl, skill, factor, tableType, false );
+	}
+
+	// Classic+: the fight skill a player used the most on a creature, while its actions are remembered (before its
+	// death is processed), for the skill xp of the task missions. SKILLS::unknown if not known.
+	SKILLS::ESkills getMainSkillOn( TDataSetRow player, TDataSetRow creature ) const
+	{
+		TCharacterActionsContainer::const_iterator it = _CharacterActions.find( player );
+		return it != _CharacterActions.end() ? (*it).second->getMainSkillOn( creature ) : SKILLS::unknown;
+	}
 
 	// get progression factor
 	double getProgressionFactor( CEntityBase * actor, sint32 deltaLvl, SKILLS::ESkills skill, SUCCESS_TABLE_TYPE::TSuccessTableType tableType, bool scaleForNewbies = true );

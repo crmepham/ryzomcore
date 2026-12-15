@@ -457,6 +457,21 @@ void CPatchManager::readClientVersionAndDescFile()
 					nVersion = nNewVersion;
 			}
 		}
+		// Only the newest description file is ever read: the older ones are left over from earlier patches
+		for (uint32 i = 0; i < vFiles.size() && nVersion != 0xFFFFFFFF; ++i)
+		{
+			string sName = NLMISC::CFile::getFilename(vFiles[i]);
+			if (NLMISC::CFile::getExtension(sName) != "idx" || sName.substr(0, sName.rfind('_')) != "ryzom")
+				continue;
+			if (fromString(sName.substr(sName.rfind('_')+1, 5), nNewVersion) && nNewVersion < nVersion)
+			{
+				if (CFile::deleteFile(vFiles[i]))
+					nlinfo("PATCH: removed the old description file '%s'", sName.c_str());
+				else
+					nlwarning("PATCH: can't remove the old description file '%s'", vFiles[i].c_str());
+			}
+		}
+
 		if (nVersion != 0xFFFFFFFF)
 			readDescFile(nVersion);
 		else
@@ -1123,7 +1138,8 @@ void CPatchManager::createBatchFile(CProductDescriptionForClient &descFile, bool
 		if (wantRyzomRestart)
 		{
 			// wait until client not in memory anymore
-			contentSuffix += toString("until ! pgrep -x \"%s\" > /dev/null; do sleep 1; done\n", CFile::getFilename(RyzomFilename).c_str());
+			std::string processName = RyzomProcessName.empty() ? CFile::getFilename(RyzomFilename) : RyzomProcessName;
+			contentSuffix += toString("until ! pgrep -x \"%s\" > /dev/null; do sleep 1; done\n", processName.c_str());
 		}
 
 		// launch upgrade script if present (it'll execute additional steps like moving or deleting files)
@@ -1479,6 +1495,13 @@ void CPatchManager::readDescFile(sint32 nVersion)
 			break;
 		}
 	}
+
+#ifndef NL_OS_WINDOWS
+	// A patch that only carries Windows binaries (main_exedll, main_exedll_win32/64) has nothing for this
+	// platform: drop those categories too, or the client downloads .exe and .dll files it can't use.
+	// (Linux clients are updated by the patcher, category main_exedll_linux64; macOS clients by downloading a new app.)
+	if (!foundPlatformPatchCategory) foundPlatformPatchCategory = true;
+#endif
 
 	if (foundPlatformPatchCategory)
 	{

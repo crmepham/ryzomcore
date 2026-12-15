@@ -782,6 +782,14 @@ bool CEntityBase::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEnti
 
 	_PhysScores._PhysicalScores[SCORES::hit_points].Current = _PhysScores._PhysicalScores[SCORES::hit_points].Current + deltaValue;
 
+	// Classic+: a player damaged a creature: its companion's Heal role earns xp while it fights back
+	if (deltaValue < 0 && _Id.getType() != RYZOMID::player && TheDataset.isAccessible(responsibleEntity))
+	{
+		CCharacter * striker = PlayerManager.getChar(responsibleEntity);
+		if (striker != NULL)
+			striker->noteCompanionOwnerStrike();
+	}
+
 	// if entity is mezzed and delta is != 0 unmezz it
 	if (_MezzCount && deltaValue != 0)
 	{
@@ -2082,8 +2090,8 @@ void CEntityBase::removeLink( CSLinkEffect *effect, float factorOnSurvivalTime )
 		{
 			CSLinkEffectPtr effectPtr = effect; // keep a ref
 
-			_SEffectLinks[i] = _SEffectLinks.back();
-			_SEffectLinks.pop_back();
+			// Classic+: keep the order, the client's link slots follow it
+			_SEffectLinks.erase(_SEffectLinks.begin() + i);
 			CEntityId targetId = CEntityBaseManager::getEntityId(effect->getTargetRowId());
 
 			SM_STATIC_PARAMS_1(params, STRING_MANAGER::entity);

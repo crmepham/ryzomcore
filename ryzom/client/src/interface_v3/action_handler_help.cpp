@@ -75,6 +75,10 @@
 #include "../browse_faq.h"
 #include "people_list.h"
 #include "people_interraction.h"
+#include "group_map.h"
+#include "group_compas.h"
+#include "../net_manager.h"
+#include "game_share/generic_xml_msg_mngr.h"
 
 extern CSheetManager	SheetMngr;
 
@@ -106,14 +110,23 @@ static void setupSkillToTradeHelp(CSheetHelpSetup &setup);
 static void setupSabrinaBrickHelp(CSheetHelpSetup &setup, bool auraDisabled= false);
 void setupSabrinaPhraseHelp(CSheetHelpSetup &setup, const class CSPhraseCom &phrase, uint32 phraseSheetId);
 static void setupMissionHelp(CSheetHelpSetup &setup);
+static void setupItemMissionButton(CSheetHelpSetup &setup);
+static void setupItemUsedIn(CSheetHelpSetup &setup);
+static void requestItemUsedIn(uint32 sheetId);
 
 // ***************************************************************************
+#define INFO_OPEN_MISSION_BUTTON		"open_mission"
+#define INFO_USED_IN_HEADER				"used_in_header"
+#define INFO_USED_IN_LINK				"used_in_"
+#define INFO_USED_IN_BUTTON				"used_in_but_"
 #define INFO_LIST_ITEM					"list_item"
 #define INFO_LIST_BRICK					"list_brick"
 #define INFO_LIST_BRICK_HEADER			"list_brick_header"
 #define INFO_LIST_BRICK_REQUIREMENT		"list_brick_requirement"
 #define INFO_GROUP_MP_STAT				"mp_stats"
 #define INFO_GROUP_CHAR_3D				"char3d"
+#define INFO_GROUP_COMPANION			"companion"
+#define COMPANION_SPLIT_MARK			"@@COMPANION_SPLIT@@"
 #define INFO_ITEM_PREVIEW				"item_preview"
 #define INFO_ITEM_PREVIEW_SCENE_3D		"scene_item_preview"
 #define ITEM_PREVIEW_WIDTH				200
@@ -133,7 +146,8 @@ CInterfaceHelp::CFittedWeaponWeightObserver CInterfaceHelp::_FittedWeaponWeightO
  */
 static bool isItemInfoAskedForRawMaterial(uint itemSlotId)
 {
-	nlctassert(MAX_INVENTORY_ANIMAL == 4);
+	// the companion (last slot) has no inventory: this only lists the animals that have one
+	nlctassert(MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT == 4);
 	switch (itemSlotId >> CItemInfos::SlotIdIndexBitSize)
 	{
 	case INVENTORIES::bag:
@@ -165,6 +179,23 @@ void	CInterfaceHelp::CInfoWindow::infoReceived()
 		setup.HelpWindow = Window;
 		setup.SrcSheet = CtrlSheet;
 		refreshItemHelp(setup);
+	}
+}
+
+// ***************************************************************************
+// Classic+: refresh the open item helps of a sheet (all of them if sheetId is 0)
+void	CInterfaceHelp::refreshItemWindows(uint32 sheetId)
+{
+	for (uint i = 0; i < _InfoWindows.size(); ++i)
+	{
+		CInfoWindow &window = _InfoWindows[i];
+		if (!window.Window || !window.Window->getActive() || !window.CtrlSheet)
+			continue;
+		if (window.CtrlSheet->getType() != CCtrlSheetInfo::SheetType_Item)
+			continue;
+		if (sheetId != 0 && window.CtrlSheet->getSheetId() != sheetId)
+			continue;
+		window.infoReceived();
 	}
 }
 
@@ -667,6 +698,28 @@ class CHandlerOpenTitleHelp : public IActionHandler
 {
 	void execute (CCtrlBase *pCaller, const string &sParams) NL_OVERRIDE
 	{
+		// Classic+: Info on the user's own companion shows the same window as Info on its companion item (equipment slot)
+		if (getParam(sParams, "from") == "target")
+		{
+			CEntityCL *selection = EntitiesMngr.entity(UserEntity->selection());
+			sint animalIndex;
+			if (selection && selection->isUserPackAnimal() && selection->getPackAnimalIndexInDB(animalIndex)
+				&& animalIndex == MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT)
+			{
+				static const char *slotIds[] = { "ui:interface:inventory:content:equip:armors:companion",
+					"ui:interface:inv_equip:content:equip:armors:companion" };
+				for (uint i = 0; i < sizeof(slotIds) / sizeof(slotIds[0]); ++i)
+				{
+					CDBCtrlSheet *slot = dynamic_cast<CDBCtrlSheet *>(CWidgetManager::getInstance()->getElementFromId(slotIds[i]));
+					if (slot && slot->getSheetId() != 0)
+					{
+						CAHManager::getInstance()->runActionHandler("open_help_auto", slot, "");
+						return;
+					}
+				}
+			}
+		}
+
 #ifdef RYZOM_FORGE
 		// display web profile if necessary
 		if (getParam(sParams, "from") == "contact")
@@ -1900,6 +1953,75 @@ void getArmorBonus(CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 }
 
 // ***************************************************************************
+// An active mission (personal or group) that needs an item
+struct CItemMission
+{
+	bool	Group;
+	uint	Slot;
+	sint32	TitleId;
+};
+
+// ***************************************************************************
+static const uint ITEM_MISSION_COUNT = 15;
+static const uint ITEM_MISSION_ITEM_COUNT = 4;
+// the most "Used in" links of the item help (the server sends no more than this)
+static const uint ITEM_USED_IN_COUNT = 5;
+
+// ***************************************************************************
+// Active missions (not finished) of which the list of needed items (SERVER:[GROUP:]MISSIONS:i:ITEMS:k:SHEET) has this
+// sheet. Reads with the non asserting getDbProp so it also works with a server that has no such list.
+static void getMissionsNeedingItem(uint32 sheetId, vector<CItemMission> &missions)
+{
+	missions.clear();
+	if (sheetId == 0)
+		return;
+
+	NLGUI::CDBManager *dbManager = NLGUI::CDBManager::getInstance();
+	for (uint group = 0; group < 2; ++group)
+	{
+		for (uint i = 0; i < ITEM_MISSION_COUNT; ++i)
+		{
+			const string base = string(group ? "SERVER:GROUP:MISSIONS:" : "SERVER:MISSIONS:") + toString(i);
+			// a slot is used when it has a title (as in the journal); TYPE is the kind of mission, 0 is a valid kind
+			CCDBNodeLeaf *title = dbManager->getDbProp(base + ":TITLE", false);
+			if (!title || title->getValue32() == 0)
+				continue;
+			CCDBNodeLeaf *finished = dbManager->getDbProp(base + ":FINISHED", false);
+			if (finished && finished->getValue32() != 0)
+				continue;
+
+			for (uint k = 0; k < ITEM_MISSION_ITEM_COUNT; ++k)
+			{
+				CCDBNodeLeaf *sheet = dbManager->getDbProp(base + ":ITEMS:" + toString(k) + ":SHEET", false);
+				if (sheet && sheet->getValue32() != 0 && (uint32)sheet->getValue32() == sheetId)
+				{
+					CItemMission mission;
+					mission.Group = group != 0;
+					mission.Slot = i;
+					mission.TitleId = title->getValue32();
+					missions.push_back(mission);
+					break;
+				}
+			}
+		}
+	}
+}
+
+// ***************************************************************************
+// A message line of the item help as a bullet: "- " and the colour of the stat values, whatever colour tag the line starts with
+static string itemBullet(const string &line)
+{
+	string::size_type pos = 0;
+	if (line.compare(0, 2, "@{") == 0)
+	{
+		string::size_type end = line.find('}');
+		if (end != string::npos)
+			pos = end + 1;
+	}
+	return "@{FFFF}- " + line.substr(pos);
+}
+
+// ***************************************************************************
 void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 {
 	if ((item == nullptr) || (pIS == nullptr))
@@ -1920,7 +2042,7 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 	case ITEMFAMILY::JEWELRY : itemText= CI18N::get("uihelpItemJewelFormat"); break;
 	case ITEMFAMILY::CRYSTALLIZED_SPELL	 : itemText= CI18N::get("uihelpItemCrystalSpell"); break;
 	case ITEMFAMILY::ITEM_SAP_RECHARGE : itemText= CI18N::get("uihelpItemChargeSpell"); break;
-	case ITEMFAMILY::PET_ANIMAL_TICKET : itemText= CI18N::get("uihelpItemAnimal"); break;
+	case ITEMFAMILY::PET_ANIMAL_TICKET : itemText= CI18N::get(pIS->ItemType == ITEM_TYPE::COMPANION_TICKET ? "uihelpItemCompanion" : "uihelpItemAnimal"); break;
 	case ITEMFAMILY::TELEPORT : itemText= CI18N::get("uihelpItemTeleport"); break;
 	case ITEMFAMILY::COSMETIC : itemText= CI18N::get("uihelpItemCosmetic"); break;
 	case ITEMFAMILY::SCROLL : itemText= CI18N::get("uihelpItemScroll"); break;
@@ -1980,18 +2102,19 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 	else
 		strFindReplace(itemText, "%custom_text", string() );
 
+	// The messages about the item (can not be sold, craft, mission) are bullets at the end of the text, under the stats and
+	// the description; the templates only keep the place of %cansell and %craft, which are emptied
+	string bullets;
 	if ( pIS->Family == ITEMFAMILY::COSMETIC )
 	{
 		EGSPD::CPeople::TPeople people = ITEM_ORIGIN::itemOriginStringToPeopleEnum( ITEM_ORIGIN::enumToString( pIS->ItemOrigin ) );
 		if ( UserEntity->getGender() != pIS->Cosmetic.Gender || UserEntity->people() != people )
-			strFindReplace(itemText, "%cansell", CI18N::get("uihelpItemCosmeticDontFit") );
-		else
-			strFindReplace(itemText, "%cansell", string() );
+			bullets += itemBullet(CI18N::get("uihelpItemCosmeticDontFit"));
 	}
-	else if(pIS->DropOrSell )
-		strFindReplace(itemText, "%cansell", string() );
-	else
-		strFindReplace(itemText, "%cansell", CI18N::get("uihelpItemCantSell") );
+	else if(!pIS->DropOrSell )
+		bullets += itemBullet(CI18N::get("uihelpItemCantSell"));
+	strFindReplace(itemText, "%cansell\n", string());
+	strFindReplace(itemText, "%cansell", string());
 
 	// *** Replace special for each type
 	switch(pIS->Family)
@@ -2083,14 +2206,15 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 				string	ipList;
 				pIS->getItemPartListAsText(ipList);
 				strFindReplace(fmt, "%ip", ipList);
-				strFindReplace(itemText, "%craft", fmt);
+				bullets += itemBullet(fmt);
 			}
 			// Craft Mp requirement?
 			else if(pIS->isUsedAsCraftRequirement())
-				strFindReplace(itemText, "%craft", CI18N::get("uihelpItemMPCraftRequirement"));
+				bullets += itemBullet(CI18N::get("uihelpItemMPCraftRequirement"));
 			// No Craft at all
 			else
-				strFindReplace(itemText, "%craft", CI18N::get("uihelpItemMPNoCraft"));
+				bullets += itemBullet(CI18N::get("uihelpItemMPNoCraft"));
+			strFindReplace(itemText, "%craft", string());
 		}
 		break;
 	case ITEMFAMILY::SHIELD :
@@ -2125,6 +2249,19 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 			strFindReplace(itemText, "%skill", CStringManagerClient::getSkillLocalizedName(pIS->Tool.Skill) );
 			strFindReplace(itemText, "%cmdrange", toString(pIS->Tool.CommandRange) );
 			strFindReplace(itemText, "%maxpacker", toString(pIS->Tool.MaxDonkey) );
+			// Classic+: the taming stats of the stick, sent by the server in fields tools do not use (see
+			// CCharacter::sendItemInfos): HitRate = seconds off a Tame action, Range = percent added to the chance,
+			// MaxDamage = highest beast level, ProtectionFactor = percent of chance lost per level above the quality
+			string taming;
+			if (getInventory().isItemInfoUpToDate(itemSlotId) && itemInfo.MaxDamage > 0)
+			{
+				taming = CI18N::get("uihelpTamingStickStats");
+				strFindReplace(taming, "%maxlevel", toString(itemInfo.MaxDamage));
+				strFindReplace(taming, "%quick", toString("%.1f", itemInfo.HitRate));
+				strFindReplace(taming, "%steady", toString("%.1f", itemInfo.Range));
+				strFindReplace(taming, "%penalty", toString("%g", itemInfo.ProtectionFactor));
+			}
+			strFindReplace(itemText, "%taming", taming);
 		}
 		break;
 	case ITEMFAMILY::JEWELRY :
@@ -2153,6 +2290,42 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 		}
 		break;
 	case ITEMFAMILY::PET_ANIMAL_TICKET:
+		if (pIS->ItemType == ITEM_TYPE::COMPANION_TICKET)
+		{
+			// Classic+: a companion item: the beast, its name, the roles it does while it is out (the three skill rows with
+			// their progress bars are views of the help window, see setupItemCompanion)
+			const bool known = getInventory().isItemInfoUpToDate(itemSlotId) && itemInfo.IsCompanion;
+			string species = "...";
+			string name = "...";
+			string roles;
+			// the text is cut here by setupItemCompanion: the skill rows are views between the two parts
+			const string rows = COMPANION_SPLIT_MARK;
+			if (known)
+			{
+				const char *creature = itemInfo.CompanionBeast != CSheetId::Unknown ? STRING_MANAGER::CStringManagerClient::getCreatureLocalizedName(itemInfo.CompanionBeast) : nullptr;
+				species = (creature != nullptr && *creature != 0) ? string(creature) : string("-");
+				name = itemInfo.CompanionName.empty() ? CI18N::get("uihelpCompanionNoName") : itemInfo.CompanionName;
+				if (itemInfo.CompanionCalled)
+				{
+					string list;
+					static const char *roleNames[3] = { "uihelpCompanionRoleLoot", "uihelpCompanionRoleHeal", "uihelpCompanionRoleCare" };
+					for (uint sk = 0; sk < 3; ++sk)
+						if (itemInfo.CompanionRoles & (1 << sk))
+							list += (list.empty() ? "" : ", ") + CI18N::get(roleNames[sk]);
+					if (list.empty())
+						list = CI18N::get("uihelpCompanionRoleNone");
+					roles = CI18N::get("uihelpCompanionRoles");
+					strFindReplace(roles, "%roles", list);
+				}
+				else
+					roles = CI18N::get("uihelpCompanionNotCalled");
+			}
+			strFindReplace(itemText, "%companion_species", species);
+			strFindReplace(itemText, "%companion_name", name);
+			strFindReplace(itemText, "%companion_rows", rows);
+			strFindReplace(itemText, "%companion_roles", roles);
+		}
+		else
 		{
 #ifdef RYZOM_FORGE
 			string nr = (itemInfo.PetNumber > 0) ? toString(itemInfo.PetNumber) : "(slot)" + toString(item->getIndexInDB());
@@ -2167,6 +2340,42 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 		}
 		break;
 	};
+
+	// *** Mission bullets: the item is for missions only, and the active missions that need it 
+	string missionBullets;
+	if (pIS->isMissionItem())
+		missionBullets += itemBullet(CI18N::get("uihelpItemMissionHeader"));
+	{
+		vector<CItemMission> missions;
+		getMissionsNeedingItem(item->getSheetId(), missions);
+		for (uint i = 0; i < missions.size(); ++i)
+		{
+			string titleText;
+			if (missions[i].TitleId != 0 && CStringManagerClient::instance()->getDynString(missions[i].TitleId, titleText))
+			{
+				string line = CI18N::get("uihelpItemNeededFor");
+				strFindReplace(line, "%title", titleText);
+				missionBullets += itemBullet(line);
+			}
+		}
+	}
+	bullets = missionBullets + bullets;
+	while (!bullets.empty() && bullets[bullets.size()-1] == 10)
+		bullets.resize(bullets.size()-1);
+	if (!bullets.empty())
+	{
+		// exactly one blank line between the text and the bullets, whatever the template ends with
+		for (;;)
+		{
+			if (!itemText.empty() && (itemText[itemText.size()-1] == 10 || itemText[itemText.size()-1] == ' '))
+				itemText.resize(itemText.size()-1);
+			else if (itemText.size() >= 7 && itemText[itemText.size()-1] == '}' && itemText.compare(itemText.size()-7, 2, "@{") == 0)
+				itemText.resize(itemText.size()-7);
+			else
+				break;
+		}
+		itemText += "\n\n@{FFFF}" + bullets;
+	}
 
 #ifdef NL_DEBUG
 	INVENTORIES::TInventory inventory = (INVENTORIES::TInventory)item->getInventoryIndex();
@@ -2321,6 +2530,30 @@ void resetSheetHelp(CSheetHelpSetup &setup)
 	{
 		listBrick->setActive(false);
 	}
+	// Hide the open mission button by default
+	CInterfaceElement	*openMission= group->getElement(group->getId()+":content:scroll_text:" INFO_OPEN_MISSION_BUTTON);
+	if(openMission)
+		openMission->setActive(false);
+	// Hide the "Used in" links by default
+	{
+		const string scrollText = group->getId()+":content:scroll_text:";
+		CInterfaceElement *usedIn = group->getElement(scrollText + INFO_USED_IN_HEADER);
+		if(usedIn)
+			usedIn->setActive(false);
+		for (uint i = 1; i <= ITEM_USED_IN_COUNT; ++i)
+		{
+			usedIn = group->getElement(scrollText + INFO_USED_IN_LINK + toString(i));
+			if(usedIn)
+				usedIn->setActive(false);
+			usedIn = group->getElement(scrollText + INFO_USED_IN_BUTTON + toString(i));
+			if(usedIn)
+				usedIn->setActive(false);
+		}
+	}
+	// Hide the mission icon of the title by default
+	CInterfaceElement	*titleIcon= group->getElement(group->getId()+":header_opened:title_mission_icon");
+	if(titleIcon)
+		titleIcon->setActive(false);
 	// Hide the mpstats by default
 	CInterfaceGroup		*groupMp= dynamic_cast<CInterfaceGroup*>(group->getElement(group->getId()+setup.PrefixForExtra+INFO_GROUP_MP_STAT));
 	if(groupMp)
@@ -2341,6 +2574,10 @@ void resetSheetHelp(CSheetHelpSetup &setup)
 	CInterfaceGroup		*groupCosmetic = dynamic_cast<CInterfaceGroup*>(group->getElement(group->getId()+setup.PrefixForExtra+INFO_GROUP_CHAR_3D));
 	if(groupCosmetic)
 		groupCosmetic->setActive(false);
+	// Hide the companion skill rows by default
+	CInterfaceGroup		*groupCompanion = dynamic_cast<CInterfaceGroup*>(group->getElement(group->getId()+setup.PrefixForExtra+INFO_GROUP_COMPANION));
+	if(groupCompanion)
+		groupCompanion->setActive(false);
 }
 
 
@@ -2371,8 +2608,327 @@ static void setupItemHelp(CSheetHelpSetup &setup)
 
 	// update the item Help
 	refreshItemHelp(setup);
+
+	// Classic+: the missions the player could take that need the item (the answer refreshes the window)
+	requestItemUsedIn(setup.SrcSheet->getSheetId());
 }
 
+
+// ***************************************************************************
+// Show the "Open mission" button of the help window if an active mission needs the item
+static void setupItemMissionButton(CSheetHelpSetup &setup)
+{
+	if (!setup.HelpWindow || !setup.SrcSheet)
+		return;
+	const string base = setup.HelpWindow->getId() + ":content:scroll_text:";
+
+	// scroll icon left of the title for an item only for missions
+	CInterfaceElement *titleIcon = setup.HelpWindow->getElement(setup.HelpWindow->getId() + ":header_opened:title_mission_icon");
+	const CItemSheet *itemSheet = setup.SrcSheet->asItemSheet();
+	if (titleIcon)
+		titleIcon->setActive(itemSheet && itemSheet->isMissionItem());
+
+	CCtrlBaseButton *button = dynamic_cast<CCtrlBaseButton*>(setup.HelpWindow->getElement(base + INFO_OPEN_MISSION_BUTTON));
+	if (!button)
+		return;
+
+	vector<CItemMission> missions;
+	getMissionsNeedingItem(setup.SrcSheet->getSheetId(), missions);
+	if (missions.empty())
+	{
+		button->setActive(false);
+		return;
+	}
+
+	button->setParamsOnLeftClick(toString("slot=%u|group=%u", missions[0].Slot, missions[0].Group ? 1u : 0u));
+	button->setActive(true);
+}
+
+// ***************************************************************************
+// Open the journal on a mission. params: "slot=<i>|group=<0/1>"
+class CHandlerOpenMissionInJournal : public IActionHandler
+{
+public:
+	virtual void execute (CCtrlBase *pCaller, const string &Params) NL_OVERRIDE
+	{
+		uint slot = 0;
+		uint group = 0;
+		fromString(getParam(Params, "slot"), slot);
+		fromString(getParam(Params, "group"), group);
+		if (slot >= ITEM_MISSION_COUNT)
+			return;
+
+		CWidgetManager *pWM = CWidgetManager::getInstance();
+		CInterfaceGroup *journal = dynamic_cast<CInterfaceGroup*>(pWM->getElementFromId("ui:interface:info_player_journal"));
+		if (!journal)
+			return;
+		journal->setActive(true);
+		pWM->setTopWindow(journal);
+
+		// same procedure as the title buttons of the journal (the "proc" handler puts the procedure name first in the parameters)
+		CAHManager::getInstance()->runActionHandler("proc", pCaller, string(group ? "group_mission_proc_title|" : "mission_proc_title|") + toString(slot));
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerOpenMissionInJournal, "open_mission_in_journal");
+
+// ***************************************************************************
+// Classic+ item help "Used in": the missions the player has not taken, could take now and that need the item, asked to the
+// server (MISSION:ITEM_USED_IN) when an item help opens, shown as links that set the compass to the giver of the mission
+namespace
+{
+	// ask again for a sheet only after this long (ms)
+	const NLMISC::TTime ITEM_USED_IN_MIN_DELAY = 30000;
+
+	struct CItemUsedInEntry
+	{
+		uint32		TitleId;	// dynamic string: title of the mission
+		uint32		GiverId;	// dynamic string: name of the giver
+		std::string	Region;		// place name id of the region of the giver
+		sint32		X, Y;		// position of the giver (mm), 0 0 when unknown
+	};
+
+	struct CItemUsedInInfo
+	{
+		std::vector<CItemUsedInEntry>	Entries;
+		NLMISC::TTime					AskedTime;
+		bool							Asked;
+		CItemUsedInInfo() : AskedTime(0), Asked(false) {}
+	};
+
+	// by sheet id
+	std::map<uint32, CItemUsedInInfo> ItemUsedInCache;
+
+	// refreshes the item helps of a sheet when the last late string of its answer has arrived
+	class CItemUsedInStringWaiter : public IStringWaitCallback
+	{
+	public:
+		// late string id -> sheet whose answer waits for it
+		std::multimap<uint32, uint32> Pending;
+
+		void onDynStringAvailable(uint stringId, const std::string & /* value */) NL_OVERRIDE
+		{
+			std::set<uint32> sheets;
+			std::multimap<uint32, uint32>::iterator it = Pending.lower_bound(stringId);
+			while (it != Pending.end() && it->first == stringId)
+			{
+				sheets.insert(it->second);
+				Pending.erase(it++);
+			}
+			for (std::set<uint32>::const_iterator s = sheets.begin(); s != sheets.end(); ++s)
+			{
+				// refresh only when nothing else is pending for this sheet
+				bool stillWaiting = false;
+				for (std::multimap<uint32, uint32>::const_iterator p = Pending.begin(); p != Pending.end(); ++p)
+					if (p->second == *s) { stillWaiting = true; break; }
+				if (!stillWaiting)
+					CInterfaceHelp::refreshItemWindows(*s);
+			}
+		}
+	};
+	CItemUsedInStringWaiter ItemUsedInStringWaiter;
+
+	// the text of an entry, false if a string did not arrive yet
+	bool getItemUsedInTexts(const CItemUsedInEntry &entry, string &title, string &giver, string &region)
+	{
+		CStringManagerClient *sm = CStringManagerClient::instance();
+		if (!sm->getDynString(entry.TitleId, title) || !sm->getDynString(entry.GiverId, giver))
+			return false;
+		region.clear();
+		if (!entry.Region.empty())
+		{
+			const char *place = CStringManagerClient::getPlaceLocalizedName(entry.Region);
+			if (place != nullptr)
+				region = place;
+		}
+		return true;
+	}
+
+	string getItemUsedInLine(const string &title, const string &giver, const string &region)
+	{
+		string line = title + ": " + giver;
+		if (!region.empty())
+			line += ", " + region;
+		return line;
+	}
+}
+
+// ***************************************************************************
+static void requestItemUsedIn(uint32 sheetId)
+{
+	if (sheetId == 0 || ClientCfg.Local)
+		return;
+	CItemUsedInInfo &info = ItemUsedInCache[sheetId];
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	if (info.Asked && now - info.AskedTime < ITEM_USED_IN_MIN_DELAY)
+		return;
+	NLMISC::CBitMemStream out;
+	if (GenericMsgHeaderMngr.pushNameToStream("MISSION:ITEM_USED_IN", out))
+	{
+		out.serial(sheetId);
+		NetMngr.push(out);
+		info.Asked = true;
+		info.AskedTime = now;
+	}
+}
+
+// ***************************************************************************
+// MISSION:ITEM_USED_IN_RESULT: u32 sheet, vectors of title ids, giver name ids, region name ids, x and y (mm)
+void impulseItemUsedInResult(NLMISC::CBitMemStream &impulse)
+{
+	uint32 sheetId = 0;
+	std::vector<uint32> titles, givers;
+	std::vector<std::string> regions;
+	std::vector<sint32> xs, ys;
+	impulse.serial(sheetId);
+	impulse.serialCont(titles);
+	impulse.serialCont(givers);
+	impulse.serialCont(regions);
+	impulse.serialCont(xs);
+	impulse.serialCont(ys);
+
+	// ignore a malformed body
+	if (givers.size() != titles.size() || regions.size() != titles.size() || xs.size() != titles.size() || ys.size() != titles.size())
+		return;
+
+	CItemUsedInInfo &info = ItemUsedInCache[sheetId];
+	info.Entries.clear();
+	for (uint i = 0; i < titles.size() && i < ITEM_USED_IN_COUNT; ++i)
+	{
+		CItemUsedInEntry entry;
+		entry.TitleId = titles[i];
+		entry.GiverId = givers[i];
+		entry.Region = regions[i];
+		entry.X = xs[i];
+		entry.Y = ys[i];
+		info.Entries.push_back(entry);
+
+		// the strings come with the message or just before it; refresh when one is late
+		string text;
+		if (!CStringManagerClient::instance()->getDynString(entry.TitleId, text))
+		{
+			ItemUsedInStringWaiter.Pending.insert(std::make_pair(entry.TitleId, sheetId));
+			CStringManagerClient::instance()->waitDynString(entry.TitleId, &ItemUsedInStringWaiter);
+		}
+		if (!CStringManagerClient::instance()->getDynString(entry.GiverId, text))
+		{
+			ItemUsedInStringWaiter.Pending.insert(std::make_pair(entry.GiverId, sheetId));
+			CStringManagerClient::instance()->waitDynString(entry.GiverId, &ItemUsedInStringWaiter);
+		}
+	}
+	CInterfaceHelp::refreshItemWindows(sheetId);
+}
+
+// ***************************************************************************
+// Show the "Used in" header and links of the help window of an item, from what the server answered
+static void setupItemUsedIn(CSheetHelpSetup &setup)
+{
+	if (!setup.HelpWindow || !setup.SrcSheet)
+		return;
+	const string base = setup.HelpWindow->getId() + ":content:scroll_text:";
+	CInterfaceElement *header = setup.HelpWindow->getElement(base + INFO_USED_IN_HEADER);
+	if (!header)
+		return;
+
+	const uint32 sheetId = setup.SrcSheet->getSheetId();
+	vector<string> lines;
+	vector<uint> indices;
+	map<uint32, CItemUsedInInfo>::const_iterator it = ItemUsedInCache.find(sheetId);
+	if (it != ItemUsedInCache.end())
+	{
+		for (uint i = 0; i < it->second.Entries.size() && lines.size() < ITEM_USED_IN_COUNT; ++i)
+		{
+			string title, giver, region;
+			if (getItemUsedInTexts(it->second.Entries[i], title, giver, region))
+			{
+				lines.push_back(getItemUsedInLine(title, giver, region));
+				indices.push_back(i);
+			}
+		}
+	}
+
+	header->setActive(!lines.empty());
+	if (!lines.empty())
+	{
+		// under the open mission button when it shows
+		CInterfaceElement *openMission = setup.HelpWindow->getElement(base + INFO_OPEN_MISSION_BUTTON);
+		header->setY((openMission && openMission->getActive()) ? -30 : -6);
+		header->invalidateCoords();
+	}
+	for (uint i = 0; i < ITEM_USED_IN_COUNT; ++i)
+	{
+		CViewText *text = dynamic_cast<CViewText*>(setup.HelpWindow->getElement(base + INFO_USED_IN_LINK + toString(i + 1)));
+		CCtrlBaseButton *button = dynamic_cast<CCtrlBaseButton*>(setup.HelpWindow->getElement(base + INFO_USED_IN_BUTTON + toString(i + 1)));
+		const bool used = i < lines.size();
+		if (text)
+		{
+			if (used)
+				text->setText(lines[i]);
+			text->setActive(used);
+		}
+		if (button)
+		{
+			if (used)
+				button->setParamsOnLeftClick(toString("sheet=%u|entry=%u", sheetId, indices[i]));
+			button->setActive(used);
+		}
+	}
+}
+
+// ***************************************************************************
+// Click on a "Used in" link: the compass goes to the giver of the mission and the map shows it. It does not start the mission.
+// params: "sheet=<sheet id>|entry=<index of the entry>"
+class CHandlerItemUsedInClick : public IActionHandler
+{
+public:
+	virtual void execute (CCtrlBase *pCaller, const string &Params) NL_OVERRIDE
+	{
+		uint32 sheetId = 0;
+		uint entryIndex = 0;
+		fromString(getParam(Params, "sheet"), sheetId);
+		fromString(getParam(Params, "entry"), entryIndex);
+
+		map<uint32, CItemUsedInInfo>::const_iterator it = ItemUsedInCache.find(sheetId);
+		if (it == ItemUsedInCache.end() || entryIndex >= it->second.Entries.size())
+			return;
+		const CItemUsedInEntry &entry = it->second.Entries[entryIndex];
+		string title, giver, region;
+		if (!getItemUsedInTexts(entry, title, giver, region))
+			return;
+		// the giver is not in the world any more
+		if (entry.X == 0 && entry.Y == 0)
+			return;
+
+		CWidgetManager *pWM = CWidgetManager::getInstance();
+		CInterfaceGroup *mapWindow = dynamic_cast<CInterfaceGroup*>(pWM->getElementFromId("ui:interface:map"));
+		CGroupMap *map = dynamic_cast<CGroupMap*>(pWM->getElementFromId("ui:interface:map:content:map_content:actual_map"));
+		if (mapWindow)
+		{
+			mapWindow->setActive(true);
+			pWM->setTopWindow(mapWindow);
+		}
+		const CVector2f pos(entry.X * 0.001f, entry.Y * 0.001f);
+		if (map)
+		{
+			// centers the map, puts the pin of the compass target on it and sets the compass
+			map->showWorldPos(giver, pos);
+		}
+		else
+		{
+			// no map (in this interface): the compass alone
+			CGroupCompas *compass = dynamic_cast<CGroupCompas*>(pWM->getElementFromId("ui:interface:compass"));
+			if (compass)
+			{
+				CCompassTarget ct;
+				ct.Pos = pos;
+				ct.Name = giver;
+				ct.setType(CCompassTarget::UserLandMark);
+				compass->setTarget(ct);
+				compass->blink();
+			}
+		}
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerItemUsedInClick, "item_used_in_click");
 
 // ***************************************************************************
 void setupCosmetic(CSheetHelpSetup &setup, CItemSheet *pIS)
@@ -2561,6 +3117,72 @@ void setupItemPreview(CSheetHelpSetup &setup, CItemSheet *pIS)
 }
 
 // ***************************************************************************
+// Classic+: the three skill rows of a companion item (label with the level, and a skill progress bar of the xp towards the
+// next level). They are views of the "companion" group of the help window, between the first part of the text (species and
+// name) and the rest of it (roles, description...), which the text is cut into at COMPANION_SPLIT_MARK.
+static void setupItemCompanion(CSheetHelpSetup &setup, const CItemSheet *pIS, string &itemText)
+{
+	CInterfaceGroup	*group = setup.HelpWindow;
+	CInterfaceGroup	*groupCompanion = NULL;
+	if (group && setup.SrcSheet)
+		groupCompanion = dynamic_cast<CInterfaceGroup*>(group->getElement(group->getId() + setup.PrefixForExtra + INFO_GROUP_COMPANION));
+	if (groupCompanion)
+		groupCompanion->setActive(false);
+
+	const string::size_type pos = itemText.find(COMPANION_SPLIT_MARK);
+	if (pos == string::npos)
+		return;
+	const string rest = itemText.substr(pos + strlen(COMPANION_SPLIT_MARK));
+	CViewText *restView = groupCompanion ? dynamic_cast<CViewText*>(groupCompanion->getView("rest")) : NULL;
+	if (!groupCompanion || !restView)
+	{
+		// a help window without the rows (bot chat): the text goes on after the name
+		itemText = itemText.substr(0, pos) + "\n" + rest;
+		return;
+	}
+	// a third (blank) line so that the rows start below the item picture at the top right of the window (the setHelp text
+	// removes trailing new lines, hence the space)
+	itemText.resize(pos);
+	itemText += "\n ";
+
+	string restText = rest;
+	while (!restText.empty() && restText[restText.size()-1] == '\n')
+		restText.resize(restText.size()-1);
+	restView->setTextFormatTaged(restText);
+	groupCompanion->setActive(true);
+
+	const uint itemSlotId = getInventory().getItemSlotId(setup.SrcSheet);
+	const bool known = getInventory().isItemInfoUpToDate(itemSlotId) && getInventory().getItemInfo(itemSlotId).IsCompanion;
+	for (uint sk = 0; sk < CItemInfos::NbCompanionSkills; ++sk)
+	{
+		CViewText *label = dynamic_cast<CViewText*>(groupCompanion->getView(toString("row%u:label", sk)));
+		CDBViewBar *bar = dynamic_cast<CDBViewBar*>(groupCompanion->getView(toString("row%u:bar", sk)));
+		sint32 value = 0, range = 1;
+		string level = "...";
+		if (known)
+		{
+			const CClientItemInfo &itemInfo = getInventory().getItemInfo(itemSlotId);
+			// the highest level the skills of this beast can reach (CCharacter::getCompanionRoleCap on the server)
+			level = toString("%d/%d", (int)itemInfo.CompanionLevel[sk], (int)itemInfo.CompanionMaxLevel);
+			// the xp of the level (a full bar at the highest level)
+			const uint32 next = itemInfo.CompanionXpNext[sk];
+			range = next == 0 ? 1 : (sint32)std::min<uint32>(next, 0x7FFFFFFF);
+			value = next == 0 ? 1 : (sint32)std::min<uint32>(itemInfo.CompanionXp[sk], 0x7FFFFFFF);
+		}
+		// a one line view: plain text (the tagged format is for multi line views, and complains in the chat on the others)
+		if (label)
+			label->setText(level);
+		if (bar)
+		{
+			bar->setRange(range);
+			bar->setValue(value);
+		}
+	}
+	groupCompanion->invalidateCoords();
+}
+
+
+// ***************************************************************************
 void refreshItemHelp(CSheetHelpSetup &setup)
 {
 	// Setup creator name view
@@ -2578,6 +3200,9 @@ void refreshItemHelp(CSheetHelpSetup &setup)
 		setupHelpTitle(setup.HelpWindow, title );
 		getItemText (setup.SrcSheet, itemText, pIS);
 
+		// ---- Companion only: cuts the text around the skill rows
+		setupItemCompanion(setup, pIS, itemText);
+
 		// ---- Enchanted items only
 		setupEnchantedItem(setup, itemText);
 
@@ -2586,6 +3211,12 @@ void refreshItemHelp(CSheetHelpSetup &setup)
 
 		// ---- item preview
 		setupItemPreview(setup, pIS);
+
+		// ---- button to the first active mission needing the item
+		setupItemMissionButton(setup);
+
+		// ---- links to the givers of the missions the player could take that need the item
+		setupItemUsedIn(setup);
 	}
 
 	// if this is a R2 plot item, Add comment and description

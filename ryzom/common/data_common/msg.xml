@@ -94,6 +94,10 @@
     <leaf name="SET_TOOL" sendto="EGS" format="u16 u16" />
     <leaf name="RESET_TOOL" sendto="EGS" format="" />
     <leaf name="INTERRUPT" />
+    <!-- Classic+ craft XP preview: the client asks (plan sheet id, lowest recommended level of the phrase, lowest raw material quality) -->
+    <leaf name="XP_PREVIEW_ASK" sendto="EGS" format="u32 u16 u16" description="the client asks the XP a successful craft of plan $u32 would give: recommended level $u16, lowest raw material quality $u16" />
+    <!-- Classic+ craft XP preview answer: u32 XP in display units (hundredths), u16 per-mille of the skill level it represents, u16 skill (SKILLS::ESkills) -->
+    <leaf name="XP_PREVIEW" description="the server gives the XP a successful craft would give (u32 xp x100, u16 per-mille of a level, u16 skill)" />
   </branch>
   <branch name="COMBAT">
     <leaf name="ENGAGE" sendto="EGS" format="" />
@@ -169,6 +173,12 @@
     <leaf name="ONLINE_INIT" format="" description="the server gives the whole list of the online players (vector of ucstring names, then vector of string region place name ids, same length)" />
     <leaf name="ONLINE_ADD" format="" description="the server adds a player to the online list, or updates its region (ucstring name, string region place name id)" />
     <leaf name="ONLINE_REMOVE" format="" description="the server removes a player from the online list (ucstring name)" />
+    <leaf name="ONLINE_AFK" format="" description="a player of the online list goes AFK or comes back (ucstring name, bool afk)" />
+    <!-- Friend requests (Classic+) -->
+    <leaf name="FRIEND_ACCEPT" sendto="EGS" format="" description="the client accepts the friend request it received" />
+    <leaf name="FRIEND_DECLINE" sendto="EGS" format="" description="the client declines the friend request it received" />
+    <leaf name="FRIEND_REQUEST" format="" description="the server tells a player that another one wants to add it as a friend (ucstring asker name)" />
+    <leaf name="FRIEND_RESULT" format="" description="the server tells the asker what happened to its friend request (u8 code: 0 sent, 1 not online, 2 declined, 3 accepted, 4 busy, 5 already a friend; ucstring other name)" />
   </branch>
   <branch name="ITEM">
     <leaf name="DROP" sendto="EGS" format="u16 u16 u16" />
@@ -193,6 +203,7 @@
     <leaf name="STOP_USE_XP_CAT" sendto="EGS" format="b" description="client wants to stop using xp catalyser" />
     <leaf name="LOCK" sendto="EGS" format="u8 u16 b" description="lock or unlock an item. inventory, slot, lock" />
     <leaf name="WRITE" sendto="EGS" format="u8 u16 s" description="write a crafter's message. inventory, slot, text" />
+    <leaf name="RENAME_COMPANION" sendto="EGS" format="u8 u16 s" description="Classic+: rename a companion item. inventory, slot, new name" />
     <leaf name="VIEW_ROOM" sendto="EGS" format="u8" description="Classic+: the client wants the ROOM inventory to show one of its apartments, whatever the place (apartment key = SERVER:INVENTORY:ROOM_VIEW:APARTMENT:n:KEY, the continent)" />
   </branch>
   <branch name="TP">
@@ -216,6 +227,11 @@
   <branch name="ANIMALS">
     <leaf name="BEAST" sendto="EGS" format="u8 u8" description="client send a beast order(beast u8, order u8)" />
     <leaf name="MOUNT_ABORT" description="server refuse the client mount command" />
+    <!-- Classic+ taming: the Keep/Release window after a successful tame -->
+    <leaf name="TAME_KEEP_ASK" format="u32" description="EGS asks the player to keep the beast it tamed (dynamic string id of the question), the player must answer within 1 minute" />
+    <leaf name="TAME_KEEP_ANSWER" sendto="EGS" format="b" description="client answers the keep question (bool: true = keep, false = release)" />
+    <leaf name="TAME_KEEP_CLOSE" description="EGS tells the client to close the keep window (no answer in time, teleport)" />
+    <leaf name="TAME_STICK_SHOW" sendto="EGS" format="b" description="client shows (true) or puts away (false) the Taming Stick in the right hand of its character, for show only" />
   </branch>
   <!--
 <branch name="TRADE">
@@ -370,7 +386,7 @@
     <leaf name="LEAVE_ASCENSOR" description="Server requests the closing of ascensor interface" />
     <leaf name="QUIT" sendto="EGS" format="" description="Client wants to quit its guild" />
     <!-- About the player -->
-    <leaf name="SET_PLAYER_TITLE" sendto="EGS" format="u8" description="the client inform the server it has changed its character title (u8=new title(ECharacterTitle))" />
+    <leaf name="SET_PLAYER_TITLE" sendto="EGS" format="u16" description="the client inform the server it has changed its character title (u16=new title(ECharacterTitle))" />
     <leaf name="UPDATE_PLAYER_TITLE" description="the server update some reserved titles" />
     <leaf name="USE_FEMALE_TITLES" format="b" description="The EGS sends to client whether female titles are used" />
     <!-- guild inventory management -->
@@ -451,6 +467,12 @@
     <leaf name="CLOSE_ENTER_CRITICAL" description="EGS tell client to close the 'enter critical' proposal window" />
     <leaf name="WAKE" sendto="EGS" format="u8" description="client wakes up for mission $u8 (mission same as in database)" />
     <leaf name="GROUP_WAKE" sendto="EGS" format="u8" description="client wakes up for group mission $u8 (mission same as in database)" />
+    <!-- Classic+ item window "Used in": the client asks, the server answers with vectors of dynamic string ids (mission title, giver name), region name ids, x and y (mm) -->
+    <leaf name="ITEM_USED_IN" sendto="EGS" format="u32" description="the client asks the missions it could take that need the item of sheet $u32" />
+    <leaf name="ITEM_USED_IN_RESULT" description="the server answers (u32 sheet, vector uint32 title dyn string ids, vector uint32 giver name dyn string ids, vector string region name ids, vector sint32 x, vector sint32 y)" />
+    <!-- Classic+ map markers of the bots that have a mission the character could take now -->
+    <leaf name="GIVERS_ASK" sendto="EGS" format="" description="the map asks the bots of the continent that have a mission the character could take now" />
+    <leaf name="GIVERS_RESULT" description="the server answers (vector uint32 bot static name string ids (CStringManagerClient::getString, with the $title$ part), vector uint16 number of missions, vector sint32 x, vector sint32 y (mm), vector uint8 rite flag (1: the entry is the rites the character could take at the bot, 0: its other missions), vector uint32 string id of the title of the first rite (rite entries), closest first, at most 64 entries)" />
   </branch>
   <branch name="DUEL">
     <leaf name="ASK" sendto="EGS" format="" description="client wants to duel its target" />
@@ -526,5 +548,31 @@
     <leaf name="SET_DESC" description="server response" />
     <leaf name="SVR_EVENT_MIS_AVL" description="server had an event that might change mission availability" />
     <leaf name="SET_TIMER" description="server sets a new timer period" />
+  </branch>
+  <!-- Classic+ map fog of war (game_share/map_fog.h): vector of uint32 chunk keys, then vector of uint64 bits (4 per chunk) -->
+  <branch name="MAP_FOG">
+    <leaf name="INIT" description="the server gives all the explored chunks of the character, on entering the game" />
+    <leaf name="ADD" description="the server gives the chunks where cells were just explored (whole chunks)" />
+  </branch>
+  <!-- Classic+ map marks: vector of uint8 types (0 apartment, 1 guild hall), vector of sint32 x (mm), vector of sint32 y (mm), vector of string region name ids -->
+  <branch name="MAP_MARKS">
+    <leaf name="SET" description="the server gives the entrances of the apartments and of the guild hall of the character, on entering the game and when they change" />
+    <leaf name="UNUSED" description="placeholder: a branch with a single leaf gets 0 bits per child and the message cannot be sent" />
+  </branch>
+  <!-- Classic+ target weaknesses: uint32 target entity id (as TARGET:BARS:UID), vector of uint8 percentages of damage taken, in damage type order (slashing, piercing, blunt, rot, acid, cold, fire, poison, electricity, shockwave) -->
+  <branch name="TARGET_WEAKNESS">
+    <leaf name="SET" description="the server gives the percentage of damage that a creature takes for each damage type, when the character targets it" />
+    <leaf name="UNUSED" description="placeholder: a branch with a single leaf gets 0 bits per child and the message cannot be sent" />
+  </branch>
+  <!-- Classic+ dev builder tool (EGS builder_tool.cpp): one UTF-8 string, lines separated by 
+ and fields by 	: bot (alias, name, sheet, x, y, z, heading, file) / chat (index, text) / gone (alias) / nearbegin / near (alias, name, sheet, distance) / msg (text) -->
+  <branch name="BUILDER">
+    <leaf name="STATE" description="the server gives the state of the Builder window (selected bot, chat parameters, nearby bots, status line) after a builder command" />
+    <leaf name="UNUSED" description="placeholder: a branch with a single leaf gets 0 bits per child and the message cannot be sent" />
+  </branch>
+  <branch name="ACHIEVEMENTS">
+    <leaf name="LIST" format="" description="server sends every achievement category and achievement with the character's progress (CAchievementListMsg)" />
+    <leaf name="UPDATE" format="" description="server sends the achievements whose progress changed (CAchievementUpdateMsg)" />
+    <leaf name="REQUEST" sendto="EGS" format="" description="client asks for ACHIEVEMENTS:LIST again (the window was opened)" />
   </branch>
 </client_messages_description>

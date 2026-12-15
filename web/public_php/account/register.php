@@ -114,7 +114,10 @@ if (!$formOpen) {
 					redirect('login');
 				}
 				accountSignIn($user);
-				redirect('home');
+				// a new player goes straight to the game download, with the steps
+				// to start playing (shown once, by the Clients page)
+				$_SESSION['account_welcome'] = 1;
+				redirect('clients');
 			}
 		} catch (PDOException $e) {
 			if ($invite) {

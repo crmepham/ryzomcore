@@ -159,6 +159,25 @@ namespace MISSION_DESC
 		PreReqFailRunning
 	};
 
+	/// Classic+: kind of work a mission asks for, shown in the list of missions an NPC offers (CHOOSE_MISSIONS:x:TYPE).
+	/// The client uses the numbers, keep them (uiMissionType_<name> strings)
+	enum TOfferType
+	{
+		OfferNone = 0,
+		OfferCraft,
+		OfferHunt,
+		OfferForage,
+		OfferFight,
+		OfferEscort,
+		OfferExplore,
+		OfferTrade,
+		OfferTraining,
+		OfferDelivery,
+		OfferTasks,
+		OfferTalk,		// only talking to someone (talk_to / dyn_chat, nothing to hand over)
+		NbOfferTypes
+	};
+
 	/// get the TClientMissionType according to TIconId. return Mission if error.
 	TClientMissionType	getClientMissionType(TIconId iconId);
 

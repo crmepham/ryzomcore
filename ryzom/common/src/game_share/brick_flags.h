@@ -85,7 +85,12 @@ namespace BRICK_FLAGS
 			HealSapC,
 			HealStaC,
 			HealFocusC,
-		EndPowerFlags = HealFocusC,
+			// Classic+: one cooldown flag per heal power family (POWERS::HealHp...)
+			HealHp,
+			HealSap,
+			HealSta,
+			HealFocus,
+		EndPowerFlags = HealFocus,
 
 		NbPowerFlags = EndPowerFlags - 31,
 

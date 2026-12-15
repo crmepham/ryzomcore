@@ -1,6 +1,6 @@
 
 
-// Ryzom - MMORPG Framework <http://dev.ryzom.com/projects/ryzom/>
+// Ryzom - MMORPG Framework <https://wiki.ryzom.dev/>
 // Copyright (C) 2010  Winch Gate Property Limited
 //
 // This program is free software: you can redistribute it and/or modify
@@ -494,7 +494,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		ICDBStructNode	*_DEFAULT_WEIGHT_HANDS;
 		ICDBStructNode	*_IS_INVISIBLE;
 		ICDBStructNode	*_COUNTER;
-		TSKILL_POINTS_ _SKILL_POINTS_[4];
+		TSKILL_POINTS_ _SKILL_POINTS_[5];
 		TFACTION_POINTS_ _FACTION_POINTS_[6];
 		TRRPS_LEVELS _RRPS_LEVELS[6];
 		TNPC_CONTROL	_NPC_CONTROL;
@@ -1000,7 +1000,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		}
 	TSKILL_POINTS_ &getSKILL_POINTS_(uint32 index)
 		{
-			nlassert(index < 4);
+			nlassert(index < 5);
 			return _SKILL_POINTS_[index];
 		}
 		TFACTION_POINTS_ &getFACTION_POINTS_(uint32 index)
@@ -2137,6 +2137,8 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 
 		ICDBStructNode	*_TEXT;
 		ICDBStructNode	*_NPC_ALIAS;
+		ICDBStructNode	*_DONE;
+		ICDBStructNode	*_TOTAL;
 		
 
 	public:
@@ -2187,6 +2189,46 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		ICDBStructNode *getNPC_ALIASCDBNode()
 		{
 			return _NPC_ALIAS;
+		}
+	
+		void setDONE(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _DONE, value, forceSending);
+		}
+
+		uint16 getDONE(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _DONE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getDONECDBNode()
+		{
+			return _DONE;
+		}
+	
+		void setTOTAL(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _TOTAL, value, forceSending);
+		}
+
+		uint16 getTOTAL(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _TOTAL, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getTOTALCDBNode()
+		{
+			return _TOTAL;
 		}
 	
 	};
@@ -2371,6 +2413,504 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		
 	};
 		
+	class TITEMS
+	{
+	public:
+		
+	class TArray
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_SHEET;
+		ICDBStructNode	*_QUANTITY;
+		ICDBStructNode	*_DONE;
+		ICDBStructNode	*_QUALITY;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setSHEET(CCDBSynchronised &dbGroup, NLMISC::CSheetId value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _SHEET, value, forceSending);
+		}
+
+		NLMISC::CSheetId getSHEET(const CCDBSynchronised &dbGroup)
+		{
+			NLMISC::CSheetId value;
+			_getProp(dbGroup, _SHEET, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSHEETCDBNode()
+		{
+			return _SHEET;
+		}
+	
+		void setQUANTITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUANTITY, value, forceSending);
+		}
+
+		uint16 getQUANTITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUANTITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUANTITYCDBNode()
+		{
+			return _QUANTITY;
+		}
+	
+		void setDONE(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _DONE, value, forceSending);
+		}
+
+		uint16 getDONE(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _DONE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getDONECDBNode()
+		{
+			return _DONE;
+		}
+	
+		void setQUALITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUALITY, value, forceSending);
+		}
+
+		uint16 getQUALITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUALITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUALITYCDBNode()
+		{
+			return _QUALITY;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		TArray _Array[4];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		TArray &getArray(uint32 index)
+		{
+			nlassert(index < 4);
+			return _Array[index];
+		}
+		
+	};
+		
+	class TNEXT_TARGET
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_TITLE;
+		ICDBStructNode	*_X;
+		ICDBStructNode	*_Y;
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setTITLE(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _TITLE, value, forceSending);
+		}
+
+		uint32 getTITLE(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _TITLE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getTITLECDBNode()
+		{
+			return _TITLE;
+		}
+	
+		void setX(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _X, value, forceSending);
+		}
+
+		uint32 getX(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _X, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getXCDBNode()
+		{
+			return _X;
+		}
+	
+		void setY(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _Y, value, forceSending);
+		}
+
+		uint32 getY(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _Y, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getYCDBNode()
+		{
+			return _Y;
+		}
+	
+	};
+		
+	class TREWARDS
+	{
+	public:
+		
+	class TFAME
+	{
+	public:
+		
+	class TArray
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_FACTION;
+		ICDBStructNode	*_VALUE;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setFACTION(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _FACTION, value, forceSending);
+		}
+
+		uint8 getFACTION(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _FACTION, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getFACTIONCDBNode()
+		{
+			return _FACTION;
+		}
+	
+		void setVALUE(CCDBSynchronised &dbGroup, sint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _VALUE, value, forceSending);
+		}
+
+		sint32 getVALUE(const CCDBSynchronised &dbGroup)
+		{
+			sint32 value;
+			_getProp(dbGroup, _VALUE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getVALUECDBNode()
+		{
+			return _VALUE;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		TArray _Array[2];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		TArray &getArray(uint32 index)
+		{
+			nlassert(index < 2);
+			return _Array[index];
+		}
+		
+	};
+		
+	class TITEMS
+	{
+	public:
+		
+	class TArray
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_SHEET;
+		ICDBStructNode	*_QUANTITY;
+		ICDBStructNode	*_QUALITY;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setSHEET(CCDBSynchronised &dbGroup, NLMISC::CSheetId value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _SHEET, value, forceSending);
+		}
+
+		NLMISC::CSheetId getSHEET(const CCDBSynchronised &dbGroup)
+		{
+			NLMISC::CSheetId value;
+			_getProp(dbGroup, _SHEET, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSHEETCDBNode()
+		{
+			return _SHEET;
+		}
+	
+		void setQUANTITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUANTITY, value, forceSending);
+		}
+
+		uint16 getQUANTITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUANTITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUANTITYCDBNode()
+		{
+			return _QUANTITY;
+		}
+	
+		void setQUALITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUALITY, value, forceSending);
+		}
+
+		uint16 getQUALITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUALITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUALITYCDBNode()
+		{
+			return _QUALITY;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		TArray _Array[4];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		TArray &getArray(uint32 index)
+		{
+			nlassert(index < 4);
+			return _Array[index];
+		}
+		
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_MONEY;
+		ICDBStructNode	*_XP;
+		TFAME	_FAME;
+		TITEMS	_ITEMS;
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setMONEY(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _MONEY, value, forceSending);
+		}
+
+		uint32 getMONEY(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _MONEY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getMONEYCDBNode()
+		{
+			return _MONEY;
+		}
+	
+		void setXP(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _XP, value, forceSending);
+		}
+
+		uint32 getXP(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _XP, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getXPCDBNode()
+		{
+			return _XP;
+		}
+	TFAME &getFAME()
+		{
+			return _FAME;
+		}
+		TITEMS &getITEMS()
+		{
+			return _ITEMS;
+		}
+		
+	};
+		
 
 	private:
 		ICDBStructNode	*_BranchNode;
@@ -2385,9 +2925,17 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		ICDBStructNode	*_FINISHED;
 		ICDBStructNode	*_ABANDONNABLE;
 		ICDBStructNode	*_SLEEP;
+		ICDBStructNode	*_NEXT_TEXT;
+		ICDBStructNode	*_GIVER;
+		ICDBStructNode	*_GIVER_PLACE;
+		ICDBStructNode	*_STEPS_DONE;
+		ICDBStructNode	*_STEPS_TOTAL;
 		TGOALS	_GOALS;
 		TTARGET _TARGET[8];
 		THISTO	_HISTO;
+		TITEMS	_ITEMS;
+		TNEXT_TARGET	_NEXT_TARGET;
+		TREWARDS	_REWARDS;
 		
 
 	public:
@@ -2605,6 +3153,106 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			return _SLEEP;
 		}
+	
+		void setNEXT_TEXT(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _NEXT_TEXT, value, forceSending);
+		}
+
+		uint32 getNEXT_TEXT(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _NEXT_TEXT, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getNEXT_TEXTCDBNode()
+		{
+			return _NEXT_TEXT;
+		}
+	
+		void setGIVER(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _GIVER, value, forceSending);
+		}
+
+		uint32 getGIVER(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _GIVER, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getGIVERCDBNode()
+		{
+			return _GIVER;
+		}
+	
+		void setGIVER_PLACE(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _GIVER_PLACE, value, forceSending);
+		}
+
+		uint32 getGIVER_PLACE(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _GIVER_PLACE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getGIVER_PLACECDBNode()
+		{
+			return _GIVER_PLACE;
+		}
+	
+		void setSTEPS_DONE(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _STEPS_DONE, value, forceSending);
+		}
+
+		uint8 getSTEPS_DONE(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _STEPS_DONE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSTEPS_DONECDBNode()
+		{
+			return _STEPS_DONE;
+		}
+	
+		void setSTEPS_TOTAL(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _STEPS_TOTAL, value, forceSending);
+		}
+
+		uint8 getSTEPS_TOTAL(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _STEPS_TOTAL, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSTEPS_TOTALCDBNode()
+		{
+			return _STEPS_TOTAL;
+		}
 	TGOALS &getGOALS()
 		{
 			return _GOALS;
@@ -2617,6 +3265,18 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		THISTO &getHISTO()
 		{
 			return _HISTO;
+		}
+		TITEMS &getITEMS()
+		{
+			return _ITEMS;
+		}
+		TNEXT_TARGET &getNEXT_TARGET()
+		{
+			return _NEXT_TARGET;
+		}
+		TREWARDS &getREWARDS()
+		{
+			return _REWARDS;
 		}
 		
 	};
@@ -3764,7 +4424,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 	private:
 		ICDBStructNode	*_BranchNode;
 
-		TArray _Array[19];
+		TArray _Array[21];
 		
 
 	public:
@@ -3778,7 +4438,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 
 		TArray &getArray(uint32 index)
 		{
-			nlassert(index < 19);
+			nlassert(index < 21);
 			return _Array[index];
 		}
 		
@@ -5634,7 +6294,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			
 			// Check that the value is not out of database precision
-			STOP_IF(value > (1<<2)-1, "setROLEMASTER_TYPE : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 2 bits");
+			STOP_IF(value > (1<<3)-1, "setROLEMASTER_TYPE : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 3 bits");
 				
 
 			_setProp(dbGroup, _ROLEMASTER_TYPE, value, forceSending);
@@ -5826,6 +6486,398 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 	{
 	public:
 		
+	class TREWARDS
+	{
+	public:
+		
+	class TFAME
+	{
+	public:
+		
+	class TArray
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_FACTION;
+		ICDBStructNode	*_VALUE;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setFACTION(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _FACTION, value, forceSending);
+		}
+
+		uint8 getFACTION(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _FACTION, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getFACTIONCDBNode()
+		{
+			return _FACTION;
+		}
+	
+		void setVALUE(CCDBSynchronised &dbGroup, sint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _VALUE, value, forceSending);
+		}
+
+		sint32 getVALUE(const CCDBSynchronised &dbGroup)
+		{
+			sint32 value;
+			_getProp(dbGroup, _VALUE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getVALUECDBNode()
+		{
+			return _VALUE;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		TArray _Array[2];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		TArray &getArray(uint32 index)
+		{
+			nlassert(index < 2);
+			return _Array[index];
+		}
+		
+	};
+		
+	class TITEMS
+	{
+	public:
+		
+	class TArray
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_SHEET;
+		ICDBStructNode	*_QUANTITY;
+		ICDBStructNode	*_QUALITY;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setSHEET(CCDBSynchronised &dbGroup, NLMISC::CSheetId value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _SHEET, value, forceSending);
+		}
+
+		NLMISC::CSheetId getSHEET(const CCDBSynchronised &dbGroup)
+		{
+			NLMISC::CSheetId value;
+			_getProp(dbGroup, _SHEET, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSHEETCDBNode()
+		{
+			return _SHEET;
+		}
+	
+		void setQUANTITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUANTITY, value, forceSending);
+		}
+
+		uint16 getQUANTITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUANTITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUANTITYCDBNode()
+		{
+			return _QUANTITY;
+		}
+	
+		void setQUALITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUALITY, value, forceSending);
+		}
+
+		uint16 getQUALITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUALITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUALITYCDBNode()
+		{
+			return _QUALITY;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		TArray _Array[4];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		TArray &getArray(uint32 index)
+		{
+			nlassert(index < 4);
+			return _Array[index];
+		}
+		
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_MONEY;
+		ICDBStructNode	*_XP;
+		TFAME	_FAME;
+		TITEMS	_ITEMS;
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setMONEY(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _MONEY, value, forceSending);
+		}
+
+		uint32 getMONEY(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _MONEY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getMONEYCDBNode()
+		{
+			return _MONEY;
+		}
+	
+		void setXP(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _XP, value, forceSending);
+		}
+
+		uint32 getXP(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _XP, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getXPCDBNode()
+		{
+			return _XP;
+		}
+	TFAME &getFAME()
+		{
+			return _FAME;
+		}
+		TITEMS &getITEMS()
+		{
+			return _ITEMS;
+		}
+		
+	};
+		
+	class TNEEDS
+	{
+	public:
+		
+	class TArray
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_SHEET;
+		ICDBStructNode	*_QUANTITY;
+		ICDBStructNode	*_QUALITY;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setSHEET(CCDBSynchronised &dbGroup, NLMISC::CSheetId value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _SHEET, value, forceSending);
+		}
+
+		NLMISC::CSheetId getSHEET(const CCDBSynchronised &dbGroup)
+		{
+			NLMISC::CSheetId value;
+			_getProp(dbGroup, _SHEET, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSHEETCDBNode()
+		{
+			return _SHEET;
+		}
+	
+		void setQUANTITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUANTITY, value, forceSending);
+		}
+
+		uint16 getQUANTITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUANTITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUANTITYCDBNode()
+		{
+			return _QUANTITY;
+		}
+	
+		void setQUALITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUALITY, value, forceSending);
+		}
+
+		uint16 getQUALITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUALITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUALITYCDBNode()
+		{
+			return _QUALITY;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		TArray _Array[4];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		TArray &getArray(uint32 index)
+		{
+			nlassert(index < 4);
+			return _Array[index];
+		}
+		
+	};
+		
 
 	private:
 		ICDBStructNode	*_BranchNode;
@@ -5834,6 +6886,9 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		ICDBStructNode	*_TEXT;
 		ICDBStructNode	*_DETAIL_TEXT;
 		ICDBStructNode	*_PREREQ_STATE;
+		ICDBStructNode	*_TYPE;
+		TREWARDS	_REWARDS;
+		TNEEDS	_NEEDS;
 		
 
 	public:
@@ -5926,6 +6981,34 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 			return _PREREQ_STATE;
 		}
 	
+		void setTYPE(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _TYPE, value, forceSending);
+		}
+
+		uint8 getTYPE(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _TYPE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getTYPECDBNode()
+		{
+			return _TYPE;
+		}
+	TREWARDS &getREWARDS()
+		{
+			return _REWARDS;
+		}
+		TNEEDS &getNEEDS()
+		{
+			return _NEEDS;
+		}
+		
 	};
 		
 
@@ -6690,7 +7773,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			
 			// Check that the value is not out of database precision
-			STOP_IF(value > (1<<6)-1, "setROLEMASTER_FLAGS : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 6 bits");
+			STOP_IF(value > (1<<7)-1, "setROLEMASTER_FLAGS : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 7 bits");
 				
 
 			_setProp(dbGroup, _ROLEMASTER_FLAGS, value, forceSending);
@@ -6932,6 +8015,8 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 
 		ICDBStructNode	*_TEXT;
 		ICDBStructNode	*_NPC_ALIAS;
+		ICDBStructNode	*_DONE;
+		ICDBStructNode	*_TOTAL;
 		
 
 	public:
@@ -6982,6 +8067,46 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		ICDBStructNode *getNPC_ALIASCDBNode()
 		{
 			return _NPC_ALIAS;
+		}
+	
+		void setDONE(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _DONE, value, forceSending);
+		}
+
+		uint16 getDONE(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _DONE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getDONECDBNode()
+		{
+			return _DONE;
+		}
+	
+		void setTOTAL(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _TOTAL, value, forceSending);
+		}
+
+		uint16 getTOTAL(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _TOTAL, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getTOTALCDBNode()
+		{
+			return _TOTAL;
 		}
 	
 	};
@@ -7166,6 +8291,504 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		
 	};
 		
+	class TITEMS
+	{
+	public:
+		
+	class TArray
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_SHEET;
+		ICDBStructNode	*_QUANTITY;
+		ICDBStructNode	*_DONE;
+		ICDBStructNode	*_QUALITY;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setSHEET(CCDBSynchronised &dbGroup, NLMISC::CSheetId value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _SHEET, value, forceSending);
+		}
+
+		NLMISC::CSheetId getSHEET(const CCDBSynchronised &dbGroup)
+		{
+			NLMISC::CSheetId value;
+			_getProp(dbGroup, _SHEET, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSHEETCDBNode()
+		{
+			return _SHEET;
+		}
+	
+		void setQUANTITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUANTITY, value, forceSending);
+		}
+
+		uint16 getQUANTITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUANTITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUANTITYCDBNode()
+		{
+			return _QUANTITY;
+		}
+	
+		void setDONE(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _DONE, value, forceSending);
+		}
+
+		uint16 getDONE(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _DONE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getDONECDBNode()
+		{
+			return _DONE;
+		}
+	
+		void setQUALITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUALITY, value, forceSending);
+		}
+
+		uint16 getQUALITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUALITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUALITYCDBNode()
+		{
+			return _QUALITY;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		TArray _Array[4];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		TArray &getArray(uint32 index)
+		{
+			nlassert(index < 4);
+			return _Array[index];
+		}
+		
+	};
+		
+	class TNEXT_TARGET
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_TITLE;
+		ICDBStructNode	*_X;
+		ICDBStructNode	*_Y;
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setTITLE(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _TITLE, value, forceSending);
+		}
+
+		uint32 getTITLE(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _TITLE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getTITLECDBNode()
+		{
+			return _TITLE;
+		}
+	
+		void setX(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _X, value, forceSending);
+		}
+
+		uint32 getX(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _X, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getXCDBNode()
+		{
+			return _X;
+		}
+	
+		void setY(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _Y, value, forceSending);
+		}
+
+		uint32 getY(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _Y, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getYCDBNode()
+		{
+			return _Y;
+		}
+	
+	};
+		
+	class TREWARDS
+	{
+	public:
+		
+	class TFAME
+	{
+	public:
+		
+	class TArray
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_FACTION;
+		ICDBStructNode	*_VALUE;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setFACTION(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _FACTION, value, forceSending);
+		}
+
+		uint8 getFACTION(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _FACTION, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getFACTIONCDBNode()
+		{
+			return _FACTION;
+		}
+	
+		void setVALUE(CCDBSynchronised &dbGroup, sint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _VALUE, value, forceSending);
+		}
+
+		sint32 getVALUE(const CCDBSynchronised &dbGroup)
+		{
+			sint32 value;
+			_getProp(dbGroup, _VALUE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getVALUECDBNode()
+		{
+			return _VALUE;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		TArray _Array[2];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		TArray &getArray(uint32 index)
+		{
+			nlassert(index < 2);
+			return _Array[index];
+		}
+		
+	};
+		
+	class TITEMS
+	{
+	public:
+		
+	class TArray
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_SHEET;
+		ICDBStructNode	*_QUANTITY;
+		ICDBStructNode	*_QUALITY;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setSHEET(CCDBSynchronised &dbGroup, NLMISC::CSheetId value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _SHEET, value, forceSending);
+		}
+
+		NLMISC::CSheetId getSHEET(const CCDBSynchronised &dbGroup)
+		{
+			NLMISC::CSheetId value;
+			_getProp(dbGroup, _SHEET, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSHEETCDBNode()
+		{
+			return _SHEET;
+		}
+	
+		void setQUANTITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUANTITY, value, forceSending);
+		}
+
+		uint16 getQUANTITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUANTITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUANTITYCDBNode()
+		{
+			return _QUANTITY;
+		}
+	
+		void setQUALITY(CCDBSynchronised &dbGroup, uint16 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _QUALITY, value, forceSending);
+		}
+
+		uint16 getQUALITY(const CCDBSynchronised &dbGroup)
+		{
+			uint16 value;
+			_getProp(dbGroup, _QUALITY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getQUALITYCDBNode()
+		{
+			return _QUALITY;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		TArray _Array[4];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		TArray &getArray(uint32 index)
+		{
+			nlassert(index < 4);
+			return _Array[index];
+		}
+		
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_MONEY;
+		ICDBStructNode	*_XP;
+		TFAME	_FAME;
+		TITEMS	_ITEMS;
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setMONEY(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _MONEY, value, forceSending);
+		}
+
+		uint32 getMONEY(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _MONEY, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getMONEYCDBNode()
+		{
+			return _MONEY;
+		}
+	
+		void setXP(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _XP, value, forceSending);
+		}
+
+		uint32 getXP(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _XP, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getXPCDBNode()
+		{
+			return _XP;
+		}
+	TFAME &getFAME()
+		{
+			return _FAME;
+		}
+		TITEMS &getITEMS()
+		{
+			return _ITEMS;
+		}
+		
+	};
+		
 
 	private:
 		ICDBStructNode	*_BranchNode;
@@ -7180,9 +8803,17 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		ICDBStructNode	*_FINISHED;
 		ICDBStructNode	*_ABANDONNABLE;
 		ICDBStructNode	*_SLEEP;
+		ICDBStructNode	*_NEXT_TEXT;
+		ICDBStructNode	*_GIVER;
+		ICDBStructNode	*_GIVER_PLACE;
+		ICDBStructNode	*_STEPS_DONE;
+		ICDBStructNode	*_STEPS_TOTAL;
 		TGOALS	_GOALS;
 		TTARGET _TARGET[8];
 		THISTO	_HISTO;
+		TITEMS	_ITEMS;
+		TNEXT_TARGET	_NEXT_TARGET;
+		TREWARDS	_REWARDS;
 		
 
 	public:
@@ -7400,6 +9031,106 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			return _SLEEP;
 		}
+	
+		void setNEXT_TEXT(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _NEXT_TEXT, value, forceSending);
+		}
+
+		uint32 getNEXT_TEXT(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _NEXT_TEXT, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getNEXT_TEXTCDBNode()
+		{
+			return _NEXT_TEXT;
+		}
+	
+		void setGIVER(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _GIVER, value, forceSending);
+		}
+
+		uint32 getGIVER(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _GIVER, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getGIVERCDBNode()
+		{
+			return _GIVER;
+		}
+	
+		void setGIVER_PLACE(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _GIVER_PLACE, value, forceSending);
+		}
+
+		uint32 getGIVER_PLACE(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _GIVER_PLACE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getGIVER_PLACECDBNode()
+		{
+			return _GIVER_PLACE;
+		}
+	
+		void setSTEPS_DONE(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _STEPS_DONE, value, forceSending);
+		}
+
+		uint8 getSTEPS_DONE(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _STEPS_DONE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSTEPS_DONECDBNode()
+		{
+			return _STEPS_DONE;
+		}
+	
+		void setSTEPS_TOTAL(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _STEPS_TOTAL, value, forceSending);
+		}
+
+		uint8 getSTEPS_TOTAL(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _STEPS_TOTAL, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSTEPS_TOTALCDBNode()
+		{
+			return _STEPS_TOTAL;
+		}
 	TGOALS &getGOALS()
 		{
 			return _GOALS;
@@ -7412,6 +9143,18 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		THISTO &getHISTO()
 		{
 			return _HISTO;
+		}
+		TITEMS &getITEMS()
+		{
+			return _ITEMS;
+		}
+		TNEXT_TARGET &getNEXT_TARGET()
+		{
+			return _NEXT_TARGET;
+		}
+		TREWARDS &getREWARDS()
+		{
+			return _REWARDS;
 		}
 		
 	};
@@ -8441,7 +10184,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 	private:
 		ICDBStructNode	*_BranchNode;
 
-		TArray _Array[225];
+		TArray _Array[247];
 		
 
 	public:
@@ -8455,7 +10198,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 
 		TArray &getArray(uint32 index)
 		{
-			nlassert(index < 225);
+			nlassert(index < 247);
 			return _Array[index];
 		}
 		
@@ -9375,7 +11118,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 	private:
 		ICDBStructNode	*_BranchNode;
 
-		TBEAST _BEAST[4];
+		TBEAST _BEAST[5];
 		
 
 	public:
@@ -9389,7 +11132,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 
 		TBEAST &getBEAST(uint32 index)
 		{
-			nlassert(index < 4);
+			nlassert(index < 5);
 			return _BEAST[index];
 		}
 		

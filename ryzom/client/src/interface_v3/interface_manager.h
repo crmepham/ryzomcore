@@ -87,6 +87,8 @@ namespace NLGUI
 	class CInterfaceOptions;
 	class CGroupContainer;
 	class CGroupMenu;
+	class CGroupSubMenu;
+	class CViewTextMenu;
 	class CInterfaceAnim;
 }
 
@@ -371,6 +373,13 @@ public:
 	void	initEmotes();
 	void	uninitEmotes();
 	void	updateEmotes();
+
+	// Fill a menu with the emote tree (lines play the emote).
+	// chatMenu: also creates the chat commands and quick emotes (used by initEmotes only)
+	// pLines: if not null, the lines are checkable, get the "toggle_emote_favourite" right-click handler and are listed here (emote nb, line)
+	void	fillEmoteMenu(NLGUI::CGroupSubMenu *pRoot, bool chatMenu, std::vector<std::pair<uint32, NLGUI::CViewTextMenu*> > *pLines = nullptr);
+	// Get the translated name, the menu label "<name> (/<command>)" and the behaviour of an emote that can be used from the UI
+	static bool getEmoteLine(uint32 emoteNb, std::string &name, std::string &label, uint8 &behav);
 
 	// For Drag And drop, return true if the "CopyDrag" key is pressed (actually the ctrl key!)
 	bool	testDragCopyKey();
@@ -684,6 +693,11 @@ private:
 
 	bool						_EmotesInitialized;
 	std::vector<CEmoteCmd*>		_EmoteCmds;
+	// Classic+: the emote lines of the chat emote menu (right-click toggles a favourite, checked when it is one)
+	std::vector<std::pair<uint32, NLGUI::CViewTextMenu*> >	_ChatEmoteLines;
+public:
+	const std::vector<std::pair<uint32, NLGUI::CViewTextMenu*> > &getChatEmoteLines() const { return _ChatEmoteLines; }
+private:
 
 	// Item Carac requirement
 	sint32 _CurrentPlayerCharac[CHARACTERISTICS::NUM_CHARACTERISTICS];

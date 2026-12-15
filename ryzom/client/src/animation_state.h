@@ -111,7 +111,7 @@ public:
 	 * \param race. unknown => all selected
 	 * \param gender. Special Hack for EnableRacialAnimation==false....
 	*/
-	CAnimation::TAnimId chooseAnim(uint32 jobSpecialisation, EGSPD::CPeople::TPeople race, GSGENDER::EGender gender, double angToDest=0.0, CAnimation::TAnimId currentAnimIndex=CAnimation::UnknownAnim) const;
+	CAnimation::TAnimId chooseAnim(uint32 jobSpecialisation, EGSPD::CPeople::TPeople race, GSGENDER::EGender gender, double angToDest=0.0, CAnimation::TAnimId currentAnimIndex=CAnimation::UnknownAnim, uint selfLoopDivisor=1) const;
 	/// Should the objects in hands be displayed ?
 	bool areObjectsVisible() const {return _Sheet->DisplayObjects;}
 

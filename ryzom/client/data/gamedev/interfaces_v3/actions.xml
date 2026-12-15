@@ -24,6 +24,7 @@
 	<value value="info_player_skills"	hardtext="uiStatus" contexts="game"/>
 	<value value="info_player_journal"	hardtext="uiJournal" contexts="game"/>
 	<value value="encyclopedia"			hardtext="uiEncyclopedia" contexts="game"/>
+	<value value="achievements"			hardtext="uiAchievements" contexts="game"/>
 	<value value="fame"					hardtext="uiFameTitle" contexts="game"/>
 
 	<value value="gestionsets"			hardtext="uiHands" contexts="game, r2ed_anim_test"/>
@@ -57,7 +58,6 @@
 	<value value="game_config"			hardtext="uiGlobalSettings" contexts="game, r2ed, r2ed_anim_test, r2ed_anim_dm"/>
 	<value value="connection"			hardtext="uiConnection" contexts="game"/>
 	<value value="mp3_player"			hardtext="uimwMP3Player" contexts="game"/>
-	<value value="links"				hardtext="uiLinks" contexts="game"/>
 	<value value="debug_info"			hardtext="uiDebug" contexts="game"/>
 
 	<!-- r2ed specifics -->

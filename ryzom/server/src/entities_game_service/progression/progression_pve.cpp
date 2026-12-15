@@ -89,6 +89,64 @@ extern CTeamManager			TeamManager;
 //----------------------------------------------------------------------------
 // CAILostAggroMsgImp::callback creature lost agro
 //----------------------------------------------------------------------------
+// Classic+: tell the player a creature gave up chasing him (leash), without flooding him when a pack does
+static bool sendStopsChasingMessage(const TDataSetRow &playerRowId, const TDataSetRow &creatureRowId, CCreature *creature)
+{
+	// at most one line per creature every 10 s, at most 3 lines per second per player
+	static const TGameCycle perCreatureCycles = 100;
+	static const TGameCycle windowCycles = 10;
+	static const uint32 maxPerWindow = 3;
+	struct CThrottle
+	{
+		TGameCycle WindowStart;
+		uint32 Count;
+		std::map<TDataSetRow, TGameCycle> Creatures;
+		CThrottle() : WindowStart(0), Count(0) {}
+	};
+	static std::map<TDataSetRow, CThrottle> throttles;
+
+	CCharacter *character = PlayerManager.getChar(playerRowId);
+	if (!character || !creature)
+		return false;
+
+	const TGameCycle now = CTickEventHandler::getGameCycle();
+	CThrottle &throttle = throttles[playerRowId];
+	if (now - throttle.WindowStart >= windowCycles)
+	{
+		throttle.WindowStart = now;
+		throttle.Count = 0;
+	}
+	if (throttle.Count >= maxPerWindow)
+		return false;
+	std::map<TDataSetRow, TGameCycle>::iterator it = throttle.Creatures.find(creatureRowId);
+	if (it != throttle.Creatures.end() && now - it->second < perCreatureCycles)
+		return false;
+	// forget old creature entries so the map stays small
+	if (throttle.Creatures.size() > 64)
+	{
+		for (it = throttle.Creatures.begin(); it != throttle.Creatures.end();)
+		{
+			if (now - it->second >= perCreatureCycles)
+				throttle.Creatures.erase(it++);
+			else
+				++it;
+		}
+	}
+	if (throttles.size() > 512)
+	{
+		// players seen long ago: drop the whole table, it only holds throttling state
+		throttles.clear();
+		return false;
+	}
+	throttle.Count++;
+	throttle.Creatures[creatureRowId] = now;
+
+	SM_STATIC_PARAMS_1(params, STRING_MANAGER::entity);
+	params[0].setEIdAIAlias(creature->getId(), CAIAliasTranslator::getInstance()->getAIAlias(creature->getId()));
+	PHRASE_UTILITIES::sendDynamicSystemMessage(character->getEntityRowId(), "EGS_CREATURE_STOPS_CHASING_E", params);
+	return true;
+}
+
 void CAILostAggroMsgImp::callback (const std::string &name, NLNET::TServiceId id)
 {
 	CCreature *creature = CreatureManager.getCreature( TargetRowId );
@@ -99,6 +157,9 @@ void CAILostAggroMsgImp::callback (const std::string &name, NLNET::TServiceId id
 
 //		creature->getCreatureOpponent().aggroLost( PlayerRowId );
 		creature->removeAggressivenessAgainstPlayerCharacter( PlayerRowId );
+		// Classic+: the creature gave up chasing the player
+		if (ChaseAbandoned)
+			sendStopsChasingMessage(PlayerRowId, TargetRowId, creature);
 	}
 }
 
@@ -375,6 +436,7 @@ void CCharacterProgressionPVE::creatureDeath(TDataSetRow creature)
 						if (members[i].GainXp)
 						{
 							float tempFactor = factor;
+							bool nearEnough = true;
 
 							// check this player is in aggro list or not too far away
 							double distance = PHRASE_UTILITIES::getDistance( playerRowId, creature);
@@ -382,7 +444,19 @@ void CCharacterProgressionPVE::creatureDeath(TDataSetRow creature)
 							{
 								const std::set<TDataSetRow> &aggrolist = creaturePtr->getAggroList();
 								if ( aggrolist.find(playerRowId) == aggrolist.end())
+								{
 									tempFactor = 0.0f;
+									nearEnough = false;
+								}
+							}
+
+							// Classic+ achievements: the kill counts for each member of the team that gets the credit
+							// (a kill that gives no xp, like a low level creature, still counts)
+							if ( nearEnough )
+							{
+								CCharacter *killer = PlayerManager.getChar( playerRowId );
+								if ( killer )
+									CAchievementManager::getInstance().onKill( *killer, *creaturePtr );
 							}
 
 							TCharacterActionsContainer::iterator it = _CharacterActions.find( playerRowId );
@@ -445,6 +519,11 @@ void CCharacterProgressionPVE::creatureDeath(TDataSetRow creature)
 			{
 				const TDataSetRow rowId = TheDataset.getDataSetRow(creatureTakenDmg.PlayerInflictedDamage[index].PlayerId);
 				creaturePtr->enableLootRights(rowId);
+
+				// Classic+ achievements: the kill of a single player
+				CCharacter *killer = PlayerManager.getChar( rowId );
+				if ( killer )
+					CAchievementManager::getInstance().onKill( *killer, *creaturePtr );
 
 				TCharacterActionsContainer::iterator it = _CharacterActions.find(rowId);
 				if( it != _CharacterActions.end() )
@@ -2119,9 +2198,21 @@ void CSkillProgress::incNbAction( SKILLS::ESkills skill )
 //----------------------------------------------------------------------------
 // applyXp: add xp to skill
 //----------------------------------------------------------------------------
+// Classic+: a companion that heals its owner stands in for a healer teammate, who would have taken a share of the kill xp
+CVariable<float> CompanionHealKillXpCut( "egs", "CompanionHealKillXpCut", "Part of the kill xp a player loses while the companion that is out has its Heal role (0 to 1)", 0.15f, 0, true );
+
+CVariable<float> CompanionHealXpCutWindowSeconds( "egs", "CompanionHealXpCutWindowSeconds", "Seconds after the Heal role of the companion last worked (companion out, following, in range) during which the kill xp cut applies", 30.0f, 0, true );
+
 bool CSkillProgress::applyXp( CCharacter * c, float xpGainPerOpponent )
 {
 	TLogContext_Character_SkillProgress logContext(c->getId());
+
+	// only if the Heal role was able to work lately (out, following, in range of its owner): not while it is hidden by PvP,
+	// waiting to respawn or stopped; turning the role off just before the kill does not save the cut (the window counts from the last time it worked)
+	if( c != NULL && c->getCompanionHealActiveCycle() != 0
+		&& CTickEventHandler::getGameCycle() - c->getCompanionHealActiveCycle()
+			< (NLMISC::TGameCycle)( std::max( 0.f, CompanionHealXpCutWindowSeconds.get() ) / CTickEventHandler::getGameTimeStep() ) )
+		xpGainPerOpponent *= std::max( 0.f, 1.f - std::min( 1.f, CompanionHealKillXpCut.get() ) );
 
 
 	// compute total number of action  (BUT skip all 'unknown' skills actions)
@@ -2196,10 +2287,13 @@ bool CSkillProgress::applyXp( CCharacter * c, float xpGainPerOpponent )
 		uint32 ringCatalyserLvl = 0;
 		for( itGainSkill = gainBySkill.begin(); itGainSkill != gainBySkill.end(); ++itGainSkill )
 		{
-			if( (*itGainSkill).second.XpBonus > 0 || (*itGainSkill).second.RingXpBonus > 0 )
+			// Classic+: every gain has a bonus (not only with catalyzers): "gain (without bonus)" only when catalyzers were used
+			if( ((*itGainSkill).second.XpBonus > 0 && (*itGainSkill).second.CatalyserCount > 0)
+				|| ((*itGainSkill).second.RingXpBonus > 0 && (*itGainSkill).second.RingCatalyserCount > 0) )
 			{
-				SM_STATIC_PARAMS_3(params, STRING_MANAGER::skill, STRING_MANAGER::integer, STRING_MANAGER::integer);
+				SM_STATIC_PARAMS_4(params, STRING_MANAGER::skill, STRING_MANAGER::integer, STRING_MANAGER::integer, STRING_MANAGER::literal);
 				params[0].Enum = (*itGainSkill).first;
+				params[3].Literal = xpLevelPercent((*itGainSkill).second.TotalXpGain, (*itGainSkill).second.XpForLevel);
 				params[1].Int = max((sint32)1, sint32(100*(*itGainSkill).second.TotalXpGain) );
 				params[2].Int = max((sint32)1, sint32(100*((*itGainSkill).second.TotalXpGain - ((*itGainSkill).second.XpBonus+(*itGainSkill).second.RingXpBonus))) );
 				PHRASE_UTILITIES::sendDynamicSystemMessage(c->getEntityRowId(), "XP_CATALYSER_PROGRESS_NORMAL_GAIN", params);
@@ -2218,9 +2312,10 @@ bool CSkillProgress::applyXp( CCharacter * c, float xpGainPerOpponent )
 			}
 			else
 			{
-				SM_STATIC_PARAMS_2(params, STRING_MANAGER::skill, STRING_MANAGER::integer);
+				SM_STATIC_PARAMS_3(params, STRING_MANAGER::skill, STRING_MANAGER::integer, STRING_MANAGER::literal);
 				params[0].Enum = (*itGainSkill).first;
 				params[1].Int = max((sint32)1, sint32(100*(*itGainSkill).second.TotalXpGain) );
+				params[2].Literal = xpLevelPercent((*itGainSkill).second.TotalXpGain, (*itGainSkill).second.XpForLevel);
 				PHRASE_UTILITIES::sendDynamicSystemMessage(c->getEntityRowId(), "PROGRESS_NORMAL_GAIN", params);
 			}
 		}
@@ -2376,6 +2471,7 @@ void CCreatureTakenDamage::attributeKill( TDataSetRow killerRowId, TDataSetRow v
 	CNPCGroup * group = CreatureManager.getNPCGroup( killedCreature->getAIGroupAlias() );
 
 	CMissionEventKill event(victimRowId,CMissionEvent::NoGroup);
+	event.Skill = CCharacterProgressionPVE::getInstance()->getMainSkillOn( killerRowId, victimRowId );
 	killer->processMissionEvent( event );
 
 	if ( group )
@@ -2514,6 +2610,7 @@ void CCreatureTakenDamage::attributeKill( uint16 teamId, TDataSetRow victimRowId
 				if ( c  && c->getEnterFlag() )
 				{
 					CMissionEventKill event2( victimRowId, CMissionEvent::NoGroup);
+					event2.Skill = CCharacterProgressionPVE::getInstance()->getMainSkillOn( c->getEntityRowId(), victimRowId );
 					if ( c->processMissionEvent( event2 ) )
 						break;
 				}

@@ -17,6 +17,7 @@
 
 
 #include "stdpch.h"
+#include "player_manager/achievement_manager.h"
 #include "magic_action.h"
 #include "phrase_manager/magic_phrase.h"
 #include "creature_manager/creature.h"
@@ -43,7 +44,7 @@ class CMagicActionBasicHeal : public IMagicAction
 {
 public:
 	CMagicActionBasicHeal()
-		:_HealHp(0),_HealSap(0),_HealSta(0){}
+		:_HealHp(0),_HealSap(0),_HealSta(0),_NoRevive(false){}
 
 	/// build from AI Action
 	bool initFromAiAction( const CStaticAiAction *aiAction, CMagicPhrase *phrase )
@@ -79,7 +80,22 @@ public:
 		return true;
 	}
 
+	/// replace the hp healed (companion heal), keeps the magic fx in line with the amount
+	virtual bool overrideHealHp( sint32 hp, CMagicPhrase *phrase ) NL_OVERRIDE
+	{
+		if ( _HealHp == 0 || hp <= 0 )
+			return false;
+		_HealHp = hp;
+		// a companion heal never brings its owner back from a coma (the owner may die during the cast)
+		_NoRevive = true;
+		phrase->setMagicFxType( MAGICFX::healtoMagicFx( _HealHp,_HealSap,_HealSta,false ), 3);
+		return true;
+	}
+
 protected:
+	/// set by overrideHealHp (companion heal): never heal a dead or comatose target
+	bool		_NoRevive;
+
 	struct CTargetInfos
 	{
 		TDataSetRow	RowId;
@@ -255,6 +271,10 @@ protected:
 			aiReport.Target = _ApplyTargets[i].RowId;
 			aiReport.Type = ACTNATURE::CURATIVE_MAGIC;
 
+			// companion heal landing on an owner who died during the cast: no heal
+			if ( _NoRevive && ( target->isDead() || target->currentHp() <= 0 ) )
+				continue;
+
 			if ( _HealHp != 0)
 			{
 				sint32 & realHealHp = _ApplyTargets[i].HealHp;
@@ -265,6 +285,7 @@ protected:
 				}
 
 				target->changeCurrentHp(realHealHp);
+				CAchievementManager::getInstance().onHealed(actor, target, realHealHp); // Classic+ achievements: other homins healed, resurrections
 				if ( target->currentHp() >= target->maxHp() )
 				{
 					if ( realHealHp > 0)

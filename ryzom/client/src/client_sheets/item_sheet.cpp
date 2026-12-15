@@ -265,6 +265,10 @@ void CItemSheet::build(const NLGEORGES::UFormElm &item)
 			debug("Item Family Undefined.");
 	}
 
+	// Classic+: a Taming Stick only goes in the Taming Stick slot of the equipment, never in a hand
+	if(Family == ITEMFAMILY::TAMING_TOOL)
+		SlotBF = SINT64_CONSTANT(1) << SLOTTYPE::TAMING_STICK;
+
 	// Get the Item Type.
 	string itemtype;
 	if(!item.getValueByName(itemtype, "basics.ItemType"))
@@ -278,6 +282,10 @@ void CItemSheet::build(const NLGEORGES::UFormElm &item)
 		if (ItemType == ITEM_TYPE::UNDEFINED)
 			debug("Item Type Undefined.");
 	}
+
+	// Classic+: a companion item only goes in the companion slot of the equipment
+	if(ItemType == ITEM_TYPE::COMPANION_TICKET)
+		SlotBF = SINT64_CONSTANT(1) << SLOTTYPE::COMPANION;
 
 	// Get the DropOrSell property
 	if(!item.getValueByName (DropOrSell, "basics.Drop or Sell"))
@@ -620,7 +628,13 @@ void CItemSheet::serial(NLMISC::IStream &f)
 	f.serial(SlotBF);			// Serialize Slots used.
 	f.serial(MapVariant);		// Serialize Map Variant.
 	f.serialEnum(Family);		// Serialize Family.
+	// Classic+: same as in build(), for the sheets packed before the Taming Stick slot
+	if(f.isReading() && Family == ITEMFAMILY::TAMING_TOOL)
+		SlotBF = SINT64_CONSTANT(1) << SLOTTYPE::TAMING_STICK;
 	f.serialEnum(ItemType);		// Serialize ItemType.
+	// Classic+: same as in build(), for the sheets packed before the companion slot
+	if(f.isReading() && ItemType == ITEM_TYPE::COMPANION_TICKET)
+		SlotBF = SINT64_CONSTANT(1) << SLOTTYPE::COMPANION;
 	ClientSheetsStrings.serial(f, IdIconMain);
 	ClientSheetsStrings.serial(f, IdIconBack);
 	ClientSheetsStrings.serial(f, IdIconOver);
@@ -755,6 +769,15 @@ bool	CItemSheet::isUsedAsCraftRequirement() const
 		return false;
 
 	return Mp.UsedAsCraftRequirement;
+}
+
+// ***************************************************************************
+bool	CItemSheet::isMissionItem() const
+{
+	if(Family==ITEMFAMILY::MISSION_ITEM)
+		return true;
+
+	return Family==ITEMFAMILY::RAW_MATERIAL && !canBuildSomeItemPart() && !isUsedAsCraftRequirement();
 }
 
 // ***************************************************************************

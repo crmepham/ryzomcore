@@ -153,6 +153,7 @@ extern void cbEventBotSheet( NLNET::CMessage& msgin, const std::string &serviceN
 extern void cbAskBotDespawnNotification( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
 extern void cbSpawnEasterEgg( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
 extern void cbDespawnEasterEgg( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
+extern void cbBuilderReloadFile( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
 
 
 TUnifiedCallbackItem CbArray[] = 
@@ -185,6 +186,7 @@ TUnifiedCallbackItem CbArray[] =
 	{	"ASK_BOT_DESPAWN_NOTIFICATION",		cbAskBotDespawnNotification		},
 	{	"SPAWN_EASTER_EGG",					cbSpawnEasterEgg				},
 	{	"DESPAWN_EASTER_EGG",				cbDespawnEasterEgg				},
+	{	"BUILDER_RELOAD_FILE",				cbBuilderReloadFile				},
 };
 
 
@@ -946,6 +948,12 @@ void	CChangeCreatureModeMsgImp::callback (const std::string &name, NLNET::TServi
 	if	(!phys)
 		return;
 
+	// Classic+: the EGS puts a tamed beast to REST until it despawns. The profile of a fauna bot sets its mode again
+	// at each update (and walks it), so the bot is held (stunned: its profile is not updated) where it lies.
+	// It is the same as a stun effect, and goes with the bot when it despawns.
+	if (MBEHAV::EMode(NewMode) == MBEHAV::REST && dynamic_cast<CSpawnBotFauna*>(phys) != NULL && !phys->isStuned())
+		phys->stun() = 1;
+
 	static_cast<CModEntityPhysical*>(phys)->setMode( MBEHAV::EMode(NewMode) );
 }
 
@@ -1260,7 +1268,7 @@ void	CAIPlayerRespawnMsgImp::callback (const std::string &name, NLNET::TServiceI
 
 
 
-void	sAggroLost(TDataSetRow playerBot, TDataSetRow targetBot)
+void	sAggroLost(TDataSetRow playerBot, TDataSetRow targetBot, bool chaseAbandoned)
 {
 	CAIEntityPhysical	*entity=CAIS::instance().getEntityPhysical(playerBot);	//	necessary ?
 	if	(	!entity
@@ -1268,6 +1276,7 @@ void	sAggroLost(TDataSetRow playerBot, TDataSetRow targetBot)
 		return;
 
 	CAILostAggroMsg	msg(targetBot, playerBot);
+	msg.ChaseAbandoned = chaseAbandoned; // Classic+
 	msg.send("EGS");
 
 	CBotPlayer	*player=NLMISC::safe_cast<CBotPlayer*>(entity);

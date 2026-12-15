@@ -58,6 +58,8 @@
 #include "../connection.h"
 #include "../client_chat_manager.h"
 #include "group_compas.h"
+#include "../string_manager_client.h"
+#include "game_share/fame.h"
 
 // Game specific includes
 #include "../motion/user_controls.h"
@@ -96,6 +98,12 @@
 #include "nel/gui/ctrl_button.h"
 #include "nel/gui/ctrl_scroll.h"
 #include "../global.h"
+#include "../animation_set.h"
+#include "../animation_state.h"
+#include "../animation_misc.h"
+#include "../entity_animation_manager.h"
+#include "../user_entity.h"
+#include "mission_reward_display.h"
 
 #include "nel/sound/u_audio_mixer.h"
 
@@ -115,6 +123,7 @@ extern bool				IsInRingSession;
 extern void contextHelp (const std::string &help);
 
 extern CClientChatManager ChatMngr;
+extern CGameContextMenu GameContextMenu;
 
 void beastOrder (const std::string &orderStr, const std::string &beastIndexStr, bool confirmFree = true);
 
@@ -842,6 +851,65 @@ protected:
 REGISTER_ACTION_HANDLER( CHandlerContextExchange, "context_exchange");
 
 // ***************************************************************************
+// GCM Stroke (Classic+): turn to the own animal and play the "calm" emote with a custom text
+// ***************************************************************************
+
+// the emote checks, defined further down
+static bool isSwimming();
+static bool isStunned();
+static bool isDead();
+
+class CHandlerContextStroke : public IActionHandler
+{
+public:
+	void execute (CCtrlBase *pCaller, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		// not while riding, nor when the emote would be refused (dead, swimming, stunned): the player would only turn
+		if (!UserEntity || UserEntity->isRiding() || isDead() || isSwimming() || isStunned())
+			return;
+		CEntityCL *selection = EntitiesMngr.entity(UserEntity->selection());
+		if (!selection || !(selection->isUserPackAnimal() || selection->isUserMount()))
+			return;
+
+		// Find the behaviour of the "calm" emote by its animation state name
+		CEmotListSheet *emotList = dynamic_cast<CEmotListSheet*>(SheetMngr.get(CSheetId("list.emot")));
+		if (emotList == nullptr)
+			return;
+		sint calm = -1;
+		for (uint i = 0; i < emotList->Emots.size(); ++i)
+		{
+			if (CAnimationStateSheet::getAnimationStateName(emotList->Emots[i]) == "calm")
+			{
+				calm = (sint)i;
+				break;
+			}
+		}
+		if (calm < 0 || calm >= 255)
+			return;
+
+		// Turn to face the animal (horizontal only)
+		if (UserEntity->canChangeFront())
+		{
+			CVector toAnimal = selection->pos() - UserEntity->pos();
+			toAnimal.z = 0.f;
+			if (toAnimal.norm() > 0.01f)
+				UserEntity->front(toAnimal.normed(), false, false);
+		}
+
+		// The server shows the text after the name of the player
+		string name = selection->getDisplayName();
+		if (name.empty())
+			name = "it";
+		string text = CI18N::get("uiStrokeCompanionEmote");
+		strFindReplace(text, "%name", name);
+
+		CAHManager::getInstance()->runActionHandler("emote", pCaller,
+			"nb=0|behav=" + toString(calm) + "|custom_phrase=" + text);
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerContextStroke, "context_stroke");
+
+// ***************************************************************************
 // GCM Free look
 // ***************************************************************************
 class CHandlerContextFreeLook : public IActionHandler
@@ -1504,6 +1572,9 @@ void beastOrder (const std::string &orderStr, const std::string &beastIndexStr, 
 	}
 
 	// if the order is a free, and if confirm, open a message first
+	// Classic+: freeing the companion only sends it to rest (its item stays, Call Companion calls it again): no confirmation
+	if(order == ANIMALS_ORDERS::FREE && confirmFree && beastIndex == MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT + 1)
+		confirmFree = false;
 	if(order == ANIMALS_ORDERS::FREE && confirmFree)
 	{
 		CInterfaceManager	*pIM= CInterfaceManager::getInstance();
@@ -4355,6 +4426,513 @@ REGISTER_ACTION_HANDLER(CHandlerGameGroupMissionAbandonConfirmed, "group_mission
 
 
 // ***************************************************************************
+// Next step text of the selected mission in the mission journal: its first line goes above the items row
+// (uppart:nhead:t), the other lines under it (uppart:nbody:t). The dyn string may arrive later: a callback
+// fills the texts then (only one wait at a time, nothing per frame).
+static void refreshMissionNextText();
+
+class CMissionNextTextWaiter : public STRING_MANAGER::IStringWaitCallback
+{
+public:
+	uint PendingId = 0;
+	virtual void onDynStringAvailable(uint stringId, const std::string &/* value */) NL_OVERRIDE
+	{
+		if (stringId == PendingId)
+		{
+			PendingId = 0;
+			refreshMissionNextText();
+		}
+	}
+};
+static CMissionNextTextWaiter MissionNextTextWaiter;
+
+static void refreshMissionNextText()
+{
+	CWidgetManager *wm = CWidgetManager::getInstance();
+	CInterfaceGroup *journal = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId("ui:interface:info_player_journal"));
+	if (journal == NULL || !journal->getActive())
+		return;
+	const string base = "ui:interface:info_player_journal:content:desc:uppart:";
+	CViewText *head = dynamic_cast<CViewText *>(wm->getElementFromId(base + "nhead:t"));
+	CViewText *body = dynamic_cast<CViewText *>(wm->getElementFromId(base + "nbody:t"));
+	if (head == NULL || body == NULL)
+		return;
+
+	NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+	CCDBNodeLeaf *sel = db->getDbProp("UI:SAVE:MISSION_SELECTED", false);
+	sint32 selected = sel ? sel->getValue32() : -1;
+	sint32 id = 0;
+	bool hasItems = false;
+	if (selected >= 0 && selected < 30)
+	{
+		string path = (selected < 15) ? "SERVER:MISSIONS:" + toString(selected) : "SERVER:GROUP:MISSIONS:" + toString(selected - 15);
+		// the text of the step after the active one is not shown: read above the active step, it looked like the goal of
+		// now (e.g. "Kill 3 goaris" while only the talk to the NPC counts). Its NPC still gives the map pin (NEXT_TARGET).
+		CCDBNodeLeaf *leaf = db->getDbProp(path + ":ITEMS:0:SHEET", false);
+		hasItems = leaf && leaf->getValue32() != 0;
+	}
+
+	string text;
+	bool have = false;
+	if (id != 0)
+	{
+		have = STRING_MANAGER::CStringManagerClient::instance()->getDynString(id, text);
+		if (!have && MissionNextTextWaiter.PendingId != (uint) id)
+		{
+			MissionNextTextWaiter.PendingId = id;
+			STRING_MANAGER::CStringManagerClient::instance()->waitDynString(id, &MissionNextTextWaiter);
+		}
+	}
+
+	string first, rest;
+	if (have)
+	{
+		string::size_type nl = text.find('\n');
+		first = text.substr(0, nl);
+		if (nl != string::npos)
+			rest = text.substr(nl + 1);
+		while (!first.empty() && first[first.size() - 1] == '\r') first.erase(first.size() - 1);
+		// the item bullets ("- 4 Fragments of ... (quality 110 or more)") repeat the icon row shown under the
+		// heading (count here, quality in the icon's tooltip): keep only the other lines
+		if (hasItems && !rest.empty())
+		{
+			string kept;
+			string::size_type pos = 0;
+			for (;;)
+			{
+				string::size_type end = rest.find('\n', pos);
+				string line = rest.substr(pos, end == string::npos ? string::npos : end - pos);
+				if (!line.empty() && line.compare(0, 2, "- ") != 0)
+				{
+					if (!kept.empty()) kept += "\n";
+					kept += line;
+				}
+				if (end == string::npos) break;
+				pos = end + 1;
+			}
+			rest = kept;
+		}
+	}
+	// only redo the layout when something changed (this runs on every change under SERVER:MISSIONS)
+	if (head->getText() != first || head->getActive() != !first.empty() || body->getText() != rest || body->getActive() != !rest.empty())
+	{
+		head->setText(first);
+		head->setActive(!first.empty());
+		body->setText(rest);
+		body->setActive(!rest.empty());
+		journal->invalidateCoords();
+	}
+}
+
+// ***************************************************************************
+// the selected journal mission has a next step with a position (as the COMPASS button's link)
+static bool selectedMissionHasNextTarget()
+{
+	NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+	CCDBNodeLeaf *sel = db->getDbProp("UI:SAVE:MISSION_SELECTED", false);
+	sint32 selected = sel ? sel->getValue32() : -1;
+	if (selected < 0 || selected >= 30)
+		return false;
+	string path = (selected < 15) ? "SERVER:MISSIONS:" + toString(selected) : "SERVER:GROUP:MISSIONS:" + toString(selected - 15);
+	CCDBNodeLeaf *text = db->getDbProp(path + ":NEXT_TEXT", false);
+	CCDBNodeLeaf *x = db->getDbProp(path + ":NEXT_TARGET:X", false);
+	CCDBNodeLeaf *y = db->getDbProp(path + ":NEXT_TARGET:Y", false);
+	(void)text;
+	return (x && x->getValue32() != 0) || (y && y->getValue32() != 0);
+}
+
+// ***************************************************************************
+// Fill a row of 4 mission item cells (c0..c3, each with a sheet control "s" bound to dbPrefix + k, and a text "n"):
+// icon, "have/need" in the bag (green when enough, at the asked quality) and the quality tooltip. Returns true if
+// any cell is used. Shared by the mission journal and the accept window of the missions an NPC offers.
+bool setMissionItemsRow(const string &base, const string &dbPrefix, const sint32 *sheets, const sint32 *needs, const sint32 *qualities)
+{
+	static const uint nbItems = 4;
+	CWidgetManager *wm = CWidgetManager::getInstance();
+	NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+	// quantity held in the bag, one pass
+	uint32 have[nbItems] = { 0, 0, 0, 0 };
+	bool any = false;
+	for (uint k = 0; k < nbItems; ++k)
+		if (sheets[k] != 0) any = true;
+	if (any)
+	{
+		CInventoryManager &inv = getInventory();
+		for (uint i = 0; i < MAX_BAGINV_ENTRIES; ++i)
+		{
+			CItemImage &img = inv.getBagItem(i);
+			uint32 sheet = img.getSheetID();
+			if (sheet == 0) continue;
+			for (uint k = 0; k < nbItems; ++k)
+				if ((uint32)sheets[k] == sheet && (sint32)img.getQuality() >= qualities[k])
+					have[k] += img.getQuantity();
+		}
+	}
+
+	for (uint k = 0; k < nbItems; ++k)
+	{
+		string tmp = dbPrefix + toString(k) + ":";
+		CCDBNodeLeaf *leaf = db->getDbProp(tmp + "SHEET", false);
+		if (leaf) leaf->setValue32(sheets[k]);
+		leaf = db->getDbProp(tmp + "QUALITY", false);
+		if (leaf) leaf->setValue32(qualities[k]);
+		leaf = db->getDbProp(tmp + "QUANTITY", false);
+		if (leaf) leaf->setValue32(0);
+
+		string cellPath = base + ":c" + toString(k);
+		CInterfaceGroup *cell = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(cellPath));
+		if (cell) cell->setActive(sheets[k] != 0);
+		// tooltip of the icon: the quality the mission asks for
+		CDBCtrlSheet *iconSheet = dynamic_cast<CDBCtrlSheet *>(wm->getElementFromId(cellPath + ":s"));
+		if (iconSheet)
+		{
+			string tip;
+			if (sheets[k] != 0 && qualities[k] > 0)
+			{
+				tip = CI18N::get("uiMissionItemQualityTip");
+				strFindReplace(tip, "%q", toString(qualities[k]));
+			}
+			iconSheet->setExtraTooltip(tip);
+		}
+		CViewText *text = dynamic_cast<CViewText *>(wm->getElementFromId(cellPath + ":n"));
+		if (text && sheets[k] != 0)
+		{
+			if (needs[k] > 0)
+			{
+				// what the player carries at the required quality, towards what the mission needs: "5/5" = ready
+				sint32 count = (sint32)have[k] < (sint32)needs[k] ? (sint32)have[k] : (sint32)needs[k];
+				text->setText(toString("%d/%d", count, (sint32)needs[k]));
+				text->setColor(count >= (sint32)needs[k] ? CRGBA(100, 255, 100) : CRGBA(255, 255, 255));
+			}
+			else
+			{
+				text->setText(toString("x%u", have[k]));
+				text->setColor(CRGBA(255, 255, 255));
+			}
+		}
+	}
+	return any;
+}
+
+// ***************************************************************************
+// Row of the items the selected mission needs, in the mission journal (info_player.xml, uppart:items).
+// Selection 0..14 = SERVER:MISSIONS:i, 15..29 = SERVER:GROUP:MISSIONS:(i-15).
+class CHandlerMissionItemsRefresh : public IActionHandler
+{
+	virtual void execute(CCtrlBase * /* pCaller */, const string &/* Params */) NL_OVERRIDE
+	{
+		// the zones of the creatures that drop the items of the selected mission follow this selection
+		CMissionLootZones::getInstance().markDirty();
+		CWidgetManager *wm = CWidgetManager::getInstance();
+		CInterfaceGroup *journal = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId("ui:interface:info_player_journal"));
+		if (journal == NULL || !journal->getActive())
+			return;
+		CMissionLootZones::getInstance().update();
+		refreshMissionNextText();
+		// the MAP button: the creatures' zones when there are some, else the NPC of the next step
+		CCtrlBase *areas = dynamic_cast<CCtrlBase *>(wm->getElementFromId("ui:interface:info_player_journal:content:desc:areas"));
+		if (areas)
+			areas->setActive(!CMissionLootZones::getInstance().chosen().empty() || selectedMissionHasNextTarget());
+		const string base = "ui:interface:info_player_journal:content:desc:uppart:items";
+		CInterfaceGroup *items = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(base));
+		if (items == NULL)
+			return;
+
+		NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+		static const uint nbItems = 4;
+		sint32 sheets[nbItems] = { 0, 0, 0, 0 };
+		sint32 needs[nbItems] = { 0, 0, 0, 0 };
+		sint32 qualities[nbItems] = { 0, 0, 0, 0 };
+		sint32 dones[nbItems] = { 0, 0, 0, 0 };
+
+		CCDBNodeLeaf *sel = db->getDbProp("UI:SAVE:MISSION_SELECTED", false);
+		sint32 selected = sel ? sel->getValue32() : -1;
+		if (selected >= 0 && selected < 30)
+		{
+			string path = (selected < 15) ? "SERVER:MISSIONS:" + toString(selected)
+				: "SERVER:GROUP:MISSIONS:" + toString(selected - 15);
+			for (uint k = 0; k < nbItems; ++k)
+			{
+				string itemPath = path + ":ITEMS:" + toString(k) + ":";
+				CCDBNodeLeaf *leaf = db->getDbProp(itemPath + "SHEET", false);
+				sheets[k] = leaf ? leaf->getValue32() : 0;
+				if (sheets[k] == 0)
+					continue;
+				leaf = db->getDbProp(itemPath + "QUANTITY", false);
+				needs[k] = leaf ? leaf->getValue32() : 0;
+				leaf = db->getDbProp(itemPath + "QUALITY", false);
+				qualities[k] = leaf ? leaf->getValue32() : 0;
+				leaf = db->getDbProp(itemPath + "DONE", false);
+				dones[k] = leaf ? leaf->getValue32() : 0;
+			}
+		}
+
+		items->setActive(setMissionItemsRow(base, "UI:TEMP:MISSION_ITEMS:", sheets, needs, qualities));
+	}
+};
+REGISTER_ACTION_HANDLER(CHandlerMissionItemsRefresh, "mission_items_refresh");
+
+
+// ***************************************************************************
+// DB path of a mission slot from UI:SAVE:MISSION_SELECTED (0..14 = SERVER:MISSIONS:i, 15..29 = SERVER:GROUP:MISSIONS:(i-15)).
+// Returns an empty string when no mission is selected.
+static string getSelectedMissionPath()
+{
+	CCDBNodeLeaf *sel = NLGUI::CDBManager::getInstance()->getDbProp("UI:SAVE:MISSION_SELECTED", false);
+	sint32 selected = sel ? sel->getValue32() : -1;
+	if (selected < 0 || selected >= 30)
+		return string();
+	return (selected < 15) ? "SERVER:MISSIONS:" + toString(selected) : "SERVER:GROUP:MISSIONS:" + toString(selected - 15);
+}
+
+static sint32 getMissionDbValue(const string &path)
+{
+	CCDBNodeLeaf *leaf = NLGUI::CDBManager::getInstance()->getDbProp(path, false);
+	return leaf ? leaf->getValue32() : 0;
+}
+
+// ***************************************************************************
+CMissionRewardDisplay::CMissionRewardDisplay()
+{
+	for (uint k = 0; k < NbItems; ++k)
+		Sheets[k] = Quantities[k] = Qualities[k] = 0;
+}
+
+uint CMissionRewardDisplay::getNbItems() const
+{
+	uint n = 0;
+	for (uint k = 0; k < NbItems; ++k)
+		if (Sheets[k] != 0) ++n;
+	return n;
+}
+
+string CMissionRewardDisplay::getItemsSummary() const
+{
+	const uint n = getNbItems();
+	if (n == 0)
+		return string();
+	string text = CI18N::get(n == 1 ? "uiMissionRewardItem" : "uiMissionRewardItems");
+	strFindReplace(text, "%count", toString(n));
+	return text;
+}
+
+// ***************************************************************************
+void getMissionRewardDisplay(const string &rewardsPath, CMissionRewardDisplay &out)
+{
+	out = CMissionRewardDisplay();
+	if (rewardsPath.empty())
+		return;
+	static const uint nbFames = 2;
+	string &parts = out.Text;
+
+	const string rw = rewardsPath + ":";
+	sint32 money = getMissionDbValue(rw + "MONEY");
+	if (money > 0)
+		parts += NLMISC::formatThousands(toString(money)) + " " + CI18N::get("uiMoney");
+	sint32 xp = getMissionDbValue(rw + "XP");
+	if (xp > 0)
+	{
+		if (!parts.empty()) parts += ", ";
+		// the server sends raw skill XP; the "you gain N experience points" messages and the XP bar tooltip show it x100
+		parts += NLMISC::formatThousands(toString((sint64)xp * 100)) + " " + CI18N::get("uiMissionRewardXp");
+	}
+	for (uint j = 0; j < nbFames; ++j)
+	{
+		const string fp = rw + "FAME:" + toString(j) + ":";
+		sint32 value = getMissionDbValue(fp + "VALUE");
+		if (value == 0) continue;
+		// 6000 raw = 1 displayed fame point
+		double points = (double) value / 6000.0;
+		string amount = (fabs(points) >= 1.0) ? toString("%+d", (int) floor(points + (points >= 0 ? 0.5 : -0.5))) : toString("%+.1f", points);
+		const string &factionName = CStaticFames::getInstance().getFactionName((uint32) getMissionDbValue(fp + "FACTION"));
+		string label = "uiFame_" + factionName;
+		if (!CI18N::hasTranslation(label))
+		{
+			label = "uiFame" + factionName;
+			if (!label.empty() && label.size() > 6) label[6] = (char) toupper(label[6]);
+		}
+		if (!parts.empty()) parts += ", ";
+		// "+1 Matis fame" (uiMissionRewardFame: %amount and %faction)
+		string fame = CI18N::get("uiMissionRewardFame");
+		strFindReplace(fame, "%amount", amount);
+		strFindReplace(fame, "%faction", CI18N::hasTranslation(label) ? CI18N::get(label) : factionName);
+		parts += fame;
+	}
+	for (uint k = 0; k < (uint) CMissionRewardDisplay::NbItems; ++k)
+	{
+		const string ip = rw + "ITEMS:" + toString(k) + ":";
+		out.Sheets[k] = getMissionDbValue(ip + "SHEET");
+		if (out.Sheets[k] == 0) continue;
+		out.Quantities[k] = getMissionDbValue(ip + "QUANTITY");
+		out.Qualities[k] = getMissionDbValue(ip + "QUALITY");
+	}
+}
+
+// ***************************************************************************
+string getMissionOfferTypeName(sint32 type)
+{
+	static const char *names[] = { "", "Craft", "Hunt", "Forage", "Fight", "Escort", "Explore", "Trade", "Training", "Delivery", "Tasks", "Talk" };
+	if (type <= 0 || type >= (sint32) (sizeof(names) / sizeof(names[0])))
+		return string();
+	const string label = string("uiMissionType_") + names[type];
+	return CI18N::hasTranslation(label) ? CI18N::get(label) : string(names[type]);
+}
+
+// ***************************************************************************
+// Rewards line of the selected mission in the mission journal (info_player.xml, uppart:rewards):
+// "Reward: money, xp, fame" in a text, then the reward items as icons.
+class CHandlerMissionRewardsRefresh : public IActionHandler
+{
+	virtual void execute(CCtrlBase * /* pCaller */, const string &/* Params */) NL_OVERRIDE
+	{
+		CWidgetManager *wm = CWidgetManager::getInstance();
+		CInterfaceGroup *journal = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId("ui:interface:info_player_journal"));
+		if (journal == NULL || !journal->getActive())
+			return;
+		const string base = "ui:interface:info_player_journal:content:desc:uppart:rewards";
+		CInterfaceGroup *rewards = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(base));
+		CViewText *text = dynamic_cast<CViewText *>(wm->getElementFromId(base + ":r"));
+		CInterfaceGroup *itemsGroup = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(base + ":ri"));
+		if (rewards == NULL || text == NULL || itemsGroup == NULL)
+			return;
+
+		NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+		static const uint nbItems = CMissionRewardDisplay::NbItems;
+		CMissionRewardDisplay display;
+		const string path = getSelectedMissionPath();
+		if (!path.empty())
+			getMissionRewardDisplay(path + ":REWARDS", display);
+		const string &parts = display.Text;
+		const sint32 *sheets = display.Sheets;
+		const sint32 *quantities = display.Quantities;
+		const sint32 *qualities = display.Qualities;
+
+		bool anyItem = false;
+		for (uint k = 0; k < nbItems; ++k)
+			if (sheets[k] != 0) anyItem = true;
+		const bool any = !parts.empty() || anyItem;
+
+		// nothing to do (and no layout to redo) when the rewards shown are the same
+		static string lastSignature;
+		string signature = parts;
+		for (uint k = 0; k < nbItems; ++k)
+			signature += toString("|%d,%d,%d", sheets[k], quantities[k], qualities[k]);
+		if (signature == lastSignature)
+			return;
+		lastSignature = signature;
+
+		text->setActive(any);
+		if (any)
+			text->setText(CI18N::get("uiMissionReward") + (parts.empty() ? string() : " " + parts));
+		itemsGroup->setActive(anyItem);
+		rewards->setY(any ? -4 : 0);
+
+		for (uint k = 0; k < nbItems; ++k)
+		{
+			string tmp = "UI:TEMP:MISSION_REWARD_ITEMS:" + toString(k) + ":";
+			CCDBNodeLeaf *leaf = db->getDbProp(tmp + "SHEET", false);
+			if (leaf) leaf->setValue32(sheets[k]);
+			leaf = db->getDbProp(tmp + "QUALITY", false);
+			if (leaf) leaf->setValue32(qualities[k]);
+			leaf = db->getDbProp(tmp + "QUANTITY", false);
+			if (leaf) leaf->setValue32(0);
+
+			string cellPath = base + ":ri:c" + toString(k);
+			CInterfaceGroup *cell = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId(cellPath));
+			if (cell) cell->setActive(sheets[k] != 0);
+			CViewText *qty = dynamic_cast<CViewText *>(wm->getElementFromId(cellPath + ":n"));
+			if (qty && sheets[k] != 0)
+				qty->setText(quantities[k] > 1 ? toString("x%d", quantities[k]) : string());
+		}
+		rewards->invalidateCoords();
+	}
+};
+REGISTER_ACTION_HANDLER(CHandlerMissionRewardsRefresh, "mission_rewards_refresh");
+
+// ***************************************************************************
+// Compass / map buttons of the "next step" line of the mission journal. Params: "compass" or "map".
+// The position is NEXT_TARGET:X/Y (millimetres) of the selected mission.
+class CHandlerMissionNextTarget : public IActionHandler
+{
+	virtual void execute(CCtrlBase * /* pCaller */, const string &Params) NL_OVERRIDE
+	{
+		const string path = getSelectedMissionPath();
+		if (path.empty())
+			return;
+		sint32 x = getMissionDbValue(path + ":NEXT_TARGET:X");
+		sint32 y = getMissionDbValue(path + ":NEXT_TARGET:Y");
+		if (x == 0 && y == 0)
+			return;
+
+		CCompassTarget ct;
+		ct.Pos.set(x * 0.001f, y * 0.001f);
+		string name;
+		sint32 titleId = getMissionDbValue(path + ":NEXT_TARGET:TITLE");
+		if (titleId != 0)
+			STRING_MANAGER::CStringManagerClient::instance()->getDynString(titleId, name);
+		ct.Name = name;
+		// type sets the compass arrow color
+		ct.setType(CCompassTarget::UserLandMark);
+
+		CWidgetManager *wm = CWidgetManager::getInstance();
+		CGroupCompas *gc = dynamic_cast<CGroupCompas *>(wm->getElementFromId("ui:interface:compass"));
+		if (gc)
+		{
+			gc->setActive(true);
+			gc->setTarget(ct);
+			gc->blink();
+			wm->setTopWindow(gc);
+		}
+
+		if (Params == "map")
+		{
+			CInterfaceGroup *mapWin = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId("ui:interface:map"));
+			CGroupMap *gm = dynamic_cast<CGroupMap *>(wm->getElementFromId("ui:interface:map:content:map_content:actual_map"));
+			if (mapWin && gm)
+			{
+				mapWin->setActive(true);
+				wm->setTopWindow(mapWin);
+				mapWin->updateCoords();
+				gm->showWorldPos(std::string(), ct.Pos);	// switches to the map that holds it
+			}
+		}
+	}
+};
+REGISTER_ACTION_HANDLER(CHandlerMissionNextTarget, "mission_next_target");
+
+// ***************************************************************************
+// AREAS button of the mission journal: open the map on the nearest zone of the creatures that drop the items of the mission
+class CHandlerMissionLootZones : public IActionHandler
+{
+	virtual void execute(CCtrlBase *pCaller, const string &/* Params */) NL_OVERRIDE
+	{
+		CMissionLootZones &lz = CMissionLootZones::getInstance();
+		lz.markDirty();
+		lz.update();
+		CVector2f pos;
+		if (!lz.getNearest(pos))
+		{
+			// no creature zone: the NPC of the next step
+			CAHManager::getInstance()->runActionHandler("mission_next_target", pCaller, "map");
+			return;
+		}
+		CWidgetManager *wm = CWidgetManager::getInstance();
+		CInterfaceGroup *mapWin = dynamic_cast<CInterfaceGroup *>(wm->getElementFromId("ui:interface:map"));
+		CGroupMap *gm = dynamic_cast<CGroupMap *>(wm->getElementFromId("ui:interface:map:content:map_content:actual_map"));
+		if (mapWin && gm)
+		{
+			mapWin->setActive(true);
+			wm->setTopWindow(mapWin);
+			mapWin->updateCoords();
+			// switches to the map that holds the zone when the one shown (e.g. a city map) does not
+			gm->showWorldPos(std::string(), pos);
+		}
+	}
+};
+REGISTER_ACTION_HANDLER(CHandlerMissionLootZones, "mission_loot_zones");
+
+
+// ***************************************************************************
 // ***************************************************************************
 // Yoyo New BotChat
 // ***************************************************************************
@@ -4857,6 +5435,34 @@ REGISTER_ACTION_HANDLER(CEnterCRZone, "enter_crzone");
 
 
 // ***************************************************************************
+// keep (1) or release (0) the beast just tamed
+class CTameKeep: public IActionHandler
+{
+public:
+	void execute (CCtrlBase * /* pCaller */, const std::string &sParams) NL_OVERRIDE
+	{
+		CInterfaceGroup *pIG = dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:tame_keep_proposal"));
+		if(pIG)
+			pIG->setActive(false);
+
+		bool keep;
+		fromString(sParams, keep);
+		CBitMemStream out;
+		if(GenericMsgHeaderMngr.pushNameToStream("ANIMALS:TAME_KEEP_ANSWER", out))
+		{
+			out.serial(keep);
+			NetMngr.push(out);
+		}
+		else
+		{
+			nlwarning("command : unknown message name : ANIMALS:TAME_KEEP_ANSWER");
+		}
+	}
+};
+REGISTER_ACTION_HANDLER(CTameKeep, "tame_keep");
+
+
+// ***************************************************************************
 // wake player
 class CWakeForMission : public IActionHandler
 {
@@ -5004,6 +5610,162 @@ static bool isDead()
 }
 
 // ***************************************************************************
+// Classic+: repeating emotes.
+// When the option is on, an animated emote that was played from the client is replayed (animation only, as a
+// custom emote with the text "none") every <animation length + a pause> until the player does something else.
+// Driven by CInterfaceManager::updateFrameEvents() through updateRepeatEmote().
+// ***************************************************************************
+static bool RepeatEmotesOption = false;		// the "Repeat emotes" toggle (kept for the session)
+static bool RepeatEmoteActive = false;		// an emote is being repeated
+static bool RepeatEmoteResending = false;	// true while the repeater itself sends (the handler must not restart it)
+static uint8 RepeatEmoteBehav = 255;
+static NLMISC::TTime RepeatEmoteNextTime = 0;
+static NLMISC::TTime RepeatEmoteInterval = 0;
+static CVectorD RepeatEmoteStartPos;
+static const CCharacterCL *RepeatEmoteEntity = nullptr;
+static bool RepeatEmoteSeenBehav = false;	// the emote behaviour came back from the server
+static NLMISC::CRefPtr<CViewTextMenu> RepeatEmoteMenuLine;
+
+static const double RepeatEmoteMoveEpsilon = 0.25;	// metres
+static const double RepeatEmotePause = -0.25;		// seconds added to the animation length: sent a little early, so the round trip to the server leaves no gap
+static const double RepeatEmoteMinInterval = 1.0;	// seconds
+static const double RepeatEmoteDefaultInterval = 5.0;	// seconds, when the animation length is unknown
+
+// Length (s) of the longest animation of the emote for the user's character, 0 if not found
+static double getUserEmoteAnimLength(uint8 behaviour)
+{
+	if (UserEntity == nullptr || EAM == nullptr)
+		return 0.0;
+	TAnimStateId emot;
+	if (!EAM->getEmot(behaviour, emot))
+		return 0.0;
+	const std::vector<const CAnimationSet *> &sets = UserEntity->currentAnimSet();
+	if (sets.size() <= (size_t) MOVE || sets[MOVE] == nullptr)
+		return 0.0;
+	const CAnimationState *state = sets[MOVE]->getAnimationState(emot);
+	NL3D::UAnimationSet *uas = EAM->getAnimationSet();
+	if (state == nullptr || uas == nullptr)
+		return 0.0;
+	double best = 0.0;
+	for (uint i = 0; i < state->getNumAnimation(); ++i)
+	{
+		const CAnimation *anim = state->getAnimation((CAnimation::TAnimId) i);
+		if (anim != nullptr && anim->id() != CAnimation::UnknownAnim)
+			best = std::max(best, CAnimationMisc::getAnimationLength(uas, anim->id()));
+	}
+	return best;
+}
+
+static void refreshRepeatEmoteMenuLine()
+{
+	if (RepeatEmoteMenuLine != nullptr)
+		RepeatEmoteMenuLine->setChecked(RepeatEmotesOption);
+}
+
+// Stop repeating (the option stays as it is)
+void stopRepeatEmote()
+{
+	RepeatEmoteActive = false;
+}
+
+// Start repeating the emote that has just been played
+static void startRepeatEmote(uint8 behaviour)
+{
+	RepeatEmoteActive = false;
+	if (!RepeatEmotesOption || behaviour == 255 || UserEntity == nullptr || UserEntity->mode() != MBEHAV::NORMAL)
+		return;
+	double length = getUserEmoteAnimLength(behaviour);
+	double interval = RepeatEmoteDefaultInterval;
+	if (length > 0.0)
+		interval = std::max(RepeatEmoteMinInterval, length + RepeatEmotePause);
+	RepeatEmoteBehav = behaviour;
+	RepeatEmoteInterval = (NLMISC::TTime) (interval * 1000.0);
+	RepeatEmoteNextTime = NLMISC::CTime::getLocalTime() + RepeatEmoteInterval;
+	RepeatEmoteStartPos = UserEntity->pos();
+	RepeatEmoteEntity = UserEntity;
+	RepeatEmoteSeenBehav = false;
+	RepeatEmoteActive = true;
+}
+
+// Chat menu line / /repeat command
+void toggleRepeatEmotes()
+{
+	RepeatEmotesOption = !RepeatEmotesOption;
+	if (!RepeatEmotesOption)
+		stopRepeatEmote();
+	refreshRepeatEmoteMenuLine();
+	string msg = CI18N::get(RepeatEmotesOption ? "uiRepeatEmotesOn" : "uiRepeatEmotesOff");
+	CInterfaceManager::getInstance()->displaySystemInfo(msg, getStringCategory(msg, msg));
+}
+
+// The check line of the chat emote menu (kept in sync with the option)
+void setRepeatEmoteMenuLine(CViewTextMenu *line)
+{
+	RepeatEmoteMenuLine = line;
+	refreshRepeatEmoteMenuLine();
+}
+
+// Called every frame
+void updateRepeatEmote()
+{
+	if (!RepeatEmoteActive)
+		return;
+
+	// disconnected / another character, left the normal mode (combat, sit, mount, swim, death, rest...)
+	if (UserEntity == nullptr || UserEntity != RepeatEmoteEntity || UserEntity->mode() != MBEHAV::NORMAL)
+	{
+		stopRepeatEmote();
+		return;
+	}
+
+	// moved (move keys or position change, which also covers teleports and continent changes)
+	if (UserControls.isMoving() || (UserEntity->pos() - RepeatEmoteStartPos).norm() > RepeatEmoteMoveEpsilon)
+	{
+		stopRepeatEmote();
+		return;
+	}
+
+	// started an action (cast, craft, forage, attack...): the behaviour is neither idle nor the emote
+	const MBEHAV::EBehaviour behav = UserEntity->behaviour();
+	// (only once this emote came back: until then the behaviour can still be an earlier emote, which walking does not reset)
+	const MBEHAV::EBehaviour repeatedBehav = (MBEHAV::EBehaviour) (MBEHAV::EMOTE_BEGIN + RepeatEmoteBehav);
+	if (behav == repeatedBehav)
+		RepeatEmoteSeenBehav = true;
+	if (RepeatEmoteSeenBehav && behav != MBEHAV::IDLE && behav != repeatedBehav)
+	{
+		stopRepeatEmote();
+		return;
+	}
+
+	if (NLMISC::CTime::getLocalTime() < RepeatEmoteNextTime)
+		return;
+
+	// replay the animation only
+	RepeatEmoteNextTime = NLMISC::CTime::getLocalTime() + RepeatEmoteInterval;
+	RepeatEmoteResending = true;
+	CAHManager::getInstance()->runActionHandler("emote", nullptr, "nb=0|behav=" + toString((uint) RepeatEmoteBehav) + "|custom_phrase=none");
+	RepeatEmoteResending = false;
+}
+
+// "/repeat": toggle the repeating of emotes
+NLMISC_COMMAND(repeat, "Toggle the automatic repeat of animated emotes", "")
+{
+	toggleRepeatEmotes();
+	return true;
+}
+
+// Toggle line of the chat emote menu
+class CHandlerRepeatEmotes : public IActionHandler
+{
+public:
+	void execute (CCtrlBase * /* pCaller */, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		toggleRepeatEmotes();
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerRepeatEmotes, "repeat_emotes");
+
+// ***************************************************************************
 
 class CHandlerEmote : public IActionHandler
 {
@@ -5044,6 +5806,11 @@ public:
 		{
 			return;
 		}
+
+		// Classic+: an emote played by the player replaces the repeated one (the repeater's own resend does not)
+		const bool playedByUser = !RepeatEmoteResending;
+		if (playedByUser)
+			stopRepeatEmote();
 
 		if( sCustomPhrase.empty() )
 		{
@@ -5096,9 +5863,29 @@ public:
 			else
 				nlwarning("command 'emote': unknown message named '%s'.", msgName);
 		}
+
+		// Classic+: repeat the animation of an animated emote
+		if (playedByUser && behavToSend != MBEHAV::IDLE)
+			startRepeatEmote(behaviour);
 	}
 };
 REGISTER_ACTION_HANDLER( CHandlerEmote, "emote");
+
+//=================================================================================================================
+// Right-click on an emote line of the target context menu: add/remove it from the favourites. params: nb=<emote nb>
+// Only changes the DB and the check marks, never the menu lines (the menu is open).
+class CHandlerToggleEmoteFavourite : public IActionHandler
+{
+public:
+	virtual void execute (CCtrlBase * /* pCaller */, const string &sParams)
+	{
+		sint32 nb = -1;
+		fromString(getParam(sParams, "nb"), nb);
+		if (nb >= 0)
+			GameContextMenu.toggleEmoteFavourite((uint32) nb);
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerToggleEmoteFavourite, "toggle_emote_favourite");
 
 //=================================================================================================================
 class CHandlerSortTribeFame : public IActionHandler

@@ -35,6 +35,7 @@
 	<tree node="userpa2"/>
 	<tree node="userpa3"/>
 	<tree node="userpa4"/>
+	<tree node="userpa5"/>
 
 </tree>
 
@@ -71,6 +72,7 @@
 <!-- ************************** -->
 <!-- 4th List Menu : COMMUNICATION -->
 <tree node="target"/>
+<tree node="skill_tracker"/>
 <!-- guild_chat tree node created in code -->
 <!-- main_chat tree node created in code -->
 <!-- system_info tree node created in code -->

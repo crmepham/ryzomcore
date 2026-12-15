@@ -45,6 +45,10 @@ namespace SLOT_EQUIPMENT
 		ANKLEL,
 		ANKLER,
 		FEET,
+		// Classic+: the Taming Stick slot. Appended so the saved slot indexes keep their meaning.
+		TAMING_STICK,
+		// Classic+: the companion slot, only takes a companion item (a kept tamed beast). Appended after the Taming Stick.
+		COMPANION,
 
 		NB_SLOT_EQUIPMENT,
 		UNDEFINED = NB_SLOT_EQUIPMENT

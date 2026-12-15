@@ -221,6 +221,7 @@ CVariable<float>			RifleWearPerAction("egs","RifleWearPerAction","define the 'we
 
 CVariable<float>			CraftingToolWearPerAction("egs","CraftingToolWearPerAction","define the 'wear per action' for CraftingTool (1.0 = -1 HP for each action)", 0.01f,0,true);
 CVariable<float>			ForageToolWearPerAction("egs","ForageToolWearPerAction","define the 'wear per action' for ForageTool (1.0 = -1 HP for each action)", 0.01f,0,true);
+CVariable<float>			TamingStickWearPerAction("egs","TamingStickWearPerAction","Classic+: define the 'wear per action' for the Taming Stick (1.0 = -1 HP for each Tame attempt, like a pick: 0.2 and 100 HP last 500 attempts)", 0.2f,0,true);
 CVariable<float>			ArmorWearPerAction("egs","ArmorWearPerAction","define the 'wear per action' for Armor (1.0 = -1 HP for each action)", 0.01f,0,true);
 CVariable<float>			JewelryWearPerAction("egs","JewelryWearPerAction","define the 'wear per action' for Jewels (1.0 = -1 HP for each action)", 0.01f,0,true);
 CVariable<float>			ShieldWearPerAction("egs","ShieldWearPerAction","define the 'wear per action' for Shield (1.0 = -1 HP for each action)", 0.01f,0,true);
@@ -517,6 +518,10 @@ NLMISC::CVariable<uint32> MaxPlayerBulk("egs","MaxPlayerBulk", "Maximum bulk a p
 NLMISC::CVariable<uint32> BaseMaxCarriedWeight("egs","BaseMaxCarriedWeight", "max weight in grammes a player can have on him if his strength is 0", 100000, 0, true);
 // Classic+: path of the JSON file written for the web pages. Empty = feature off (no file I/O at all).
 NLMISC::CVariable<std::string> CultRegistryFile("egs","CultRegistryFile", "Classic+: JSON file of the cult registry read by the web pages (empty = off)", string(""), 0, true);
+// Classic+: master switch of the achievements (off = nothing tracked, sent, loaded or saved)
+NLMISC::CVariable<bool> AchievementsEnabled("egs","AchievementsEnabled", "Classic+: achievements system on/off (off: no tracking, no messages, the account file is neither read nor written)", false, 0, true);
+// Classic+: definitions file of the achievements (found with CPath::lookup)
+NLMISC::CVariable<std::string> AchievementsFile("egs","AchievementsFile", "Classic+: file of the achievement definitions", string("achievements.txt"), 0, true);
 NLMISC::CVariable<std::string> MessageOfTheDay("egs","MessageOfTheDay", "Message of the day sended at new connected player", string(""), 0, true, broadcastMessageOfTheDay);
 
 NLMISC::CVariable<float> MaxDistanceGooDamage("egs","MaxDistanceGooDamage", "the maximum distance when character take damage from goo path", 100.0f, 0, true );
@@ -538,6 +543,11 @@ CVariable<float> ItemPriceCoeff0("egs","ItemPriceCoeff0", "polynom coeff of degr
 CVariable<float> ItemPriceCoeff1("egs","ItemPriceCoeff1", "polynom coeff of degree 1 in the price formula", 1.0f, 0, true );
 CVariable<float> ItemPriceCoeff2("egs","ItemPriceCoeff2", "polynom coeff of degree 2 in the price formula", 1.0f, 0, true );
 CVariable<float> ItemPriceFactor("egs","ItemPriceFactor", "factor to apply on non raw material items to compute their price", 1.0f, 0, true );
+CVariable<float> NPCRawMaterialPriceFactor("egs","NPCRawMaterialPriceFactor", "Classic+: multiplier on the base price of the raw materials that NPC merchants sell (4 = the original price)", 4.0f, 0, true );
+CVariable<std::string> CapitalTpTickets("egs","CapitalTpTickets", "Classic+: the capital city teleport tickets (sheet names, separated by spaces) that are cheaper with a high fame", "tp_kami_pyr.sitem tp_karavan_pyr.sitem tp_kami_yrkanis.sitem tp_karavan_yrkanis.sitem tp_kami_fairhaven.sitem tp_karavan_fairhaven.sitem tp_kami_zora.sitem tp_karavan_zora.sitem", 0, true );
+CVariable<uint32> CapitalTpPrice("egs","CapitalTpPrice", "Classic+: base price of the capital city teleport tickets (in place of the Tp Price of their sheets; 0 = the sheet price)", 2500, 0, true );
+CVariable<sint32> CapitalTpHighFame("egs","CapitalTpHighFame", "Classic+: raw fame with the faction of the teleporter (6000 = 1 point) from which capital tickets get CapitalTpHighFameFactor", 180000, 0, true );
+CVariable<float> CapitalTpHighFameFactor("egs","CapitalTpHighFameFactor", "Classic+: multiplier on the price of a capital ticket for a high fame (in place of the fame surcharge)", 0.4f, 0, true );
 
 CVariable<float> AnimalSellFactor("egs","AnimalSellFactor", "factor to apply on animal price to get the price a user can buy them", 1.0f, 0, true );
 CVariable<float> TeleportSellFactor("egs","TeleportSellFactor", "factor to apply on teleport price to get the price a user can buy them", 1.0f, 0, true );
@@ -549,9 +559,12 @@ CVariable<sint32> MinFameToTrade("egs","MinFameToTrade", "minimum fame value tak
 CVariable<NLMISC::TGameCycle> MaxGameCycleSaleStore("egs", "MaxGameCycleSaleStore", "maximum time game cycle an item stay in sale store before been destroyed", 7*24*60*60*10, 0, true );
 
 CVariable<sint32>	MaxLevelNpcItemInStore("egs","MaxLevelNpcItemInStore", "Maximum level for item solded by NPC", 250, 0, true );
+NLMISC::CVariable<bool> BonusMalusShowLinks("egs","BonusMalusShowLinks", "Classic+: the bonus/malus window shows links (cast and received, with their icon) and the goo", false, 0, true);
+CVariable<sint32>	MaxLevelNpcJewelInStore("egs","MaxLevelNpcJewelInStore", "Classic+: maximum quality of the jewels sold by NPC jewellers", 100, 0, true );
 
 CVariable<bool>		VerboseShopParsing("egs","VerboseShopParsing", "activate verbose mode for shop category parsing", false, 0, true );
 
+CVariable<bool>		ResaleAcrossContinents("egs","ResaleAcrossContinents","Classic+: items players sell to NPC merchants can be bought in every mainland region (Silan keeps its own market)",true, 0, true);
 CVariable<uint32>	NBMaxItemPlayerSellDisplay("egs","NBMaxItemPlayerSellDisplay","NB max item can be displayed for player item list selled",128, 0, true);
 CVariable<uint32>	NBMaxItemNpcSellDisplay("egs","NBMaxItemNpcSellDisplay","NB max item can be displayed for npc item list selled",128, 0, true);
 CVariable<uint32>	NBMaxItemYoursSellDisplay("egs","NBMaxItemYoursSellDisplay","NB max item can be displayed for your item list selled",128, 0, true);

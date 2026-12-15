@@ -42,9 +42,12 @@
 #include "player_manager/character.h"
 #include "modules/shard_unifier_client.h"
 #include "entities_game_service.h"
+#include "egs_variables.h"
 
 
 const uint MaxCharacterCountPerPlayer = 5;
+// Classic+: the backup service load of a player asks one more "character" file, the account achievements
+const uint AccountAchievementsLoadSlot = MaxCharacterCountPerPlayer;
 
 
 using namespace std;
@@ -208,7 +211,7 @@ CAsyncPlayerLoad::CAsyncPlayerLoad() : Player(NULL), UserId(0)
 void	CAsyncPlayerLoad::initChars()
 {
 	Chars.clear();
-	Chars.resize(MaxCharacterCountPerPlayer);
+	Chars.resize(MaxCharacterCountPerPlayer + 1); // the last one is the account achievements
 }
 
 // Ask BS to transfer character data
@@ -247,6 +250,20 @@ void	CAsyncPlayerLoad::startLoading()
 
 //		nlinfo("BSIF: requesting file class...");
 		BsiGlobal.requestFileClass(PlayerManager.getCharacterPath(UserId, true), classes, new CFileClassCallback(this, i));
+	}
+
+	// the achievements of the account: one file, whatever the characters. Switched off: nothing is requested and
+	// the slot is ready at once, so the load completes as without achievements (other slots complete it)
+	if (!AchievementsEnabled)
+		Chars[AccountAchievementsLoadSlot].Ready = true;
+	else
+	{
+		std::vector<CBackupFileClass>	classes;
+		CBackupFileClass	classOk;
+		classOk.Patterns.push_back(NLMISC::toString("account_%d_achievements_pdr.xml", UserId));
+		classOk.Patterns.push_back(NLMISC::toString("account_%d_achievements_pdr.bin", UserId));
+		classes.push_back(classOk);
+		BsiGlobal.requestFileClass(PlayerManager.getCharacterPath(UserId, true), classes, new CFileClassCallback(this, AccountAchievementsLoadSlot));
 	}
 }
 
@@ -327,6 +344,29 @@ void	CAsyncPlayerLoad::receivedCharacterFile(const CFileDescription& fileDescrip
 	uint32	UserId = Player->getUserId();
 
 	NLMISC::CMemStream&	memStream = dynamic_cast<NLMISC::CMemStream&>(dataStream);
+
+	// Classic+: the account achievements are not a character
+	if (charId == AccountAchievementsLoadSlot)
+	{
+		static CPersistentDataRecord	pdr;
+		pdr.clear();
+		try
+		{
+			success = pdr.fromBuffer(memStream) && Player->applyAccountAchievements(pdr);
+		}
+		catch (...)
+		{
+			success = false;
+		}
+		if (!success)
+		{
+			// kept aside (.wiped); the record is built again from the characters
+			nlwarning("Failed to load the achievements of user '%d' from '%s'", UserId, fileDescription.FileName.c_str());
+			wipeAndRestore(fileDescription.FileName);
+		}
+		setCharReady(charId);
+		return;
+	}
 	if (&memStream != NULL)
 	{
 		std::string	reason;
@@ -431,6 +471,9 @@ bool	CAsyncPlayerLoad::allCharsReady()
 	for (i=0; i<Chars.size(); ++i)
 		if (!Chars[i].Ready)
 			return false;
+
+	// Classic+: every character is loaded (and none deleted yet), the achievements of the account can be built from them
+	Player->migrateAchievements();
 
 	// set status connexion of player to connected
 	Player->setPlayerConnection( true );
@@ -956,6 +999,139 @@ void CPlayer::loadAllCharacters()
 			}
 		}
 	}
+
+	// Classic+: the achievements of the account (built from the characters if it has no file yet)
+	loadAccountAchievements();
+	migrateAchievements();
+}
+
+//---------------------------------------------------
+// Classic+ achievements of the account
+//---------------------------------------------------
+std::string CPlayer::getAchievementsFileBase(bool remote) const
+{
+	const std::string path = PlayerManager.getStallMode() ? std::string() : PlayerManager.getCharacterPath(_UserId, remote);
+	return NLMISC::toString("%saccount_%u_achievements_pdr", path.c_str(), _UserId);
+}
+
+//---------------------------------------------------
+bool CPlayer::applyAccountAchievements(CPersistentDataRecord &pdr)
+{
+	_AccountAchievements.clear();
+	_AccountAchievements.apply(pdr);
+	_AccountAchievements.Loaded = true;
+	_AccountAchievements.Dirty = false;
+	return true;
+}
+
+//---------------------------------------------------
+void CPlayer::loadAccountAchievements()
+{
+	if (!AchievementsEnabled)
+		return;
+	const std::string base = getAchievementsFileBase(false);
+	// the newest of the two formats, as for the characters
+	std::string fileName;
+	uint32 newestDate = 0;
+	const char *extensions[] = { ".bin", ".xml" };
+	for (uint e = 0; e < 2; ++e)
+	{
+		const std::string name = base + extensions[e];
+		if (CFile::fileExists(name))
+		{
+			const uint32 date = CFile::getFileModificationDate(name);
+			if (fileName.empty() || date > newestDate)
+			{
+				newestDate = date;
+				fileName = name;
+			}
+		}
+	}
+	if (fileName.empty())
+		return;
+
+	static CPersistentDataRecord	pdr;
+	pdr.clear();
+	try
+	{
+		if (pdr.readFromFile(fileName) && applyAccountAchievements(pdr))
+		{
+			egs_plinfo("LOADED achievements of user %u from file: %s", _UserId, fileName.c_str());
+			return;
+		}
+		nlwarning("Failed to load '%s'", fileName.c_str());
+	}
+	catch(const Exception &e)
+	{
+		nlwarning("Failed to load '%s': %s", fileName.c_str(), e.what());
+	}
+	catch(...)
+	{
+		nlwarning("Failed to load '%s': low level exception", fileName.c_str());
+	}
+	// kept aside; the record is built again from the characters
+	_AccountAchievements.clear();
+	CFile::moveFile(fileName + ".wiped", fileName);
+}
+
+//---------------------------------------------------
+// The first time (no account file): the record is built from what each loaded character saved, before
+// setActiveCharIndex deletes the others. An achievement is done at the earliest date of the characters, by that
+// character; else its progress is the best one; counters add up (a "best" or a yes/no one keeps the highest);
+// the regions are the ones any character entered, at the earliest date.
+void CPlayer::migrateAchievements()
+{
+	if (!AchievementsEnabled)
+		return; // not Loaded, nothing Dirty: no file is built or saved
+	if (_AccountAchievements.Loaded)
+		return;
+	_AccountAchievements.Loaded = true;
+
+	bool any = false;
+	for (uint i = 0; i < _Characters.size(); ++i)
+	{
+		const CCharacter *c = _Characters[i];
+		if (c == NULL)
+			continue;
+		const CCharacterAchievements &old = c->getAchievements();
+
+		for (CCharacterAchievements::TStates::const_iterator it = old.States.begin(); it != old.States.end(); ++it)
+		{
+			any = true;
+			CAccountAchievementState &state = _AccountAchievements.States[it->first];
+			state.Progress = std::max(state.Progress, it->second.Progress);
+			if (it->second.DoneDate != 0 && (state.DoneDate == 0 || it->second.DoneDate < state.DoneDate))
+			{
+				state.DoneDate = it->second.DoneDate;
+				state.DoneByCharId = c->getId();
+				state.DoneByName = c->getName().toUtf8();
+			}
+		}
+		for (CCharacterAchievements::TNamedValues::const_iterator it = old.Counters.begin(); it != old.Counters.end(); ++it)
+		{
+			any = true;
+			uint32 &total = _AccountAchievements.Counters[it->first];
+			const std::string &name = it->first;
+			const bool highest = name == AchCounterBestCraftQuality || name == AchCounterExcellentHarvest
+				|| name.compare(0, strlen(AchCounterSupremePrefix), AchCounterSupremePrefix) == 0;
+			if (highest)
+				total = std::max(total, it->second);
+			else
+				total = (total > 0xffffffffu - it->second) ? 0xffffffffu : total + it->second;
+		}
+		for (CCharacterAchievements::TNamedValues::const_iterator it = old.Regions.begin(); it != old.Regions.end(); ++it)
+		{
+			any = true;
+			uint32 &date = _AccountAchievements.Regions[it->first];
+			if (date == 0 || (it->second != 0 && it->second < date))
+				date = it->second;
+		}
+	}
+	if (any)
+	{
+		_AccountAchievements.Dirty = true;
+		egs_plinfo("Built the achievements of user %u from its characters", _UserId);
+	}
 }
 
 //---------------------------------------------------
@@ -1011,6 +1187,10 @@ void CPlayer::loadAllCharactersPdr()
 
 		egs_plinfo("LOADED Character '%s' from file: %s",_Characters[ i ]->getName().toUtf8().c_str(),fileName.c_str());
 	}
+
+	// Classic+: the achievements of the account (built from the characters if it has no file yet)
+	loadAccountAchievements();
+	migrateAchievements();
 }
 
 void CPlayer::saveCharacter(class NLMISC::IStream &f,sint32 index)

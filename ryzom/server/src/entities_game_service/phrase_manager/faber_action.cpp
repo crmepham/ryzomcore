@@ -27,11 +27,13 @@
 #include "phrase_manager/faber_phrase.h"
 #include "entity_manager/entity_manager.h"
 #include "player_manager/character.h"
+#include "player_manager/player_manager.h"
 #include "phrase_manager/phrase_utilities_functions.h"
 #include "progression/progression_pve.h"
 #include "progression/progression_pvp.h"
 #include "game_item_manager/game_item_manager.h"
 #include "entities_game_service.h"
+#include "egs_variables.h"
 #include "phrase_manager/s_effect.h"
 #include "mission_manager/mission_event.h"
 #include "server_share/log_item_gen.h"
@@ -217,6 +219,9 @@ public:
 			
 			if( c != 0 )
 			{
+				// Classic+ achievements: the quality of what was crafted, before the stacks go to the inventory
+				const uint32 craftedQuality = itemStacks.front() != NULL ? itemStacks.front()->quality() : 0;
+
 				// Add item(s) to Temp Inventory
 				c->enterTempInventoryMode(TEMP_INV_MODE::Craft);
 
@@ -250,6 +255,9 @@ public:
 				// Try to unblock a mission step for the player c and if it does not work try for team mates
 				CMissionEventCraft event( sheet, nbItemsPerUnit, requiredLevel );
 				c->processMissionEventWithTeamMate(event);
+
+				// Classic+ achievements: items crafted and the best quality
+				CAchievementManager::getInstance().onCraft(*c, craftedQuality, nbItemsPerUnit);
 
 				// action report for xp gain
 				if( skill != SKILLS::unknown )
@@ -394,6 +402,10 @@ protected:
 			sint deltaLvl;
 			float successFactor = CFaberActionCommon::getSuccessFactor( character, phrase, deltaLvl );
 
+			// Classic+ achievements: a craft that failed or only partly succeeded (a full success is 1.0)
+			if( successFactor < 1.0f )
+				CAchievementManager::getInstance().onCraftFailed( *character );
+
 			// final item quality, depending of recommended skill of action used and lower quality of raw materials used and success factor of action
 			uint16 finalItemQuality = max( (uint16)1, (uint16) (min(phrase->getLowerRmQuality(),(uint16)phrase->getRecommendedSkill()) * successFactor) );
 			
@@ -537,7 +549,7 @@ protected:
 								scoresAllowed[SCORES::focus]=false;
 								scoresAllowed[SCORES::sap]=false;
 							}
-							else if( family==ITEMFAMILY::CRAFTING_TOOL || family==ITEMFAMILY::HARVEST_TOOL )
+							else if( family==ITEMFAMILY::CRAFTING_TOOL || family==ITEMFAMILY::HARVEST_TOOL || family==ITEMFAMILY::TAMING_TOOL )
 							{
 								scoresAllowed[SCORES::hit_points]=false;
 								scoresAllowed[SCORES::stamina]=false;
@@ -1816,6 +1828,12 @@ class CFaberActionMakeToolMaker : public CFaberActionMakeTool
 };
 FABER_ACTION_FACTORY( CFaberActionMakeToolMaker, ITEM_TYPE::ToolMaker )
 
+// Classic+: the Taming Stick, a TAMING_TOOL crafted like a staff (shaft and grip), its Speed and Dmg stats give Quick Hands and Steady Hand
+class CFaberActionMakeTamingStick : public CFaberActionMakeGeneric
+{
+};
+FABER_ACTION_FACTORY( CFaberActionMakeTamingStick, ITEM_TYPE::TAMING_STICK )
+
 
 //////////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////////
@@ -1895,4 +1913,51 @@ protected:
 // Work for all Undefined item type
 FABER_ACTION_FACTORY( CFaberActionMakeMissionItem, ITEM_TYPE::UNDEFINED )
 
+
+//////////////////////////////////////////////////////////////////////////////
+// Classic+: craft XP preview. The craft window asks what XP a successful craft of a plan would give with the
+// materials set, and gets the answer from the very functions the real craft uses (see CFaberActionMakeGeneric::apply):
+//   deltaLvl = base skill - min(lowest raw material quality, recommended level of the phrase after the wear malus)
+//   xp = getXpGain( deltaLvl, skill, successFactor(1) * number of MPs of the plan / NBMeanCraftRawMaterials, CRAFT table )
+// then the bonuses and the level the gain goes to, as addXpToSkillInternal does (CCharacter::previewXpToSkill).
+// The client is only trusted for the levels, clamped; the plan, so the skill and the number of MPs, comes from the sheet.
+//////////////////////////////////////////////////////////////////////////////
+void sendCraftXpPreview( CCharacter * character, const NLMISC::CSheetId & planSheet, uint32 recommendedLevel, uint32 lowestRmQuality )
+{
+	if( character == NULL || !character->getEnterFlag() || !character->allowCraftXpPreview() )
+		return;
+
+	// the plan: a faber plan with a skill
+	const CStaticBrick * plan = CSheets::getSBrickForm( planSheet );
+	if( plan == NULL || plan->Faber == NULL || plan->getSkill(0) == SKILLS::unknown )
+		return;
+	const SKILLS::ESkills skill = plan->getSkill(0);
+
+	// number of MPs the plan needs, as the craft counts them
+	uint32 mpOccurence = 0;
+	for( uint mp = 0; mp < plan->Faber->NeededMps.size(); ++mp )
+		mpOccurence += plan->Faber->NeededMps[ mp ].Quantity;
+
+	// the highest level of a skill is 250
+	recommendedLevel = min( recommendedLevel, uint32(250) );
+	lowestRmQuality = min( lowestRmQuality, uint32(250) );
+	// same wear malus as CFaberPhrase::apply
+	recommendedLevel -= (uint32)(recommendedLevel * character->wearMalus() * WearMalusCraftFactor);
+
+	sint32 deltaLvl = character->getSkillBaseValue( skill ) - (sint32)min( (sint32)lowestRmQuality, (sint32)recommendedLevel );
+	double xpGain = PROGRESSIONPVE::CCharacterProgressionPVE::getInstance()->previewSimpleActionXp( character, deltaLvl, skill, 1.0f * mpOccurence / NBMeanCraftRawMaterials, SUCCESS_TABLE_TYPE::actionNatureToTableType( ACTNATURE::CRAFT ) );
+
+	uint32 xp100 = 0;
+	uint16 perMille = 0;
+	SKILLS::ESkills usedSkill = skill;
+	double totalGain, xpForLevel;
+	if( character->previewXpToSkill( xpGain, skill, totalGain, xpForLevel, usedSkill ) )
+	{
+		// the unit of the "You gain N XP" message: hundredths
+		xp100 = (uint32)min( 1.0e9, floor( 100.0 * totalGain + 0.5 ) );
+		if( xpForLevel > 0.0 )
+			perMille = (uint16)min( 65535.0, floor( 1000.0 * totalGain / xpForLevel + 0.5 ) );
+	}
+	PlayerManager.sendImpulseToClient( character->getId(), "FABER:XP_PREVIEW", xp100, perMille, (uint16)usedSkill );
+}
 

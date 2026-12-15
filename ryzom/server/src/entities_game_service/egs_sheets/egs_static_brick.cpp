@@ -1716,6 +1716,41 @@ bool addParam(const std::string &paramStr, std::vector<TBrickParam::IIdPtr> &Par
 		// $*STRUCT CSBrickParamConsumeItem TBrickParam::TA_CONSUME
 		Params.push_back(new CSBrickParamConsumeItem(tail));
 		break;
+
+	case TBrickParam::TA_TAME:
+		// $*STRUCT CSBrickParamTame TBrickParam::TA_TAME
+		Params.push_back(new CSBrickParamTame(tail));
+		break;
+
+	case TBrickParam::TAME_LEVEL:
+		// $*STRUCT CSBrickParamTameLevel TBrickParam::TAME_LEVEL
+		// $*-i uint32 Level	// highest level of the beast the phrase tames
+		Params.push_back(new CSBrickParamTameLevel(tail));
+		break;
+
+	case TBrickParam::TA_CALL_COMPANION:
+		// $*STRUCT CSBrickParamCallCompanion TBrickParam::TA_CALL_COMPANION
+		Params.push_back(new CSBrickParamCallCompanion(tail));
+		break;
+
+	case TBrickParam::COMPANION_ROLE:
+		// $*STRUCT CSBrickParamCompanionRole TBrickParam::COMPANION_ROLE
+		// $*-s std::string Role	// loot, heal or care
+		Params.push_back(new CSBrickParamCompanionRole(tail));
+		break;
+
+	case TBrickParam::COMPANION_BOND:
+		// $*STRUCT CSBrickParamCompanionBond TBrickParam::COMPANION_BOND
+		// $*-i uint32 Roles	// how many roles the bond pays
+		Params.push_back(new CSBrickParamCompanionBond(tail));
+		break;
+
+	case TBrickParam::TAME_MOD:
+		// $*STRUCT CSBrickParamTameMod TBrickParam::TAME_MOD
+		// $*-s std::string Kind	// patience, quick, reach, steady or predator
+		// $*-f float Value			// seconds (patience, quick), meters (reach), percent (steady), 1 (predator)
+		Params.push_back(new CSBrickParamTameMod(tail));
+		break;
 	}
 
 	if (Params.size() == nbParamsBefore)

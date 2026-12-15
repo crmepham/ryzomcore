@@ -75,6 +75,10 @@ namespace BRICK_FLAGS
 		NL_STRING_CONVERSION_TABLE_ENTRY (HealSapC)
 		NL_STRING_CONVERSION_TABLE_ENTRY (HealStaC)
 		NL_STRING_CONVERSION_TABLE_ENTRY (HealFocusC)
+		NL_STRING_CONVERSION_TABLE_ENTRY (HealHp)
+		NL_STRING_CONVERSION_TABLE_ENTRY (HealSap)
+		NL_STRING_CONVERSION_TABLE_ENTRY (HealSta)
+		NL_STRING_CONVERSION_TABLE_ENTRY (HealFocus)
 
 		NL_STRING_CONVERSION_TABLE_ENTRY (Aura)
 
@@ -102,6 +106,16 @@ namespace BRICK_FLAGS
 
 	TBrickFlag powerTypeToFlag( POWERS::TPowerType powerType )
 	{
+		// Classic+ heal families sit after the auras in POWERS, explicit mapping
+		switch (powerType)
+		{
+		case POWERS::HealHp:		return HealHp;
+		case POWERS::HealSap:		return HealSap;
+		case POWERS::HealSta:		return HealSta;
+		case POWERS::HealFocus:		return HealFocus;
+		default: break;
+		}
+
 		if (powerType >= POWERS::BeginAuras && powerType <= POWERS::EndAuras)
 		{
 			return Aura;

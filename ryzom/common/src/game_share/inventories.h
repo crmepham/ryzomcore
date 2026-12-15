@@ -37,8 +37,8 @@ WARNING!!!!! If you change MAX_INVENTORY_ANIMAL value, you'll have to:
 * ******/
 #define MAX_PACK_ANIMAL					3
 #define MAX_MEKTOUB_MOUNT				1
-#define MAX_OTHER_PET					0
-#define MAX_INVENTORY_ANIMAL			( MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT )
+#define MAX_OTHER_PET					1 // the companion: last slot (index MAX_PACK_ANIMAL+MAX_MEKTOUB_MOUNT), has no inventory
+#define MAX_INVENTORY_ANIMAL			( MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT + MAX_OTHER_PET )
 
 // This give by which value the WEIGHT in database must be divided to get the value in Kg
 // valueKg= valueDb / DB_WEIGHT_SCALE
@@ -167,9 +167,10 @@ namespace INVENTORIES
 			pet_animal2,
 			pet_animal3,
 			pet_animal4,
-			max_pet_animal,					// 8
-			NUM_INVENTORY = max_pet_animal,	// 8
-			UNDEFINED = NUM_INVENTORY,		// 8
+			pet_animal5,					// companion slot (no inventory)
+			max_pet_animal,					// 9
+			NUM_INVENTORY = max_pet_animal,	// 9
+			UNDEFINED = NUM_INVENTORY,		// 9
 
 			exchange,						// 9  This is not a bug : exchange is a fake inventory
 			exchange_proposition,			// 10  and should not count in the number of inventory

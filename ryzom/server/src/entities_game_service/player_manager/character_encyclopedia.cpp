@@ -28,6 +28,7 @@
 #include "mission_manager/mission_manager.h"
 #include "player_manager/character_encyclopedia.h"
 #include "player_manager/character.h"
+#include "player_manager/achievement_manager.h"
 #include "phrase_manager/phrase_utilities_functions.h"
 
 //-----------------------------------------------------------------------------
@@ -93,10 +94,13 @@ void CCharacterEncyclopedia::clear()
 
 void CCharacterEncyclopedia::updateTask(uint32 nAlbum, uint32 nThema, uint32 nTask, uint8 nNewState, bool bSendMsg)
 {
-	nlassert(nAlbum < _EncyCharAlbums.size());
-	nlassert(nThema > 0); // Thema must start at 1
+	// a thema missing from its album (sheet data) must not abort the service
+	if (nAlbum >= _EncyCharAlbums.size() || nThema == 0 || nThema > _EncyCharAlbums[nAlbum].Themas.size())
+	{
+		nlwarning("encyclopedia: no album %u thema %u", nAlbum, nThema);
+		return;
+	}
 	nThema = nThema - 1;
-	nlassert(nThema < _EncyCharAlbums[nAlbum].Themas.size());
 	nlassert(nTask < 8);
 
 	// If album or thema already completed there is some kind of problem mission should not be accessible anymore
@@ -128,6 +132,10 @@ void CCharacterEncyclopedia::updateTask(uint32 nAlbum, uint32 nThema, uint32 nTa
 	checkIfThemaCompleted(nAlbum, nThema, bSendMsg);
 	checkIfAlbumCompleted(nAlbum);
 
+	// Classic+ achievements: a rite completed
+	if (nTask == 0 && nNewState == 2)
+		CAchievementManager::getInstance().onRiteDone(_Char, nAlbum, nThema + 1);
+
 	if (bSendMsg)
 	{
 		// Create update album message
@@ -143,13 +151,32 @@ void CCharacterEncyclopedia::updateTask(uint32 nAlbum, uint32 nThema, uint32 nTa
 }
 
 //-----------------------------------------------------------------------------
+// Classic+ dev: lock a thema again, its tasks and rite not done (nThema counts from 1, as in unlockThema)
+void CCharacterEncyclopedia::resetThema(uint32 nAlbum, uint32 nThema)
+{
+	if (nAlbum >= _EncyCharAlbums.size() || nThema == 0 || nThema > _EncyCharAlbums[nAlbum].Themas.size())
+	{
+		nlwarning("encyclopedia: no album %u thema %u", nAlbum, nThema);
+		return;
+	}
+	CEncyCharThema &thema = _EncyCharAlbums[nAlbum].Themas[nThema - 1];
+	thema.ThemaState = 0;
+	thema.RiteTaskStatePacked = 0;
+	sendAlbumMessage(nAlbum, nThema - 1);
+	refreshAlbumAvailability(nAlbum);
+}
+
+//-----------------------------------------------------------------------------
 
 void CCharacterEncyclopedia::unlockThema(uint32 nAlbum, uint32 nThema, bool bSendMsg)
 {
-	nlassert(nAlbum < _EncyCharAlbums.size());
-	nlassert(nThema > 0); // Thema must start at 1
+	// a thema missing from its album (sheet data) must not abort the service
+	if (nAlbum >= _EncyCharAlbums.size() || nThema == 0 || nThema > _EncyCharAlbums[nAlbum].Themas.size())
+	{
+		nlwarning("encyclopedia: no album %u thema %u", nAlbum, nThema);
+		return;
+	}
 	nThema = nThema - 1;
-	nlassert(nThema < _EncyCharAlbums[nAlbum].Themas.size());
 
 	const CStaticEncyclo &rSE = CSheets::getEncyclopedia();
 	const CStaticEncycloThema *pSThm = rSE.getThema(nAlbum, nThema+1);
@@ -186,12 +213,24 @@ void CCharacterEncyclopedia::unlockThema(uint32 nAlbum, uint32 nThema, bool bSen
 
 //-----------------------------------------------------------------------------
 
+bool CCharacterEncyclopedia::isRiteDone(uint32 nAlbum, uint32 nThema)
+{
+	if (nAlbum >= _EncyCharAlbums.size() || nThema == 0 || nThema > _EncyCharAlbums[nAlbum].Themas.size())
+		return false;
+	return _EncyCharAlbums[nAlbum].Themas[nThema - 1].getTaskState(0) == 2;
+}
+
+//-----------------------------------------------------------------------------
+
 bool CCharacterEncyclopedia::isAllTaskDone(uint32 nAlbum, uint32 nThema)
 {
-	nlassert(nAlbum < _EncyCharAlbums.size());
-	nlassert(nThema > 0); // Thema must start at 1
+	// a thema missing from its album (sheet data) must not abort the service
+	if (nAlbum >= _EncyCharAlbums.size() || nThema == 0 || nThema > _EncyCharAlbums[nAlbum].Themas.size())
+	{
+		nlwarning("encyclopedia: no album %u thema %u", nAlbum, nThema);
+		return false;
+	}
 	nThema = nThema - 1;
-	nlassert(nThema < _EncyCharAlbums[nAlbum].Themas.size());
 
 	const CStaticEncyclo &rSE = CSheets::getEncyclopedia();
 	const CStaticEncycloThema *pSThm = rSE.getThema(nAlbum, nThema+1);
@@ -215,10 +254,13 @@ bool CCharacterEncyclopedia::isAllTaskDone(uint32 nAlbum, uint32 nThema)
 
 bool CCharacterEncyclopedia::isAtLeastOneTaskNotDone(uint32 nAlbum, uint32 nThema)
 {
-	nlassert(nAlbum < _EncyCharAlbums.size());
-	nlassert(nThema > 0); // Thema must start at 1
+	// a thema missing from its album (sheet data) must not abort the service
+	if (nAlbum >= _EncyCharAlbums.size() || nThema == 0 || nThema > _EncyCharAlbums[nAlbum].Themas.size())
+	{
+		nlwarning("encyclopedia: no album %u thema %u", nAlbum, nThema);
+		return false;
+	}
 	nThema = nThema - 1;
-	nlassert(nThema < _EncyCharAlbums[nAlbum].Themas.size());
 	
 	const CStaticEncyclo &rSE = CSheets::getEncyclopedia();
 	const CStaticEncycloThema *pSThm = rSE.getThema(nAlbum, nThema+1);
@@ -274,6 +316,10 @@ void CCharacterEncyclopedia::sendEncycloToClient()
 				albumOut.Themas.push_back(t);
 		}
 
+		// Classic+: an album without any thema is not shown
+		if (rSE.getNbThema(nAlbum) == 0)
+			continue;
+
 		msgToClient.AllAlbums.push_back(albumOut);
 	}
 
@@ -321,6 +367,53 @@ uint8 CCharacterEncyclopedia::computeThemaState(uint32 nAlbum, uint32 nThema)
 			return 3;
 	}
 	return 0;
+}
+
+//-----------------------------------------------------------------------------
+
+uint32 CCharacterEncyclopedia::getShownVariant(uint32 nAlbum, uint32 nThema, uint32 &lead)
+{
+	lead = nThema;
+	const CStaticEncyclo &rSE = CSheets::getEncyclopedia();
+	const CStaticEncycloThema *pSThm = rSE.getThema(nAlbum, nThema+1);
+	if (pSThm == NULL || nAlbum >= _EncyCharAlbums.size())
+		return nThema;
+
+	CEncyCharAlbum &rECAlb = _EncyCharAlbums[nAlbum];
+	const string people = toUpper(EGSPD::CPeople::toString((EGSPD::CPeople::TPeople)_Char.getRace())) + "_";
+	uint32 shown = nThema;
+	uint32 bestScore = 0;
+	bool first = true;
+	for (uint32 i = 0; i < rECAlb.Themas.size(); ++i)
+	{
+		const CStaticEncycloThema *pVar = (i == nThema) ? pSThm : rSE.getThema(nAlbum, i+1);
+		if (pVar == NULL || pVar->Title != pSThm->Title)
+			continue;
+		if (first)
+		{
+			lead = i;
+			first = false;
+		}
+		CEncyCharThema &rVar = rECAlb.Themas[i];
+		uint32 score;
+		if (rVar.ThemaState == 2)
+			score = 100;
+		else if (rVar.ThemaState == 1)
+		{
+			score = 10;
+			for (uint8 k = 0; k < 8; ++k)
+				if (rVar.getTaskState(k) == 2)
+					++score;
+		}
+		else
+			score = (!pVar->Tasks.empty() && pVar->Tasks[0].compare(0, people.size(), people) == 0) ? 2 : 1;
+		if (score > bestScore)
+		{
+			bestScore = score;
+			shown = i;
+		}
+	}
+	return shown;
 }
 
 //-----------------------------------------------------------------------------
@@ -421,9 +514,12 @@ bool CCharacterEncyclopedia::checkIfAlbumCompleted(uint32 nAlbum)
 
 	bool bAlbumFinished = true;
 
+	// Classic+: a thema with variants is done when one of them is (the shown variant is the completed one if there is)
 	for (uint32 i = 0; i < _EncyCharAlbums[nAlbum].Themas.size(); ++i)
 	{
-		bAlbumFinished = bAlbumFinished && (_EncyCharAlbums[nAlbum].Themas[i].ThemaState == 2);
+		uint32 lead;
+		const uint32 shown = getShownVariant(nAlbum, i, lead);
+		bAlbumFinished = bAlbumFinished && (_EncyCharAlbums[nAlbum].Themas[shown].ThemaState == 2);
 	}
 
 	if (bAlbumFinished)
@@ -441,6 +537,13 @@ void CCharacterEncyclopedia::sendAlbumMessage(uint32 nAlbum, uint32 nThema, bool
 	CEncyclopediaUpdateMsg msgToClient;
 	const CStaticEncyclo &rSE = CSheets::getEncyclopedia();
 	msgToClient.Type = CEncyclopediaUpdateMsg::UpdateAlbum;
+
+	// Classic+: the client has the shown variant of a thema; after a change of one, it is that one again or another
+	// (a variant started), sent under the same name, which replaces the one that the client has
+	if (nAlbum >= _EncyCharAlbums.size() || nThema >= _EncyCharAlbums[nAlbum].Themas.size())
+		return;
+	uint32 lead;
+	nThema = getShownVariant(nAlbum, nThema, lead);
 
 	const CStaticEncycloAlbum *pSAlb = rSE.getAlbum(nAlbum);
 	const CStaticEncycloThema *pSThm = rSE.getThema(nAlbum, nThema+1);
@@ -472,16 +575,22 @@ void CCharacterEncyclopedia::makeThemaMessage(CEncyMsgThema &t, uint32 nAlbum, u
 	if (pSThm == NULL) return;
 	
 	CEncyCharThema &rECThm = _EncyCharAlbums[nAlbum].Themas[nThema];
-	
+
 	TVectorParamCheck vParams;
 
-	if (rECThm.ThemaNameCache == 0)
-		rECThm.ThemaNameCache = STRING_MANAGER::sendStringToClient(	_Char.getEntityRowId(), 
-																	pSThm->Title, vParams);
-	t.Name = rECThm.ThemaNameCache;
 	// also a thema that the character has not started: not available (0) or available (3)
 	t.State = computeThemaState(nAlbum, nThema);
 	rECThm.SentState = t.State;
+
+	// Classic+: a variant that is not the shown one is not sent (no name); the shown one has the name of the first
+	uint32 lead;
+	if (getShownVariant(nAlbum, nThema, lead) != nThema)
+		return;
+	CEncyCharThema &rLead = _EncyCharAlbums[nAlbum].Themas[lead];
+	if (rLead.ThemaNameCache == 0)
+		rLead.ThemaNameCache = STRING_MANAGER::sendStringToClient(	_Char.getEntityRowId(),
+																	pSThm->Title, vParams);
+	t.Name = rLead.ThemaNameCache;
 	// If the thema is finished display associated stuff
 	if (t.State == 2)
 	{

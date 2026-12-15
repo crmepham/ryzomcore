@@ -158,6 +158,8 @@ public:
 	IActionHandler		*_AHOnCannotDrop;
 	CStringShared		_AHCannotDropParams;
 
+	std::string			_ExtraTooltip; // appended to the tooltip (setExtraTooltip)
+	sint32				_IconSize = 0; // >0: item icons drawn scaled to this size (icon_size), without overlays
 	CStringShared		_ListMenuLeft;
 	CStringShared		_ListMenuRight;
 	CStringShared		_ListMenuRightEmptySlot;
@@ -165,6 +167,7 @@ public:
 	//
 	bool				_InterfaceColor        : 1; // Color given by the interface ?
 	bool				_UseQuantity	       : 1; // is the quantity read and displayed ?
+	bool				_MissionMarker	       : 1; // draw the mission scroll on mission items
 	bool				_ReadQuantityFromSheet : 1; // Read quantity from sheet rather than from database
 	bool				_UseQuality            : 1; // is the quality read and displayed ?
 	bool				_DisplayItemQuality    : 1; // Do we have to display the quality for the item (false for Cosmetics and Teleport and if _UseQuality==fasle)?
@@ -403,6 +406,7 @@ public:
 	virtual void			getContextHelp(std::string &help) const NL_OVERRIDE;
 
 	virtual void			getContextHelpToolTip(std::string &help) const NL_OVERRIDE;
+	void					setExtraTooltip(const std::string &text) { _ExtraTooltip = text; }
 
 
 	/** true if an item of another ctrlSheet can be dropped on this slot.
@@ -670,6 +674,7 @@ protected:
 #endif
 
 	void setupItem();
+	void updateCompanionTicketIcon();
 	void setupPact();
 	void setupMacro();
 	void setupGuildFlag();
@@ -681,7 +686,7 @@ protected:
 	// optSheet is for special faber
 	void setupDisplayAsSBrick(sint32 sheet, sint32 optSheet= 0);
 	// setup icon from phrases
-	void setupDisplayAsPhrase(const std::vector<NLMISC::CSheetId> &bricks, const std::string &phraseName);
+	void setupDisplayAsPhrase(const std::vector<NLMISC::CSheetId> &bricks, const std::string &phraseName, const NLMISC::CSheetId &iconBrick = NLMISC::CSheetId::Unknown);
 
 	// draw a number and returns the width of the drawn number
 	sint32 drawNumber(sint32 x, sint32 y, sint32 wSheet, sint32 hSheet, NLMISC::CRGBA color, sint32 value, bool rightAlign=true);
@@ -869,6 +874,8 @@ protected:
 
 	// keep pointer on item sheet
 	const CItemSheet	*_ItemSheet;
+	// Classic+: look index (ENCHANT leaf) of the companion ticket whose icon is shown, -1 if the sheet icon is shown
+	sint32				_TicketLook;
 
 	// unique persistent phrase exposed to lua script
 	static NLMISC::CSmartPtr<CSPhraseComAdpater> _PhraseAdapter;

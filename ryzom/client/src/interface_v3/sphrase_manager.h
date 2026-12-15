@@ -365,6 +365,9 @@ public:
 	bool				isExecutionInvalidCauseTempInv() const;
 	/// build a list of bricks that are needed in order to learn this phrase. NB: any brick already contained in the phrase are removed
 	void				buildPhraseBrickRequirement(uint32 phraseSheetId, std::vector<NLMISC::CSheetId> &bricks);
+	/// Classic+: the skill levels a stanza needs, e.g. "Offensive Magic 21" (alternatives joined with " / "),
+	/// with the level that really opens it; met is true if the player has them. False if it needs none
+	bool				getPhraseRequiredLevelText(uint32 phraseSheetId, std::string &text, bool &met);
 	/// check if all bricks of phrase meet fame requirement
 	bool				fameRequirementOk(uint32 phraseSheetId);
 	/// true if interesting to list the bricks of this phrase in help
@@ -722,6 +725,12 @@ private:
 public:
 	// tmp for test : set regen tick range locally
 	void setRegenTickRange(uint powerIndex, const CTickRange &tickRange);
+
+	/** Phrases not fully known whose skill requirement was not met with the old base skill values (SKILLS::NUM_SKILLS
+	 *	entries) and is met with the current ones, fame allowing. Enchant phrases are not listed; the bricks a phrase
+	 *	requires (an earlier stanza of the same line) are not checked. Used for the 'new stanzas unlocked' notification.
+	 */
+	void getNewlyBuyablePhrases(const sint32 *oldBaseValues, std::vector<uint32> &phrases);
 };
 
 #endif // NL_SPHRASE_MANAGER_H

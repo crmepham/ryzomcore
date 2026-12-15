@@ -96,6 +96,11 @@ extern SKILLS::ESkills				BarehandCombatSkill;
 
 CVariable<uint32>			DefaultWeightHands("egs", "DefaultWeightHands", "Weight of hands for calculate STA consumed by action for handed fight", 500,0,true);
 extern CVariable<bool> RingLootEnabled;
+// Classic+: the Taming Stick settings (phrase_manager/timed_actions.cpp), shown in its item info
+extern CVariable<float> TameStickQuickSeconds;
+extern CVariable<float> TameStickSteadyPercent;
+extern CVariable<float> TameStickPenaltyPercent;
+extern CVariable<sint32> TameStickMaxLevelsAbove;
 
 // ****************************************************************************
 void CCharacter::initInventories()
@@ -885,8 +890,15 @@ void CCharacter::moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVE
 		return;
 
 	// cannot move a pet animal ticket
-	if (srcForm->Family == ITEMFAMILY::PET_ANIMAL_TICKET)
+	if (srcForm->Family == ITEMFAMILY::PET_ANIMAL_TICKET && srcForm->Type != ITEM_TYPE::COMPANION_TICKET)
 		return;
+
+	// Classic+: a companion item goes between the bag, the pack animals and the apartment, never to the guild
+	if (srcForm->Type == ITEM_TYPE::COMPANION_TICKET && !canPutNonDropableItemInInventory(dstInvId))
+	{
+		sendDynamicSystemMessage(_EntityRowId, "NON_DROPABLE_ITEM");
+		return;
+	}
 
 	// a teleport ticket stays in the bag (it can come back to it from an apartment or a pack animal)
 	if (srcForm->Family == ITEMFAMILY::TELEPORT && dstInvId != INVENTORIES::bag)
@@ -896,7 +908,7 @@ void CCharacter::moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVE
 	}
 
 	// worned items (except tools) are no longer 'movable'
-	if (srcItem->getItemWornState() == ITEM_WORN_STATE::Worned && (srcForm->Family != ITEMFAMILY::CRAFTING_TOOL && srcForm->Family != ITEMFAMILY::HARVEST_TOOL))
+	if (srcItem->getItemWornState() == ITEM_WORN_STATE::Worned && (srcForm->Family != ITEMFAMILY::CRAFTING_TOOL && srcForm->Family != ITEMFAMILY::HARVEST_TOOL && srcForm->Family != ITEMFAMILY::TAMING_TOOL))
 	{
 		/// TODO : send more explicit message
 		sendDynamicSystemMessage(_Id, "NON_DROPABLE_ITEM");
@@ -1019,7 +1031,7 @@ void CCharacter::equipCharacter(INVENTORIES::TInventory dstInvId, uint32 dstSlot
 		return;
 
 	// cannot equip a worned item(except tools)
-	if (item->getItemWornState() == ITEM_WORN_STATE::Worned && (form->Family != ITEMFAMILY::CRAFTING_TOOL && form->Family != ITEMFAMILY::HARVEST_TOOL) )
+	if (item->getItemWornState() == ITEM_WORN_STATE::Worned && (form->Family != ITEMFAMILY::CRAFTING_TOOL && form->Family != ITEMFAMILY::HARVEST_TOOL && form->Family != ITEMFAMILY::TAMING_TOOL) )
 		return;
 
 	// if an item is equipped in destination slot unequip it
@@ -1069,6 +1081,10 @@ void CCharacter::equipCharacter(INVENTORIES::TInventory dstInvId, uint32 dstSlot
 		//updateParry(form->Family, form->Skill);
 		CPhraseManager::getInstance().disengage(_EntityRowId, true);
 	}
+
+	// Classic+ achievements: the sets of armour and jewels worn
+	if (dstInvId == INVENTORIES::equipment)
+		CAchievementManager::getInstance().onEquipmentChanged(*this);
 
 	// output stats
 //	EGSPD::equipItem(_Id, item->getSheetId().toString(), item->quality(), INVENTORIES::toString(dstInvId), SLOT_EQUIPMENT::toString((SLOT_EQUIPMENT::TSlotEquipment)dstSlot));
@@ -1187,6 +1203,10 @@ bool CCharacter::checkItemValidityWithSlot( const CSheetId& sheet, INVENTORIES::
 	// if hands inventory, check if item match with slot (right hand and left hand)
 	if( inv == INVENTORIES::handling )
 	{
+		// Classic+: a Taming Stick only goes in the Taming Stick slot of the equipment, never in a hand
+		if( form->Family == ITEMFAMILY::TAMING_TOOL || form->Type == ITEM_TYPE::COMPANION_TICKET )
+			return false;
+
 		bool result;
 		if( slot == INVENTORIES::right )
 		{
@@ -1304,6 +1324,12 @@ bool CCharacter::checkItemValidityWithEquipmentSlot( const CSheetId& sheet, uint
 		case SLOT_EQUIPMENT::ANKLER:
 			slots.push_back( SLOTTYPE::ANKLE );
 			return checkIfItemCompatibleWithSlots( form->Slots, slots );
+		case SLOT_EQUIPMENT::TAMING_STICK:
+			// Classic+: the Taming Stick slot takes the taming tools, whatever slots their sheet lists
+			return form->Family == ITEMFAMILY::TAMING_TOOL;
+		case SLOT_EQUIPMENT::COMPANION:
+			// Classic+: the companion slot takes the companion items only
+			return form->Type == ITEM_TYPE::COMPANION_TICKET;
 		default:
 			break;
 		}
@@ -1679,6 +1705,7 @@ CGameItemPtr CCharacter::createItem(uint16 obtainedQuality, uint32 quantity, con
 	{
 		case ITEMFAMILY::CRAFTING_TOOL:
 		case ITEMFAMILY::HARVEST_TOOL:
+		case ITEMFAMILY::TAMING_TOOL:
 		case ITEMFAMILY::RAW_MATERIAL:
 		case ITEMFAMILY::TELEPORT:
 		case ITEMFAMILY::CRYSTALLIZED_SPELL:
@@ -1838,7 +1865,7 @@ CGameItemPtr CCharacter::removeItemFromInventory(INVENTORIES::TInventory invId, 
 	}
 
 	// worned items (except tools) are no longer 'movable'
-	if (item->getItemWornState() == ITEM_WORN_STATE::Worned && (form->Family != ITEMFAMILY::CRAFTING_TOOL && form->Family != ITEMFAMILY::HARVEST_TOOL))
+	if (item->getItemWornState() == ITEM_WORN_STATE::Worned && (form->Family != ITEMFAMILY::CRAFTING_TOOL && form->Family != ITEMFAMILY::HARVEST_TOOL && form->Family != ITEMFAMILY::TAMING_TOOL))
 	{
 		/// TODO : send more explicit message
 		sendDynamicSystemMessage(_Id, "NON_DROPABLE_ITEM");
@@ -2525,6 +2552,41 @@ void CCharacter::sendItemInfos( uint16 slotId )
 
 		infos.CustomText = item->getCustomText();
 
+		// Classic+: a Taming Stick has no combat stats: its taming ones go in fields tools do not use (the client reads them
+		// so for a TAMING_TOOL only, see action_handler_help.cpp): HitRate = seconds its crafted Speed takes off a Tame
+		// action, Range = percent its crafted Dmg adds to the chance, MaxDamage = highest beast level it accepts,
+		// ProtectionFactor = percent of chance lost for each level the beast is above its quality
+		if( item->getStaticForm() != NULL && item->getStaticForm()->Family == ITEMFAMILY::TAMING_TOOL )
+		{
+			const CItemCraftParameters *craft = item->getCraftParameters();
+			infos.HitRate = craft ? std::max(0.f, std::min(1.f, craft->Speed)) * TameStickQuickSeconds.get() : 0.f;
+			infos.Range = craft ? std::max(0.f, std::min(1.f, craft->Dmg)) * TameStickSteadyPercent.get() : 0.f;
+			infos.MaxDamage = (uint32)std::max((sint32)0, (sint32)item->quality() + TameStickMaxLevelsAbove.get());
+			infos.CurrentDamage = 0;
+			infos.ProtectionFactor = TameStickPenaltyPercent.get();
+		}
+
+		// Classic+: a companion item (a kept tamed beast)
+		if( item->getStaticForm() != NULL && item->getStaticForm()->Type == ITEM_TYPE::COMPANION_TICKET )
+		{
+			infos.IsCompanion = true;
+			// an item given without a species (or loaded before it was kept) is the one of its ticket
+			if( item->getCompanionBeast() == CSheetId::Unknown )
+				item->setCompanionBeast( getDefaultCompanionBeast( item->getSheetId() ) );
+			infos.CompanionBeast = item->getCompanionBeast();
+			infos.CompanionName = item->getPhraseId();
+			infos.CompanionMaxLevel = getCompanionRoleCap( infos.CompanionBeast );
+			for( uint sk = 0; sk < CItemInfos::NbCompanionSkills; ++sk )
+			{
+				infos.CompanionLevel[ sk ] = item->getCompanionLevel( sk );
+				infos.CompanionXp[ sk ] = item->getCompanionXp( sk );
+				infos.CompanionXpNext[ sk ] = infos.CompanionLevel[ sk ] >= infos.CompanionMaxLevel ? 0 : getCompanionXpForNextLevel( infos.CompanionLevel[ sk ] );
+			}
+			// the roles are the ones of the stanza that called the beast: only the item of the beast that is out has them
+			infos.CompanionCalled = isCompanionCalled( item );
+			infos.CompanionRoles = infos.CompanionCalled ? _CompanionRoles : 0;
+		}
+
 		CMessage msgout( "IMPULSION_ID" );
 		CBitMemStream bms;
 		msgout.serial( _Id );
@@ -3114,6 +3176,7 @@ void CCharacter::useTeleport(const CStaticItem & form)
 		float theta;
 		zone->getRandomPoint( x,y,z,theta );
 		forbidNearPetTp(); // tickets must no teleport mektoubs
+		CAchievementManager::getInstance().onTeleport(*this); // Classic+ achievements: a teleport taken
 		tpWanted(x,y,z,true,theta);
 	}
 }
@@ -3526,6 +3589,58 @@ uint CCharacter::selectItems(INVENTORIES::TInventory invId, CSheetId itemSheetId
 	}
 
 	return quantitySelected;
+}
+
+// ***************************************************************************
+uint CCharacter::takeBackMissionItems(uint32 missionAlias)
+{
+	if (missionAlias == 0)
+		return 0;
+
+	// the temporary inventory, the bag, then the pack animals
+	std::vector<INVENTORIES::TInventory> inventories;
+	inventories.push_back(INVENTORIES::temporary);
+	inventories.push_back(INVENTORIES::bag);
+	for (uint i = INVENTORIES::pet_animal; i < INVENTORIES::max_pet_animal; ++i)
+		inventories.push_back((INVENTORIES::TInventory)i);
+
+	std::map<CSheetId, uint32> takenBack;
+	uint total = 0;
+	for (uint i = 0; i < inventories.size(); ++i)
+	{
+		CInventoryPtr inv = getInventory(inventories[i]);
+		if (inv == NULL)
+			continue;
+
+		for (uint32 slot = 0; slot < inv->getSlotCount(); ++slot)
+		{
+			CGameItemPtr item = inv->getItem(slot);
+			if (item == NULL || item->getMissionAlias() != missionAlias)
+				continue;
+
+			// destroyItem only destroys the quantity that no exchange locks
+			const CSheetId sheetId = item->getSheetId();
+			const uint32 quantity = item->getNonLockedStackSize();
+			if (quantity == 0)
+				continue;
+
+			// the item is not used after this call
+			item = NULL;
+			destroyItem(inventories[i], slot, quantity, false);
+			takenBack[sheetId] += quantity;
+			++total;
+		}
+	}
+
+	for (std::map<CSheetId, uint32>::const_iterator it = takenBack.begin(); it != takenBack.end(); ++it)
+	{
+		SM_STATIC_PARAMS_2(params, STRING_MANAGER::item, STRING_MANAGER::integer);
+		params[0].SheetId = it->first;
+		params[1].Int = it->second;
+		sendDynamicSystemMessage(_EntityRowId, "MIS_ITEM_TAKEN_BACK", params);
+	}
+
+	return total;
 }
 
 // ***************************************************************************

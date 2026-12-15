@@ -159,6 +159,7 @@ CBotAggroOwner::CBotAggroOwner()
 , _ReturnAggroIgnored(false)
 , _DontAggro(false)
 , _SendAggroLostToEGS(true)
+, _ChaseAbandoned(false)
 , _ReturnPos()
 , _FirstHitPlace(NULL)
 //, _State(NoAggro)
@@ -216,7 +217,8 @@ void CBotAggroOwner::updateListAndMarkBot(std::vector<CAIEntityPhysical*>& botLi
 		H_AUTO(AGGRO_ULAMB_removeInvalids);
 		FOREACH(it, std::list<TDataSetRow>, botsToRemove)
 		{
-			_BotAggroList.erase(*it);
+			// Classic+: the bot gives up chasing a bot left behind (the entity still exists)
+			forgetAggroFor(*it, false, true);
 		}
 	}
 }
@@ -370,7 +372,7 @@ void CBotAggroOwner::addAggroFor(TDataSetRow const& bot, float aggro, bool force
 		if (!isNewAggroValid(bot))
 		{
 			// Forget him
-			forgetAggroFor(bot, true);
+			forgetAggroFor(bot, true, true); // Classic+: chase abandoned
 			// And ignore him
 			return;
 		}
@@ -461,7 +463,7 @@ void CBotAggroOwner::setAggroMinimumFor(TDataSetRow const& bot, float aggro, boo
 		if (!isNewAggroValid(bot))
 		{
 			// Forget him
-			forgetAggroFor(bot, true);
+			forgetAggroFor(bot, true, true); // Classic+: chase abandoned
 			// And ignore him
 			return;
 		}
@@ -544,10 +546,17 @@ void CBotAggroOwner::minimizeAggroFor(TDataSetRow const& bot)
 	}
 }
 
-void CBotAggroOwner::forgetAggroFor(TDataSetRow const& bot, bool forgetDamages)
+void CBotAggroOwner::forgetAggroFor(TDataSetRow const& bot, bool forgetDamages, bool chaseAbandoned)
 {
 	H_AUTO(AGGRO_forgetAggroFor);
+	// Classic+: tell the player the bot stopped chasing him, only if the bot really was after him
+	// (aggro not decayed, other bot still exists, i.e. he was left behind and not despawned)
+	TBotAggroList::iterator itAggro = _BotAggroList.find(bot);
+	if (chaseAbandoned && itAggro!=_BotAggroList.end() && itAggro->second->finalAggro()>=0.1f
+		&& CAIS::instance().getEntityPhysical(bot)!=NULL)
+		_ChaseAbandoned = true;
 	_BotAggroList.erase(bot);
+	_ChaseAbandoned = false;
 	if (forgetDamages && getAggroOwnerEid()!=NLMISC::CEntityId::Unknown)
 	{
 		CAIEntityPhysical* const entity = CAIS::instance().getEntityPhysical(bot);

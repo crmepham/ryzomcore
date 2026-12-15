@@ -1868,6 +1868,8 @@ void CZoneManager::updateCharacterPosition( CCharacter * user )
 
 			user->setCurrentRegion( region->getId() );
 			((CRegion*)region)->addPlayer( user->getId() );
+			// Classic+ achievements: regions entered (the place name as in the region primitive, e.g. region_imperialdunes)
+			CAchievementManager::getInstance().onRegionEntered( *user, region->getName() );
 			
 			// check if user leaves newbieland
 			if ( oldRegion != 0 && oldRegion->isNewbieRegion() && !region->isNewbieRegion() )

@@ -260,6 +260,14 @@ void CCultRegistry::update(CCharacter *c, bool cultDeclaredNow)
 		return;
 	ensureLoaded();
 
+	// Classic+: the hall of fame is for the players: staff characters (any account privilege) are left out,
+	// and removed if they were recorded before
+	if (c->haveAnyPrivilege())
+	{
+		remove(c->getId());
+		return;
+	}
+
 	const uint32 now = CTime::getSecondsSince1970();
 	const CEntityId &id = c->getId();
 	CRecord &r = _Records[id.getShortId()];

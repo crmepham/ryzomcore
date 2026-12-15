@@ -817,6 +817,10 @@ class CMissionActionRecvItem : public IMissionAction
 								break;
 							const uint32 stackSize = item->getStackSize();
 
+							// Classic+: a mission item is taken back if the mission is abandoned or fails
+							if (form->Family == ITEMFAMILY::MISSION_ITEM)
+								item->setMissionAlias(instance->getTemplateId());
+
 							if( form->Family != ITEMFAMILY::MISSION_ITEM )
 							{
 								if (!user->addItemToInventory(INVENTORIES::temporary, item))
@@ -854,6 +858,9 @@ class CMissionActionRecvItem : public IMissionAction
 							if (item == NULL)
 								break;
 
+							// Classic+: an item declared by the mission is taken back if the mission is abandoned or fails
+							item->setMissionAlias(instance->getTemplateId());
+
 							const uint32 stackSize = item->getStackSize();
 							if (!user->addItemToInventory(INVENTORIES::temporary, item))
 							{
@@ -874,6 +881,16 @@ class CMissionActionRecvItem : public IMissionAction
 			}
 		}
 	};
+	void addRewardTo(CMissionRewardInfo & info) NL_OVERRIDE
+	{
+		if (_Guild)
+			return;
+		if (_SheetId != CSheetId::Unknown)
+			info.addItem(_SheetId, _Quantity, _Quality);
+		else
+			info.addItem(_Item.getSheetId(), _Quantity, _Item.getQuality());
+	}
+
 	CMissionItem _Item;
 	uint16		 _Quality;
 	uint16		 _Quantity;
@@ -1131,6 +1148,15 @@ class CMissionActionRecvNamedItem : public IMissionAction
 			}
 		}
 	};
+	void addRewardTo(CMissionRewardInfo & info) NL_OVERRIDE
+	{
+		if (_Guild)
+			return;
+		CGameItemPtr item = CNamedItems::getInstance().getNamedItemRef(_NamedItem);
+		if (item != NULL)
+			info.addItem(item->getSheetId(), _Quantity, item->quality());
+	}
+
 	std::string	 _NamedItem;
 	uint16		 _Quantity;
 	bool		 _Group;
@@ -1975,6 +2001,12 @@ class CMissionActionRecvMoney : public IMissionAction
 			}
 		}
 	};
+	void addRewardTo(CMissionRewardInfo & info) NL_OVERRIDE
+	{
+		if (!_Guild)
+			info.Money += _Amount;
+	}
+
 	uint _Amount;
 	bool _Guild;
 
@@ -2084,6 +2116,12 @@ class CMissionActionRecvFame : public IMissionAction
 		}
 
 	};
+	void addRewardTo(CMissionRewardInfo & info) NL_OVERRIDE
+	{
+		if (!_Guild)
+			info.addFame(_Faction, _Value);
+	}
+
 	uint32		_Faction;
 	sint32		_Value;
 	bool		_Guild;
@@ -2158,6 +2196,12 @@ class CMissionActionRecvXp : public IMissionAction
 			}
 		}
 	};
+
+	void addRewardTo(CMissionRewardInfo & info) NL_OVERRIDE
+	{
+		if (_Value > 0)
+			info.Xp += (uint32)_Value;
+	}
 
 	SKILLS::ESkills		_Skill;
 	sint				_Value;
@@ -2641,6 +2685,7 @@ class CMissionActionEnd : public IMissionAction
 		LOGMISSIONACTION("end");
 		instance->setProcessingState(CMission::Complete);
 	}
+	bool changesFlow() const NL_OVERRIDE { return true; }
 
 	MISSION_ACTION_GETNEWPTR(CMissionActionEnd)
 };
@@ -2665,6 +2710,7 @@ class CMissionActionFail : public IMissionAction
 		LOGMISSIONACTION("fail");
 		instance->setProcessingState(CMission::Failed);
 	}
+	bool changesFlow() const NL_OVERRIDE { return true; }
 
 	MISSION_ACTION_GETNEWPTR(CMissionActionFail)
 };
@@ -3288,6 +3334,14 @@ public:
 		uint16 Quality;
 		uint16 Quantity;
 	};
+
+	void addRewardTo(CMissionRewardInfo & info) NL_OVERRIDE
+	{
+		for (uint i = 0; i < MissionItems.size(); i++)
+			info.addItem(MissionItems[i].first.getSheetId(), MissionItems[i].second, MissionItems[i].first.getQuality());
+		for (uint i = 0; i < StdItems.size(); i++)
+			info.addItem(StdItems[i].Sheet, StdItems[i].Quantity, StdItems[i].Quality);
+	}
 
 	vector<CSheetId>					Phrases;
 	vector< pair<CMissionItem,uint16> >	MissionItems;

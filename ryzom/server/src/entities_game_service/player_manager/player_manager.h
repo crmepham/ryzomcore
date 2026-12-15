@@ -652,6 +652,9 @@ public :
 	/// ClientNPCIconRefreshTimerDelay has changed
 	static void onNPCIconTimerChanged(NLMISC::IVariable &var);
 
+	/// Classic+: save the achievements of the account of this player if they changed
+	void savePlayerAchievements(CPlayer *player);
+
 private:
 	// init called after addAllCharForStringIdRequest(), when eid translator is ready (ie all char names have been registered)
 	void initWhenEIdTranslatorReady();

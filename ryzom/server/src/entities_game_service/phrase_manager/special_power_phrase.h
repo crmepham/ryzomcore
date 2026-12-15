@@ -86,6 +86,8 @@ public:
 	inline NLMISC::TGameCycle getAdditionalRecastTime() const { return _AddRecastTime; }
 	/// get consumable family id
 	inline uint16 getConsumableFamilyId() const { return _ConsumableFamilyId; }
+	/// reuse time cap in game cycles (PowerMaxDisableTime), 0 = none (always 0 for consumables)
+	inline NLMISC::TGameCycle getMaxDisableTicks() const { return _MaxDisableTicks; }
 
 private:
 	/// process prams (bricks or consumable items)
@@ -105,6 +107,9 @@ private:
 
 	/// additional recast time
 	NLMISC::TGameCycle			_AddRecastTime;
+
+	/// cap of the reuse time in game cycles, 0 = none
+	NLMISC::TGameCycle			_MaxDisableTicks;
 
 	/// flags to bypass some checks
 	CBypassCheckFlags			_BypassCheckFlags;

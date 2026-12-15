@@ -25,6 +25,8 @@
 
 #include "nel/misc/vector_2f.h"
 #include "nel/misc/ucstring.h"
+#include "nel/misc/quad.h"
+#include "nel/misc/triangle.h"
 
 #include "../client_sheets/world_sheet.h"
 
@@ -82,6 +84,161 @@ public:
 	{
 		ColorNormal = ColorOver = ColorPushed = NLMISC::CRGBA::White;
 	}
+};
+
+/// Classic+: the entrance of an apartment of the player or of the hall of its guild, sent by the server (MAP_MARKS:SET)
+struct CMapBuildingMark
+{
+	uint8		Type;		// 0 = apartment, 1 = guild hall
+	sint32		X, Y;		// world position in millimeters
+	std::string	Region;		// place name id of the region, "" if unknown
+};
+extern std::vector<CMapBuildingMark> MapBuildingMarks;
+extern uint32 MapBuildingMarksGeneration; // changes each time MapBuildingMarks does
+
+/// Classic+: a bot that has a mission the player could take now, sent by the server (MISSION:GIVERS_RESULT)
+struct CMapGiverMark
+{
+	uint32		NameId;		// static string id: name of the bot
+	uint16		Count;		// number of missions it offers to the player now
+	sint32		X, Y;		// world position in millimeters
+	bool		Rite;		// the mark is for the rites (encyclopedia) of the bot: Count of them, the first one is named by TitleId
+	uint32		TitleId;	// string id of the title of the rite (0: none), Rite marks only
+	bool		Locked;		// Rite marks only: rites the player cannot take yet (shown dimmed)
+};
+extern std::vector<CMapGiverMark> MapGiverMarks;
+extern uint32 MapGiverMarksGeneration; // changes each time MapGiverMarks does
+
+/**
+ * Classic+: where to hunt the items a mission asks for (items looted from creatures).
+ * Data: mission_loot_zones.bin, made by ryzom/tools/scripts/gen_mission_loot_zones.py: per item, the creatures
+ * that drop it, per creature its level (the quality of what it drops, as the EGS does) and its spawn zones.
+ * The nearest zones of the creatures able to drop the item at the quality asked are chosen for the mission selected
+ * in the journal; the choice is only recomputed when the mission, its items or the 100 m cell of the player change.
+ * Also the mission places: the TARGET entries of the selected mission that are the centre of a place of the file
+ * (add_compass_place of the mission scripts) show the area of that place.
+ */
+class CMissionLootZones
+{
+public:
+	struct CChosen
+	{
+		std::string					Continent;
+		std::vector<NLMISC::CVector2f>	Pts;		// world coordinates
+		NLMISC::CVector2f			Center;
+		std::vector<NLMISC::CVector2f>	Tris;		// triangles of the fill, world coordinates
+		bool						Deposit;	// zone of a forage deposit (green on the map), else of creatures
+		CChosen() : Deposit(false) {}
+	};
+	/// an item of the mission that can be found in a zone under the pointer
+	struct CItemHit
+	{
+		uint32		Sheet;
+		bool		Deposit;		// forage deposit: the next two are valid
+		uint16		MaxQuality;		// best quality a deposit zone here gives
+		uint16		Mask;			// bit 0..3 spring..winter, 4..7 weather best..worst, 8 day, 9 night: when the zones here give it
+		uint32		PlaceTitle;		// Sheet 0 = a mission place (area of a target of the mission): string id of its name
+	};
+	static CMissionLootZones &getInstance();
+	/// the mission selection or its items may have changed (cheap)
+	void markDirty() { _Dirty = true; }
+	/// recompute the chosen zones if needed (loads the data file the first time it is needed)
+	void update();
+	/// changes each time the chosen zones change
+	uint32 version() const { return _Version; }
+	const std::vector<CChosen> &chosen() const { return _Chosen; }
+	const NLMISC::CRGBA &color() const { return _Color; }
+	/// DB path of the title of the mission the zones are for (empty if none)
+	const std::string &titlePath() const { return _TitlePath; }
+	/// the needed items that have a chosen zone containing this world position
+	void itemsAt(const NLMISC::CVector2f &world, std::vector<CItemHit> &hits) const;
+	/// the centre of the nearest chosen zone
+	bool getNearest(NLMISC::CVector2f &pos) const;
+	static bool continentMatches(const std::string &a, const std::string &b);
+
+private:
+	CMissionLootZones() : _Dirty(true), _Version(0), _CellX(0x7fffffff), _CellY(0x7fffffff), _Loaded(false), _Color(200, 50, 150, 255) {}
+	void load();
+	struct CZone
+	{
+		uint8			Continent;
+		sint32			MinX, MinY, MaxX, MaxY;
+		std::vector<NLMISC::CVector2f> Pts;
+	};
+	struct CCreature
+	{
+		uint16					Level;
+		std::vector<uint32>		Zones;
+	};
+	bool						_Dirty;
+	uint32						_Version;
+	sint32						_CellX, _CellY;
+	bool						_Loaded;
+	std::vector<std::string>	_Continents;
+	std::vector<CZone>			_Zones;
+	std::vector<CCreature>		_Creatures;
+	std::map<std::string, std::vector<uint16> > _Items;
+	// forage deposits: a record = a zone that gives these materials up to a quality, at the times of the mask
+	struct CDepRecord
+	{
+		uint32					Zone;
+		uint16					MaxQuality;
+		uint16					Mask;
+	};
+	std::map<std::string, uint16>	_DepItems;		// forage material sheet -> index
+	std::vector<CDepRecord>		_DepRecords;
+	std::vector<std::vector<uint32> > _DepByItem;	// per forage material, the records that give it
+	// mission places (MLZ3): the area (a zone) of a place a mission step points at, found by the centre the server sends
+	struct CPlace
+	{
+		uint32					Zone;
+		sint32					X, Y;		// centre, millimetres (as SERVER:MISSIONS:i:TARGET:j:X/Y)
+	};
+	std::vector<CPlace>			_Places;
+	std::vector<CChosen>		_Chosen;
+	std::vector<uint32>			_ChosenIds;
+	std::string					_TitlePath;
+	std::vector<uint32>			_ItemSheets;
+	std::vector<std::vector<uint32> > _ItemZoneIds;
+	std::vector<uint8>			_ItemDeposit;		// per needed item: its zones are deposit zones (else creature zones)
+	std::vector<std::vector<uint32> > _ItemZoneInfo;	// deposit zones: MaxQuality << 16 | Mask, parallel to _ItemZoneIds
+	std::vector<uint32>			_ItemTitles;		// per group: string id of the name of the place (groups of sheet 0 = mission places)
+	NLMISC::CRGBA				_Color;
+};
+
+/**
+ * Classic+: the NPCs of the continents, for the search box of the map (by name or by job, in the language of the client).
+ * Data: npc_index.bin, made by ryzom/tools/scripts/gen_npc_index.py: per NPC its continent, position, name and the key
+ * of its title (translated here with the title words of the string manager). Loaded the first time it is searched.
+ */
+class CNpcIndex
+{
+public:
+	struct CResult
+	{
+		NLMISC::CVector2f	Pos;
+		ucstring			Title;	// "Name (Job)"
+	};
+	static CNpcIndex &getInstance();
+	/// the NPCs of this continent (name of the world sheet, lower case) matching all the words (lower case), at most maxResults
+	void search(const std::string &continent, const std::vector<ucstring> &words, uint maxResults, std::vector<CResult> &results);
+
+private:
+	CNpcIndex() : _Loaded(false), _Ready(false) {}
+	void load();
+	void prepare();
+	struct CEntry
+	{
+		uint8		Continent;
+		uint16		Title;		// 0xffff: none
+		sint32		X, Y;
+		std::string	Name;
+		ucstring	Lower;		// lower case "name job", set by prepare()
+	};
+	bool						_Loaded, _Ready;
+	std::vector<std::string>	_Continents;
+	std::vector<std::string>	_Titles;
+	std::vector<CEntry>			_Npcs;
 };
 
 /**
@@ -197,6 +354,8 @@ public:
 	// target the given landmark
 	void				targetLandmark(CCtrlButton *lm);
 	void				targetLandmarkResult(uint32 index);
+	// center the map on a world position (on the smallest map of the continent that holds it) and set the compass there
+	void				showWorldPos(const std::string &name, const NLMISC::CVector2f &pos);
 	// search matching landmark and target it. return true if landmark was targeted
 	bool				targetLandmarkByName(const ucstring &search, bool startsWith) const;
 	// get the world position of a landmark or return vector Null if not found
@@ -290,6 +449,14 @@ private:
 			static NL3D::UMaterial LineMat;
 		};
 		typedef std::vector<CPolyButton*> TPolyButtonVect;
+		// invisible control that only carries the tooltip of a spawn zone under the pointer
+		class CLootZoneTip : public CCtrlBase
+		{
+		public:
+			CLootZoneTip() : CCtrlBase(TCtorParam()) {}
+			virtual void draw () NL_OVERRIDE {}
+			virtual bool wantInstantContextHelp() const { return true; }
+		};
 		// a button representing a location on the map
 		class CLandMarkButton : public CCtrlButton
 		{
@@ -298,6 +465,7 @@ private:
 				CContLandMark::TContLMType Type;
 				bool					   HandleEvents;
 				bool					   SearchMatch;
+				bool					   Fogged;		// Classic+: under the map fog, hidden
 			public:
 				virtual bool handleEvent (const NLGUI::CEventDescriptor& event) NL_OVERRIDE
 				{
@@ -316,6 +484,7 @@ private:
 					Pos.set(0.f, 0.f);
 					HandleEvents = true;
 					SearchMatch = false;
+					Fogged = false;
 				}
 		};
 		typedef std::vector<CLandMarkButton*> TLandMarkButtonVect;
@@ -327,6 +496,7 @@ private:
 				NLMISC::CVector2f Pos;
 				CContLandMark::TContLMType Type;
 				bool SearchMatch;
+				bool Fogged;		// Classic+: under the map fog, hidden
 
 				CLandMarkText(const TCtorParam &param)
 					: CViewText(param)
@@ -334,6 +504,7 @@ private:
 					Type = CContLandMark::Unknown;
 					Pos.set(0.f, 0.f);
 					SearchMatch = false;
+					Fogged = false;
 				}
 		};
 		typedef std::vector<CLandMarkText*> TLandMarkTextVect;
@@ -373,6 +544,7 @@ private:
 		float				_ScaleMax;
 		float				_ScaleMaxR2;
 		float				_MeterPerPixel;
+		uint32				_LMFogGeneration;	// Classic+: fog state the continent landmarks were hidden for
 		//
 		float				_WorldToMapDeltaX;
 		float				_WorldToMapDeltaY;
@@ -388,6 +560,18 @@ private:
 		// player pos map texture
 		NL3D::UTextureFile	*_PlayerPosTF;
 		NL3D::UMaterial		_FrustumMaterial;
+		// Classic+: outlines of the zones of the creatures dropping the items of the selected mission
+		NL3D::UMaterial		_LootZoneMaterial;
+		uint32				_LootZonesVersion;
+		std::vector<NLMISC::CVector2f>	_LootZonesBMin, _LootZonesBMax;	// bounding boxes of the contours, screen
+		CLootZoneTip		*_LootZoneTip;		// follows the pointer over a zone, gives its tooltip
+		sint32				_LootZoneTipX, _LootZoneTipY;
+		std::vector<std::vector<NLMISC::CVector2f> >	_LootZonesScreen;
+		std::vector<std::vector<NLMISC::CVector2f> >	_LootZonesTrisScreen;
+		// geometry of the outlines and of the fill, built when the map view changes, drawn with two calls
+		std::vector<NLMISC::CQuadColorUV>		_LootZoneQuads;
+		std::vector<NLMISC::CTriangleColorUV>	_LootZoneFill;
+		std::vector<uint32>	_LootZoneTipKey, _LootZoneTipScratch;	// what the tooltip text was built for	// screen coordinates, updated with the map view
 
 		// continent map dimensions
 		uint32				_MapTexW;			// map texture width in pixels
@@ -446,6 +630,8 @@ private:
 		TLandMarkButtonVect	_UserLM;
 		// landmarks for mission (one for each db entry)
 		TLandMarkButtonVect	_MissionLM;
+		// name of the target (npc) beside each mission landmark, only when its text has arrived
+		TLandMarkTextVect	_MissionLMText;
 		// landmark for target
 		CLandMarkButton		*_TargetLM;
 		// landmark for home (user flat)
@@ -454,6 +640,23 @@ private:
 		TLandMarkButtonVect	_AnimalLM;
 		// landmark for teammates
 		TLandMarkButtonVect	_TeammateLM;
+		// landmarks for the apartments and the guild hall of the player (Classic+, one for each MapBuildingMarks entry)
+		TLandMarkButtonVect	_BuildingLM;
+		uint32				_BuildingMarksGeneration;
+		// Classic+: bots that have a mission for the player (MapGiverMarks), their name (when its string arrived) and when the list was last asked
+		TLandMarkButtonVect	_GiverLM;
+		std::vector<std::string> _GiverNames;
+		uint32				_GiverMarksGeneration;
+		NLMISC::TTime		_GiverAskTime;
+		uint				_GiverNamesPending;		// marks whose name string did not arrive yet
+		bool				_GiverPosDirty;			// the marks must be placed again (new list, new name, other map)
+		NLMISC::CVector2f	_GiverMapMin, _GiverMapMax; // corners of the map they were placed on
+		NLMISC::CCDBNodeLeaf *_GiverToggleDB;		// UI:SAVE:MAP_GIVERS (the toggle button of the toolbar)
+		CLandMarkOptions	_GiverLMOptions;
+		CLandMarkOptions	_RiteLMOptions;			// the amber cube of the rites the player could take
+		CLandMarkOptions	_RiteLockedLMOptions;	// the same cube, dimmed: rites the player cannot take yet
+		CLandMarkOptions	_ApartmentLMOptions;
+		CLandMarkOptions	_GuildHallLMOptions;
 
 		//
 		CLandMarkOptions	_ContinentLMOptions;
@@ -480,6 +683,7 @@ private:
 		std::vector<NLMISC::CSmartPtr<CTeammatePositionState> >	_TeammatePosStates;
 		// Mission State for landMarks
 		std::vector<NLMISC::CSmartPtr<CNamedEntityPositionState> >	_MissionPosStates;
+		std::vector<NLMISC::CCDBNodeLeaf *>					_MissionNextTargetY;	// NEXT_TARGET:Y of the missions (personal and group, interleaved)
 
 		// ui id  of compass for targetting
 		std::string		_CompassId;
@@ -553,6 +757,10 @@ private:
 	void unloadMap();
 	//
 	void updateContinentInfo();
+	void updateLootZones();
+	void updateLootZoneHover(sint32 x, sint32 y);
+	void setMissionLMText(uint k, const std::string &text);
+	void drawLootZones();
 	/** update a list of landmarks
 	  * This update their position on the map depending on offset and scale
 	  */
@@ -569,6 +777,9 @@ private:
 	  * this includes fixed and user landmarks
 	  */
 	void createContinentLandMarks();
+	// Classic+: hide the continent landmarks and names that are still under the map fog
+	void updateLandMarkFog();
+	bool isAreaExplored(const NLMISC::CVector2f &mapPos, float radius) const;
 	void createLMWidgets(const std::vector<CContLandMark> &lms);
 
 	// add a landmark in a list
@@ -611,6 +822,11 @@ private:
 	void updateButtonPos(CLandMarkButton &dest) const;
 	// Update a landmark position from position given from the db as two int32's (before they're divided by 1000)
 	void updateLMPosFromDBPos(CLandMarkButton *dest, sint32 x, sint32 y);
+	// Classic+: create / move the landmarks of the apartments and of the guild hall of the player (MapBuildingMarks)
+	void updateBuildingMarks();
+	// Classic+: ask the server for the bots that have a mission for the player (when the map opens, then every 30 s) and
+	// create / move / name their landmarks (MapGiverMarks)
+	void updateGiverMarks();
 	// compute uv rect for current map (not including cropping)
 	void computeUVRect(float &minU, float &minV, float &maxU, float &maxV) const;
 

@@ -1317,13 +1317,19 @@ static std::string onlineRegionText(const std::string &region)
 //=================================================================================================================
 void CPeopleInterraction::initOnlineList(const std::vector<ucstring> &names, const std::vector<std::string> &regions)
 {
-	// replaces the list of a previous connection
+	// replaces the list of a previous connection; the AFK players follow (TEAM:ONLINE_AFK)
+	AfkPlayers.clear();
+	OnlineRegions.clear();
+	for (uint i = 0; i < FriendList.getNumPeople(); ++i)
+		FriendList.setNamePrefix(i, std::string());
 	OnlineList.removeAllPeoples();
 	for (uint i = 0; i < names.size(); ++i)
 	{
 		string name = CEntityCL::removeShardFromName(names[i].toUtf8());
 		if (name.empty() || OnlineList.getIndexFromName(name) != -1)
 			continue;
+		if (i < regions.size())
+			OnlineRegions[toLowerAscii(name)] = regions[i];
 		sint index = OnlineList.addPeople(name);
 		if (index != -1)
 		{
@@ -1333,6 +1339,14 @@ void CPeopleInterraction::initOnlineList(const std::vector<ucstring> &names, con
 		}
 	}
 	OnlineList.sortEx(CPeopleList::sort_name);
+	CGuildManager::getInstance()->updateMemberLocations();
+}
+
+//=================================================================================================================
+std::string CPeopleInterraction::getOnlinePlayerRegion(const std::string &nameIn) const
+{
+	std::map<std::string, std::string>::const_iterator it = OnlineRegions.find(toLowerAscii(CEntityCL::removeShardFromName(nameIn)));
+	return it == OnlineRegions.end() ? std::string() : onlineRegionText(it->second);
 }
 
 //=================================================================================================================
@@ -1341,6 +1355,8 @@ void CPeopleInterraction::addOnlinePlayer(const std::string &nameIn, const std::
 	string name = CEntityCL::removeShardFromName(nameIn);
 	if (name.empty())
 		return;
+	OnlineRegions[toLowerAscii(name)] = region;
+	CGuildManager::getInstance()->updateMemberLocations();
 	sint index = OnlineList.getIndexFromName(name);
 	if (index != -1)
 	{
@@ -1353,6 +1369,8 @@ void CPeopleInterraction::addOnlinePlayer(const std::string &nameIn, const std::
 	{
 		OnlineList.setOnline(index, ccs_online);
 		OnlineList.setNameSuffix(index, onlineRegionText(region));
+		if (AfkPlayers.count(toLowerAscii(name)))
+			OnlineList.setNamePrefix(index, "zZz");
 	}
 	OnlineList.sortEx(CPeopleList::sort_name);
 }
@@ -1360,9 +1378,32 @@ void CPeopleInterraction::addOnlinePlayer(const std::string &nameIn, const std::
 //=================================================================================================================
 void CPeopleInterraction::removeOnlinePlayer(const std::string &nameIn)
 {
-	sint index = OnlineList.getIndexFromName(CEntityCL::removeShardFromName(nameIn));
+	const string name = CEntityCL::removeShardFromName(nameIn);
+	OnlineRegions.erase(toLowerAscii(name));
+	CGuildManager::getInstance()->updateMemberLocations();
+	sint index = OnlineList.getIndexFromName(name);
 	if (index != -1)
 		OnlineList.removePeople(index);
+	setPlayerAfk(name, false);
+}
+
+//=================================================================================================================
+void CPeopleInterraction::setPlayerAfk(const std::string &nameIn, bool afk)
+{
+	const string name = CEntityCL::removeShardFromName(nameIn);
+	if (name.empty())
+		return;
+	if (afk)
+		AfkPlayers.insert(toLowerAscii(name));
+	else
+		AfkPlayers.erase(toLowerAscii(name));
+	const char *prefix = afk ? "zZz" : "";
+	sint index = OnlineList.getIndexFromName(name);
+	if (index != -1)
+		OnlineList.setNamePrefix(index, prefix);
+	index = FriendList.getIndexFromName(name);
+	if (index != -1)
+		FriendList.setNamePrefix(index, prefix);
 }
 
 //=================================================================================================================
@@ -1384,6 +1425,8 @@ void CPeopleInterraction::addContactInList(uint32 contactId, const string &nameI
 	{
 		pl.setOnline(index, online);
 		pl.setContactId(index, contactId);
+		if (nList == 0 && AfkPlayers.count(toLowerAscii(name)))
+			pl.setNamePrefix(index, "zZz");
 	}
 
 	CInterfaceManager* pIM= CInterfaceManager::getInstance();

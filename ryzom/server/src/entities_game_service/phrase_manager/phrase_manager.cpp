@@ -1208,6 +1208,34 @@ void CPhraseManager::executeAiAction( const TDataSetRow &actorRowId, const TData
 } // executeAiAction //
 
 //-----------------------------------------------
+//			executeAiHealAction()
+//-----------------------------------------------
+bool CPhraseManager::executeAiHealAction( const TDataSetRow &actorRowId, const TDataSetRow &targetRowId, const NLMISC::CSheetId &actionId, sint32 healHp )
+{
+	H_AUTO(CPhraseManager_executeAiHealAction);
+
+	const CStaticAiAction *aiActionForm = CSheets::getAiActionForm(actionId);
+	if (aiActionForm == NULL || aiActionForm->getType() != AI_ACTION::HealSpell)
+		return false;
+
+	CSPhrasePtr phrase = new CMagicPhrase();
+	CMagicPhrase * magicPhrase = dynamic_cast<CMagicPhrase*>( static_cast<CSPhrase*> (phrase) );
+	if ( !magicPhrase || !magicPhrase->initPhraseFromAiAction(actorRowId, aiActionForm) || !magicPhrase->overrideAiHealHp(healHp) )
+		return false;
+
+	magicPhrase->setForceSuccess();
+	phrase->setPrimaryTarget( targetRowId );
+
+	// instant (casting time 0) or queued, as in executeAiAction
+	if (magicPhrase->getCastingTime() == 0)
+	{
+		executeNoTime(phrase);
+		return true;
+	}
+	return addPhrase(actorRowId, phrase);
+} // executeAiHealAction //
+
+//-----------------------------------------------
 //			init()
 //-----------------------------------------------
 void CPhraseManager::init()
@@ -1597,6 +1625,15 @@ CSPhrasePtr CPhraseManager::buildSabrinaPhrase( const TDataSetRow &actorRowId, c
 	CSPhrasePtr phrase = ISPhraseFactory::buildPhrase(actorRowId,brickIds, execution);
 	if (!phrase)
 	{
+		// a refusal by the rules of the moment (someone else extracts the source, no care before extraction, a wrong
+		// ecotype...) has told the player why already; such a phrase still builds when it is not for an execution
+		if (execution)
+		{
+			CSPhrasePtr check = ISPhraseFactory::buildPhrase(actorRowId, brickIds, false);
+			if (check)
+				return NULL;
+		}
+
 		// a value a brick's action refuses (an unknown action type, effect family or damage type): the phrase may sit in
 		// a memorized slot (CMemorizationSet::fixPhrases keeps it), so its execution is refused with a word to the
 		// player, and the log names it once in a run, not at every try

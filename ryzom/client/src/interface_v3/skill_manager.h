@@ -86,12 +86,20 @@ public:
 
 	/// Get the MaxSkillValue
 	uint32	getMaxSkillValue(SKILLS::ESkills eSkill);
+	/// Classic+: the level that really meets "eSkill at level value": a branch opens one level above its parent's
+	/// top (e.g. Offensive Magic opens at 21), so "Offensive Magic at level 20" really needs 21
+	uint32	getEffectiveRequiredLevel(SKILLS::ESkills eSkill, uint32 value);
 
 	/// Get the SkillValue in the database (BUFFED one)
 	uint32	getSkillValue(SKILLS::ESkills eSkill);
 
 	/// Get the SkillValue in the database (unBUFFED one)
 	uint32	getBaseSkillValue(SKILLS::ESkills eSkill);
+
+	/// Classic+: the experience needed to go from the current base level of the skill to the next one, in the unit of the
+	/// chat messages (100 x the xp table value, 'XpPerPointSkill'). 0 when the skill is untrained or at its maximum.
+	/// Read from xp_table.txt (ryzom/tools/scripts/gen_xp_table.py) and the stage type of the skill tree sheet.
+	uint32	getXpForNextLevel(SKILLS::ESkills eSkill);
 
 
 	/// Get the SkillValue in the database (BUFFED one). Get the max of the skill and its parent
@@ -167,11 +175,11 @@ public:
 	bool isTitleReserved(CHARACTER_TITLE::ECharacterTitle ct) { return (uint)ct < CHARACTER_TITLE::NB_CHARACTER_TITLE && _UnblockTitle->TitlesUnblock[ct].Reserved; }
 
 	void setPlayerTitle(const std::string &name);
-	uint8 getPlayerTitle() const { return _CurrentTitle; }
+	uint16 getPlayerTitle() const { return _CurrentTitle; }
 
 protected:
 
-	void setCurrentTitle(uint8 title);
+	void setCurrentTitle(uint16 title);
 
 private:
 	// update parent skills max child value for given skill
@@ -187,6 +195,10 @@ private:
 	static CSkillManager	*_Instance;
 
 	CSkillsTreeSheet		*_Tree;
+
+	/// Classic+: xp_table.txt, per stage type a vector of (SkillLevel, XpPerPointSkill)
+	std::vector< std::vector< std::pair<uint32, uint32> > >	_XpTable;
+	bool					_XpTableLoaded;
 
 	// Minimum skills values
 	uint32					_MinSkillValue[SKILLS::NUM_SKILLS];
@@ -247,7 +259,7 @@ private:
 	std::vector<SUnblockingTitle> _TitlesUnblocked;
 	void checkTitleUnblocked(CHARACTER_TITLE::ECharacterTitle i, bool show_message = true);
 
-	uint8	_CurrentTitle;
+	uint16	_CurrentTitle;
 	std::vector<sint32>	_UIUnblockedTitles;
 	CUnblockTitlesSheet *_UnblockTitle;
 

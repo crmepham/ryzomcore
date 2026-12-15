@@ -875,6 +875,10 @@ void CGuildManager::createGuildStep2(uint32 guildId, const ucstring &guildName, 
 
 	// ask the client to open it's guild interface
 	PlayerManager.sendImpulseToClient( proxy.getId(),"GUILD:OPEN_GUILD_WINDOW" );
+
+	// Classic+ achievements: the founder of a guild
+	if (character->getCharacter() != NULL)
+		CAchievementManager::getInstance().onGuildFounded(*character->getCharacter());
 }
 
 

@@ -709,6 +709,23 @@ public :
 	uint8 getPetIndex() const { return _PetIndex; }
 	void setPetIndex(uint8 val) { _PetIndex = val; }
 
+	/// Classic+: alias of the mission that handed out this item (recv_item of a mission item), 0 if none. Such an item is
+	/// taken back when the mission is abandoned or fails, and does not stack with items of another origin.
+	uint32 getMissionAlias() const { return _MissionAlias; }
+	void setMissionAlias(uint32 alias) { _MissionAlias = alias; }
+
+	/// Classic+: a companion item (COMPANION_TICKET) is a kept tamed beast. It carries the creature sheet of the beast, its Loot/Heal/Care
+	/// skills (level and xp towards the next level) and its name (the phrase id of the item, a literal). Saved with the item.
+	enum TCompanionSkill { CompanionLoot = 0, CompanionHeal, CompanionCare, NbCompanionSkills };
+	const NLMISC::CSheetId &getCompanionBeast() const { return _CompanionBeast; }
+	void setCompanionBeast(const NLMISC::CSheetId &beast) { _CompanionBeast = beast; }
+	uint8 getCompanionLevel(uint skill) const { return skill < NbCompanionSkills ? _CompanionLevel[skill] : 0; }
+	uint32 getCompanionXp(uint skill) const { return skill < NbCompanionSkills ? _CompanionXp[skill] : 0; }
+	void setCompanionSkill(uint skill, uint8 level, uint32 xp) { if (skill < NbCompanionSkills) { _CompanionLevel[skill] = level; _CompanionXp[skill] = xp; } }
+	/// the roles the companion performs (a bit per skill, 1 << TCompanionSkill): only the active roles run
+	/// true if the item carries companion data (set when a beast is kept)
+	bool hasCompanionData() const { return _CompanionBeast != NLMISC::CSheetId::Unknown; }
+
 protected:
 	friend class CFaberPhrase;
 	// set Default Color (for craft only)
@@ -903,6 +920,14 @@ private:
 	bool                _UnMovable;
 	bool                _Movable;
 	uint8               _PetIndex;
+
+	/// alias of the mission that handed out the item, 0 if none
+	uint32              _MissionAlias;
+
+	/// Classic+ companion data (see getCompanionBeast)
+	NLMISC::CSheetId	_CompanionBeast;
+	uint8				_CompanionLevel[NbCompanionSkills];
+	uint32				_CompanionXp[NbCompanionSkills];
 
 	/// true if the object is destroyable
 	bool				_Destroyable;

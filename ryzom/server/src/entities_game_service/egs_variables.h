@@ -55,6 +55,8 @@ extern NLMISC::CVariable<std::string>			CreateCharacterStartSkillsValue;
 extern NLMISC::CVariable<std::string>			MessageOfTheDay;
 // Classic+: JSON file of the cult registry read by the web pages (empty = feature off)
 extern NLMISC::CVariable<std::string>			CultRegistryFile;
+extern NLMISC::CVariable<bool>					AchievementsEnabled;
+extern NLMISC::CVariable<std::string>			AchievementsFile;
 
 extern NLMISC::CVariable<bool>					FightAreaEffectOn;
 extern NLMISC::CVariable<bool>					MagicAreaEffectOn;
@@ -134,6 +136,7 @@ extern NLMISC::CVariable<float>					RifleWearPerAction;
 
 extern NLMISC::CVariable<float>					CraftingToolWearPerAction;
 extern NLMISC::CVariable<float>					ForageToolWearPerAction;
+extern NLMISC::CVariable<float>					TamingStickWearPerAction;
 extern NLMISC::CVariable<float>					ArmorWearPerAction;
 extern NLMISC::CVariable<float>					JewelryWearPerAction;
 extern NLMISC::CVariable<float>					ShieldWearPerAction;
@@ -371,6 +374,11 @@ extern NLMISC::CVariable<float>					ItemPriceCoeff0;
 extern NLMISC::CVariable<float>					ItemPriceCoeff1;
 extern NLMISC::CVariable<float>					ItemPriceCoeff2;
 extern NLMISC::CVariable<float>					ItemPriceFactor;
+extern NLMISC::CVariable<float>					NPCRawMaterialPriceFactor;
+extern NLMISC::CVariable<std::string>			CapitalTpTickets;
+extern NLMISC::CVariable<uint32>					CapitalTpPrice;
+extern NLMISC::CVariable<sint32>					CapitalTpHighFame;
+extern NLMISC::CVariable<float>					CapitalTpHighFameFactor;
 extern NLMISC::CVariable<float>					AnimalSellFactor;
 extern NLMISC::CVariable<float>					TeleportSellFactor;
 
@@ -381,8 +389,11 @@ extern NLMISC::CVariable<sint32>				MinFameToTrade;
 extern NLMISC::CVariable<NLMISC::TGameCycle>	MaxGameCycleSaleStore;
 
 extern NLMISC::CVariable<sint32>				MaxLevelNpcItemInStore;
+extern NLMISC::CVariable<sint32>				MaxLevelNpcJewelInStore; // Classic+
+extern NLMISC::CVariable<bool>				BonusMalusShowLinks; // Classic+
 
 extern NLMISC::CVariable<uint32>				NBMaxItemPlayerSellDisplay;
+extern NLMISC::CVariable<bool>					ResaleAcrossContinents; // Classic+: player resale is one market across the mainland
 extern NLMISC::CVariable<uint32>				NBMaxItemNpcSellDisplay;
 extern NLMISC::CVariable<uint32>				NBMaxItemYoursSellDisplay;
 

@@ -93,6 +93,10 @@ private:
 	/// The source dataset row
 	TDataSetRow					_SourceRowId;
 
+public:
+	/// Classic+ achievements: the type of supreme node the source is on ("sap", "amber"...), empty for any other source
+	std::string					SupremeNode;
+
 	/// Quantity of material obtained so far
 	float						_Amount;
 

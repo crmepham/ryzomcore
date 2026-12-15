@@ -510,6 +510,13 @@ public:
 	void executeAiAction( const TDataSetRow &actorRowId, const TDataSetRow &targetRowId,  const NLMISC::CSheetId &actionId, float damageCoeff = 1.0f, float speedCoeff = 1.0f );
 
 	/**
+	 * cast the heal spell ai action actionId on a target with a given amount of hit points (companion pets).
+	 * Same path as executeAiAction, but the amount replaces the one of the sheet and the cast cannot fail.
+	 * \return false if the cast could not be started (nothing was done then), true if it was executed or queued
+	 */
+	bool executeAiHealAction( const TDataSetRow &actorRowId, const TDataSetRow &targetRowId, const NLMISC::CSheetId &actionId, sint32 healHp );
+
+	/**
 	 * cancel the top phrase of given entity
 	 * \param entityRowId row id of the entity doing the action
 	 * \param flag, set to true if the actoin must only be canceled if it's a static action

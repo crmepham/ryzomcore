@@ -202,6 +202,8 @@ bool CPlayerRoomInterface::addRoom(CCharacter * owner, CPlayerRoomData * data)
 	if (_Active == NULL)
 		activate(data);
 	updateDb();
+	if (owner->getEnterFlag())
+		owner->sendBuildingMarks(); // Classic+: the map shows the entrance of the apartments
 	return true;
 }
 
@@ -343,6 +345,8 @@ void CPlayerRoomInterface::setBuilding(CCharacter * owner, CBuildingPhysicalPlay
 	{
 		data->Building->onPlayerDeletion(owner->getId());
 		data->Building = building;
+		if (owner->getEnterFlag())
+			owner->sendBuildingMarks(); // Classic+: the map shows the entrance of the apartments
 	}
 	building->addPlayer(owner->getId());
 }

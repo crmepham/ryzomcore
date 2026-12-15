@@ -41,11 +41,178 @@
 #include "game_share/people.h"
 #include "nel/gui/lua_ihm.h"
 #include "../time_client.h"
+#include "nel/gui/lua_manager.h"
+#include "nel/misc/i18n.h"
 
 
 using namespace std;
 using namespace NLMISC;
 using namespace NLGEORGES;
+
+// ***************************************************************************
+// "New stanzas unlocked" notification on a skill level up: a banner at the top of the screen and a system info line.
+// The player still buys the stanzas at a trainer.
+// ***************************************************************************
+class CStanzaUnlockObs : public ISkillChangeCallback
+{
+public:
+	CStanzaUnlockObs()
+	{
+		memset(BaseValues, 0, sizeof(BaseValues));
+	}
+
+	void init()
+	{
+		// start from the current values: the first fill of the DB (login, teleport) is not a level up
+		CSkillManager	*pSM= CSkillManager::getInstance();
+		for(uint i=0;i<SKILLS::NUM_SKILLS;i++)
+			BaseValues[i]= (sint32)pSM->getBaseSkillValue((SKILLS::ESkills)i);
+	}
+
+	virtual	void	onSkillChange() NL_OVERRIDE
+	{
+		CSkillManager	*pSM= CSkillManager::getInstance();
+
+		// same rule as the level up text (CGroupSkills::CSkillsObs): the previous value must not be 0
+		sint32			oldValues[SKILLS::NUM_SKILLS];
+		SKILLS::ESkills	leveledSkill= SKILLS::unknown;
+		for(uint i=0;i<SKILLS::NUM_SKILLS;i++)
+		{
+			oldValues[i]= BaseValues[i];
+			BaseValues[i]= (sint32)pSM->getBaseSkillValue((SKILLS::ESkills)i);
+			if(oldValues[i]>0 && BaseValues[i]>oldValues[i])
+			{
+				if(leveledSkill==SKILLS::unknown || BaseValues[i]>BaseValues[leveledSkill])
+					leveledSkill= (SKILLS::ESkills)i;
+			}
+		}
+		if(leveledSkill==SKILLS::unknown)
+			return;
+
+		notify(oldValues);
+	}
+
+private:
+	sint32	BaseValues[SKILLS::NUM_SKILLS];
+
+	struct CUnlocked
+	{
+		std::string			Name;
+		NLMISC::CSheetId	Brick;
+		bool operator<(const CUnlocked &o) const
+		{
+			sint	c= NLMISC::compareCaseInsensitive(Name.c_str(), o.Name.c_str());
+			if(c!=0)
+				return c<0;
+			return Brick.asInt()<o.Brick.asInt();
+		}
+	};
+
+	static std::string luaString(const std::string &str)
+	{
+		std::string	res= "\"";
+		for(uint i=0;i<str.size();i++)
+		{
+			char	c= str[i];
+			if(c=='\\' || c=='"')
+			{
+				res+= '\\';
+				res+= c;
+			}
+			else if(c=='\n' || c=='\r')
+				res+= ' ';
+			else
+				res+= c;
+		}
+		res+= '"';
+		return res;
+	}
+
+	void	notify(const sint32 *oldValues)
+	{
+		CSPhraseManager	*pPM= CSPhraseManager::getInstance();
+		CSBrickManager	*pBM= CSBrickManager::getInstance();
+
+		std::vector<uint32>		phrases;
+		pPM->getNewlyBuyablePhrases(oldValues, phrases);
+		if(phrases.empty())
+			return;
+
+		// the stanza shown for a phrase is its best display brick (as the trainer list does)
+		std::vector<CUnlocked>	list;
+		std::set<NLMISC::CSheetId>	done;
+		for(uint i=0;i<phrases.size();i++)
+		{
+			const CSPhraseSheet	*phrase= dynamic_cast<const CSPhraseSheet*>(SheetMngr.get(NLMISC::CSheetId(phrases[i])));
+			if(!phrase)
+				continue;
+			CUnlocked	u;
+			// the brick the player does not know yet names the stanza (the root brick, e.g. "Default attack", is known)
+			for(uint b=0;b<phrase->Bricks.size() && u.Brick==NLMISC::CSheetId::Unknown;b++)
+			{
+				if(pBM->getBrick(phrase->Bricks[b]) && !pBM->isBrickKnown(phrase->Bricks[b]))
+					u.Brick= phrase->Bricks[b];
+			}
+			if(u.Brick==NLMISC::CSheetId::Unknown)
+				u.Brick= pBM->getSabrinaCom().getPhraseBestDisplayBrick(phrase->Bricks);
+			if(u.Brick==NLMISC::CSheetId::Unknown || !done.insert(u.Brick).second)
+				continue;
+			u.Name= STRING_MANAGER::CStringManagerClient::getSBrickLocalizedName(u.Brick);
+			if(u.Name.empty())
+				continue;
+			list.push_back(u);
+		}
+		if(list.empty())
+			return;
+		std::sort(list.begin(), list.end());
+
+		// **** banner at the top of the screen (Lua: game:stanzaUnlockShow, shown if the HUD option allows it)
+		std::string	script= "game:stanzaUnlockShow({";
+		for(uint i=0;i<list.size();i++)
+		{
+			// the icon as small bitmaps: back, icon, over, over2 with their colours
+			std::string	icons;
+			const CSBrickSheet	*bs= pBM->getBrick(list[i].Brick);
+			if(bs)
+			{
+				icons= "," + luaString(bs->getIconBack()) + "," + luaString(bs->IconBackColor.toString()) +
+					"," + luaString(bs->getIcon()) + "," + luaString(bs->IconColor.toString()) +
+					"," + luaString(bs->getIconOver()) + "," + luaString(bs->IconOverColor.toString()) +
+					"," + luaString(bs->getIconOver2()) + "," + luaString(bs->IconOver2Color.toString());
+			}
+			script+= "{" + luaString(list[i].Name) + "," + NLMISC::toString(list[i].Brick.asInt()) + icons + "},";
+		}
+		script+= "})";
+		CLuaManager::getInstance().executeLuaScript(script, false);
+
+		// **** system info line(s), text only. Split in several lines instead of truncating
+		const uint	maxLineLen= 180;
+		std::vector<std::string>	lines;
+		std::string					cur;
+		for(uint i=0;i<list.size();i++)
+		{
+			std::string	item= list[i].Name + (i+1<list.size() ? ", " : ".");
+			if(!cur.empty() && cur.size()+item.size()>maxLineLen)
+			{
+				lines.push_back(cur);
+				cur.clear();
+			}
+			cur+= item;
+		}
+		if(!cur.empty())
+			lines.push_back(cur);
+		// the first line carries the sentence start
+		std::string	intro= CI18N::get(list.size()==1 ? "uiStanzaUnlockChat1" : "uiStanzaUnlockChat");
+		strFindReplace(intro, "%d", NLMISC::toString((uint)list.size()));
+		strFindReplace(intro, "%s", lines[0]);
+		CInterfaceManager	*pIM= CInterfaceManager::getInstance();
+		pIM->displaySystemInfo(intro, "SYS");
+		for(uint i=1;i<lines.size();i++)
+			pIM->displaySystemInfo(lines[i], "SYS");
+	}
+};
+static CStanzaUnlockObs	StanzaUnlockObs;
+
 
 // Context help
 extern void contextHelp (const std::string &help);
@@ -87,6 +254,27 @@ void CSPhraseManager::releaseInstance()
 }
 
 // ***************************************************************************
+// Classic+: the skill points type of a skill, by its code: 0 fight (SF), 1 magic (SM), 2 craft (SC), 3 harvest (SH), 4 taming (ST);
+// -1 for none (no skill, or one of another kind). The Action Progression window shows the points of that type.
+static sint32 skillPointsTypeOf(SKILLS::ESkills skill)
+{
+	if (skill == SKILLS::unknown)
+		return -1;
+	const std::string code = SKILLS::toString(skill);
+	if (code.size() < 2 || code[0] != 'S')
+		return -1;
+	switch (code[1])
+	{
+	case 'F': return 0;
+	case 'M': return 1;
+	case 'C': return 2;
+	case 'H': return 3;
+	case 'T': return 4;
+	}
+	return -1;
+}
+
+// ***************************************************************************
 CSPhraseManager::CSPhraseManager()
 {
 	reset();
@@ -115,6 +303,8 @@ void			CSPhraseManager::initInGame()
 	// Init Database values.
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
 	uint	i;
+	// the skill points shown in the Action Progression window: none until a skill is selected (see setBookFilter)
+	NLGUI::CDBManager::getInstance()->getDbProp("UI:PHRASE:BOOK_SP_TYPE")->setValue32(skillPointsTypeOf(_BookSkillFitler));
 	_BookDbLeaves.resize(PHRASE_MAX_BOOK_SLOT, nullptr);
 	for(i=0;i<PHRASE_MAX_BOOK_SLOT;i++)
 	{
@@ -343,9 +533,10 @@ void			CSPhraseManager::receiveBotChatConfirmBuy(uint16 phraseId, bool confirm)
 		// first unlock it.
 		unlockPhrase(phraseId);
 
-		// Then try to auto memorize it.
+		// Then try to auto memorize it, unless the player turned it off in the options
+		CCDBNodeLeaf	*autoNode= NLGUI::CDBManager::getInstance()->getDbProp("UI:SAVE:AUTO_MEMORIZE_BOUGHT", false);
 		const	CSPhraseCom	&phrase= getPhrase(phraseId);
-		if(!phrase.empty())
+		if(!phrase.empty() && (!autoNode || autoNode->getValueBool()))
 		{
 			CSBrickManager	*pBM= CSBrickManager::getInstance();
 			CSBrickSheet	*rootBrick= pBM->getBrick(phrase.Bricks[0]);
@@ -678,6 +869,9 @@ void				CSPhraseManager::setBookFilter(BRICK_TYPE::EBrickType brickTypeFilter, S
 	_BookBrickTypeFilter = brickTypeFilter;
 	_BookSkillFitler = skillFilter;
 
+	// Classic+: the skill points of the selected skill's tree are shown beside the tabs of the Action Progression window
+	NLGUI::CDBManager::getInstance()->getDbProp("UI:PHRASE:BOOK_SP_TYPE")->setValue32(skillPointsTypeOf(skillFilter));
+
 	// the DB book may change
 	updateBookDB();
 	// the DB progression may change
@@ -950,6 +1144,7 @@ void				CSPhraseManager::reset()
 	CSkillManager	*pSM= CSkillManager::getInstance();
 	pBM->removeBrickLearnedCallback(&_ProgressionUpdate);
 	pSM->removeSkillChangeCallback(&_ProgressionUpdate);
+	pSM->removeSkillChangeCallback(&StanzaUnlockObs);
 
 	_TotalMalusEquipLeaf = nullptr;
 }
@@ -1361,6 +1556,10 @@ sint				CSPhraseManager::getPhraseSuccessRate(const CSPhraseCom &phrase)
 	CSBrickSheet	*rootBrick= pBM->getBrick(phrase.Bricks[0]);
 	if(!rootBrick)
 		return 0;
+
+	// Classic+: calling the companion never fails
+	if(rootBrick->BrickFamily == BRICK_FAMILIES::BTTK)
+		return 100;
 
 	// get the Skill value (according to phrase type etc...)
 	TSuccessTable	sTable;
@@ -3018,6 +3217,13 @@ void	CSPhraseManager::updateMemoryCtrlState(uint memorySlot, CDBCtrlSheet	*ctrl,
 			if( isGlobalMemPhrase || pSM->areSkillOnSameBranch(phraseRootSkill, itemSkill) )
 				valid= true;
 
+			// Classic+: a taming action uses the Taming Stick of its own equipment slot, whatever the hands hold
+			if( !valid && pSM->areSkillOnSameBranch(phraseRootSkill, SKILLS::ST) )
+			{
+				CCDBNodeLeaf *stickNode= NLGUI::CDBManager::getInstance()->getDbProp(LOCAL_INVENTORY ":EQUIP:" + NLMISC::toString((uint)SLOT_EQUIPMENT::TAMING_STICK) + ":INDEX_IN_BAG", false);
+				valid= stickNode && stickNode->getValue16() > 0;
+			}
+
 			// *** Combat: the item must be compatible with the phrase
 			if( valid && isCombatPhrase && !skillCompatibleWithCombatPhrase(itemSkill, getPhrase(phraseId).Bricks) )
 				valid= false;
@@ -3889,7 +4095,8 @@ void				CSPhraseManager::computePhraseProgression()
 				// append this phrase to this progression line
 				CPhraseProgressInfo	ppi;
 				ppi.SheetId= phrase->Id.asInt();
-				ppi.Level= skillReqLevel[skill];
+				// Classic+: the level that really opens it (a branch opens at its parent's top + 1)
+				ppi.Level= CSkillManager::getInstance()->getEffectiveRequiredLevel(skill, skillReqLevel[skill]);
 				_ProgressionPhrases[skill].Phrases.push_back(ppi);
 
 				// clean the level, for next phrase
@@ -3979,6 +4186,10 @@ void				CSPhraseManager::computePhraseProgression()
 	// **** append a callback to update the progression when a brick is learned
 	pBM->appendBrickLearnedCallback(&_ProgressionUpdate);
 	pSM->appendSkillChangeCallback(&_ProgressionUpdate);
+
+	// **** 'new stanzas unlocked' notification on skill level up
+	StanzaUnlockObs.init();
+	pSM->appendSkillChangeCallback(&StanzaUnlockObs);
 }
 
 // ***************************************************************************
@@ -3995,7 +4206,10 @@ void				CSPhraseManager::insertProgressionSkillRecurs(SKILLS::ESkills skill, uin
 
 	// if the value is under the max value of this skill, it's ok
 	// Or special case for the MAX 250 value of skills, ie if the skill has no more children
-	if(value < pSM->getMaxSkillValue(skill) || children.empty())
+	// Classic+: or exactly the max value: reached in this skill (e.g. Magic 0-20 at 20), so it is shown here, not in
+	// the children (they open one level later)
+	const bool atMax = value == pSM->getMaxSkillValue(skill) && !children.empty();
+	if(value < pSM->getMaxSkillValue(skill) || children.empty() || atMax)
 	{
 		// if not used, insert this skill in the "skill used in this phrase progression"
 		if(skillReqLevel[skill]==-1)
@@ -4020,20 +4234,51 @@ void				CSPhraseManager::insertProgressionSkillRecurs(SKILLS::ESkills skill, uin
 }
 
 // ***************************************************************************
+bool				CSPhraseManager::getPhraseRequiredLevelText(uint32 phraseSheetId, std::string &text, bool &met)
+{
+	text.clear();
+	met = true;
+	TPhraseReqSkillMap::const_iterator	it= _PhraseReqSkillMap.find(phraseSheetId);
+	if(it==_PhraseReqSkillMap.end() || it->second.empty())
+		return false;
+	const CReqSkillFormula	&formula= it->second;
+	met = formula.evaluate();
+	CSkillManager	*pSM= CSkillManager::getInstance();
+	std::list<CReqSkillFormula::CSkillValueAnd>::const_iterator	itOr;
+	for(itOr= formula.OrSkills.begin(); itOr!=formula.OrSkills.end(); ++itOr)
+	{
+		std::string	alt;
+		std::list<CSkillValue>::const_iterator	itSv;
+		for(itSv= itOr->AndSkills.begin(); itSv!=itOr->AndSkills.end(); ++itSv)
+		{
+			if(itSv->Skill==SKILLS::unknown)
+				continue;
+			if(!alt.empty())
+				alt+= ", ";
+			alt+= std::string(STRING_MANAGER::CStringManagerClient::getSkillLocalizedName(itSv->Skill)) + " " +
+				toString(pSM->getEffectiveRequiredLevel(itSv->Skill, itSv->Value));
+		}
+		if(alt.empty())
+			continue;
+		if(!text.empty())
+			text+= " / ";
+		text+= alt;
+	}
+	return !text.empty();
+}
+
+// ***************************************************************************
 uint32				CSPhraseManager::getPhraseSectionFromLevel(uint32 level)
 {
-	uint32	ret= level/5;
-	ret= min(ret, (uint32)((MaxSkillValue-1)/5));
-	return ret;
+	// one section per exact required level
+	return min(level, (uint32)MaxSkillValue);
 }
 
 // ***************************************************************************
 void				CSPhraseManager::getPhraseLevelFromSection(uint32 section, uint32 &minLevel, uint32 &maxLevel)
 {
-	minLevel= section*5;
-	maxLevel= (section+1)*5-1;
-	if(maxLevel==MaxSkillValue-1)
-		maxLevel= MaxSkillValue;
+	minLevel= section;
+	maxLevel= section;
 }
 
 // ***************************************************************************
@@ -4170,6 +4415,63 @@ bool				CSPhraseManager::phraseRequirementOk(uint32 phraseSheetId)
 	return true;
 }
 
+
+// ***************************************************************************
+void				CSPhraseManager::getNewlyBuyablePhrases(const sint32 *oldBaseValues, std::vector<uint32> &phrases)
+{
+	phrases.clear();
+	CSBrickManager	*pBM= CSBrickManager::getInstance();
+
+	CSheetManager::TEntitySheetMap::const_iterator	it;
+	for(it=SheetMngr.getSheets().begin();it!=SheetMngr.getSheets().end();it++)
+	{
+		if(it->second.EntitySheet->Type!=CEntitySheet::SPHRASE)
+			continue;
+		const CSPhraseSheet	*phrase= safe_cast<const CSPhraseSheet*>(it->second.EntitySheet);
+
+		// same filters as the trainer list (fillRoleMasterGenericPhrase)
+		if(!phrase->isValid() || phrase->ShowInAPOnlyIfLearnt || phrase->Bricks.empty())
+			continue;
+
+		// only phrases with a skill requirement can be unlocked by a level up
+		uint32	phraseId= phrase->Id.asInt();
+		TPhraseReqSkillMap::const_iterator	itReq= _PhraseReqSkillMap.find(phraseId);
+		if(itReq==_PhraseReqSkillMap.end() || itReq->second.empty())
+			continue;
+		// already reachable before the level up?
+		if(itReq->second.evaluate(oldBaseValues))
+			continue;
+		// reachable now?
+		if(!itReq->second.evaluate())
+			continue;
+
+		// use item enchant is not a stanza to list
+		CSBrickSheet	*rootBrick= pBM->getBrick(phrase->Bricks[0]);
+		// (characteristic upgrades are bought with skill points too: they are listed)
+		if(!rootBrick || rootBrick->isProcEnchantment())
+			continue;
+
+		// all bricks already known: nothing to buy
+		bool	fullKnown= true;
+		for(uint i=0;i<phrase->Bricks.size();i++)
+		{
+			if(pBM->getBrick(phrase->Bricks[i]) && !pBM->isBrickKnown(phrase->Bricks[i]))
+			{
+				fullKnown= false;
+				break;
+			}
+		}
+		if(fullKnown)
+			continue;
+
+		// fame. The bricks a phrase requires (an earlier stanza of the same line) are not checked: the level
+		// still unlocks it, and the trainer lists it once the earlier one is bought
+		if(!fameRequirementOk(phraseId))
+			continue;
+
+		phrases.push_back(phraseId);
+	}
+}
 
 // ***************************************************************************
 bool				CSPhraseManager::allowListBrickInHelp(const CSPhraseCom &phrase) const
