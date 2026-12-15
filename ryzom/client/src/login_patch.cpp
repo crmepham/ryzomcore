@@ -1071,7 +1071,7 @@ void CPatchManager::createBatchFile(CProductDescriptionForClient &descFile, bool
 		contentPrefix += "export UNPACKPATH=\"$2\"\n";
 		contentPrefix += "export ROOTPATH=\"$3\"\n";
 		contentPrefix += "export STARTUPPATH=\"$4\"\n";
-		contentPrefix += toString("export UPGRADE_FILE=$ROOTPATH/%s\n", UpgradeBatchFilename.c_str());
+		contentPrefix += toString("export UPGRADE_FILE=\"$ROOTPATH/%s\"\n", UpgradeBatchFilename.c_str());
 		contentPrefix += "\n";
 		contentPrefix += "LOGIN=\"$5\"\n";
 		contentPrefix += "PASSWORD=\"$6\"\n";
@@ -1139,7 +1139,20 @@ void CPatchManager::createBatchFile(CProductDescriptionForClient &descFile, bool
 		{
 			// wait until client not in memory anymore
 			std::string processName = RyzomProcessName.empty() ? CFile::getFilename(RyzomFilename) : RyzomProcessName;
-			contentSuffix += toString("until ! pgrep -x \"%s\" > /dev/null; do sleep 1; done\n", processName.c_str());
+			// pgrep takes a regular expression ("Ryzom Classic+" would not match itself), in a script word in double quotes
+			std::string pattern;
+			for (std::string::size_type i = 0; i < processName.size(); ++i)
+			{
+				if (strchr(".[]{}()*+?^$|\\", processName[i])) pattern += '\\';
+				pattern += processName[i];
+			}
+			std::string quoted;
+			for (std::string::size_type i = 0; i < pattern.size(); ++i)
+			{
+				if (strchr("\\\"$`", pattern[i])) quoted += '\\';
+				quoted += pattern[i];
+			}
+			contentSuffix += toString("until ! pgrep -x \"%s\" > /dev/null; do sleep 1; done\n", quoted.c_str());
 		}
 
 		// launch upgrade script if present (it'll execute additional steps like moving or deleting files)
