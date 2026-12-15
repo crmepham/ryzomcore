@@ -195,8 +195,10 @@ jobs:
         grep -q 'sound_live' "$app/Contents/Resources/client_default.cfg" || err "cfg has no sound_live"
         codesign --verify --deep --strict "$app" || err "signature does not verify"
 
-        strings "$exe" | grep -q "ryzom.mepham.uk" || err "no ryzom.mepham.uk in executable"
-        strings "$exe" | grep -q "Ryzom Classic+" || err "no 'Ryzom Classic+' in executable"
+        # into a file: grep -q closing the pipe early makes strings fail under pipefail
+        strings "$exe" > "$RUNNER_TEMP/exe-strings.txt"
+        grep -q "ryzom.mepham.uk" "$RUNNER_TEMP/exe-strings.txt" || err "no ryzom.mepham.uk in executable"
+        grep -q "Ryzom Classic+" "$RUNNER_TEMP/exe-strings.txt" || err "no 'Ryzom Classic+' in executable"
 
         exit $fail
 
