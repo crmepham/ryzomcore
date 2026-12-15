@@ -21,8 +21,10 @@ jobs:
       matrix:
         include:
           - runner: macos-15
+            cache: macos-15
             arch: arm64
           - runner: macos-15-intel
+            cache: macos-15-intel
             arch: x86_64
     runs-on: ${{ matrix.runner }}
 
@@ -38,8 +40,8 @@ jobs:
     - uses: actions/cache/restore@v6
       with:
         path: ${{ github.workspace }}/.vcpkg
-        key: vcpkg-${{ matrix.runner }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-ports/**') }}
-        restore-keys: vcpkg-${{ matrix.runner }}-
+        key: vcpkg-${{ matrix.cache }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-ports/**') }}
+        restore-keys: vcpkg-${{ matrix.cache }}-
 
     - name: Dependencies macOS
       # the brew mirror drops downloads now and then
@@ -73,7 +75,7 @@ jobs:
     - uses: actions/cache/save@v6
       with:
         path: ${{ github.workspace }}/.vcpkg
-        key: vcpkg-${{ matrix.runner }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-ports/**') }}
+        key: vcpkg-${{ matrix.cache }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-ports/**') }}
 
     - name: Build
       # Xcode's own signing is off: it failed on the x86_64 libmsquic (code object is not signed at all). The bundle is
@@ -220,7 +222,7 @@ jobs:
   universal:
     name: universal app
     needs: build
-    runs-on: macos-15
+    runs-on: macos-15-intel
 
     steps:
     - uses: actions/download-artifact@v7
