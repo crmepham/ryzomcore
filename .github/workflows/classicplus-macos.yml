@@ -20,25 +20,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
-            cache: macos-15
+          # the arm64 slice is cross-built on the Intel runner: macOS arm64 runners are never available to this repository
+          - runner: macos-15-intel
+            cache: macos-15-intel-arm64
             arch: arm64
+            cmake_extra: "-DCMAKE_OSX_ARCHITECTURES=arm64 -DVCPKG_TARGET_TRIPLET=arm64-osx -DVCPKG_HOST_TRIPLET=x64-osx"
           - runner: macos-15-intel
             cache: macos-15-intel
             arch: x86_64
+            cmake_extra: ""
     runs-on: ${{ matrix.runner }}
 
     steps:
     - uses: actions/checkout@v7
-
-    # keep the Xcode of the macos-15 image whatever the runner image has as default
-    - name: Xcode
-      run: |
-        for x in /Applications/Xcode_16.4.app /Applications/Xcode_16.3.app /Applications/Xcode_16.2.app; do
-          if [ -d "$x" ]; then sudo xcode-select -s "$x"; break; fi
-        done
-        xcodebuild -version
-
     - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
       with:
         cmakeVersion: 3.31.11
@@ -58,6 +52,7 @@ jobs:
     - name: Configure CMake
       run: |
         cmake --preset ci-macos-ryzom-client-vcpkg \
+          ${{ matrix.cmake_extra }} \
           -DFINAL_VERSION=ON \
           -DWITH_RYZOM_PATCH=ON \
           -DWITH_STATIC=ON \
@@ -157,6 +152,10 @@ jobs:
 
         echo "== otool -L main executable"
         otool -L "$exe"
+
+        echo "== minimum macOS version (LC_BUILD_VERSION)"
+        otool -arch ${{ matrix.arch }} -l "$exe" | grep -A5 LC_BUILD_VERSION
+        lipo -archs "$exe"
 
         # every Mach-O in the bundle
         while IFS= read -r -d '' f; do
@@ -304,6 +303,13 @@ jobs:
           a="$(lipo -archs "$f")"
           case "$a" in *arm64*) ;; *) err "no arm64: $f" ;; esac
           case "$a" in *x86_64*) ;; *) err "no x86_64: $f" ;; esac
+        done
+
+        echo "== file / minimum macOS version of each slice"
+        file "$exe"
+        for arch in arm64 x86_64; do
+          echo "-- $arch"
+          otool -arch $arch -l "$exe" | grep -A5 LC_BUILD_VERSION
         done
 
         echo "== codesign"
