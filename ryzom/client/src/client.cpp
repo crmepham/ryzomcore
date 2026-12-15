@@ -70,6 +70,7 @@
 
 #ifdef NL_OS_MAC
 #include "macos_launcher.h"
+#include "app_bundle_utils.h"
 #endif
 
 ///////////
