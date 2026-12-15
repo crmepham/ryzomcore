@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-14
             cache: macos-15
             arch: arm64
           - runner: macos-15-intel
@@ -30,6 +30,14 @@ jobs:
 
     steps:
     - uses: actions/checkout@v7
+
+    # the arm64 build is on macos-14 (macos-15 arm64 runners were never available): use the Xcode of the macos-15 image
+    - name: Xcode
+      run: |
+        for x in /Applications/Xcode_16.4.app /Applications/Xcode_16.3.app /Applications/Xcode_16.2.app; do
+          if [ -d "$x" ]; then sudo xcode-select -s "$x"; break; fi
+        done
+        xcodebuild -version
 
     - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
       with:
