@@ -21,8 +21,12 @@
 #include <string>
 #include <vector>
 
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #ifndef RYZOM_CLIENT_APP_DIRECTORY
-#define RYZOM_CLIENT_APP_DIRECTORY "Ryzom"
+#error RYZOM_CLIENT_APP_DIRECTORY is not defined: the launcher would look for the profile in the wrong directory
 #endif
 
 namespace {
