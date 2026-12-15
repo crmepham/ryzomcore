@@ -18,6 +18,7 @@ jobs:
     name: build (${{ matrix.arch }})
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           # the arm64 slice is cross-built on the Intel runner: macOS arm64 runners are never available to this repository
@@ -154,7 +155,7 @@ jobs:
         otool -L "$exe"
 
         echo "== minimum macOS version (LC_BUILD_VERSION)"
-        otool -arch ${{ matrix.arch }} -l "$exe" | grep -A5 LC_BUILD_VERSION
+        otool -l "$exe" | grep -E -A5 "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX"
         lipo -archs "$exe"
 
         # every Mach-O in the bundle
@@ -309,7 +310,7 @@ jobs:
         file "$exe"
         for arch in arm64 x86_64; do
           echo "-- $arch"
-          otool -arch $arch -l "$exe" | grep -A5 LC_BUILD_VERSION
+          otool -arch $arch -l "$exe" | grep -E -A5 "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX"
         done
 
         echo "== codesign"
