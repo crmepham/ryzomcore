@@ -587,6 +587,10 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 	LSTRUCT_MAP2(_PlayerPets,uint32,ARRAY_LOGIC(std::min((uint32)_PlayerPets.size(),(uint32)CompanionPetIndex)),i,_PlayerPets[i].store(pdr),if (key<_PlayerPets.size()) _PlayerPets[key].apply(pdr))\
 	/* the bestiary of a save from before the companion items: read, and written only while it holds entries that found no room in the bag */ \
 	_STRUCT(__TokLegacyBestiary,"_Bestiary",VECT_LOGIC(_LegacyCompanions),_LegacyCompanions[i].store(pdr),vectAppend(_LegacyCompanions).apply(pdr))\
+	/* the best level reached per companion role (catch-up xp), saved when not 0 */ \
+	LPROP2(_CompanionBestLoot,			uint8,		if (_CompanionBestLevel[0] != 0),	_CompanionBestLevel[0],		_CompanionBestLevel[0]=val)\
+	LPROP2(_CompanionBestHeal,			uint8,		if (_CompanionBestLevel[1] != 0),	_CompanionBestLevel[1],		_CompanionBestLevel[1]=val)\
+	LPROP2(_CompanionBestCare,			uint8,		if (_CompanionBestLevel[2] != 0),	_CompanionBestLevel[2],		_CompanionBestLevel[2]=val)\
 \
 	LPROP_MAP2(SkillPoints, string, double,\
 		for(uint32 i=0;i<CSPType::EndSPType;++i),\

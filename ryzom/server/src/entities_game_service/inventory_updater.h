@@ -104,7 +104,6 @@ protected:
 	void		pushInfoVersion( TInventoryId invId, uint slotIndex );
 
 	/// Cancel all IUOneProp updates from the specified index, for the specified slot
-	void		cancelAllUpdatesFromIndex( uint startingIndex, TInventoryId invId, uint slotIndex );
 
 	/// Cancel all IUOneProp updates from the specified index, for the specified slot, except of the specified mode
 	void		cancelAllUpdatesFromIndexExcept( uint startingIndex, TInventoryId invId, uint slotIndex, typename CItemUpdate::TItemUpdateMode updatesToKeep );
@@ -280,14 +279,17 @@ void		CInventoryUpdater<CInventoryCategoryTemplate>::resetItem( TInventoryId inv
 	for ( typename CItemUpdates::iterator itu=_ItemUpdates[invId].begin(); itu!=_ItemUpdates[invId].end(); ++itu )
 	{
 		CItemUpdate& itemUpdate = (*itu);
-		if ( itemUpdate.ItemSlot.getSlotIndex() == slotIndex )
+		// Classic+: a pending IUInfoVersion is kept, as setItemProps() does. The client only adds 1 to its info version for
+		// each one, so dropping one left the client a version behind the server for good: the item info it asks for never
+		// matched again (the item info window showed "..." until a relog)
+		if ( itemUpdate.ItemSlot.getSlotIndex() == slotIndex && itemUpdate.IUMode != CItemUpdate::IUInfoVersion )
 		{
 			if ( itemUpdate.IUMode != CItemUpdate::IUAll )
 			{
 				// Cancel any additional IUOneProp updates
-				cancelAllUpdatesFromIndex( (uint)(itu - _ItemUpdates[invId].begin() + 1), invId, slotIndex );
+				cancelAllUpdatesFromIndexExcept( (uint)(itu - _ItemUpdates[invId].begin() + 1), invId, slotIndex, CItemUpdate::IUInfoVersion );
 			}
-			// Overwrite any previous IUAll, IUReset, IUOneProp, IUInfoVersion
+			// Overwrite any previous IUAll, IUReset, IUOneProp
 			itemUpdate.IUMode = CItemUpdate::IUReset;
 			return;
 		}
@@ -413,28 +415,6 @@ void		CInventoryUpdater<CInventoryCategoryTemplate>::pushInfoVersion( TInventory
 	_ItemUpdates[invId].push_back( newItemUpdate );
 	_ItemUpdates[invId].back().IUMode = CItemUpdate::IUInfoVersion;
 	_ItemUpdates[invId].back().ItemSlot.setSlotIndex( slotIndex );
-}
-
-
-/*
- * Cancel all IUOneProp updates from the specified index, for the specified slot, except IUInfoVersion
- */
-template <class CInventoryCategoryTemplate>
-void		CInventoryUpdater<CInventoryCategoryTemplate>::cancelAllUpdatesFromIndex( uint startingIndex, TInventoryId invId, uint slotIndex )
-{
-	while ( startingIndex < _ItemUpdates[invId].size() )
-	{
-		if ( (_ItemUpdates[invId][startingIndex].ItemSlot.getSlotIndex() == slotIndex) )
-		{
-			_ItemUpdates[invId].erase( _ItemUpdates[invId].begin() + startingIndex );
-			// slow but this case is very rare and works with few items (except at initial update)
-			// alternatively, we could set the mode to some kind of IUCancel but sendAllUpdates() would need to write size() minus the number of cancelled items
-		}
-		else
-		{
-			++startingIndex;
-		}
-	}
 }
 
 

@@ -675,6 +675,8 @@ protected:
 
 	void setupItem();
 	void updateCompanionTicketIcon();
+	// Classic+: tooltip text of a companion ticket (false if this is not one), asks the item info if needed
+	bool getCompanionTicketTooltip(std::string &help) const;
 	void setupPact();
 	void setupMacro();
 	void setupGuildFlag();
@@ -876,6 +878,12 @@ protected:
 	const CItemSheet	*_ItemSheet;
 	// Classic+: look index (ENCHANT leaf) of the companion ticket whose icon is shown, -1 if the sheet icon is shown
 	sint32				_TicketLook;
+	// Classic+: level of the beast of the companion ticket (creature sheet), 0 if unknown
+	sint32				_TicketLevel;
+	// Classic+: NAMEID of the companion ticket whose own name is written across its top, ~0 before it is set up
+	uint32				_TicketNameId;
+	// Classic+: the text of _TicketNameId arrived from the string manager and is set up (or there is no name)
+	bool				_TicketNameDone;
 
 	// unique persistent phrase exposed to lua script
 	static NLMISC::CSmartPtr<CSPhraseComAdpater> _PhraseAdapter;

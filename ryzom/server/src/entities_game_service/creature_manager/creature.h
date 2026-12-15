@@ -374,8 +374,9 @@ public:
 	/// request a despawn after a number of game cycles
 	void requestDespawn(NLMISC::TGameCycle waitCycles = 0, bool warnIfAlive = true);
 
-	/// Classic+: a tamed beast goes (see CTameTimedAction): despawn after waitCycles (it is alive, so no warning), and nobody else can tame it meanwhile
-	void requestTamedDespawn(NLMISC::TGameCycle waitCycles) { _Tamed = true; requestDespawn(waitCycles, false); }
+	/// Classic+: a tamed beast goes (see CTameTimedAction): despawn after waitCycles (it is alive, so no warning); meanwhile nobody
+	/// else can tame it, and nobody can attack or hurt it
+	void requestTamedDespawn(NLMISC::TGameCycle waitCycles);
 	bool isTamed() const { return _Tamed; }
 
 	/// try to abort a despawn request, returns true if despawn has been aborted

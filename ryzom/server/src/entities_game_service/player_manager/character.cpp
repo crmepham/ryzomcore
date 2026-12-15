@@ -868,6 +868,7 @@ void CCharacter::clear()
 	_CompanionRespawnFailures = 0;
 	clearTameKeepPending();
 	_LegacyCompanions.clear();
+	_CompanionBestLevel[0] = _CompanionBestLevel[1] = _CompanionBestLevel[2] = 0;
 	_CompanionStaleRow = TDataSetRow();
 	_CompanionRoles = 0;
 	_CompanionLootReadyCycle = 0;
@@ -1727,6 +1728,9 @@ void CCharacter::setEnterFlag( bool b )
 
 		// Classic+: the apartments and the guild hall for the map
 		sendBuildingMarks();
+
+		// Classic+: the equipped companion for the skill tracker
+		updateCompanionDatabase();
 
 		// let the client know which teleporter altars are active for this character (the tickets it owns)
 		CTeleporterManager::getInstance().sendKnown(*this);
@@ -3186,6 +3190,8 @@ void CCharacter::postLoadTreatment()
 	H_AUTO(FixPetTicket);
 	// Classic+: the companion and the bestiary of a save from before the companion items become companion items
 	migrateLegacyCompanions();
+	// the best companion levels start from the companions held (saves from before the catch-up xp)
+	seedCompanionBestLevels();
 	// a character that knows the Tame root brick gets the first Call Companion stanza bricks too
 	if( _KnownBricks.find( CSheetId( "bttr01.sbrick" ) ) != _KnownBricks.end() )
 	{
@@ -4740,7 +4746,8 @@ void CCharacter::grantCallCompanionBricks()
 }
 
 //-----------------------------------------------
-// Classic+: the Tame and Call Companion actions, named and ready to use, in free slots of the action book. A phrase is
+// Classic+: the Tame and Call Companion actions, named and ready to use, in free slots of the action book and on the
+// first free places of the action bars. A phrase is
 // given once (it is then recorded as bought, so an action the player deletes does not come back), and not to a player
 // who already has an action on the same root brick (one composed by hand before the ready made ones existed).
 // Returns whether a phrase was added (the client then needs the phrase book again).
@@ -4762,8 +4769,16 @@ bool CCharacter::grantTamingStarterPhrases()
 		}
 		if ( hasRoot )
 			continue;
-		if ( learnPrebuiltPhrase( phrases[ i ], getFirstFreeSlotInKnownPhrase() ) )
+		const uint16 slot = getFirstFreeSlotInKnownPhrase();
+		if ( learnPrebuiltPhrase( phrases[ i ], slot ) )
+		{
 			added = true;
+			// put it on the action bar: sendPhrasesToClient keeps only the actions on a bar, so one left in the book alone
+			// is dropped and the player had to compose it again (named "New Action")
+			const CStaticRolemasterPhrase *sheet = CSheets::getSRolemasterPhrase( phrases[ i ] );
+			if ( sheet )
+				_MemorizedPhrases.memorizeInFirstEmptySlot( sheet->Bricks, slot );
+		}
 	}
 	return added;
 }
@@ -5850,6 +5865,11 @@ CSheetId CCharacter::getDefaultCompanionBeast( const CSheetId& petTicket )
 //-----------------------------------------------
 CVariable<uint32> CompanionRoleCapBase( "egs", "CompanionRoleCapBase", "Highest level of the skills of a companion of a level 0 beast", 10, 0, true );
 CVariable<uint32> CompanionRoleCapLevelsPerStep( "egs", "CompanionRoleCapLevelsPerStep", "Levels of the beast that add one level to the highest level of the skills of its companion", 5, 0, true );
+CVariable<uint32> CompanionCatchUpXpFactor( "egs", "CompanionCatchUpXpFactor", "Xp multiplier of a companion role below the best level any companion of its owner reached in that role, up to that level (1: off)", 5, 0, true );
+uint32 CCharacter::getCompanionCatchUpFactor()
+{
+	return std::max( (uint32)1, CompanionCatchUpXpFactor.get() );
+}
 uint8 CCharacter::getCompanionRoleCap( const CSheetId& beast )
 {
 	const CStaticCreatures *form = beast != CSheetId::Unknown ? CSheets::getCreaturesForm( beast ) : NULL;
@@ -7283,6 +7303,7 @@ bool CCharacter::callCompanion( uint8 roles )
 	if( !IsRingShard )
 		spawnCharacterAnimal( CompanionPetIndex );
 	item->callItemChanged( INVENTORIES::TItemChangeFlags( INVENTORIES::itc_enchant ) );
+	updateCompanionDatabase();
 	sendCompanionCalledMessage( item, false );
 	return true;
 }
@@ -7386,9 +7407,90 @@ void CCharacter::clearCompanionPet()
 		CBankAccessor_PLR::getPACK_ANIMAL().getBEAST( CompanionPetIndex ).setNAME( _PropertyDatabase, 0 );
 	}
 
+	updateCompanionDatabase();
+
 	// the item is not called any more: its info (Active roles) changed, the client asks it again
 	if( dismissedItem != 0 )
 		dismissedItem->callItemChanged( INVENTORIES::TItemChangeFlags( INVENTORIES::itc_enchant ) );
+}
+
+
+//-----------------------------------------------
+void CCharacter::seedCompanionBestLevels()
+{
+	std::vector< std::pair< INVENTORIES::TInventory, CGameItemPtr > > items;
+	getCompanionItems( items );
+	CGameItemPtr equipped = getEquippedCompanionItem();
+	if( equipped != NULL )
+		items.push_back( std::make_pair( INVENTORIES::equipment, equipped ) );
+	for( uint i = 0; i < items.size(); ++i )
+		for( uint sk = 0; sk < 3; ++sk )
+			raiseCompanionBestLevel( sk, items[ i ].second->getCompanionLevel( sk ) );
+}
+
+
+//-----------------------------------------------
+// the equipped companion for the skill tracker (database COMPANION): the live skills of the beast when it is out, else the ones of
+// the item. The database sends a leaf only when its value changed, so this can be called at every change
+//-----------------------------------------------
+void CCharacter::updateCompanionDatabase( bool noCompanion )
+{
+	CBankAccessor_PLR::TCOMPANION &db = CBankAccessor_PLR::getCOMPANION();
+	CGameItemPtr item = noCompanion ? CGameItemPtr() : getEquippedCompanionItem();
+	const CStaticItem * form = item != NULL ? item->getStaticForm() : NULL;
+	if( item == NULL || form == NULL || form->Type != ITEM_TYPE::COMPANION_TICKET )
+	{
+		db.setCAP( _PropertyDatabase, 0 );
+		db.setROLES( _PropertyDatabase, 0 );
+		for( uint sk = 0; sk < 3; ++sk )
+		{
+			db.getSKILL( sk ).setLEVEL( _PropertyDatabase, 0 );
+			db.getSKILL( sk ).setXP( _PropertyDatabase, 0 );
+			db.getSKILL( sk ).setBEST( _PropertyDatabase, 0 );
+		}
+		db.setCATCHUP( _PropertyDatabase, 0 );
+		return;
+	}
+
+	uint8 cap;
+	uint8 level[ 3 ];
+	uint32 xp[ 3 ];
+	if( isCompanionCalled( item ) )
+	{
+		const CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+		cap = getCompanionRoleCapOf( pet );
+		level[ CompanionLoot ] = pet.getLootLevel(); xp[ CompanionLoot ] = pet.getLootXp();
+		level[ CompanionHeal ] = pet.getHealLevel(); xp[ CompanionHeal ] = pet.getHealXp();
+		level[ CompanionCare ] = pet.getCareLevel(); xp[ CompanionCare ] = pet.getCareXp();
+	}
+	else
+	{
+		cap = getCompanionRoleCap( item->getCompanionBeast() != CSheetId::Unknown ? item->getCompanionBeast() : getDefaultCompanionBeast( item->getSheetId() ) );
+		for( uint sk = 0; sk < 3; ++sk )
+		{
+			level[ sk ] = item->getCompanionLevel( sk );
+			xp[ sk ] = item->getCompanionXp( sk );
+		}
+	}
+
+	db.setCAP( _PropertyDatabase, cap );
+	// same rule as the item info: the roles are those of the beast that is out
+	db.setROLES( _PropertyDatabase, isCompanionCalled( item ) ? ( _CompanionRoles & 7 ) : 0 );
+	// every change of a companion level of the character goes through here (xp, dev command, equip): the best levels follow
+	for( uint sk = 0; sk < 3; ++sk )
+		raiseCompanionBestLevel( sk, level[ sk ] );
+	const uint32 factor = getCompanionCatchUpFactor();
+	db.setCATCHUP( _PropertyDatabase, factor > 1 ? (uint8)std::min( factor, (uint32)15 ) : 0 );
+	for( uint sk = 0; sk < 3; ++sk )
+	{
+		const uint8 lvl = std::min( level[ sk ], (uint8)255 );
+		db.getSKILL( sk ).setBEST( _PropertyDatabase, std::min( _CompanionBestLevel[ sk ], (uint8)63 ) );
+		uint32 pct = 100;
+		if( lvl < cap )
+			pct = std::min( (uint32)100, xp[ sk ] * 100 / getCompanionXpForNextLevel( lvl ) );
+		db.getSKILL( sk ).setLEVEL( _PropertyDatabase, lvl );
+		db.getSKILL( sk ).setXP( _PropertyDatabase, (uint8)pct );
+	}
 }
 
 
@@ -7400,6 +7502,9 @@ void CCharacter::syncCompanionToItem( bool force )
 	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
 	if( pet.ItemPtr == 0 )
 		return;
+
+	// the skill tracker follows every change, whatever the 5 s push of the item below
+	updateCompanionDatabase();
 
 	CGameItemPtr item = pet.ItemPtr;
 	const uint8 lootLevel = item->getCompanionLevel( CGameItem::CompanionLoot );
@@ -7531,6 +7636,7 @@ void CCharacter::setCompanionRoles( uint8 roles )
 {
 	const uint8 off = _CompanionRoles & ~roles;
 	_CompanionRoles = roles;
+	updateCompanionDatabase();
 	if( off & ( 1 << CompanionLoot ) )
 		stopCompanionFetch( true, 0 );
 	if( off & ( 1 << CompanionCare ) )
@@ -8082,7 +8188,34 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 		return;
 
 	const uint8 startLevel = level;
-	total += xp;
+	// catch-up: below the best level any companion of this character reached in this role, the xp counts factor times, only
+	// up to that level (xp left over when it is reached is converted back to normal xp)
+	const uint32 factor = getCompanionCatchUpFactor();
+	const uint8 best = std::min( getCompanionBestLevel( skill ), cap );
+	if( factor > 1 && level < best )
+	{
+		uint32 boosted = xp * factor;
+		while( level < best && boosted > 0 )
+		{
+			const uint32 next = getCompanionXpForNextLevel( level );
+			const uint32 need = total >= next ? 0 : next - total;
+			if( boosted >= need )
+			{
+				boosted -= need;
+				total = 0;
+				++level;
+			}
+			else
+			{
+				total += boosted;
+				boosted = 0;
+			}
+		}
+		// what is left after reaching the best level was not needed for it: back to normal xp
+		total += boosted / factor;
+	}
+	else
+		total += xp;
 	while( level < cap && total >= getCompanionXpForNextLevel( level ) )
 	{
 		total -= getCompanionXpForNextLevel( level );
@@ -8099,8 +8232,11 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 	default:			pet.setCareSkill( level, total ); levelMsg = "EGS_COMPANION_CARE_LEVEL"; break;
 	}
 
+	raiseCompanionBestLevel( skill, level );
+
 	// the skills are those of the companion item: it holds them (the client is told of a level change, else every 5 s)
 	syncCompanionToItem( false );
+	updateCompanionDatabase();
 
 	if( level != startLevel )
 	{
