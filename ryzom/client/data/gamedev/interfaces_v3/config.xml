@@ -1694,6 +1694,9 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:SHOW_RETICLE" type="bool" value="true" />
 <variable entry="UI:SAVE:SHOW_STANZA_UNLOCK" type="bool" value="true" />
 <variable entry="UI:SAVE:AUTO_MEMORIZE_BOUGHT" type="bool" value="true" />
+<variable entry="UI:SAVE:SHOW_COMPANION_XP" type="bool" value="true" />
+<!-- Classic+: the companion role (0 loot, 1 heal, 2 care) whose XP bar the skill tracker shows: the last one that gained XP -->
+<variable entry="UI:SAVE:COMPANION_XP_LAST" type="sint32" value="0" />
 <variable entry="UI:SAVE:RADAR:USE_CAMERA" type="bool" value="false" />
 <variable entry="UI:VARIABLES:MISSION_SELECTED_PREV_SESSION" type="sint32" value="-1" />
 

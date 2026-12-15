@@ -1166,6 +1166,10 @@ public:
 	/// write the skills of the active companion to its item and tell the client the item changed (call after the skills changed)
 	/// (the item holds the skills at once, but the client is told only on a level change, every 5 s of xp, or when force is true)
 	void syncCompanionToItem( bool force = true );
+	/// write the equipped companion (role cap, active roles, level and xp of its 3 skills) to the database for the skill tracker;
+	/// the database only sends what changed, so it is called at each change (CAP 0 when no companion item is equipped)
+	/// (noCompanion: the item is leaving its slot, the views are called before it is unlinked)
+	void updateCompanionDatabase( bool noCompanion = false );
 	/// a new companion item of a tamed beast in the first free slot of the bag (NULL if the bag is full or the ticket is not a companion)
 	CGameItemPtr createCompanionItem( const NLMISC::CSheetId &ticket, const NLMISC::CSheetId &beast, uint8 lootLevel = 0, uint32 lootXp = 0,
 		uint8 healLevel = 0, uint32 healXp = 0, uint8 careLevel = 0, uint32 careXp = 0, const std::string &name = std::string() );
@@ -1193,6 +1197,14 @@ public:
 	void clearCompanionPet();
 	/// turn the companion and the bestiary of a save from before the companion items into companion items (once, after the load)
 	void migrateLegacyCompanions();
+	/// raise the best level per role (_CompanionBestLevel) to the levels of the companion items the character holds (login)
+	void seedCompanionBestLevels();
+	/// raise the best level of a role if the level is higher
+	void raiseCompanionBestLevel( uint role, uint8 level ) { if( role < 3 && level > _CompanionBestLevel[ role ] ) _CompanionBestLevel[ role ] = level; }
+	/// the highest level a companion of this character reached in a role
+	uint8 getCompanionBestLevel( uint role ) const { return role < 3 ? _CompanionBestLevel[ role ] : 0; }
+	/// the catch-up xp factor now (CompanionCatchUpXpFactor, at least 1)
+	static uint32 getCompanionCatchUpFactor();
 
 	// return true if can add 'delta' pets to current player pets
 	bool checkAnimalCount( const NLMISC::CSheetId& PetTicket, bool sendMessage, sint32 delta );
@@ -3808,6 +3820,9 @@ private:
 	uint8						_CompanionRoles;	// the roles of the beast that is out (a bit per TCompanionSkill), not saved
 	// the bestiary of a save from before the companion items (load only, see migrateLegacyCompanions)
 	std::vector< CLegacyCompanionEntry >	_LegacyCompanions;
+	// per role (TCompanionSkill), the highest level any companion of this character reached: a companion below it levels up faster
+	// (CompanionCatchUpXpFactor). Saved when not 0
+	uint8						_CompanionBestLevel[ 3 ];
 
 	/// vector of the creatures in the current player train
 	std::vector<TDataSetRow>	_BeastTrain;

@@ -1283,18 +1283,21 @@
                                 <ctrl type="button" button_type="push_button" id="icon" posref="TL TL" x="0" y="0" tx_normal="ico_tame_role_loot.tga" tx_pushed="ico_tame_role_loot.tga" tx_over="ico_tame_role_loot.tga" global_color_normal="false" global_color_over="false" global_color_pushed="false" col_over="255 255 255 255" col_pushed="255 255 255 255" tooltip="uittCompanionRoleLoot" />
                                 <view type="text" id="label" posparent="icon" posref="MR ML" x="6" y="0" />
                                 <view type="bar" id="bar" posparent="icon" posref="ML ML" x="88" y="0" value="0" range="1" />
+                                <ctrl type="button" button_type="push_button" id="catchup" posparent="bar" posref="MR ML" x="4" y="0" w="9" h="9" scale="true" tooltip="uittCompanionCatchUp" tx_normal="ico_companion_catchup.png" tx_pushed="ico_companion_catchup.png" tx_over="ico_companion_catchup.png" global_color_normal="false" global_color_over="false" global_color_pushed="false" col_normal="255 255 255 255" col_over="255 255 255 255" col_pushed="255 255 255 255" active="false" />
                             </group>
                             <group id="row1" sizeref="w" w="0" child_resize_h="true" posparent="row0" posref="BL TL" x="0" y="-2">
                                 <view type="bitmap" id="back" posref="TL TL" x="0" y="0" texture="op_back.tga" global_color="false" />
                                 <ctrl type="button" button_type="push_button" id="icon" posref="TL TL" x="0" y="0" tx_normal="ico_tame_role_heal.tga" tx_pushed="ico_tame_role_heal.tga" tx_over="ico_tame_role_heal.tga" global_color_normal="false" global_color_over="false" global_color_pushed="false" col_over="255 255 255 255" col_pushed="255 255 255 255" tooltip="uittCompanionRoleHeal" />
                                 <view type="text" id="label" posparent="icon" posref="MR ML" x="6" y="0" />
                                 <view type="bar" id="bar" posparent="icon" posref="ML ML" x="88" y="0" value="0" range="1" />
+                                <ctrl type="button" button_type="push_button" id="catchup" posparent="bar" posref="MR ML" x="4" y="0" w="9" h="9" scale="true" tooltip="uittCompanionCatchUp" tx_normal="ico_companion_catchup.png" tx_pushed="ico_companion_catchup.png" tx_over="ico_companion_catchup.png" global_color_normal="false" global_color_over="false" global_color_pushed="false" col_normal="255 255 255 255" col_over="255 255 255 255" col_pushed="255 255 255 255" active="false" />
                             </group>
                             <group id="row2" sizeref="w" w="0" child_resize_h="true" posparent="row1" posref="BL TL" x="0" y="-2">
                                 <view type="bitmap" id="back" posref="TL TL" x="0" y="0" texture="op_back.tga" global_color="false" />
                                 <ctrl type="button" button_type="push_button" id="icon" posref="TL TL" x="0" y="0" tx_normal="ico_tame_role_care.tga" tx_pushed="ico_tame_role_care.tga" tx_over="ico_tame_role_care.tga" global_color_normal="false" global_color_over="false" global_color_pushed="false" col_over="255 255 255 255" col_pushed="255 255 255 255" tooltip="uittCompanionRoleCare" />
                                 <view type="text" id="label" posparent="icon" posref="MR ML" x="6" y="0" />
                                 <view type="bar" id="bar" posparent="icon" posref="ML ML" x="88" y="0" value="0" range="1" />
+                                <ctrl type="button" button_type="push_button" id="catchup" posparent="bar" posref="MR ML" x="4" y="0" w="9" h="9" scale="true" tooltip="uittCompanionCatchUp" tx_normal="ico_companion_catchup.png" tx_pushed="ico_companion_catchup.png" tx_over="ico_companion_catchup.png" global_color_normal="false" global_color_over="false" global_color_pushed="false" col_normal="255 255 255 255" col_over="255 255 255 255" col_pushed="255 255 255 255" active="false" />
                             </group>
                             <view type="text" id="rest" multi_line="true" multi_line_space="0" line_maxw="226" posparent="row2" posref="BL TL" x="0" y="-8" />
                         </group>

@@ -55,6 +55,7 @@ CBankAccessor_PLR::TSTATIC_DATA	CBankAccessor_PLR::_STATIC_DATA;
 CBankAccessor_PLR::TDYN_CHAT	CBankAccessor_PLR::_DYN_CHAT;
 CBankAccessor_PLR::TPVP_EFFECTS	CBankAccessor_PLR::_PVP_EFFECTS;
 CBankAccessor_PLR::TWEATHER	CBankAccessor_PLR::_WEATHER;
+CBankAccessor_PLR::TCOMPANION	CBankAccessor_PLR::_COMPANION;
 
 void CBankAccessor_PLR::init()
 {
@@ -213,6 +214,11 @@ void CBankAccessor_PLR::init()
 		nlassert(node != NULL);
 		// call sub branch init
 		_WEATHER.init(node);
+		
+		node  = bank->getICDBStructNodeFromName( BankTag, "COMPANION" );
+		nlassert(node != NULL);
+		// call sub branch init
+		_COMPANION.init(node);
 		
 
 		inited = true;
@@ -4268,6 +4274,64 @@ void CBankAccessor_PLR::TWEATHER::init(ICDBStructNode *parent)
 	node  = parent->getNode( ICDBStructNode::CTextId("VALUE"), false );
 	nlassert(node != NULL);
 	_VALUE = node;
+	
+
+	// branch init
+	
+}
+
+void CBankAccessor_PLR::TCOMPANION::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("CAP"), false );
+	nlassert(node != NULL);
+	_CAP = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("ROLES"), false );
+	nlassert(node != NULL);
+	_ROLES = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("CATCHUP"), false );
+	nlassert(node != NULL);
+	_CATCHUP = node;
+	
+
+	// branch init
+	
+	for (uint i=0; i<3; ++i)
+	{
+		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("SKILL%u", i)), false );
+		nlassert(node != NULL);
+		_SKILL[i].init(node, i);
+	}
+	
+}
+
+
+void CBankAccessor_PLR::TCOMPANION::TSKILL::init(ICDBStructNode *parent, uint index)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("LEVEL"), false );
+	nlassert(node != NULL);
+	_LEVEL = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("XP"), false );
+	nlassert(node != NULL);
+	_XP = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("BEST"), false );
+	nlassert(node != NULL);
+	_BEST = node;
 	
 
 	// branch init

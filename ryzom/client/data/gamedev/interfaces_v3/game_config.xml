@@ -436,8 +436,10 @@
 			<instance template="tgcw_checkbox" id="show_stanza_unlock" text="uiShowStanzaUnlock" tooltip="uittShowStanzaUnlock" posref="BL TL" posparent="radar_use_camera" x="0" y="-12" />
 			<!-- a bought action goes to the first free slot of the action bars -->
 			<instance template="tgcw_checkbox" id="auto_memorize_bought" text="uiAutoMemorizeBought" tooltip="uittAutoMemorizeBought" posref="BL TL" posparent="show_stanza_unlock" x="0" y="-12" />
+			<!-- the XP bars of the equipped companion under the XP bar of the skill tracker -->
+			<instance template="tgcw_checkbox" id="show_companion_xp" text="uiShowCompanionXp" tooltip="uittShowCompanionXp" posref="BL TL" posparent="auto_memorize_bought" x="0" y="-12" />
 			<!-- Classic+: the mouse cursor in three sizes -->
-			<instance template="tgcw_scrollbarfloat" id="cursor_scale" text="uiCursorSize" posref="BL TL" posparent="auto_memorize_bought" x="20" y="-10" />
+			<instance template="tgcw_scrollbarfloat" id="cursor_scale" text="uiCursorSize" posref="BL TL" posparent="show_companion_xp" x="20" y="-10" />
 		</group>
 		<ctrl style="skin_scroll" id="sb_hud" align="T" target="hud" posparent="crop" posref="TL TR" x="-8" y="0" />
 
@@ -880,6 +882,7 @@
 			<param ui="hud:radar_use_camera:c" type="db" widget="boolbut" link="UI:SAVE:RADAR:USE_CAMERA" realtime="true" />
 			<param ui="hud:show_stanza_unlock:c" type="db" widget="boolbut" link="UI:SAVE:SHOW_STANZA_UNLOCK" realtime="true" />
 			<param ui="hud:auto_memorize_bought:c" type="db" widget="boolbut" link="UI:SAVE:AUTO_MEMORIZE_BOUGHT" realtime="true" />
+			<param ui="hud:show_companion_xp:c" type="db" widget="boolbut" link="UI:SAVE:SHOW_COMPANION_XP" realtime="true" />
 			<param ui="hud:cursor_scale:c" type="cfg" realtime="true" ui_view="hud:cursor_scale:c_res" ui_decimal="1" widget="sbfloat" link="HardwareCursorScale" />
 			<param ui="alpha_colors:col_day:c" type="db" widget="colbut" link="UI:SAVE:DAY_COLOR" realtime="true" />
 			<param ui="alpha_colors:col_night:c" type="db" widget="colbut" link="UI:SAVE:NIGHT_COLOR" realtime="true" />

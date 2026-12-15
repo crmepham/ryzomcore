@@ -29,6 +29,7 @@
 #include "../sheet_manager.h"
 #include "../client_sheets/entity_sheet.h"
 #include "../client_sheets/pact_sheet.h"
+#include "../client_sheets/character_sheet.h"
 #include "../client_sheets/mission_icon_sheet.h"
 #include "../client_sheets/faction_sheet.h"
 #include "game_share/skills.h"
@@ -590,6 +591,9 @@ CCtrlDraggable(param)
 {
 	_LastSheetId = 0;
 	_TicketLook = -1;
+	_TicketLevel = 0;
+	_TicketNameId = ~0u;
+	_TicketNameDone = false;
 	_DispSlotBmpId= -1;
 	_DispBackBmpId = -1;
 	_DispSheetBmpId = -1;
@@ -1367,30 +1371,57 @@ void CDBCtrlSheet::updateCompanionTicketIcon()
 	if (_ItemSheet == nullptr || _ItemSheet->ItemType != ITEM_TYPE::COMPANION_TICKET)
 		return;
 
+	// Classic+: the companion's own name across the top, in the small letters of the raw materials. It is the item's
+	// special name (NAMEID leaf, a string the client asks for once and keeps), so it costs no request of our own
+	const uint32 nameId = getItemNameId();
+	if (nameId != _TicketNameId)
+	{
+		_TicketNameId = nameId;
+		_TicketNameDone = false;
+		_OptString.clear();
+		resetCharBitmaps();
+	}
+	if (!_TicketNameDone)
+	{
+		std::string name;
+		if (nameId == 0)
+			_TicketNameDone = true;
+		else if (STRING_MANAGER::CStringManagerClient::instance()->getDynString(nameId, name))
+		{
+			_TicketNameDone = true;
+			_OptString = name;
+			setupCharBitmaps(40, 1, 6, true);
+		}
+	}
+
 	const sint32 look = std::max<sint32>(0, _Enchant.getSInt32());
 	if (look == _TicketLook)
 		return;
 	_TicketLook = look;
 
+	// Classic+: the level of the beast, from its creature sheet (known without the item info), drawn in place of the quantity
+	_TicketLevel = 0;
+	if (look > 0)
+	{
+		const NLMISC::CSheetId beast = CCompanionTicketIcons::instance().getBeast((uint)look);
+		const CCharacterSheet *beastSheet = beast != NLMISC::CSheetId::Unknown ? dynamic_cast<const CCharacterSheet *>(SheetMngr.get(beast)) : nullptr;
+		if (beastSheet != nullptr)
+			_TicketLevel = (sint32)beastSheet->Level;
+	}
+
 	CViewRenderer &rVR = *CViewRenderer::getInstance();
 	sint32 bmpId = -1;
 	if (look > 0)
 	{
-		static std::map<std::string, sint32> iconCache;
 		const std::string &icon = CCompanionTicketIcons::instance().getIcon((uint)look);
 		if (!icon.empty())
 		{
-			std::map<std::string, sint32>::const_iterator it = iconCache.find(icon);
-			if (it != iconCache.end())
-				bmpId = it->second;
-			else
-			{
-				bmpId = rVR.getTextureIdFromName(icon);
-				// uncompressed: the OpenGL3 driver shows nothing for these small 40x40 pictures once they are compressed (DXTC)
-				if (bmpId < 0 && !NLMISC::CPath::lookup(icon, false, false).empty())
-					bmpId = rVR.createTexture(icon, 0, 0, -1, -1, false);
-				iconCache[icon] = bmpId;
-			}
+			// no cache of our own: the interface reset at a relog (character select) deletes every texture, so a texture id
+			// kept from before then points at nothing and the ticket showed blank; the renderer finds the texture by name
+			bmpId = rVR.getTextureIdFromName(icon);
+			// uncompressed: the OpenGL3 driver shows nothing for these small 40x40 pictures once they are compressed (DXTC)
+			if (bmpId < 0 && !NLMISC::CPath::lookup(icon, false, false).empty())
+				bmpId = rVR.createTexture(icon, 0, 0, -1, -1, false);
 		}
 	}
 	// an unknown beast or a missing icon: the icon of the sheet
@@ -1434,6 +1465,8 @@ void CDBCtrlSheet::setupItem ()
 			if( _DispSheetBmpId == -1)
 				_DispSheetBmpId = rVR.getSystemTextureId(CViewRenderer::DefaultItemTexture);
 			_TicketLook = -1; // the icon of a companion ticket is set again by updateCompanionTicketIcon
+			_TicketLevel = 0;
+			_TicketNameId = ~0u; // and its name (the sheet's icon text below replaced it)
 			if(_ForceItemBackGroundGeneric)
 				_DispBackBmpId = rVR.getTextureIdFromName ("BK_generic.tga");
 			else
@@ -2786,13 +2819,19 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 					}
 				}
 
+				// Classic+: a companion ticket shows the level of its beast in the bottom-right corner, where the quality is; no quantity
+				const bool ticketLevel = _TicketLook >= 0 && _TicketLevel > 0;
+				if (ticketLevel)
+				{
+					drawNumber(x-1, y+1, wSheet, hSheet, curSheetColor, _TicketLevel);
+				}
 				// Draw Quality. -1 for lookandfeel. Draw it with global color
-				if (_DispQuality != -1)
+				else if (_DispQuality != -1)
 				{
 					drawNumber(x-1,y+1,wSheet, hSheet, numberColor, _DispQuality);
 				}
 				// Draw Quantity
-				if (_UseQuantity && _DispQuantity>-1)
+				if (!ticketLevel && _UseQuantity && _DispQuantity>-1)
 				{
 					sint32	crossId= rVR.getSystemTextureId(CViewRenderer::QuantityCrossTexture);
 					sint32	crossW= rVR.getSystemTextureW(CViewRenderer::QuantityCrossTexture);
@@ -2825,9 +2864,8 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 					const CItemSheet *missionItemSheet = _ItemSheet;
 					if (missionItemSheet && missionItemSheet->isMissionItem())
 					{
-						static sint32 missionTextureId = -2;
-						if (missionTextureId == -2)
-							missionTextureId = rVR.getTextureIdFromName("radar_mission_16.tga");
+						// looked up each time (a map lookup): a relog resets the interface textures, so a kept id could go stale
+						const sint32 missionTextureId = rVR.getTextureIdFromName("radar_mission_16.tga");
 						if (missionTextureId >= 0)
 						{
 							const sint32 markerSize = std::min((sint32)12, std::min(wSheet, hSheet) / 2);
@@ -3964,6 +4002,40 @@ void	CDBCtrlSheet::getContextHelp(std::string &help) const
 }
 
 // ***************************************************************************
+bool	CDBCtrlSheet::getCompanionTicketTooltip(std::string &help) const
+{
+	if (getType() != CCtrlSheetInfo::SheetType_Item)
+		return false;
+	const CItemSheet *item = asItemSheet();
+	if (!item || item->ItemType != ITEM_TYPE::COMPANION_TICKET)
+		return false;
+
+	// Classic+: the tooltip is the companion's name and its beast level, both known without asking the server. The name the
+	// owner gave it is in the item info, used only when the client already has it (the item window asked for it): a hover
+	// sends no request
+	const CClientItemInfo *info = NULL;
+	CDBCtrlSheet *ctrlSheet = const_cast<CDBCtrlSheet *>(this);
+	const uint slotId = getInventory().getItemSlotId(ctrlSheet);
+	const bool isItemFromTrading = (slotId >> CItemInfos::SlotIdIndexBitSize) == INVENTORIES::trading;
+	if ((isItemFromTrading || getInventory().getItemSheetForSlotId(slotId) == (uint)getSheetId()) && getInventory().isItemInfoUpToDate(slotId))
+	{
+		const CClientItemInfo &itemInfo = getInventory().getItemInfo(slotId);
+		if (itemInfo.IsCompanion)
+			info = &itemInfo;
+	}
+
+	// the name the owner gave to the companion, else the one of its beast ("Lesser Izam companion")
+	help = (info != NULL && !info->CompanionName.empty()) ? info->CompanionName : getItemActualName();
+	if (_TicketLevel > 0)
+	{
+		std::string line = CI18N::get("uihelpCompanionBeastLevel");
+		strFindReplace(line, "%level", toString("%d", (int)_TicketLevel));
+		help += "\n" + line;
+	}
+	return true;
+}
+
+// ***************************************************************************
 void	CDBCtrlSheet::getContextHelpToolTip(std::string &help) const
 {
 #ifdef RYZOM_FORGE
@@ -4007,6 +4079,10 @@ void	CDBCtrlSheet::getContextHelpToolTip(std::string &help) const
 		return;
 	}
 #endif
+
+	// Classic+: the tooltip of a companion ticket: its name, the level of its beast and its role levels
+	if (getCompanionTicketTooltip(help))
+		return;
 
 	// Default
 	getContextHelp(help);

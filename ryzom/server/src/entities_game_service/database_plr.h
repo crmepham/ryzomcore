@@ -12332,6 +12332,197 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 	
 	};
 		
+	class TCOMPANION
+	{
+	public:
+		
+	class TSKILL
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_LEVEL;
+		ICDBStructNode	*_XP;
+		ICDBStructNode	*_BEST;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setLEVEL(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _LEVEL, value, forceSending);
+		}
+
+		uint8 getLEVEL(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _LEVEL, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getLEVELCDBNode()
+		{
+			return _LEVEL;
+		}
+			
+		void setXP(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+			// Check that the value is not out of database precision
+			STOP_IF(value > (1<<7)-1, "setXP : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 7 bits");
+				
+
+			_setProp(dbGroup, _XP, value, forceSending);
+		}
+
+		uint8 getXP(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _XP, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getXPCDBNode()
+		{
+			return _XP;
+		}
+	
+		
+		void setBEST(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+			// Check that the value is not out of database precision
+			STOP_IF(value > (1<<6)-1, "setBEST : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 6 bits");
+				
+
+			_setProp(dbGroup, _BEST, value, forceSending);
+		}
+
+		uint8 getBEST(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _BEST, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getBESTCDBNode()
+		{
+			return _BEST;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_CAP;
+		ICDBStructNode	*_ROLES;
+		ICDBStructNode	*_CATCHUP;
+		TSKILL _SKILL[3];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setCAP(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _CAP, value, forceSending);
+		}
+
+		uint8 getCAP(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _CAP, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getCAPCDBNode()
+		{
+			return _CAP;
+		}
+			
+		void setROLES(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+			// Check that the value is not out of database precision
+			STOP_IF(value > (1<<3)-1, "setROLES : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 3 bits");
+				
+
+			_setProp(dbGroup, _ROLES, value, forceSending);
+		}
+
+		uint8 getROLES(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _ROLES, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getROLESCDBNode()
+		{
+			return _ROLES;
+		}
+	
+		
+		void setCATCHUP(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+			// Check that the value is not out of database precision
+			STOP_IF(value > (1<<4)-1, "setCATCHUP : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 4 bits");
+				
+
+			_setProp(dbGroup, _CATCHUP, value, forceSending);
+		}
+
+		uint8 getCATCHUP(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _CATCHUP, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getCATCHUPCDBNode()
+		{
+			return _CATCHUP;
+		}
+	
+		TSKILL &getSKILL(uint32 index)
+		{
+			nlassert(index < 3);
+			return _SKILL[index];
+		}
+		
+	};
+		
 		static TGameTime	_GameTime;
 
 		static TINTERFACES	_INTERFACES;
@@ -12389,6 +12580,8 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		static TPVP_EFFECTS	_PVP_EFFECTS;
 
 		static TWEATHER	_WEATHER;
+
+		static TCOMPANION	_COMPANION;
 
 
 	public:
@@ -12521,6 +12714,10 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		static TWEATHER &getWEATHER()
 		{
 			return _WEATHER;
+		}
+		static TCOMPANION &getCOMPANION()
+		{
+			return _COMPANION;
 		}
 		
 

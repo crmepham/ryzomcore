@@ -310,6 +310,24 @@ public:
 			}
 		}
 
+		// Classic+: a creature with its own name (a pet or companion the player named: the AIS registers it as its character name)
+		// is called by it, as above its head, in the texts asking for its name (an emote at it...); else by its creature sheet
+		if (EId.getType() == RYZOMID::creature)
+		{
+			CCharacterInfos	*creatureInfo = IOS->getCharInfos(EId);
+			if (creatureInfo != 0 && !creatureInfo->ShortName.empty())
+			{
+				static const string NAME("name");
+				CSString format = rep.Format;
+				if (format.left(4) == NAME)
+				{
+					uint32 index = creatureInfo->ShortNameIndex;
+					bms.serial(index);
+					return;
+				}
+			}
+		}
+
 		// special case fauna entity or unnamed npc (i.e. npc not registered with a character name, like fauna in npc state machine)
 		if (EId.getType() == RYZOMID::creature || EId.getType() == RYZOMID::npc)
 		{

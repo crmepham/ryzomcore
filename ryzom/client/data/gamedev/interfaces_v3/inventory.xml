@@ -1173,13 +1173,14 @@
 <group id="rename_companion" type="container" modal="true" escapable="true" savable="false" openable="false" opened="true" movable="true"
 	header_color="UI:SAVE:WIN:COLORS:LAB" global_color="false"
 	on_close_button="set" on_close_button_params="target_property=ui:interface:rename_companion:active|value=0"
-	active="false" posparent="parent" title_opened="uiRenameCompanionTitle" w="300" h="70"
-	pop_min_w="240" pop_min_h="70" pop_max_w="600" pop_max_h="70">
+	active="false" posparent="parent" title_opened="uiRenameCompanionTitle" w="300" h="96"
+	pop_min_w="240" pop_min_h="96" pop_max_w="600" pop_max_h="96">
 	<group id="header_opened"/>
 	<group id="content" x="0" y="0" w="0" h="0" posref="TL TL">
 		<instance template="edit_box_widget" id="eb" sizeref="w" posparent="content" posref="TL TL" x="2" y="-12" w="-4"
 			onenter="validate_rename_companion" params="" entry_type="text"/>
-		<instance posref="BR BR" sizeref="wh" x="-2" y="2" template="button_ok_cancel"
+		<!-- under the name, right-aligned with it: at the bottom of the window they overlapped the edit box -->
+		<instance posparent="eb" posref="BR TR" x="0" y="-6" template="button_ok_cancel"
 			onclick_ok="validate_rename_companion" onclick_ok_param=""
 			onclick_cancel="set" onclick_cancel_param="target_property=ui:interface:rename_companion:active|value=0" />
 	</group>

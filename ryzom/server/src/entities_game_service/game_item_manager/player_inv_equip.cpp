@@ -84,7 +84,10 @@ void CEquipInvView::onItemChanged(uint32 slot, INVENTORIES::TItemChangeFlags cha
 
 		// Classic+: a companion item in the companion slot: its beast comes out
 		if (slot == SLOT_EQUIPMENT::COMPANION)
+		{
 			getCharacter()->onCompanionEquipped(item);
+			getCharacter()->updateCompanionDatabase();
+		}
 
 		// Classic+: another Taming Stick, the shown one is put away
 		if (slot == SLOT_EQUIPMENT::TAMING_STICK)
@@ -117,7 +120,10 @@ void CEquipInvView::onItemChanged(uint32 slot, INVENTORIES::TItemChangeFlags cha
 
 		// Classic+: the companion item left its slot: its beast goes
 		if (slot == SLOT_EQUIPMENT::COMPANION)
+		{
 			getCharacter()->onCompanionUnequipped();
+			getCharacter()->updateCompanionDatabase(true);
+		}
 		// Classic+: the Taming Stick left its slot, it is no longer shown
 		if (slot == SLOT_EQUIPMENT::TAMING_STICK)
 			getCharacter()->showTamingStick(false);

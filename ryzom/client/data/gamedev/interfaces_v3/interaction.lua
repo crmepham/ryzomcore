@@ -620,9 +620,80 @@ function game:tooltipSkillXp(skill)
 	setContextHelpText(text)
 end
 
+-- Classic+: tooltip of the companion XP bar: "Loot: level 12" (k: 0 loot, 1 heal, 2 care; none: the role shown in the bar)
+local COMPANION_ROLE_KEYS = { "uihelpCompanionRoleLoot", "uihelpCompanionRoleHeal", "uihelpCompanionRoleCare" }
+local COMPANION_ROW_KEYS = { "uihelpCompanionRowLoot", "uihelpCompanionRowHeal", "uihelpCompanionRowCare" }
+function game:tooltipCompanionXp(k)
+	k = tonumber(k) or getDbProp("UI:SAVE:COMPANION_XP_LAST")
+	if COMPANION_ROW_KEYS[k + 1] == nil then return end
+	local text = i18n.get(COMPANION_ROW_KEYS[k + 1])
+	text = findReplaceAll(text, "%level", tostring(getDbProp("SERVER:COMPANION:SKILL" .. k .. ":LEVEL")))
+	setContextHelpText(text)
+end
+
+-- Classic+: the level a companion role catches up to (the best level of the character in it, at most the cap), 0 when it is not
+-- catching up (off, or the role is already there)
+local function companionCatchUpLevel(k)
+	if getDbProp("SERVER:COMPANION:CATCHUP") <= 1 then return 0 end
+	local target = math.min(getDbProp("SERVER:COMPANION:SKILL" .. k .. ":BEST"), getDbProp("SERVER:COMPANION:CAP"))
+	if getDbProp("SERVER:COMPANION:SKILL" .. k .. ":LEVEL") < target then return target end
+	return 0
+end
+
+-- the role levels and XP last seen, to find the role that gained XP: reset when the companion changes (its cap with it), so
+-- the values of a newly equipped companion don't count as a gain
+local companionSeen = nil
+
+-- Classic+: the XP bar of the equipped companion under the XP bar (SERVER:COMPANION, written by the server), for the role
+-- that gained XP last (UI:SAVE:COMPANION_XP_LAST, kept between sessions). The window grows to hold it while a companion is
+-- equipped and the option is on, else it is the plain 56 high one.
+local function skillTrackerCompanion(ui)
+	local cap = getDbProp("SERVER:COMPANION:CAP")
+	local last = getDbProp("UI:SAVE:COMPANION_XP_LAST")
+	if cap <= 0 then
+		companionSeen = nil
+	else
+		local seen = { cap = cap, lv = {}, xp = {} }
+		for k = 0, 2 do
+			seen.lv[k] = getDbProp("SERVER:COMPANION:SKILL" .. k .. ":LEVEL")
+			seen.xp[k] = getDbProp("SERVER:COMPANION:SKILL" .. k .. ":XP")
+		end
+		if companionSeen ~= nil and companionSeen.cap == cap then
+			for k = 0, 2 do
+				if seen.lv[k] ~= companionSeen.lv[k] or seen.xp[k] ~= companionSeen.xp[k] then
+					last = k
+				end
+			end
+			if last ~= getDbProp("UI:SAVE:COMPANION_XP_LAST") then
+				setDbProp("UI:SAVE:COMPANION_XP_LAST", last) -- calls this again through the link: nothing changes then
+			end
+		end
+		companionSeen = seen
+	end
+	if last < 0 or last > 2 then last = 0 end
+
+	local show = cap > 0 and getDbProp("UI:SAVE:SHOW_COMPANION_XP") ~= 0
+	local row = ui:find("comp")
+	if row ~= nil then
+		row.active = show
+		if show then
+			local xp = getDbProp("SERVER:COMPANION:SKILL" .. last .. ":XP") -- 0..100
+			row:find("cjauge").w = math.floor(93 * xp / 100)
+			row:find("cpct").hardtext = tostring(xp) .. "%"
+			row:find("crole").hardtext = i18n.get(COMPANION_ROLE_KEYS[last + 1])
+			row:find("ccatchup").active = companionCatchUpLevel(last) > 0
+		end
+	end
+	local h = show and 88 or 56
+	local header = ui:find("header_opened")
+	if header ~= nil then header.h = h end
+	ui.h = h
+end
+
 function game:skillTrackerRefresh()
 	local ui = getUI("ui:interface:skill_tracker")
 	if ui == nil then return end
+	skillTrackerCompanion(ui)
 
 	local wgName = ui:find("name")
 	local wgLevel = ui:find("level")

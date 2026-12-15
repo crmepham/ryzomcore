@@ -3169,13 +3169,49 @@ static void setupItemCompanion(CSheetHelpSetup &setup, const CItemSheet *pIS, st
 			range = next == 0 ? 1 : (sint32)std::min<uint32>(next, 0x7FFFFFFF);
 			value = next == 0 ? 1 : (sint32)std::min<uint32>(itemInfo.CompanionXp[sk], 0x7FFFFFFF);
 		}
+		// a role the companion is not doing (not in the last Call Companion cast) is greyed out: icon, level and bar
+		const bool roleActive = !known || (getInventory().getItemInfo(itemSlotId).CompanionRoles & (1 << sk)) != 0;
+		const uint8 textAlpha = roleActive ? 255 : 110;
+		const uint8 barAlpha = roleActive ? 255 : 80;
+		const NLMISC::CRGBA iconColor = roleActive ? NLMISC::CRGBA(255, 255, 255, 255) : NLMISC::CRGBA(110, 110, 110, 200);
+		CCtrlBaseButton *icon = dynamic_cast<CCtrlBaseButton*>(groupCompanion->getCtrl(toString("row%u:icon", sk)));
+		// Classic+ catch-up xp: a role below the best level any companion of the character reached has a green arrow with a tooltip
+		CCtrlBaseButton *catchUpIcon = dynamic_cast<CCtrlBaseButton*>(groupCompanion->getCtrl(toString("row%u:catchup", sk)));
+		if (catchUpIcon)
+		{
+			bool catchingUp = false;
+			if (known)
+			{
+				NLGUI::CDBManager *dbManager = NLGUI::CDBManager::getInstance();
+				CCDBNodeLeaf *catchUpNode = dbManager->getDbProp("SERVER:COMPANION:CATCHUP", false);
+				CCDBNodeLeaf *bestNode = dbManager->getDbProp("SERVER:COMPANION:SKILL" + toString(sk) + ":BEST", false);
+				const sint32 factor = catchUpNode ? catchUpNode->getValue32() : 0;
+				const CClientItemInfo &itemInfo = getInventory().getItemInfo(itemSlotId);
+				const sint32 best = std::min<sint32>(bestNode ? bestNode->getValue32() : 0, (sint32)itemInfo.CompanionMaxLevel);
+				if (factor > 1 && (sint32)itemInfo.CompanionLevel[sk] < best)
+				{
+					catchingUp = true;
+				}
+			}
+			catchUpIcon->setActive(catchingUp);
+		}
+		if (icon)
+		{
+			icon->setColor(iconColor);
+			icon->setColorOver(iconColor);
+			icon->setColorPushed(iconColor);
+		}
 		// a one line view: plain text (the tagged format is for multi line views, and complains in the chat on the others)
 		if (label)
+		{
 			label->setText(level);
+			label->setAlpha(textAlpha);
+		}
 		if (bar)
 		{
 			bar->setRange(range);
 			bar->setValue(value);
+			bar->setAlpha(barAlpha);
 		}
 	}
 	groupCompanion->invalidateCoords();

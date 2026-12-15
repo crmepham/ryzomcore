@@ -1218,4 +1218,15 @@
   <branch name="WEATHER" bank="PLR">
     <leaf name="VALUE" type="I16" />
   </branch>
+  <!-- Classic+: equipped companion, for the skill tracker (CAP 0: no companion; ROLES: bit sk set if the role of skill sk is on; CATCHUP: catch-up XP factor, 0 when off; SKILL BEST: best level reached by any companion in that role) -->
+  <branch name="COMPANION" bank="PLR">
+    <leaf name="CAP" type="I8" />
+    <leaf name="ROLES" type="I3" />
+    <leaf name="CATCHUP" type="I4" />
+    <branch name="SKILL" count="3">
+      <leaf name="LEVEL" type="I8" />
+      <leaf name="XP" type="I7" />
+      <leaf name="BEST" type="I6" />
+    </branch>
+  </branch>
 </database_description>

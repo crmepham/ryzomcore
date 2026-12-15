@@ -2205,6 +2205,19 @@ void CCreature::enableLootRights(uint16 teamId)
 }
 
 //---------------------------------------------------
+// a player tamed this beast (kept or not, it leaves): nobody can attack or hurt it while it lies there, until it is gone
+//---------------------------------------------------
+void CCreature::requestTamedDespawn(NLMISC::TGameCycle waitCycles)
+{
+	_Tamed = true;
+	getContextualProperty().directAccessForStructMembers().attackable( false );
+	getContextualProperty().directAccessForStructMembers().invulnerable( true );
+	getContextualProperty().setChanged();
+	setInvulnerableMode( true ); // what the damage code checks (CEntityBase::changeCurrentHp)
+	requestDespawn(waitCycles, false);
+}
+
+//---------------------------------------------------
 // note the corpse for the companion loot skill of a character with loot rights
 //---------------------------------------------------
 void CCreature::noteLootRightForCompanion(const TDataSetRow &characterRow)
