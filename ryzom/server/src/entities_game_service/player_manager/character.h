@@ -1104,6 +1104,10 @@ public:
 	/// companion heal skill: heals the owner (only) when a heal would not be mostly wasted, at most one cast every
 	/// CompanionHealCastSeconds (called from updatePetCoordinateAndDatabase)
 	void updateCompanionHeal();
+	/// the companion stood still for a heal cast: follow the owner again once the cast is over
+	void updateCompanionHealHold();
+	/// this character damaged a creature: the companion heal xp only counts while the owner fights back
+	void noteCompanionOwnerStrike();
 	/// companion care skill: while the owner extracts a forage source, the companion goes next to it and lowers its D and E
 	/// meters like a player care action (rate-limited internally, cheap when the owner is not foraging)
 	void updateCompanionCare();
@@ -1248,7 +1252,8 @@ public:
 
 	// Player want send a command to his pet
 	// gotoPos: the position to reach, for the GOTO_POINT command only (the companion fetching a corpse)
-	void sendPetCommand( CPetCommandMsg::TCommand command, uint index, bool bypassDistanceCheck=false, const COfflineEntityState * gotoPos=NULL );
+	/// keepFollowState: an order of the companion's own (the heal cast stop), the following state the player gave stays as it is
+	void sendPetCommand( CPetCommandMsg::TCommand command, uint index, bool bypassDistanceCheck=false, const COfflineEntityState * gotoPos=NULL, bool keepFollowState=false );
 
 	// send pack animal command
 	void sendAnimalCommand( uint8 beastIndex, uint8 command );
@@ -3768,6 +3773,12 @@ private:
 	uint32						_CompanionHealXpRemainder;
 	NLMISC::TGameCycle			_CompanionHealActiveCycle;	// last cycle the Heal role was able to work (companion out, following, within heal range)
 	NLMISC::TGameCycle			_CompanionHitCycle;			// last cycle another entity hurt this character (heal xp only counts in a fight)
+	NLMISC::TGameCycle			_CompanionHealHoldCycle;	// the companion stands still while it casts a heal (since this cycle, 0: not held)
+	TDataSetRow					_CompanionHitBy;			// the entity that hurt this character last (the heal xp is counted against it)
+	NLMISC::TGameCycle			_CompanionStrikeCycle;		// last cycle this character damaged a creature (no heal xp while idle)
+	// heal xp already given against each recent attacker (each creature is worth a capped amount, see CompanionHealXpPerAttackerLevel)
+	struct CCompanionHealAttacker { TDataSetRow Row; uint32 Xp; };
+	std::vector<CCompanionHealAttacker>	_CompanionHealAttackers;
 	NLMISC::TGameCycle			_CompanionItemPushCycle;	// last time the companion item was announced to the client after an xp gain
 	NLMISC::TGameCycle			_CompanionRenameCycle;		// last accepted companion rename
 	NLMISC::TGameCycle			_CompanionLootScanCycle;	// next loot scan while the companion is not fetching

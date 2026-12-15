@@ -1506,9 +1506,9 @@ private:
 	LPROP2(_CompanionHealXp,			uint32,		if (_CompanionXp[1] != 0),	_CompanionXp[1],					_CompanionXp[1]=val)\
 	LPROP2(_CompanionCareLevel,			uint8,		if (_CompanionLevel[2] != 0),	_CompanionLevel[2],				_CompanionLevel[2]=val)\
 	LPROP2(_CompanionCareXp,			uint32,		if (_CompanionXp[2] != 0),	_CompanionXp[2],					_CompanionXp[2]=val)\
-	LPROP(bool, _Movable, if (!_Movable))\
-	LPROP(bool, _UnMovable, if (!_UnMovable))\
-	LPROP(bool, _LockedByOwner, if (!_LockedByOwner))\
+	LPROP(bool, _Movable, if (_Movable))\
+	LPROP(bool, _UnMovable, if (_UnMovable))\
+	LPROP(bool, _LockedByOwner, if (_LockedByOwner))	/* Classic+: was "if (!...)": a lock (and Movable, UnMovable) was never saved */\
 	LPROP2(_AccessGrade,				string,		if (_AccessGrade != DefaultAccessGrade), CGuildGrade::toString(_AccessGrade), _AccessGrade = CGuildGrade::fromString(val); if (_AccessGrade == CGuildGrade::Unknown) _AccessGrade = DefaultAccessGrade)\
 
 //#pragma message( PERSISTENT_GENERATION_MESSAGE )

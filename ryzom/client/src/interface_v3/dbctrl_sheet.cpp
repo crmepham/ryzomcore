@@ -1386,8 +1386,9 @@ void CDBCtrlSheet::updateCompanionTicketIcon()
 			else
 			{
 				bmpId = rVR.getTextureIdFromName(icon);
+				// uncompressed: the OpenGL3 driver shows nothing for these small 40x40 pictures once they are compressed (DXTC)
 				if (bmpId < 0 && !NLMISC::CPath::lookup(icon, false, false).empty())
-					bmpId = rVR.createTexture(icon);
+					bmpId = rVR.createTexture(icon, 0, 0, -1, -1, false);
 				iconCache[icon] = bmpId;
 			}
 		}

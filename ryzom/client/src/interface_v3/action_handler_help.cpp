@@ -698,6 +698,28 @@ class CHandlerOpenTitleHelp : public IActionHandler
 {
 	void execute (CCtrlBase *pCaller, const string &sParams) NL_OVERRIDE
 	{
+		// Classic+: Info on the user's own companion shows the same window as Info on its companion item (equipment slot)
+		if (getParam(sParams, "from") == "target")
+		{
+			CEntityCL *selection = EntitiesMngr.entity(UserEntity->selection());
+			sint animalIndex;
+			if (selection && selection->isUserPackAnimal() && selection->getPackAnimalIndexInDB(animalIndex)
+				&& animalIndex == MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT)
+			{
+				static const char *slotIds[] = { "ui:interface:inventory:content:equip:armors:companion",
+					"ui:interface:inv_equip:content:equip:armors:companion" };
+				for (uint i = 0; i < sizeof(slotIds) / sizeof(slotIds[0]); ++i)
+				{
+					CDBCtrlSheet *slot = dynamic_cast<CDBCtrlSheet *>(CWidgetManager::getInstance()->getElementFromId(slotIds[i]));
+					if (slot && slot->getSheetId() != 0)
+					{
+						CAHManager::getInstance()->runActionHandler("open_help_auto", slot, "");
+						return;
+					}
+				}
+			}
+		}
+
 #ifdef RYZOM_FORGE
 		// display web profile if necessary
 		if (getParam(sParams, "from") == "contact")
@@ -2227,6 +2249,19 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 			strFindReplace(itemText, "%skill", CStringManagerClient::getSkillLocalizedName(pIS->Tool.Skill) );
 			strFindReplace(itemText, "%cmdrange", toString(pIS->Tool.CommandRange) );
 			strFindReplace(itemText, "%maxpacker", toString(pIS->Tool.MaxDonkey) );
+			// Classic+: the taming stats of the stick, sent by the server in fields tools do not use (see
+			// CCharacter::sendItemInfos): HitRate = seconds off a Tame action, Range = percent added to the chance,
+			// MaxDamage = highest beast level, ProtectionFactor = percent of chance lost per level above the quality
+			string taming;
+			if (getInventory().isItemInfoUpToDate(itemSlotId) && itemInfo.MaxDamage > 0)
+			{
+				taming = CI18N::get("uihelpTamingStickStats");
+				strFindReplace(taming, "%maxlevel", toString(itemInfo.MaxDamage));
+				strFindReplace(taming, "%quick", toString("%.1f", itemInfo.HitRate));
+				strFindReplace(taming, "%steady", toString("%.1f", itemInfo.Range));
+				strFindReplace(taming, "%penalty", toString("%g", itemInfo.ProtectionFactor));
+			}
+			strFindReplace(itemText, "%taming", taming);
 		}
 		break;
 	case ITEMFAMILY::JEWELRY :

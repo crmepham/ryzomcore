@@ -782,6 +782,14 @@ bool CEntityBase::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEnti
 
 	_PhysScores._PhysicalScores[SCORES::hit_points].Current = _PhysScores._PhysicalScores[SCORES::hit_points].Current + deltaValue;
 
+	// Classic+: a player damaged a creature: its companion's Heal role earns xp while it fights back
+	if (deltaValue < 0 && _Id.getType() != RYZOMID::player && TheDataset.isAccessible(responsibleEntity))
+	{
+		CCharacter * striker = PlayerManager.getChar(responsibleEntity);
+		if (striker != NULL)
+			striker->noteCompanionOwnerStrike();
+	}
+
 	// if entity is mezzed and delta is != 0 unmezz it
 	if (_MezzCount && deltaValue != 0)
 	{
