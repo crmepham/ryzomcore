@@ -265,6 +265,8 @@ return array(
 	'clients.intro_linux' => 'Lade das AppImage ({size}) herunter, mache es ausführbar (chmod +x, oder Eigenschaften, Berechtigungen im Dateimanager) und starte es. Beim ersten Einloggen lädt das Spiel den Rest seiner Daten selbst herunter (etwa 7 GB auf der Festplatte).',
 	'clients.linux_requirements' => 'Benötigt ein 64-Bit-Linux von 2024 oder neuer (Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 39 oder neuer).',
 	'clients.updated_app' => 'Zuletzt aktualisiert am {date}.',
+	'clients.intro_macos' => 'Lade die Zip-Datei ({size}) herunter, entpacke sie, verschiebe Ryzom Classic+ in den Ordner Programme und öffne die App einmal. macOS meldet, dass es die App nicht auf Schadsoftware prüfen kann: Öffne Systemeinstellungen, Datenschutz & Sicherheit, scrolle nach unten und klicke auf Trotzdem öffnen (ältere macOS-Versionen: Rechtsklick auf die App, dann Öffnen). Das ist nur beim ersten Mal nötig. Beim ersten Einloggen lädt das Spiel den Rest seiner Daten selbst herunter (etwa 7 GB auf der Festplatte).',
+	'clients.macos_requirements' => 'Benötigt einen Mac mit Apple Silicon oder Intel-Prozessor und macOS 10.13 (High Sierra) oder neuer.',
 	'clients.sizes' => 'Downloadgröße: {download} ({install} installiert)',
 	'clients.sizes_install' => 'Größe nach der Installation: {install}',
 	'clients.updated' => 'Installer zuletzt aktualisiert am {date}.',

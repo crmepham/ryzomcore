@@ -81,6 +81,10 @@ $clientKinds = array(
 		'file' => 'client_linux_file', 'label' => 'client_linux_label', 'default' => 'Linux',
 		'ext' => '/\.AppImage$/i', 'intro' => 'clients.intro_linux', 'updated' => 'clients.updated_app', 'note' => 'clients.linux_requirements', 'sizes' => false,
 	),
+	'macos' => array(
+		'file' => 'client_macos_file', 'label' => 'client_macos_label', 'default' => 'macOS',
+		'ext' => '/\.zip$/i', 'intro' => 'clients.intro_macos', 'updated' => 'clients.updated_app', 'note' => 'clients.macos_requirements', 'sizes' => false,
+	),
 );
 
 $clients = array();

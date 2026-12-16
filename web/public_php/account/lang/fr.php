@@ -265,6 +265,8 @@ return array(
 	'clients.intro_linux' => 'Téléchargez l’AppImage ({size}), rendez-la exécutable (chmod +x, ou Propriétés, Permissions dans votre gestionnaire de fichiers) et lancez-la. À la première connexion, le jeu télécharge lui-même le reste de ses données (environ 7 Go sur le disque).',
 	'clients.linux_requirements' => 'Nécessite un Linux 64 bits de 2024 ou plus récent (Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 39 ou plus récent).',
 	'clients.updated_app' => 'Mis à jour le {date}.',
+	'clients.intro_macos' => 'Téléchargez le zip ({size}), décompressez-le et déplacez Ryzom Classic+ dans votre dossier Applications, puis ouvrez-le une fois. macOS indique qu’il ne peut pas vérifier l’absence de logiciel malveillant : ouvrez Réglages Système, Confidentialité et sécurité, faites défiler vers le bas et cliquez sur Ouvrir quand même (macOS plus ancien : clic droit sur l’app, puis Ouvrir). Cette étape n’est nécessaire que la première fois. À la première connexion, le jeu télécharge lui-même le reste de ses données (environ 7 Go sur le disque).',
+	'clients.macos_requirements' => 'Nécessite un Mac avec puce Apple Silicon ou processeur Intel, sous macOS 10.13 (High Sierra) ou plus récent.',
 	'clients.sizes' => 'Taille du téléchargement : {download} ({install} une fois installé)',
 	'clients.sizes_install' => 'Taille une fois installé : {install}',
 	'clients.updated' => 'Installateur mis à jour le {date}.',
