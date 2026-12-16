@@ -188,7 +188,7 @@ ob_start();
 			<?php if ($client['approval'] !== ''): ?>
 				<p><?php echo th($client['approval']); ?></p>
 				<?php if ($client['approval_img'] !== ''): ?>
-					<p><img src="<?php echo h($client['approval_img']); ?>" alt="<?php echo th($client['approval_alt']); ?>" style="max-width:100%; height:auto; border-radius:8px;"></p>
+					<p><img src="<?php echo h($client['approval_img']); ?>" alt="<?php echo th($client['approval_alt']); ?>" style="width:484px; max-width:100%; height:auto; border-radius:8px;"></p>
 				<?php endif; ?>
 			<?php endif; ?>
 			<?php if ($client['note'] !== ''): ?>
