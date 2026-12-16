@@ -22,6 +22,8 @@
 
 #ifdef NL_OS_MAC
 #include <CoreFoundation/CoreFoundation.h>
+#include <sys/stat.h>
+#include <cstdlib>
 #endif
 
 #ifdef DEBUG_NEW
@@ -36,6 +38,18 @@ std::string getAppBundlePath()
 		return s_cachedPathToBundle;
 
 #if defined(NL_OS_MAC)
+	// The copy of the bundle that runs the patched program (macos_launcher.cpp) keeps using the files of the .app it came from
+	const char *originalApp = getenv("RYZOM_CLASSICPLUS_APP");
+	if (originalApp && *originalApp)
+	{
+		struct stat st;
+		if (stat(originalApp, &st) == 0 && S_ISDIR(st.st_mode))
+		{
+			s_cachedPathToBundle = originalApp;
+			return s_cachedPathToBundle;
+		}
+	}
+
 	// get the bundle
 	CFBundleRef bundle = CFBundleGetMainBundle();
 

@@ -128,7 +128,11 @@ IF(UNIX AND NOT APPLE)
 #  ENDIF()
 ENDIF()
 
-IF(WITH_PCH)
+# On macOS these sources are compiled as Objective-C++ (Cocoa), but CMake
+# generates the PCH without Objective-C enabled, so clang rejects it with
+# "Objective-C was disabled in precompiled file ... but is currently enabled".
+# The Xcode generator sidesteps this; Ninja/Makefiles do not.
+IF(WITH_PCH AND NOT APPLE)
   target_precompile_headers(${NLDRV_OGL_LIB} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/stdopengl.h)
 ENDIF()
 
