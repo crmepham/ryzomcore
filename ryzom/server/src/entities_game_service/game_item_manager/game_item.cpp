@@ -45,6 +45,11 @@ using namespace NLNET;
 
 extern CPlayerManager PlayerManager;
 
+// Classic+: the medium and high looks of armour, shields and weapons (their "_2" and "_3" sheets, whatever the quality of
+// the item) can be worn from a skill level: any tree for armour and shields, the skill of the weapon for weapons
+CVariable<uint16> MediumLookRequiredLevel("egs", "MediumLookRequiredLevel", "Classic+: skill level needed to wear the medium look (_2 sheets) of armour, shields (best of any tree) and weapons (their own skill); 0 = no lock", 100, 0, true);
+CVariable<uint16> HighLookRequiredLevel("egs", "HighLookRequiredLevel", "Classic+: skill level needed to wear the high look (_3 sheets) of armour, shields (best of any tree) and weapons (their own skill); 0 = no lock", 200, 0, true);
+
 #if 0
 NL_INSTANCE_COUNTER_IMPL(CGameItem);
 #endif
@@ -932,7 +937,54 @@ void CGameItem::computeRequiredLevel()
 		}
 	}		
 
+	applyLookRequirement();
 	computeHasPrerequisit();
+}
+
+//-----------------------------------------------
+// Classic+: raise the skill requirement of a medium or high look (see MediumLookRequiredLevel). The requirement levels are
+// saved with the item, so this is also done when an item is loaded: the items made before the lock get it too.
+//-----------------------------------------------
+void CGameItem::applyLookRequirement()
+{
+	if (_Form == NULL)
+		return;
+	const bool weapon = (_Form->Family == ITEMFAMILY::MELEE_WEAPON || _Form->Family == ITEMFAMILY::RANGE_WEAPON);
+	if (!weapon && _Form->Family != ITEMFAMILY::ARMOR && _Form->Family != ITEMFAMILY::SHIELD)
+		return;
+	const std::string name = _SheetId.toString();
+	uint16 level = 0;
+	if (name.size() > 8 && name.compare(name.size() - 8, 8, "_2.sitem") == 0)
+		level = MediumLookRequiredLevel.get();
+	else if (name.size() > 8 && name.compare(name.size() - 8, 8, "_3.sitem") == 0)
+		level = HighLookRequiredLevel.get();
+	if (level == 0)
+		return;
+
+	if (weapon && _Form->Skill != SKILLS::unknown)
+	{
+		// the skill of the weapon (or a skill under it); the first requirement when it is free, else the second
+		if (_RequiredSkillLevel == 0 || _RequiredSkill == _Form->Skill)
+		{
+			_RequiredSkill = _Form->Skill;
+			_RequiredSkillLevel = max(_RequiredSkillLevel, level);
+		}
+		else
+		{
+			_RequiredSkill2 = _Form->Skill;
+			_RequiredSkillLevel2 = max(_RequiredSkillLevel2, level);
+		}
+	}
+	else if (_RequiredSkill == SKILLS::unknown)
+	{
+		// armour and shields: the best skill of any tree (SKILLS::unknown), at least the level of the look
+		_RequiredSkillLevel = max(_RequiredSkillLevel, level);
+	}
+	else
+	{
+		_RequiredSkill2 = SKILLS::unknown;
+		_RequiredSkillLevel2 = max(_RequiredSkillLevel2, level);
+	}
 }
 
 
@@ -3862,6 +3914,8 @@ void CGameItem::postApply(INVENTORIES::TInventory refInventoryId, CCharacter * o
 	// Backward Compatibility: Old Item format get old requirement System
 	if(!_UseNewSystemRequirement)
 		computeRequirementFromOldSystem();
+	// Classic+: the lock of the medium and high looks also for the items made before it
+	applyLookRequirement();
 
 	computeHasPrerequisit();
 

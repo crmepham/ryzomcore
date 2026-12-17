@@ -231,9 +231,11 @@ SKILLS::ESkills CMissionKillRecord::getSkill(const CEntityId &killer) const
 }
 
 //----------------------------------------------------------------------------
-void CMissionTaskXp::compute(CCharacter &user, const vector<CMissionTaskWork> &work, const CEntityId &giver, const CMissionKillRecord *record, vector<CGain> &gains)
+void CMissionTaskXp::compute(CCharacter &user, const vector<CMissionTaskWork> &work, const CEntityId &giver, const CMissionKillRecord *record, vector<CGain> &gains, bool *guessed)
 {
 	gains.clear();
+	if (guessed != NULL)
+		*guessed = false;
 	const float factor = MissionXpFactor.get();
 	if (factor <= 0.0f || work.empty())
 		return;
@@ -313,6 +315,8 @@ void CMissionTaskXp::compute(CCharacter &user, const vector<CMissionTaskWork> &w
 			killsXp += killXp(fightLevel - (sint32)record->Kills[nbKnown].Level, record->Kills[nbKnown].XpGain);
 	}
 	killsXp += (killsAsked - nbKnown) * killXp(0, DefaultKillXpGain);
+	if (guessed != NULL && nbKnown < killsAsked)
+		*guessed = true;
 	addGain(gains, fightSkill, killsXp);
 
 	// loot: one kill per item asked, at the quality asked
@@ -350,13 +354,15 @@ void CMissionTaskXp::give(CCharacter &user, const CMissionTemplate &templ, const
 }
 
 //----------------------------------------------------------------------------
-uint32 CMissionTaskXp::estimate(CCharacter &user, CMissionTemplate &templ, const CEntityId &giver, const CMissionKillRecord *record, uint nbEntities)
+uint32 CMissionTaskXp::estimate(CCharacter &user, CMissionTemplate &templ, const CEntityId &giver, const CMissionKillRecord *record, uint nbEntities, bool *guessed)
 {
+	if (guessed != NULL)
+		*guessed = false;
 	const vector<CMissionTaskWork> &work = templ.getTaskWork();
 	if (work.empty())
 		return 0;
 	vector<CGain> gains;
-	compute(user, work, giver, record, gains);
+	compute(user, work, giver, record, gains, guessed);
 
 	const double share = nbEntities > 1 ? 1.0 / double(nbEntities) : 1.0;
 	double total = 0.0;

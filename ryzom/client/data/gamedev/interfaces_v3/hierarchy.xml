@@ -12,6 +12,7 @@
 <!-- ************************** -->
 <!-- 1st List Menu : PLAYER -->
 <tree node="player"/>
+<tree node="companion"/>
 
 <tree node="inventory"/>
 <tree node="temp_inventory"/>
@@ -72,7 +73,6 @@
 <!-- ************************** -->
 <!-- 4th List Menu : COMMUNICATION -->
 <tree node="target"/>
-<tree node="skill_tracker"/>
 <!-- guild_chat tree node created in code -->
 <!-- main_chat tree node created in code -->
 <!-- system_info tree node created in code -->

@@ -824,6 +824,8 @@ private:
 
 	// Compute required level (skills and charac) for wearing item
 	void computeRequiredLevel();
+	/// Classic+: the skill level needed to wear the medium and high looks (_2 and _3 sheets) of armour, shields and weapons
+	void applyLookRequirement();
 
 	// Compute whether item has a skill/charac prerequisit
 	void computeHasPrerequisit();

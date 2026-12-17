@@ -101,15 +101,20 @@ public:
 	 * Work out the XP the work gives to the character at its current skill level.
 	 * \param giver the bot that gave the mission, for the continent of the forage ecosystem (can be unknown)
 	 * \param record the kills counted for the mission (can be NULL: the level of the kills is then the skill level of the character)
+	 * \param guessed if not NULL, set to true when some kills asked are not counted yet (their XP is a guess: at the skill level of the character)
 	 */
-	static void compute(CCharacter &user, const std::vector<CMissionTaskWork> &work, const NLMISC::CEntityId &giver, const CMissionKillRecord *record, std::vector<CGain> &gains);
+	static void compute(CCharacter &user, const std::vector<CMissionTaskWork> &work, const NLMISC::CEntityId &giver, const CMissionKillRecord *record, std::vector<CGain> &gains, bool *guessed = NULL);
 
 	/// Give the XP of the task to the character (message "You gain N experience points in skill" included), shared with the other nbEntities - 1
 	static void give(CCharacter &user, const CMissionTemplate &templ, const NLMISC::CEntityId &giver, const CMissionKillRecord *record, uint nbEntities);
 
 	/// What the XP of the task would be for the character, as given by give() (with the bonuses), in the unit of the
 	/// recv_xp action (the "gain" message shows 100 times as much). 0 if the mission gives none.
-	static uint32 estimate(CCharacter &user, CMissionTemplate &templ, const NLMISC::CEntityId &giver, const CMissionKillRecord *record, uint nbEntities);
+	/// With guessed: true when the kills still to make are guessed at the character's level (weaker targets give less).
+	static uint32 estimate(CCharacter &user, CMissionTemplate &templ, const NLMISC::CEntityId &giver, const CMissionKillRecord *record, uint nbEntities, bool *guessed = NULL);
+
+	/// Set in a REWARDS:XP database value when it is only the most the mission can give (the client shows "up to")
+	static const uint32 XpUpToFlag = 0x80000000;
 };
 
 #endif // RY_MISSION_TASK_XP_H

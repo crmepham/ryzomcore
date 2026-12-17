@@ -1544,9 +1544,10 @@ void CPeopleInterraction::updateContactInList(uint32 contactId, TCharConnectionS
 					}
 					
 					TCharConnectionState prevState = FriendList.getOnline(index);
-					bool showMsg = bOnlyFriend && (prevState == ccs_offline || online == ccs_offline);
+					// Classic+: only when the friend comes online (from offline to online / abroad online), not when he goes offline
+					bool showMsg = bOnlyFriend && prevState == ccs_offline && online != ccs_offline;
 
-					// Player is not in my guild, and the status change is from offline to online/abroad online or vice versa. 
+					// Player is not in my guild, and the status change is from offline to online/abroad online. 
 					if (showMsg)
 					{
 						string msg = (online != ccs_offline) ? CI18N::get("uiPlayerOnline") : CI18N::get("uiPlayerOffline");

@@ -125,19 +125,14 @@
 	<group id="header_closed" x="0" y="0" h="34" posref="TL TL" group_onclick_l="self_target"></group>
 	<group id="header_opened" x="0" y="0" h="32" posref="TL TL" group_onclick_r="active_menu" group_params_r="menu=ui:interface:player_jauge_menu" group_onclick_l="self_target">
 		<!-- The Player Name -->
-		<view type="text" id="player_title" posref="BL BL" x="0" y="3" color="255 255 255 255" global_color="true" fontsize="11" shadow="true" hardtext="Refugee" line_maxw="140" over_extend_view_text="true" />
-		<group id="player_title_click" posref="BL BL" x="0" y="0" w="140" h="20" group_onclick_l="set" group_params_l="target_property=ui:interface:info_player_skills:active|value=1" />
-		<!-- PVP Tag Button -->
-		<instance template="t_pvp_tag_button" id="pvp_tag_button_0" tx="no_pvp.tga" mode="0" />
-		<instance template="t_pvp_tag_button" id="pvp_tag_button_1" tx="pvp_tag.tga" mode="1" />
-		<instance template="t_pvp_tag_button" id="pvp_tag_button_2" tx="pvp_flag.tga" mode="2" />
-		<!-- PVP Tag special overed pushed icon. pushed == over rotated !!. (NB: Ugly to save icon space) -->
-		<view type="bitmap" id="pvp_tag_pushed" posref="TR TR" x="0" y="0" w="24" h="24" scale="true" rot="2" texture="W_button_24_over.tga" color="255 255 255 255" active="false" global_color="false" />
-		<link expr="@UI:TEMP:PVP_FACTION:DSP_PUSHED" target="pvp_tag_pushed:active" />
-		<!-- PVP Tag timer -->
-		<view type="bitmap" id="pvp_timer_bg" posref="TR TL" x="-24" y="-25" w="24" h="4" scale="true" texture="blank.tga" color="8 60 8 255" active="false" />
-		<view type="bitmap" id="pvp_timer" posref="TR TL" x="-24" y="-26" w="24" h="2" scale="true" texture="blank.tga" color="32 220 32 255" active="false" />
-		<link expr="@UI:TEMP:PVP_FACTION:DSP_TIMER" target="pvp_timer_bg:active, pvp_timer:active" />
+		<view type="text" id="player_title" posref="BL BL" x="0" y="3" color="255 255 255 255" global_color="true" fontsize="11" shadow="true" hardtext="Refugee" line_maxw="124" over_extend_view_text="true" />
+		<group id="player_title_click" posref="BL BL" x="0" y="0" w="124" h="20" group_onclick_l="set" group_params_l="target_property=ui:interface:info_player_skills:active|value=1" />
+		<!-- Classic+: level circle of the tracked skill, in the top right corner (game:skillTrackerRefresh). While the character
+		     has a death penalty the skull replaces the level -->
+		<view type="bitmap" id="skill_lvl_bg" posref="TR TR" x="0" y="-2" w="28" h="28" scale="true" color="255 255 255 255" global_color="false" texture="cp_level_circle.tga" />
+		<view type="text" id="skill_level" posref="MM MM" posparent="skill_lvl_bg" x="0" y="0" color="255 255 255 255" fontsize="10" shadow="true" hardtext="" global_color="false" />
+		<view type="bitmap" id="skill_death" posref="MM MM" posparent="skill_lvl_bg" x="0" y="-1" w="17" h="17" scale="true" texture="MP_skull.tga" global_color="false" active="false" render_layer="1" />
+		<!-- Classic+: no faction PvP tag button in the player window (game:pvpTagUpdateDisplay skips its widgets) -->
 	</group>
 	<group id="content" x="0" y="-2" w="166" child_resize_h="true" posref="TL TL" group_onclick_l="self_target">
 		<!-- new Jauges -->
@@ -150,11 +145,75 @@
 		<instance template="jauge_score" id="jsta" posparent="b_sta" posref="TL TL" color="202 67 152 255" color_gray="151 50 114 255" text="uiStamina" val="%player_sta" maxval="%player_sta_max" val_bar="%player_sta_percent" tooltip="uittGaugesSta" />
 		<instance template="jauge_score" id="jfoc" posparent="b_foc" posref="TL TL" color="31 155 197 255" color_gray="23 116 147 255" text="uiFocus" val="%player_focus" maxval="%player_focus_max" val_bar="%player_focus_percent" tooltip="uittGaugesFoc" />
 		<!-- Action Progression (display only if user wants to). Important to set active by default, to have correct reset.xml behaviour -->
-		<instance template="t_current_action_bar" id="current_action" x="0" y="-65" tooltip_parent="win" active="false" />
+		<!-- Classic+: the skill tracker under the gauges: the name of the last skill that gained XP (or a hint while there is none) and
+		     its XP bar. Positioned by game:updatePlayerBars() (under the last displayed gauge, 32 high), shown when UI:SAVE:SHOW_SKILL_XP -->
+		<group id="skill" posref="TL TL" x="0" y="-65" w="164" h="32" group_onclick_l="set" group_params_l="target_property=ui:interface:phrase_book:active|value=1">
+			<view type="text" id="skill_name" posref="TL TL" x="0" y="-2" color="255 255 255 255" global_color="true" fontsize="9" shadow="true" hardtext="" line_maxw="164" over_extend_view_text="true" />
+			<view type="text" id="skill_hint" posref="TL TL" x="0" y="-2" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" multi_line="true" line_maxw="160" />
+			<group id="skill_bar" x="0" y="-16" w="164" h="16" posref="TL TL">
+				<view type="bitmap" id="b_skill" posref="TL TL" x="0" y="0" texture="slot_jauge.tga" inherit_gc_alpha="false" />
+				<group id="sk_jauge" posparent="b_skill" posref="TL TL" w="0" h="16">
+					<view type="bitmap" id="sk_graph" posref="TL TL" texture="jauge.tga" color="214 170 40 255" global_color="false" />
+				</group>
+				<view type="text" id="skill_pct" posref="MM MM" posparent="b_skill" x="0" y="0" color="255 255 255 255" fontsize="10" shadow="true" hardtext="" global_color="false" render_layer="2" />
+				<ctrl type="tooltip" id="skill_tt" posref="TL TL" x="0" y="0" w="164" h="16" on_tooltip="lua:game:tooltipSkillXp(-1)" />
+			</group>
+		</group>
+		<instance template="t_current_action_bar" id="current_action" x="0" y="-97" tooltip_parent="win" active="false" />
 		<link expr="eq(@UI:SAVE:ACT_BAR_OUT,0)" target="current_action:active" />
 	</group>
 </group>
 <tree node="player" />
+<!-- ******************************************************************************************** -->
+<!-- * COMPANION (Classic+): the equipped companion (pack animal slot 5, SERVER:PACK_ANIMAL:BEAST4) * -->
+<!-- * in a window like the player's: name and level of the role shown (header), HP, and the XP   * -->
+<!-- * bar of the role that gained XP last. Drawn by game:skillTrackerRefresh() (interaction.lua).  * -->
+<!-- ******************************************************************************************** -->
+<group type="container" id="companion" w="182" h="512" title="" global_color="false" global_color_over="true" resizer="false" header_active="false" right_button="false" movable="true" active="false" active_savable="false" opened="true" openable="false" title_delta_max_w="-42" title_over_extend_view_text="true">
+	<group id="header_closed" x="0" y="0" h="34" posref="TL TL" group_onclick_l="animal_target" group_params_l="5" group_onclick_r="proc" group_params_r="right_click_on_animal_proc|5"></group>
+	<group id="header_opened" x="0" y="0" h="32" posref="TL TL" group_onclick_l="animal_target" group_params_l="5" group_onclick_r="proc" group_params_r="right_click_on_animal_proc|5">
+		<!-- The companion name -->
+		<view type="text" id="companion_title" posref="BL BL" x="0" y="3" color="255 255 255 255" global_color="false" fontsize="11" shadow="true" hardtext="" line_maxw="130" over_extend_view_text="true" />
+		<!-- level of the role shown in the XP bar; while the companion is dead the skull replaces the level -->
+		<view type="bitmap" id="comp_lvl_bg" posref="TR TR" x="0" y="-2" w="28" h="28" scale="true" color="255 255 255 255" global_color="false" texture="cp_level_circle.tga" />
+		<view type="text" id="comp_level" posref="MM MM" posparent="comp_lvl_bg" x="0" y="0" color="255 255 255 255" fontsize="10" shadow="true" hardtext="" global_color="false" />
+		<view type="bitmap" id="comp_death" posref="MM MM" posparent="comp_lvl_bg" x="0" y="-1" w="17" h="17" scale="true" texture="MP_skull.tga" global_color="false" active="false" render_layer="1" />
+		<link expr="isAnimalStatusDead(@%pa_beast4:STATUS)" target="comp_death:active" />
+		<link expr="not(isAnimalStatusDead(@%pa_beast4:STATUS))" target="comp_level:active" />
+		<!-- a click on the level, or on a bar, opens the companion's info window (game:openCompanionInfo) -->
+		<ctrl type="button" id="comp_lvl_click" button_type="push_button" posparent="comp_lvl_bg" posref="TL TL" x="0" y="0" w="28" h="28" scale="true" tx_normal="blank.tga" tx_pushed="blank.tga" tx_over="blank.tga" color="0 0 0 0" col_pushed="0 0 0 0" col_over="0 0 0 0" onclick_l="lua" params_l="game:openCompanionInfo()" on_tooltip="lua:game:tooltipCompanionXp()" tooltip_parent="win" />
+	</group>
+	<group id="content" x="0" y="-2" w="166" child_resize_h="true" posref="TL TL" group_onclick_l="animal_target" group_params_l="5" group_onclick_r="proc" group_params_r="right_click_on_animal_proc|5">
+		<!-- HP: the server sends it as 0..127 (UI:VARIABLES:BARS:ANIMAL:4:HP), shown as a % -->
+		<view type="bitmap" id="b_hp" posref="TL TL" x="0" y="0" texture="slot_jauge.tga" inherit_gc_alpha="false" />
+		<group id="hp_jauge" posparent="b_hp" posref="TL TL" w="0" h="16">
+			<view type="bitmap" id="hp_graph" posref="TL TL" texture="jauge.tga" color="214 56 7 255" global_color="false" />
+		</group>
+		<view type="text" id="hp_label" posparent="b_hp" posref="ML ML" x="16" y="0" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="uiHP" render_layer="2" />
+		<view type="text" id="hp_pct" posparent="b_hp" posref="MR MR" x="-12" y="0" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" render_layer="2" />
+		<link expr="div(mul(@UI:VARIABLES:BARS:ANIMAL:4:HP, 156), 127)" target="hp_jauge:w" />
+		<ctrl type="button" id="hp_click" button_type="push_button" posparent="b_hp" posref="TL TL" x="0" y="0" w="164" h="16" scale="true" tx_normal="blank.tga" tx_pushed="blank.tga" tx_over="blank.tga" color="0 0 0 0" col_pushed="0 0 0 0" col_over="0 0 0 0" onclick_l="lua" params_l="game:openCompanionInfo()" tooltip="uittCompanionHp" tooltip_parent="win" />
+		<!-- the XP bar of the companion role that gained XP last, under the HP bar (shown when UI:SAVE:SHOW_COMPANION_XP is on):
+		     the role name above it, the % in the bar (the level is in the header circle and in the tooltip) -->
+		<group id="comp" posref="TL TL" x="0" y="-20" w="164" h="32" active="false">
+			<view type="text" id="crole" posref="TL TL" x="0" y="-1" color="255 255 255 255" fontsize="9" shadow="true" hardtext="" global_color="true" />
+			<group id="cbar" posref="TL TL" x="0" y="-14" w="164" h="16">
+				<view type="bitmap" id="cb_skill" posref="TL TL" x="0" y="0" texture="slot_jauge.tga" inherit_gc_alpha="false" />
+				<group id="cjauge" posparent="cb_skill" posref="TL TL" w="0" h="16">
+					<view type="bitmap" id="cgraph" posref="TL TL" texture="jauge.tga" color="214 170 40 255" global_color="false" />
+				</group>
+				<view type="text" id="cpct" posref="MM MM" posparent="cb_skill" x="0" y="0" color="255 255 255 255" fontsize="10" shadow="true" hardtext="" global_color="false" render_layer="2" />
+				<!-- the role is catching up (it earns CATCHUP times the xp up to the best level the character reached in it) -->
+				<view type="bitmap" id="ccatchup" posparent="cpct" posref="MR ML" x="3" y="0" w="9" h="9" scale="true" texture="ico_companion_catchup.png" global_color="false" render_layer="2" active="false" />
+				<ctrl type="button" id="ctt" button_type="push_button" posparent="cb_skill" posref="TL TL" x="0" y="0" w="164" h="16" scale="true" tx_normal="blank.tga" tx_pushed="blank.tga" tx_over="blank.tga" color="0 0 0 0" col_pushed="0 0 0 0" col_over="0 0 0 0" onclick_l="lua" params_l="game:openCompanionInfo()" on_tooltip="lua:game:tooltipCompanionXp()" tooltip_parent="win" />
+				<ctrl type="tooltip" id="ccatchup_tt" posref="TL TL" posparent="ccatchup" x="0" y="0" w="9" h="9" tooltip="uittCompanionCatchUp" />
+			</group>
+		</group>
+	</group>
+</group>
+<!-- shown while the companion is present (like its pack animal window) and the character has one -->
+<link expr="and(isAnimalStatusPresent(@%pa_beast4:STATUS), gt(@SERVER:COMPANION:CAP, 0))" target="companion:active" />
+<tree node="companion" />
 <!-- ************************* -->
 <!-- *  BONUS MALUS  * -->
 <!-- ************************* -->

@@ -242,13 +242,32 @@ bool CTeleporterManager::canPayUse(CCharacter & character, const CStaticItem & f
 	const uint32 nb = countBagTickets(character, form.SheetId);
 	if (nb == 0)
 		return false;
-	if (nb > 1 || character.getMoney() >= form.ItemPrice)
+	const uint32 price = usePrice(character, form);
+	if (nb > 1 || character.getMoney() >= price)
 		return true;
 
 	SM_STATIC_PARAMS_1(params, STRING_MANAGER::money);
-	params[0].Money = form.ItemPrice;
+	params[0].Money = price;
 	CCharacter::sendDynamicSystemMessage(character.getEntityRowId(), "TELEPORTER_NOT_ENOUGH_MONEY", params);
 	return false;
+}
+
+//-----------------------------------------------------------------------------
+uint32 CTeleporterManager::usePrice(CCharacter & character, const CStaticItem & form) const
+{
+	PVP_CLAN::TPVPClan clan;
+	if (form.TpType == TELEPORT_TYPES::KAMI)
+		clan = PVP_CLAN::Kami;
+	else if (form.TpType == TELEPORT_TYPES::KARAVAN)
+		clan = PVP_CLAN::Karavan;
+	else
+		return form.ItemPrice;
+	const sint32 fame = CFameInterface::getInstance().getFameIndexed(character.getId(), PVP_CLAN::getFactionIndex(clan));
+	if (fame == NO_FAME)
+		return form.ItemPrice;
+	// in displayed points, computed as for the client database (FAME:PLAYERx:VALUE) so that the menu shows the same price
+	const sint32 points = (sint32)(sint8)(float(fame) / FameAbsoluteMax * 100);
+	return TELEPORT_TYPES::getTicketUsePrice(form.ItemPrice, points);
 }
 
 //-----------------------------------------------------------------------------
@@ -259,7 +278,14 @@ void CTeleporterManager::payUse(CCharacter & character, const CStaticItem & form
 	if (nb > 1)
 		character.destroyItem(INVENTORIES::bag, slot, 1, true);
 	else
-		character.spendMoney(form.ItemPrice);
+	{
+		const uint32 price = usePrice(character, form);
+		character.spendMoney(price);
+		// Classic+: tell the player what the use of the ticket cost
+		SM_STATIC_PARAMS_1(params, STRING_MANAGER::money);
+		params[0].Money = price;
+		CCharacter::sendDynamicSystemMessage(character.getEntityRowId(), "TELEPORT_TICKET_PAID", params);
+	}
 }
 
 //-----------------------------------------------------------------------------

@@ -1695,12 +1695,16 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 		missionEntry.getREWARDS().setMONEY(user._PropertyDatabase, rewards.Money);
 		// a generic task also gives skill XP: the estimate for this user, at his current skill level
 		uint32 xpReward = rewards.Xp;
+		bool xpGuessed = false;
 		if ( !monitoring && !templ->getTaskWork().empty() )
 		{
 			vector<TDataSetRow> entities;
 			_Mission->getEntities(entities);
-			xpReward += CMissionTaskXp::estimate( user, *templ, giverId, &_KillRecord, (uint)entities.size() );
+			xpReward += CMissionTaskXp::estimate( user, *templ, giverId, &_KillRecord, (uint)entities.size(), &xpGuessed );
 		}
+		// kills not made yet are guessed at the user's level: the client shows "up to" (the real figure once they are made)
+		if ( xpGuessed && xpReward > 0 )
+			xpReward = min( xpReward, ~CMissionTaskXp::XpUpToFlag ) | CMissionTaskXp::XpUpToFlag;
 		missionEntry.getREWARDS().setXP(user._PropertyDatabase, xpReward);
 		for ( uint i = 0; i < NB_MISSION_REWARD_FAME; i++ )
 		{

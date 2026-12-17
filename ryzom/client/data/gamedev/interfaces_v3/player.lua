@@ -72,7 +72,6 @@ function game:updatePlayerBars()
 		ui.b_sap.y = -20;
 		ui.b_sta.y = -35;
 		ui.b_foc.y = -50;
-		ui.current_action.y = -65;
 
 	elseif (totalBarDisp == 2) then
 
@@ -91,21 +90,28 @@ function game:updatePlayerBars()
 			ui.b_sta.y = -35;
 		end
 
-		ui.current_action.y = -50;
-
 	elseif (totalBarDisp == 1) then
 
 		ui.b_sta.y = -20;
 		ui.b_foc.y = -20;
 		ui.b_sta.y = -20;
 
-		ui.current_action.y = -35;
-
-	else
-		ui.current_action.y = -20;
 	end
 
+	-- Classic+: the skill tracker (skill name + XP bar, 32 high) goes under the last displayed gauge, the action bar under it.
+	-- 20 + 15 per displayed bar is the y of the row under the gauges (-65 with the 3 bars).
+	local nextY = -20 - 15 * totalBarDisp;
+	local showSkill = (getDbProp('UI:SAVE:SHOW_SKILL_XP') ~= 0);
+	ui.skill.y = nextY;
+	ui.skill.active = showSkill;
+	if (showSkill) then
+		ui.current_action.y = nextY - 32;
+	else
+		ui.current_action.y = nextY;
+	end
 
+	-- the height of the window changes on the next frame: the windows docked under it follow it then
+	game:dockStatusWindows()
 end
 
 
@@ -191,6 +197,11 @@ function game:pvpTagUpdateDisplay()
 	setDbProp("UI:TEMP:PVP_FACTION:DSP_MODE", buttonMode);
 	setDbProp("UI:TEMP:PVP_FACTION:DSP_PUSHED", booleanToNumber(buttonPushed));
 	setDbProp("UI:TEMP:PVP_FACTION:DSP_TIMER", booleanToNumber(buttonTimer));
+
+	-- Classic+: the player window has no faction PvP tag button any more: nothing to draw
+	if (uiPlayer == nil or uiPlayer.pvp_timer == nil) then
+		return;
+	end
 
 	-- setup the timer bar
 	if(buttonTimer) then
@@ -1013,3 +1024,73 @@ function game:updatePhraseFaberPreview(dbPath)
 	end
 end
 
+------------------------------------------------------------------------------------------------------------
+-- Classic+: default layout (reset.xml): the target window right under the player window (no gap), the companion window right under
+-- the target, and the team list and target weaknesses under them when they are in the same column. Done on the next frame,
+-- once the windows have their final heights.
+function game:stackStatusWindows()
+	local ui = getUI("ui:interface:player")
+	if ui ~= nil then setOnDraw(ui, "game:stackStatusWindowsNow()") end
+end
+
+function game:stackStatusWindowsNow()
+	local player = getUI("ui:interface:player")
+	if player == nil then return end
+	setOnDraw(player, "")
+	local gap = 0
+	local x = player.x
+	local y = player.y - player.h - gap
+	local target = getUI("ui:interface:target")
+	if target ~= nil then
+		target.x = x
+		target.y = y
+		y = y - target.h - gap
+	end
+	local companion = getUI("ui:interface:companion")
+	if companion ~= nil then
+		companion.x = x
+		companion.y = y
+		if companion.active then y = y - companion.h - gap end
+	end
+	for _, id in ipairs({ "team_list", "target_weakness" }) do
+		local w = getUI("ui:interface:" .. id)
+		if w ~= nil and w.x == x then w.y = y end
+	end
+end
+
+-- Classic+: the windows docked under the player window follow its height (skill bar shown or hidden, gauges, a layout saved
+-- when the window was shorter): the target window when it is in the column of the player window with its top between the
+-- top of the player window and just under it, then the companion window when it is in the column of the target. A window
+-- moved elsewhere is left where it is.
+function game:dockStatusWindows()
+	local player = getUI("ui:interface:player", false)
+	if player ~= nil then setOnDraw(player, "game:dockStatusWindowsNow()") end
+end
+
+local function dockUnder(upper, upperBottom, lower)
+	-- lower is docked under upper when it is in its column and its top is inside upper or at most 24 under it
+	if lower == nil or math.abs(lower.x - upper.x) > 8 then return false end
+	if lower.y > upper.y or lower.y < upperBottom - 24 then return false end
+	return true
+end
+
+function game:dockStatusWindowsNow()
+	local player = getUI("ui:interface:player", false)
+	if player == nil then return end
+	setOnDraw(player, "")
+	local gap = 0
+	local target = getUI("ui:interface:target", false)
+	local companion = getUI("ui:interface:companion", false)
+	-- what is docked is decided on the positions before moving anything: the companion window follows the target window
+	-- whenever it is in its column (it is often hidden, its saved height says nothing)
+	local targetDocked = dockUnder(player, player.y - player.h, target)
+	local companionDocked = target ~= nil and companion ~= nil and math.abs(companion.x - target.x) <= 8
+	if targetDocked then
+		target.x = player.x
+		target.y = player.y - player.h - gap
+	end
+	if companionDocked then
+		companion.x = target.x
+		companion.y = target.y - target.h - gap
+	end
+end

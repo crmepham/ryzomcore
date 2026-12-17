@@ -337,17 +337,15 @@ function game:updateTargetConsiderUI()
 
 	wgSlotRing.active = false
 
+	-- Classic+: the level is always shown (a tamer looks for beasts of a level, whatever his fighting level): in red when the
+	-- target is too strong for the player or his team, in the colour of its region otherwise
+	wgTargetLevel.active = true
+	wgImpossible.y = 6
+	wgTargetLevel.hardtext = tostring(twGetTargetLevel())
+	wgImpossible.color = "255 255 255 255"
 	if impossible then
-		-- targeted object is too hard too beat, display a skull
-		wgTargetLevel.active = false
-		wgImpossible.y = -5
-		wgImpossible.color = "255 50 50 255"
+		wgTargetLevel.color = "255 50 50 255"
 	else
-		-- player can see the level of the targeted creature
-		wgTargetLevel.active = true
-		wgImpossible.y = 6
-		wgTargetLevel.hardtext = tostring(twGetTargetLevel())
-		wgImpossible.color = "255 255 255 255"
 		wgTargetLevel.color = getDefine("region_force_" .. tostring(levelToForceRegion(twGetTargetLevel())))
 	end
 
@@ -358,8 +356,8 @@ function game:updateTargetConsiderUI()
 	wgImpossible.texture = getDefine("force_level_" .. tostring(levelForce))
 	wgImpossible.active = true
 	if levelForce < 6 then
-		-- Classic+: no strength stars for ordinary targets, the level says enough (the icon stays when the level is hidden)
-		wgImpossible.active = impossible
+		-- Classic+: no strength stars for ordinary targets, the level says enough
+		wgImpossible.active = false
 		wgToolTip.tooltip = i18n.get("uittConsiderTargetLevel")
 	elseif levelForce == 6 then
 		-- Named creature
@@ -390,7 +388,7 @@ function game:updateTargetConsiderUI()
 	end
 
 	if impossible then
-		wgToolTip.tooltip = concatString(wgToolTip.tooltip, "\n", i18n.get("uittConsiderUnknownLevel"))
+		wgToolTip.tooltip = concatString(wgToolTip.tooltip, "\n", i18n.get("uittConsiderTooStrong"))
 	end
 end
 
@@ -583,7 +581,7 @@ end
 
 
 ------------------------------------------------------------------------------------------------------------
--- Skill tracker window: shows the last skill that gained experience
+-- Skill tracker (merged into the player and target windows): shows the last skill that gained experience
 -- (observers are declared per skill in interaction.xml, they call skillTrackerChanged(skillId))
 local SkillTrackerSeen = {}
 local SkillTrackerStartTick = nil
@@ -592,7 +590,7 @@ local SKILL_TRACKER_GRACE_TICKS = 50 -- ignore the initial database transfer aft
 -- Classic+: tooltip of the experience bars of a skill: "X / Y XP", the experience gained in the current level over the
 -- experience needed for the next one (same unit as the chat messages). The server only sends the bar (0..255), so X is
 -- rounded to Y / 255; Y comes from xp_table.txt (getSkillXpForNextLevel, 0 when the skill has no next level).
--- skill < 0: the skill of the skill tracker; nothing is shown while the tracker shows the death penalty.
+-- skill < 0: the skill of the skill tracker (player window); nothing is shown while the tracker shows the death penalty.
 local function formatThousands(n)
 	local s = tostring(math.floor(n))
 	local r
@@ -608,7 +606,14 @@ function game:tooltipSkillXp(skill)
 	if skill < 0 then
 		skill = getDbProp("UI:SAVE:SKILL_TRACKER:SKILL")
 		local malus = getDbProp("SERVER:USER:DEATH_XP_MALUS")
-		if skill < 0 or (malus > 0 and malus < 255) then return end
+		-- while the bar shows the death penalty (254 = all of it .. 1), the tooltip tells what is left of it
+		if malus > 0 and malus < 255 then
+			local text = i18n.get("uittSkillTrackerDeathPenalty")
+			text = findReplaceAll(text, "%pct", tostring(math.max(1, math.ceil(malus * 100 / 254))) .. "%")
+			setContextHelpText(text)
+			return
+		end
+		if skill < 0 then return end
 	end
 	local total = getSkillXpForNextLevel(skill)
 	if total <= 0 then return end
@@ -644,10 +649,51 @@ end
 -- the values of a newly equipped companion don't count as a gain
 local companionSeen = nil
 
--- Classic+: the XP bar of the equipped companion under the XP bar (SERVER:COMPANION, written by the server), for the role
--- that gained XP last (UI:SAVE:COMPANION_XP_LAST, kept between sessions). The window grows to hold it while a companion is
--- equipped and the option is on, else it is the plain 56 high one.
-local function skillTrackerCompanion(ui)
+-- Classic+: the companion window (player.xml, container "companion"): the name and the level of the role shown in its header,
+-- the HP (UI:VARIABLES:BARS:ANIMAL:4:HP, 0..127, shown as a %) and the XP bar of the equipped companion (SERVER:COMPANION,
+-- written by the server) for the role that gained XP last (UI:SAVE:COMPANION_XP_LAST, kept between sessions). The window is
+-- shown by a link in player.xml; the XP row (group "comp") is hidden when UI:SAVE:SHOW_COMPANION_XP is off, and the content
+-- group, which resizes to its children, shrinks with it.
+local XP_BAR_W = 156 -- width in pixels of the XP bars at full (same as the health bars)
+
+-- the name of the companion: its dynamic string can arrive after the database field, so while it is empty the window
+-- tries again at every draw (companionNameOnDraw) until it is there
+local function companionName()
+	local nameId = getDbProp("SERVER:PACK_ANIMAL:BEAST4:NAME")
+	if nameId == 0 then return nil, false end
+	local name = getDynString(nameId)
+	if name == nil or name == "" then return nil, true end
+	local p = string.find(name, "$", 1, true) -- strip the title ($title$), as CEntityCL::removeTitleFromName
+	if p ~= nil then name = string.sub(name, 1, p - 1) end
+	if name == "" then return nil, false end
+	return name, false
+end
+
+local function companionNameRefresh(ui)
+	local name, pending = companionName()
+	ui:find("companion_title").hardtext = name or i18n.get("uiPATitlePacker5")
+	setOnDraw(ui, pending and "game:companionNameOnDraw()" or "")
+end
+
+function game:companionNameOnDraw()
+	local ui = getUI("ui:interface:companion")
+	if ui ~= nil then companionNameRefresh(ui) end
+end
+
+-- Classic+: the info window of the equipped companion, as Info on its item in the equipment does
+function game:openCompanionInfo()
+	for _, id in ipairs({ "ui:interface:inventory:content:equip:armors:companion", "ui:interface:inv_equip:content:equip:armors:companion" }) do
+		local slot = getUI(id, false)
+		if slot ~= nil then
+			runAH(slot, "open_help_auto", "")
+			return
+		end
+	end
+end
+
+local function skillTrackerCompanion()
+	local ui = getUI("ui:interface:companion")
+	if ui == nil then return end
 	local cap = getDbProp("SERVER:COMPANION:CAP")
 	local last = getDbProp("UI:SAVE:COMPANION_XP_LAST")
 	if cap <= 0 then
@@ -672,47 +718,61 @@ local function skillTrackerCompanion(ui)
 	end
 	if last < 0 or last > 2 then last = 0 end
 
+	companionNameRefresh(ui)
+
+	-- header: the level of the role shown in the XP bar (the skull replaces it while the companion is dead: links in player.xml)
+	local level = getDbProp("SERVER:COMPANION:SKILL" .. last .. ":LEVEL")
+	local wgLevel = ui:find("comp_level")
+	local forceColor = getDefine("region_force_" .. tostring(levelToForceRegion(level)))
+	wgLevel.hardtext = tostring(level)
+	wgLevel.color = forceColor
+	ui:find("comp_lvl_bg").color = forceColor
+
+	-- HP: 0..127 from the server, shown as a %
+	local hp = math.max(0, math.min(127, getDbProp("UI:VARIABLES:BARS:ANIMAL:4:HP")))
+	ui:find("hp_pct").hardtext = tostring(math.floor(hp * 100 / 127 + 0.5)) .. "%"
+
 	local show = cap > 0 and getDbProp("UI:SAVE:SHOW_COMPANION_XP") ~= 0
 	local row = ui:find("comp")
 	if row ~= nil then
 		row.active = show
 		if show then
 			local xp = getDbProp("SERVER:COMPANION:SKILL" .. last .. ":XP") -- 0..100
-			row:find("cjauge").w = math.floor(93 * xp / 100)
+			row:find("cjauge").w = math.floor(XP_BAR_W * xp / 100)
 			row:find("cpct").hardtext = tostring(xp) .. "%"
 			row:find("crole").hardtext = i18n.get(COMPANION_ROLE_KEYS[last + 1])
 			row:find("ccatchup").active = companionCatchUpLevel(last) > 0
 		end
 	end
-	local h = show and 88 or 56
-	local header = ui:find("header_opened")
-	if header ~= nil then header.h = h end
-	ui.h = h
 end
 
 function game:skillTrackerRefresh()
-	local ui = getUI("ui:interface:skill_tracker")
-	if ui == nil then return end
-	skillTrackerCompanion(ui)
+	skillTrackerCompanion()
 
-	local wgName = ui:find("name")
-	local wgLevel = ui:find("level")
-	local wgHint = ui:find("hint")
-	local wgLvlBg = ui:find("lvl_bg")
-	local wgPct = ui:find("pct")
-	local wgBar = ui:find("bar")
-	local wgJauge = ui:find("jauge_bar")
-	local wgDeath = ui:find("death")
-	local wgGraph = ui:find("jauge_graph")
+	local ui = getUI("ui:interface:player")
+	if ui == nil then return end
+	-- shows/hides the skill row (UI:SAVE:SHOW_SKILL_XP) and moves the action bar under it (player.lua)
+	game:updatePlayerBars()
+
+	local wgName = ui:find("skill_name")
+	local wgLevel = ui:find("skill_level")
+	local wgHint = ui:find("skill_hint")
+	local wgLvlBg = ui:find("skill_lvl_bg")
+	local wgPct = ui:find("skill_pct")
+	local wgBar = ui:find("skill_bar")
+	local wgJauge = ui:find("sk_jauge")
+	local wgDeath = ui:find("skill_death")
+	local wgGraph = ui:find("sk_graph")
 
 	local skill = getDbProp("UI:SAVE:SKILL_TRACKER:SKILL")
-	if skill < 0 then
+	if skill < 0 or getDbProp("UI:SAVE:SHOW_SKILL_XP") == 0 then
+		-- nothing tracked yet (hint instead of the name), or the skill row is hidden (the level circle goes with it)
 		wgName.active = false
 		wgLevel.active = false
 		wgBar.active = false
 		wgLvlBg.active = false
 		wgDeath.active = false
-		wgHint.active = true
+		wgHint.active = skill < 0
 		wgHint.hardtext = i18n.get("uiSkillTrackerHint")
 		return
 	end
@@ -734,7 +794,7 @@ function game:skillTrackerRefresh()
 	wgLvlBg.color = forceColor
 	wgLevel.color = forceColor
 	wgPct.hardtext = tostring(pct) .. "%"
-	wgJauge.w = math.floor(156 * progress / 255)
+	wgJauge.w = math.floor(XP_BAR_W * progress / 255)
 
 	-- death penalty: SERVER:USER:DEATH_XP_MALUS is the part still to clear, 254 (all) .. 1; 0 or 255 when there is none.
 	-- The skull replaces the level and the bar goes down from 100% as the penalty is cleared.
@@ -747,7 +807,7 @@ function game:skillTrackerRefresh()
 	if dead then
 		wgName.hardtext = i18n.get("uiSkillTrackerDeathPenalty")
 		wgPct.hardtext = tostring(math.max(1, math.ceil(malus * 100 / 254))) .. "%"
-		wgJauge.w = math.floor(156 * malus / 254)
+		wgJauge.w = math.floor(XP_BAR_W * malus / 254)
 	end
 end
 

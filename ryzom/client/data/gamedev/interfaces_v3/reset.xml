@@ -41,18 +41,21 @@
 	<action handler="set" params="target='ui:interface:target:y'|value=sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),8)" />
 	<action handler="set_transparent" params="ui:interface:target" />
 	
-	<!-- Classic+: XP progress window, open by default, directly below the target window (same gap as player/target) -->
-	<action handler="set" params="target='ui:interface:skill_tracker:active'|value=1" />
-	<action handler="set" params="target='ui:interface:skill_tracker:x'|value=4" />
-	<action handler="set" params="target='ui:interface:skill_tracker:y'|value=sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),getprop('ui:interface:target:h')),12)" />
+	<!-- Companion (Classic+): under the target window, shown by its own link while a companion is present -->
+	<action handler="set" params="target='ui:interface:companion:x'|value=4" />
+	<action handler="set" params="target='ui:interface:companion:y'|value=sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),getprop('ui:interface:target:h')),12)" />
+	<action handler="set_transparent" params="ui:interface:companion" />
+	<!-- Classic+: the heights above are read before the windows have their final size (the skill row of the player window,
+	     the companion rows): on the next frame, target goes right under player and companion right under target -->
+	<action handler="lua" params="game:stackStatusWindows()" />
 
-	<!-- Target weaknesses (Classic+): hidden by default, above the target window -->
+	<!-- Target weaknesses (Classic+): hidden by default, under the companion window -->
 	<action handler="set" params="target='ui:interface:target_weakness:x'|value=4" />
-	<action handler="set" params="target='ui:interface:target_weakness:y'|value=sub(sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),getprop('ui:interface:target:h')),12),getprop('ui:interface:skill_tracker:h'))" />
+	<action handler="set" params="target='ui:interface:target_weakness:y'|value=sub(sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),getprop('ui:interface:target:h')),getprop('ui:interface:companion:h')),16)" />
 	
 	<!-- Team -->
 	<action handler="set" params="target='ui:interface:team_list:x'|value=4" />
-	<action handler="set" params="target='ui:interface:team_list:y'|value=sub(sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),getprop('ui:interface:target:h')),12),getprop('ui:interface:skill_tracker:h'))" />
+	<action handler="set" params="target='ui:interface:team_list:y'|value=sub(sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')),getprop('ui:interface:target:h')),getprop('ui:interface:companion:h')),16)" />
 	
 	<!-- Compass -->
 	<action handler="set" params="target='ui:interface:compass:active'|value=1" />
@@ -252,6 +255,7 @@
 	<action handler="reset_variables" params="entry=UI:SAVE:SHOW_STANZA_UNLOCK" />
 	<action handler="reset_variables" params="entry=UI:SAVE:AUTO_MEMORIZE_BOUGHT" />
 	<action handler="reset_variables" params="entry=UI:SAVE:SHOW_COMPANION_XP" />
+	<action handler="reset_variables" params="entry=UI:SAVE:SHOW_SKILL_XP" />
 	<action handler="reset_variables" params="entry=UI:SAVE:RADAR:USE_CAMERA" />
 
 	<action handler="set" params="dblink=UI:SAVE:PLAYER:DISP_SAP|value=1" />
@@ -405,9 +409,9 @@
 		<action handler="set" params="target='ui:interface:target:x'|value=sub(sub(getprop('ui:interface:w'),getprop('ui:interface:target:w')),4)" />
 		<action handler="set" params="target='ui:interface:target:y'|value=sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')), getprop('ui:interface:compass:h')), 12)" />
 
-		<!-- Classic+: XP progress window, below the target window -->
-		<action handler="set" params="target='ui:interface:skill_tracker:x'|value=sub(sub(getprop('ui:interface:w'),getprop('ui:interface:skill_tracker:w')),4)" />
-		<action handler="set" params="target='ui:interface:skill_tracker:y'|value=sub(sub(sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')), getprop('ui:interface:compass:h')), 12),getprop('ui:interface:target:h')),4)" />
+		<!-- Companion (Classic+) -->
+		<action handler="set" params="target='ui:interface:companion:x'|value=sub(sub(getprop('ui:interface:w'),getprop('ui:interface:companion:w')),4)" />
+		<action handler="set" params="target='ui:interface:companion:y'|value=sub(sub(sub(sub(getprop('ui:interface:h'),getprop('ui:interface:player:h')), getprop('ui:interface:compass:h')), getprop('ui:interface:target:h')), 16)" />
 
 		<!-- BonusMalus -->
 		<action handler="set" params="target='ui:interface:bonus_malus:x'|value=sub(sub(getprop('ui:interface:w'),getprop('ui:interface:bonus_malus:w')),4)" />

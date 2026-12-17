@@ -50,6 +50,8 @@
 #include "../connection.h"
 #include "nel/gui/view_bitmap.h"
 #include "../item_group_manager.h"
+#include "game_share/fame.h"
+#include "game_share/teleport_types.h"
 extern CSheetManager SheetMngr;
 extern NLMISC::CLog	g_log;
 
@@ -1874,6 +1876,31 @@ class CHandlerItemMenuCheck : public IActionHandler
 			if (pTeleportUse && pIS->Family == ITEMFAMILY::TELEPORT && pCS->getInventoryIndex()==INVENTORIES::bag && !bIsLockedByOwner)
 			{
 				pTeleportUse->setActive(true);
+				// Classic+: the last ticket of its kind in the bag stays and costs its price at each use (a stack is used up one by one, free)
+				uint32 nbTickets = 0;
+				for (uint b = 0; b < MAX_BAGINV_ENTRIES; ++b)
+				{
+					CItemImage &bagItem = getInventory().getBagItem(b);
+					if ((sint32)bagItem.getSheetID() == pCS->getSheetId())
+						nbTickets += bagItem.getQuantity();
+				}
+				string text = CI18N::get("uimTeleportUse");
+				if (nbTickets <= 1 && pIS->Teleport.Price > 0)
+				{
+					// lowered by the fame with the faction of the ticket, as the server charges it
+					sint32 famePoints = 0;
+					const char *faction = pIS->Teleport.Type == TELEPORT_TYPES::KAMI ? "kami" : (pIS->Teleport.Type == TELEPORT_TYPES::KARAVAN ? "karavan" : NULL);
+					if (faction != NULL && CStaticFames::getInstance().getNbFame() > 0)
+					{
+						const uint32 dbIndex = CStaticFames::getInstance().getDatabaseIndex(CStaticFames::getInstance().getFactionIndex(faction));
+						CCDBNodeLeaf *fameLeaf = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:FAME:PLAYER%u:VALUE", dbIndex), false);
+						if (fameLeaf != NULL)
+							famePoints = fameLeaf->getValue32();
+					}
+					text = CI18N::get("uimTeleportUsePrice");
+					strFindReplace(text, "%price", NLMISC::formatThousands(toString(TELEPORT_TYPES::getTicketUsePrice(pIS->Teleport.Price, famePoints))));
+				}
+				pTeleportUse->setText(text);
 			}
 			if (pItemConsume && pIS->IsConsumable == true && pCS->getInventoryIndex()==INVENTORIES::bag && !bIsLockedByOwner)
 			{
