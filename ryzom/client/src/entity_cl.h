@@ -366,6 +366,8 @@ public:
 	CLFECOMMON::TCLEntityId parent() {return _Parent;}
 	/// Set the parelt slot.
 	void parent(CLFECOMMON::TCLEntityId p);
+	/// Classic+ riding test: true while this entity rides a mount with no "stick_1" seat bone (seat set by the RiderSeat* variables)
+	bool riderSeatFallback() const { return _RiderSeatFallback; }
 	// Add a new child pointer.
 	void addChild(CEntityCL *c);
 	// Remove a new child pointer.
@@ -978,6 +980,8 @@ protected:
 	/// List of children.
 	typedef std::list<CEntityCL *>	TChildren;
 	TChildren						_Children;
+	/// Classic+ riding test: see riderSeatFallback()
+	bool							_RiderSeatFallback = false;
 	/// 3D mesh if the entity has no skeleton.
 	NL3D::UInstance					_Instance;
 

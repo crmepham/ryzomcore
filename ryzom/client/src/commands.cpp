@@ -6539,3 +6539,33 @@ bool builderToolDrag(bool pushed, bool down, bool released)
 	}
 	return true;
 }
+
+#if !FINAL_VERSION
+// Classic+ riding test: sit the player on the selected creature (client side only, the server knows nothing about it)
+NLMISC_COMMAND(rideTarget, "Classic+ riding test: ride the selected creature, or get off it (client side only)", "")
+{
+	if(!UserEntity) return false;
+	CInterfaceManager *im = CInterfaceManager::getInstance();
+	CLFECOMMON::TCLEntityId user = UserEntity->slot();
+	CLFECOMMON::TCLEntityId mount = UserEntity->selection();
+	CLFECOMMON::TCLEntityId current = UserEntity->parent();
+	bool getOff = (current != CLFECOMMON::INVALID_SLOT);
+	if(getOff)
+		mount = current;
+	else if(mount == CLFECOMMON::INVALID_SLOT || mount == user || !EntitiesMngr.entity(mount))
+	{
+		im->displaySystemInfo("Select a creature first.");
+		return true;
+	}
+	CLFECOMMON::TCLEntityId rider = getOff ? CLFECOMMON::INVALID_SLOT : user;
+	CLFECOMMON::TCLEntityId mounted = getOff ? CLFECOMMON::INVALID_SLOT : mount;
+	// the mount is not told it has a rider: a creature with no riding animations then keeps its own
+	(void)rider;
+	NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:Entities:E%d:P%d", user, CLFECOMMON::PROPERTY_ENTITY_MOUNTED_ID))->setValue64(mounted);
+	EntitiesMngr.updateVisualProperty(0, user, CLFECOMMON::PROPERTY_ENTITY_MOUNTED_ID);
+	IngameDbMngr.setProp("Entities:E" + toString(user) + ":P" + toString(CLFECOMMON::PROPERTY_MODE), getOff ? MBEHAV::NORMAL : MBEHAV::MOUNT_NORMAL);
+	UserEntity->updateVisualProperty(NetMngr.getCurrentServerTick() + 10, CLFECOMMON::PROPERTY_MODE);
+	im->displaySystemInfo(getOff ? "Riding test: off." : "Riding test: on. Adjust the seat with /RiderSeatZ, /RiderSeatPitch and the others; /rideTarget again to get off.");
+	return true;
+}
+#endif

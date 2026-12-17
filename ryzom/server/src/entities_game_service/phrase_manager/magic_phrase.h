@@ -113,7 +113,7 @@ public:
 	virtual bool initPhraseFromAiAction( const TDataSetRow & actorRowId, const CStaticAiAction *aiAction );
 
 	/// replace the hit points healed by the heal action of a phrase built from an ai action, false if none heals hp
-	bool overrideAiHealHp( sint32 hp );
+	bool overrideAiHealHp( sint32 hp, SCORES::TScores score = SCORES::hit_points );
 
 	/// the cast cannot fail (no success roll), the amounts are not scaled
 	inline void setForceSuccess() { _ForceSuccess = true; }

@@ -63,6 +63,7 @@
 #include "server_share/r2_vision.h"
 
 #include "egs_sheets/egs_sheets.h"
+#include "phrase_manager/timed_actions.h"
 #include "egs_sheets/egs_static_rolemaster_phrase.h"
 #include "egs_sheets/egs_static_encyclo.h"
 
@@ -2546,7 +2547,7 @@ NLMISC_COMMAND(setCompanionSkill,"Set a skill level of the character's companion
 //-----------------------------------------------
 // Classic+ dev: setCompanionRoles (the roles of the companion that is out, as if called with them: a bit per role, 1 loot 2 heal 4 care)
 //-----------------------------------------------
-NLMISC_COMMAND(setCompanionRoles,"Classic+ dev: set the roles of the called companion (bits: 1 loot, 2 heal, 4 care)","<eid> <mask 0..7>")
+NLMISC_COMMAND(setCompanionRoles,"Classic+ dev: set the roles of the called companion (bits: 1 loot, 2 heal, 4 care, 8 guard)","<eid> <mask 0..15>")
 {
 	if (args.size () < 2) return false;
 	GET_CHARACTER
@@ -2555,7 +2556,7 @@ NLMISC_COMMAND(setCompanionRoles,"Classic+ dev: set the roles of the called comp
 		return false;
 	uint32 mask;
 	NLMISC::fromString( args[1], mask );
-	if( !c->callCompanion( (uint8)( mask & 7 ) ) )
+	if( !c->callCompanion( (uint8)( mask & 15 ) ) )
 	{
 		log.displayNL( "%s has no companion to call", c->getId().toString().c_str() );
 		return true;
@@ -2586,6 +2587,136 @@ NLMISC_COMMAND(listCompanions,"Classic+ dev: list the companion items of a chara
 			(uint)item->getCompanionLevel( 2 ), item->getCompanionXp( 2 ) );
 	}
 	log.displayNL( "%u companion items, roles of the called beast 0x%x", (uint)items.size(), (uint)c->getCompanionRoles() );
+	return true;
+}
+
+
+//-----------------------------------------------
+// Classic+ dev: giveCompanion
+//-----------------------------------------------
+NLMISC_COMMAND(giveCompanion,"Classic+ dev: put a companion item of a tameable beast in the character's bag, as a kept tame would (level 0, Loot role)","<eid> <creature sheet, e.g. chbdc1.creature>")
+{
+	if (args.size () != 2) return false;
+	GET_CHARACTER
+
+	std::string sheetName = args[1];
+	if (sheetName.find('.') == std::string::npos)
+		sheetName += ".creature";
+	const NLMISC::CSheetId beastSheet(sheetName);
+	const CStaticCreatures *form = CSheets::getCreaturesForm(beastSheet);
+	if (beastSheet == NLMISC::CSheetId::Unknown || form == NULL)
+	{
+		log.displayNL("unknown creature sheet '%s'", sheetName.c_str());
+		return true;
+	}
+	switch (TAMING::grantCompanion(*c, form->getRace(), beastSheet))
+	{
+	case TAMING::Granted:				log.displayNL("companion %s put in the bag", sheetName.c_str()); break;
+	case TAMING::NoCompanionForRace:	log.displayNL("%s is not a tameable beast", sheetName.c_str()); break;
+	case TAMING::BagFull:				log.displayNL("the bag is full"); break;
+	default:							log.displayNL("the companion item could not be made"); break;
+	}
+	return true;
+}
+
+
+//-----------------------------------------------
+// Classic+ dev: equipCompanion
+//-----------------------------------------------
+NLMISC_COMMAND(equipCompanion,"Classic+ dev: equip the companion item of a bag slot in the companion slot (as the player does from the inventory)","<eid> <bag slot>")
+{
+	if (args.size () != 2) return false;
+	GET_CHARACTER
+
+	uint32 slot;
+	NLMISC::fromString(args[1], slot);
+	c->equipCharacter(INVENTORIES::equipment, SLOT_EQUIPMENT::COMPANION, slot, true);
+	CGameItemPtr item = c->getEquippedCompanionItem();
+	log.displayNL("equipped companion: %s", item != NULL ? item->getCompanionBeast().toString().c_str() : "none");
+	return true;
+}
+
+
+//-----------------------------------------------
+// Classic+ dev: hurtTarget
+//-----------------------------------------------
+NLMISC_COMMAND(hurtTarget,"Classic+ dev: the target of a player loses hit points, the player being the one who hurt it (as a hit of the player does)","<eid> <hp>")
+{
+	if (args.size () != 2) return false;
+	GET_CHARACTER
+
+	sint32 hp;
+	NLMISC::fromString(args[1], hp);
+	CCreature *creature = CreatureManager.getCreature(c->getTarget());
+	if (creature == NULL)
+	{
+		log.displayNL("the target of the player is not a creature");
+		return true;
+	}
+	creature->changeCurrentHp(-hp, c->getEntityRowId());
+	log.displayNL("target %s: %d / %d hp, weakened %d, subdued %d, unsubduable %d", creature->getType().toString().c_str(), creature->currentHp(), creature->maxHp(),
+		creature->isWeakened() ? 1 : 0, creature->isSubdued() ? 1 : 0, creature->isUnsubduable() ? 1 : 0);
+	return true;
+}
+
+
+//-----------------------------------------------
+// Classic+ dev: forceSubdue
+//-----------------------------------------------
+NLMISC_COMMAND(forceSubdue,"Classic+ dev: the target of a player is subdued if it is a weakened wild carnivore, whatever the chance (nothing is spent, no XP)","<eid>")
+{
+	if (args.size () != 1) return false;
+	GET_CHARACTER
+
+	CCreature *creature = CreatureManager.getCreature(c->getTarget());
+	if (creature == NULL)
+	{
+		log.displayNL("the target of the player is not a creature");
+		return true;
+	}
+	if (creature->isSubdued() || creature->isTamed() || !creature->isWeakened())
+	{
+		log.displayNL("the target is not a weakened wild carnivore (weakened %d, subdued %d, tamed %d)", creature->isWeakened() ? 1 : 0, creature->isSubdued() ? 1 : 0, creature->isTamed() ? 1 : 0);
+		return true;
+	}
+	CTameTimedAction action;
+	action.subdueByAdmin(c, creature);
+	log.displayNL("target %s subdued", creature->getType().toString().c_str());
+	return true;
+}
+
+
+//-----------------------------------------------
+// Classic+ dev: forceCompanionScuffle
+//-----------------------------------------------
+NLMISC_COMMAND(forceCompanionScuffle,"Classic+ dev: start a scuffle between the predator companion of the character and the one of the nearest other character (within the scuffle break distance) whose companion is eligible, whatever the chance","<eid>")
+{
+	if (args.size () != 1) return false;
+	GET_CHARACTER
+
+	std::string why;
+	if (c->forceCompanionScuffle(why))
+		log.displayNL("the companion of %s starts a scuffle", c->getId().toString().c_str());
+	else
+	{
+		log.displayNL("no scuffle: %s", why.c_str());
+		nlinfo("COMPANION: forceCompanionScuffle for %s: no scuffle: %s", c->getId().toString().c_str(), why.c_str());
+	}
+	return true;
+}
+
+
+//-----------------------------------------------
+// Classic+ dev: companionFear
+//-----------------------------------------------
+NLMISC_COMMAND(companionFear,"Classic+ dev: shows if the character is in the Prime Roots, its Prime Roots Taming level, the fear of its companion, what it does to the companion and the bolt cooldown","<eid>")
+{
+	if (args.size () != 1) return false;
+	GET_CHARACTER
+
+	log.displayNL("in the Prime Roots %d (continent %d), Prime Roots Taming level %d, fear %.3f (strength %.3f, energy costs x%.3f), bolting %d, bolt cooldown %u s left",
+		c->isInPrimeRoots() ? 1 : 0, (int)c->getCurrentContinent(), (int)c->getPrimeRootsTamingLevel(), c->getCompanionFear(),
+		c->getCompanionFearStrength(), c->getCompanionFearCostFactor(), c->isCompanionBolting() ? 1 : 0, (unsigned)c->getCompanionBoltCooldownSecondsLeft());
 	return true;
 }
 
@@ -3161,6 +3292,12 @@ NLMISC_COMMAND(execPhrase,"execute a sabrina phrase","<player id(id:type:crea:dy
 		for (uint i = 2 ; i < args.size() ; ++i)
 		{
 			CSheetId sheet(args[i]);
+			// an unknown brick used to crash the EGS in executePhrase
+			if (sheet == CSheetId::Unknown || CSheets::getSBrickForm(sheet) == NULL)
+			{
+				log.displayNL("unknown brick '%s' (give the full name, e.g. bttr01.sbrick)", args[i].c_str());
+				return true;
+			}
 			brickIds.push_back( sheet );
 		}
 
@@ -5341,8 +5478,15 @@ NLMISC_COMMAND (connectUserChannel, "Connect to user channels", "<user id> <chan
 		}
 		else if (channelPass == pass)
 		{
-			std::vector<TChanID> userChannels = inst->getCharacterUserChannels(c);
-			if (userChannels.size() >= NB_MAX_USER_CHANNELS)
+			// Classic+: permanent language channels neither count toward the limit nor get evicted
+			std::vector<TChanID> userChannels;
+			{
+				std::vector<TChanID> allUserChannels = inst->getCharacterUserChannels(c);
+				for (uint i = 0; i < allUserChannels.size(); i++)
+					if (!inst->isPermanentLangChannel(allUserChannels[i]))
+						userChannels.push_back(allUserChannels[i]);
+			}
+			if (!inst->isPermanentLangChannel(channel) && userChannels.size() >= NB_MAX_USER_CHANNELS)
 			{
 				inst->removeFactionChannelForCharacter(userChannels[0], c, true);
 			}

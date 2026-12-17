@@ -26,6 +26,9 @@ using namespace NLNET;
 using namespace RYAI_MAP_CRUNCH;
 using namespace	AITYPES;
 
+extern NLMISC::CVariable<float> CompanionRestFollowMeters;
+extern NLMISC::CVariable<float> CompanionIdleLieSeconds;
+
 /****************************************************************************/
 /* Local classes                                                            */
 /****************************************************************************/
@@ -73,10 +76,104 @@ CAIPetProfileFollowPlayer::CAIPetProfileFollowPlayer(CSpawnBotPet* bot, TDataSet
 , _PlayerRow(playerRow)
 , _HasLastOwnerPos(false)
 , _OwnerSpeed(0.f)
+, _IdleLying(false)
+, _HasIdleBase(false)
+, _IdleOwnerBehaviour(0)
+, _IdlePetBehaviour(0)
+, _IdleTicks(0)
 {
 }
 
+void CAIPetProfileFollowPlayer::endProfile()
+{
+	// Classic+: leaving the follow profile leaves the companion standing
+	stopIdleLie();
+}
+
+void CAIPetProfileFollowPlayer::stopIdleLie()
+{
+	if (_IdleLying)
+	{
+		_IdleLying = false;
+		_Bot->setRestMode(false);
+	}
+	_HasIdleBase = false;
+	_IdleTicks = 0;
+}
+
+// Classic+: while its owner stands idle (not moving, mode NORMAL or SIT, no new behaviour: cast, harvest, craft, attack...) for
+// CompanionIdleLieSeconds, the companion lies down in the REST pose where it is. Any move or action of the owner, a change of
+// the companion's own behaviour (heal/care effects) or a destination farther than 6 m makes it get up at once.
+bool CAIPetProfileFollowPlayer::updateIdleLie(uint ticksSinceLastUpdate)
+{
+	if (_Bot->isMounted() || !TheDataset.isAccessible(_Bot->dataSetRow()))
+	{
+		stopIdleLie();
+		return false;
+	}
+	CAIEntityPhysical const* const owner = CAIS::instance().getEntityPhysical(_PlayerRow);
+	if (!owner || !TheDataset.isAccessible(_PlayerRow))
+	{
+		stopIdleLie();
+		return false;
+	}
+
+	CAIVector const ownerPos = owner->wpos().toAIVector();
+	CMirrorPropValueRO<MBEHAV::CBehaviour> ownerBehaviour(TheDataset, _PlayerRow, DSPropertyBEHAVIOUR);
+	CMirrorPropValueRO<MBEHAV::CBehaviour> petBehaviour(TheDataset, _Bot->dataSetRow(), DSPropertyBEHAVIOUR);
+	const uint64 ownerBh = (uint64)ownerBehaviour();
+	const uint64 petBh = (uint64)petBehaviour();
+	const MBEHAV::EMode ownerMode = owner->getMode();
+
+	// the baselines are taken at the first update and again at every sign of activity
+	bool active = !_HasIdleBase
+		|| (ownerMode != MBEHAV::NORMAL && ownerMode != MBEHAV::SIT)
+		|| ownerBh != _IdleOwnerBehaviour
+		|| petBh != _IdlePetBehaviour
+		|| (ownerPos - _IdleOwnerPos).norm() > 0.3;
+	// the companion has to follow its owner
+	if (!active && (_Bot->spawnGrp().getPathCont().getDestination() - _Bot->wpos().toAIVector()).quickNorm() > 6.f)
+		active = true;
+	if (active)
+	{
+		stopIdleLie();
+		_HasIdleBase = true;
+		_IdleOwnerPos = ownerPos;
+		_IdleOwnerBehaviour = ownerBh;
+		_IdlePetBehaviour = petBh;
+		return false;
+	}
+
+	_IdleTicks += ticksSinceLastUpdate;
+	if (_IdleTicks >= (uint32)(std::max(0.f, CompanionIdleLieSeconds.get()) * 10.f))
+	{
+		_IdleLying = true;
+		_Bot->setRestMode(true); // asserted again at each update, in case something changed the mode
+		// lying down must not count as an action of the companion
+		_IdlePetBehaviour = (uint64)CMirrorPropValueRO<MBEHAV::CBehaviour>(TheDataset, _Bot->dataSetRow(), DSPropertyBEHAVIOUR)();
+		return true;
+	}
+	return false;
+}
+
 void CAIPetProfileFollowPlayer::updateProfile(uint ticksSinceLastUpdate)
+{
+	// Classic+: a companion with no energy left rests
+	if (_Bot->isResting() && _Bot->isCompanion())
+	{
+		_Bot->setAIProfile(new CAIPetProfileRest(_Bot, _PlayerRow));
+		return;
+	}
+	// Classic+: a companion lies down while its owner is idle
+	if (_Bot->isCompanion())
+	{
+		if (updateIdleLie(ticksSinceLastUpdate))
+			return;
+	}
+	follow(ticksSinceLastUpdate);
+}
+
+void CAIPetProfileFollowPlayer::follow(uint ticksSinceLastUpdate)
 {
 	H_AUTO(PetFollowPlayer);
 	
@@ -92,7 +189,7 @@ void CAIPetProfileFollowPlayer::updateProfile(uint ticksSinceLastUpdate)
 	// Classic+: a companion (the only invulnerable pet) keeps pace with its owner, who is faster than the companion's own
 	// run speed with a speed boost or on a mount. The owner's speed is measured from its moves, so whatever makes it
 	// faster counts; it decays slowly when the owner stops, and a jump of more than 30 m/s (a teleport) is not a move.
-	const bool companion = !_Bot->isBotAttackable();
+	const bool companion = _Bot->isCompanion();
 	if (companion && ticksSinceLastUpdate > 0)
 	{
 		CAIEntityPhysical const* const owner = CAIS::instance().getEntityPhysical(_PlayerRow);
@@ -140,14 +237,84 @@ void CAIPetProfileFollowPlayer::updateProfile(uint ticksSinceLastUpdate)
 }
 
 //////////////////////////////////////////////////////////////////////////////
+// CAIPetProfileRest                                                        //
+//////////////////////////////////////////////////////////////////////////////
+
+CAIPetProfileRest::CAIPetProfileRest(CSpawnBotPet* bot, TDataSetRow const& playerRow)
+: CAIBaseProfile()
+, _Bot(bot)
+, _PlayerRow(playerRow)
+, _Follow(bot, playerRow)
+, _Lying(true) // it lies down where it stands
+{
+#ifndef NL_DEBUG
+	nlassert(bot);
+#endif
+}
+
+void CAIPetProfileRest::endProfile()
+{
+	_Bot->setRestMode(false);
+}
+
+void CAIPetProfileRest::updateProfile(uint ticksSinceLastUpdate)
+{
+	H_AUTO(PetRestProfile);
+	
+	// the rest is over (the EGS says so, see CPetRestMsgImp; this is only a safety)
+	if (!_Bot->isResting())
+	{
+		_Bot->setAIProfile(new CAIPetProfileFollowPlayer(_Bot, _PlayerRow));
+		return;
+	}
+	
+	CAIEntityPhysical const* const owner = CAIS::instance().getEntityPhysical(_PlayerRow);
+	
+	if (_Lying)
+	{
+		// it lies there while the owner is near (the mode is set again if something changed it)
+		if (!owner || (owner->wpos().toAIVector() - _Bot->wpos().toAIVector()).quickNorm() <= std::max(1.f, CompanionRestFollowMeters.get()))
+		{
+			_Bot->setRestMode(true);
+			return;
+		}
+		// the owner went away: it gets up and follows
+		_Lying = false;
+		_Bot->setRestMode(false);
+	}
+	
+	// it follows its owner until it stops near it (the follow profile moves while the destination is farther than 6 m), then it lies down again
+	// (the group destination is only updated when the owner moves 4 m: it is aimed at the owner itself here, and the pet lies down
+	// when it is within 6 m of its owner, not of a point the owner left)
+	if (owner && owner->wpos().isValid())
+	{
+		CPathCont& pathCont = _Bot->spawnGrp().getPathCont();
+		if ((pathCont.getDestination() - owner->wpos().toAIVector()).quickNorm() > 1.f)
+			pathCont.setDestination(owner->wpos());
+	}
+	CAIVector const& dest = _Bot->spawnGrp().getPathCont().getDestination();
+	const bool waitingForOwner = (dest.x()==0 || dest.y()==0);
+	const float ownerDist = owner ? (float)(owner->wpos().toAIVector() - _Bot->wpos().toAIVector()).quickNorm() : 0.f;
+	if (waitingForOwner || ownerDist <= 6.f)
+	{
+		_Lying = true;
+		_Bot->setRestMode(true);
+		return;
+	}
+	_Follow.follow(ticksSinceLastUpdate);
+}
+
+//////////////////////////////////////////////////////////////////////////////
 // CAIPetProfileGotoPoint                                                   //
 //////////////////////////////////////////////////////////////////////////////
 
-CAIPetProfileGotoPoint::CAIPetProfileGotoPoint(CSpawnBotPet* bot, CAIPos const& position, TAStarFlag denyFlags, bool despawn)
+CAIPetProfileGotoPoint::CAIPetProfileGotoPoint(CSpawnBotPet* bot, CAIPos const& position, TAStarFlag denyFlags, bool despawn, TDataSetRow const& followOwnerRow)
 : CAIBaseProfile()
 , _Bot(bot)
 , _Pos(position)
 , _Despawn(despawn)
+, _FollowOwnerRow(followOwnerRow)
+, _StillTicks(0)
 , _Valid(false)
 , _PathCont(denyFlags)
 {
@@ -181,7 +348,8 @@ void CAIPetProfileGotoPoint::updateProfile(uint ticksSinceLastUpdate)
 	
 	// Classic+: a pet sent to a point walks right up to it (a companion to the forage source it cares for, or to a
 	// corpse it loots); it used to stop 3 m short
-	if ((_PathCont.getDestination()-botPos).quickNorm()>0.75f)
+	bool arrived = (_PathCont.getDestination()-botPos).quickNorm()<=0.75f;
+	if (!arrived)
 	{
 		CFollowPath::TFollowStatus const status = CFollowPath::getInstance()->followPath(
 			_Bot,
@@ -194,14 +362,32 @@ void CAIPetProfileGotoPoint::updateProfile(uint ticksSinceLastUpdate)
 		{
 			nlwarning("PetGotoPoint problem with destination properties (Water, Nogo)");
 		}
+		if (status==CFollowPath::FOLLOW_ARRIVED)
+			arrived = true;
 	}
 	botPos -= _Bot->wpos().toAIVector();
 	
-	if (botPos.quickNorm()<(dist*0.1))
+	// Classic+: it stops when it is there. Not moving for one update is no arrival: the path may still be computing (it
+	// used to stand after its first step, then walk a step each time the order came again). Stuck for 3 s, it stands.
+	if (!arrived && botPos.quickNorm()<(dist*0.1))
+		_StillTicks += ticksSinceLastUpdate;
+	else if (!arrived)
+		_StillTicks = 0;
+	if (arrived || _StillTicks >= 30)
 	{
 		if (_Despawn)
 		{
 			_Bot->getPersistent().setDespawn();
+			return;
+		}
+		if (!_FollowOwnerRow.isNull())
+		{
+			// the follow destination of the group is only updated when the owner moves 4 m: aim it at the owner now, so the pet
+			// walks back even if its owner stood still (it was left near the fight spot)
+			CAIEntityPhysical* const owner = CAIS::instance().getEntityPhysical(_FollowOwnerRow);
+			if (owner)
+				_Bot->spawnGrp().getPathCont().setDestination(owner->wpos());
+			_Bot->setAIProfile(new CAIPetProfileFollowPlayer(_Bot, _FollowOwnerRow));
 			return;
 		}
 		_Bot->setAIProfile(new CAIPetProfileStand(_Bot));
@@ -215,6 +401,49 @@ TProfiles CAIPetProfileGotoPoint::getAIProfileType() const
 		return PET_GOTO_AND_DESPAWN;
 	else
 		return PET_GOTO;
+}
+
+//////////////////////////////////////////////////////////////////////////////
+// CAIPetProfileGuard                                                       //
+//////////////////////////////////////////////////////////////////////////////
+
+CAIPetProfileGuard::CAIPetProfileGuard(CSpawnBotPet* bot, TDataSetRow const& ownerRow, CAIEntityPhysical* target, float maxChaseMeters)
+: CBotProfileFight(bot, target)
+, _OwnerRow(ownerRow)
+, _MaxChaseMeters(maxChaseMeters)
+{
+}
+
+bool CAIPetProfileGuard::fights(TDataSetRow const& target) const
+{
+	return _Ennemy != NULL && _Ennemy->dataSetRow() == target;
+}
+
+void CAIPetProfileGuard::noMoreTarget()
+{
+	CSpawnBotPet* const pet = static_cast<CSpawnBotPet*>(_Bot.ptr());
+	// (the fight is ended and the target forgotten by the end of this profile)
+	pet->setAIProfile(new CAIPetProfileFollowPlayer(pet, _OwnerRow));
+}
+
+void CAIPetProfileGuard::updateProfile(uint ticksSinceLastUpdate)
+{
+	H_AUTO(PetGuardProfile);
+	
+	// the end of the fight: the owner is gone or dead, the target is gone or dead or too far from the owner
+	CAIEntityPhysical const* const owner = CAIS::instance().getEntityPhysical(_OwnerRow);
+	CAIEntityPhysical const* const target = _Ennemy;
+	if (	owner==NULL
+		||	!owner->isAlive()
+		||	target==NULL
+		||	!target->isAlive()
+		||	(CAIVector(target->aipos())-CAIVector(owner->aipos())).quickNorm()>_MaxChaseMeters)
+	{
+		noMoreTarget();
+		return;
+	}
+	
+	CBotProfileFight::updateProfile(ticksSinceLastUpdate);
 }
 
 //////////////////////////////////////////////////////////////////////////////

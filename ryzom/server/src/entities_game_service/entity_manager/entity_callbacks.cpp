@@ -692,6 +692,8 @@ void finalizeClientReady( uint32 userId, uint32 index )
 		}
 	}
 
+	// Classic+: put the character in the permanent chat channel of its client language
+	CPVPManager2::getInstance()->joinPermanentLangChannel( c, NLMISC::strlwr(player->getUserLanguage()) );
 	CPVPManager2::getInstance()->updateFactionChannel( c );
 	CPVPManager2::getInstance()->setPVPModeInMirror( c );
 	c->updatePVPClanVP();

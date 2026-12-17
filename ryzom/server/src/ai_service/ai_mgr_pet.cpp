@@ -436,3 +436,114 @@ void CPetCommandMsgImp::callback(std::string const& name, NLNET::TServiceId id)
 		break;
 	}
 };
+
+//////////////////////////////////////////////////////////////////////////////
+// CPetGuardMsgImp                                                          //
+//////////////////////////////////////////////////////////////////////////////
+
+void CPetGuardMsgImp::callback(std::string const& name, NLNET::TServiceId id)
+{
+	CAIEntityPhysical* const petEntPtr = CAIS::instance().getEntityPhysical(PetMirrorRow);
+	if (!petEntPtr || petEntPtr->getRyzomType()!=RYZOMID::pack_animal)
+		return;
+	
+	CSpawnBotPet* const pet = NLMISC::type_cast<CSpawnBotPet*>(petEntPtr);
+	if (!pet || !pet->isAlive() || !pet->isCompanion() || pet->isMounted())
+		return;
+	
+	CAIPetProfileGuard* const guard = dynamic_cast<CAIPetProfileGuard*>(pet->getAIProfile());
+	
+	// a resting companion (no energy left) does not fight
+	if (!Stop && pet->isResting())
+		return;
+	
+	if (Stop)
+	{
+		// the fight ends (a pet that is not guarding anything is left alone)
+		// (Flee: a scared companion bolts from the creature in TargetMirrorRow whatever it was doing, even following its owner)
+		if (!guard && !Flee)
+			return;
+		// the end of a scuffle: the pet first breaks away from the other pet (TargetMirrorRow), 6 to 10 m in a random direction
+		// within 60 degrees of straight away from it, then follows its owner again
+		if (Scuffle || Flee)
+		{
+			const CAIPos from = pet->aipos();
+			CAIEntityPhysical* const opponent = CAIS::instance().getEntityPhysical(TargetMirrorRow);
+			double away = (double)CAIS::rand16(3600) * NLMISC::Pi / 1800.0;
+			if (opponent)
+			{
+				const CAIPos other = opponent->aipos();
+				const double dx = from.x().asDouble() - other.x().asDouble();
+				const double dy = from.y().asDouble() - other.y().asDouble();
+				if (dx * dx + dy * dy > 0.01)
+					away = atan2(dy, dx) + ((double)CAIS::rand16(1201) - 600.0) * NLMISC::Pi / 1800.0;
+			}
+			const double meters = 6.0 + (double)CAIS::rand16(401) / 100.0;
+			const CAIPos to(CAIVector(from.x().asDouble() + cos(away) * meters, from.y().asDouble() + sin(away) * meters), from.h(), 0.f);
+			CAIPetProfileGotoPoint* const breakAway = new CAIPetProfileGotoPoint(pet, to, pet->getAStarFlag(), false, CharacterMirrorRow);
+			if (breakAway->isValid())
+			{
+				pet->setAIProfile(breakAway);
+				return;
+			}
+			delete breakAway;
+		}
+		pet->setAIProfile(new CAIPetProfileFollowPlayer(pet, CharacterMirrorRow));
+		return;
+	}
+	
+	// the target: a creature that is alive, never a player nor a pet (no PvP), except in a scuffle: then the companion of another
+	// player and nothing else
+	CAIEntityPhysical* const target = CAIS::instance().getEntityPhysical(TargetMirrorRow);
+	if (	!target
+		||	!target->isAlive()
+		||	target->getRyzomType()==RYZOMID::player
+		||	target==pet)
+		return;
+	if (Scuffle)
+	{
+		CSpawnBotPet* const opponent = (target->getRyzomType()==RYZOMID::pack_animal) ? NLMISC::type_cast<CSpawnBotPet*>(target) : NULL;
+		if (!opponent || !opponent->isCompanion() || opponent->isMounted())
+			return;
+	}
+	else if (target->getRyzomType()==RYZOMID::pack_animal)
+		return;
+	
+	// the order is sent again every few seconds: nothing to do when the pet fights this target already
+	if (guard && guard->fights(TargetMirrorRow))
+		return;
+	
+	pet->setAIProfile(new CAIPetProfileGuard(pet, CharacterMirrorRow, target, MaxChaseMeters));
+}
+
+//////////////////////////////////////////////////////////////////////////////
+// CPetRestMsgImp                                                           //
+//////////////////////////////////////////////////////////////////////////////
+
+// Classic+ companions: the EGS says that the companion has no energy left (it lies down), or has its breath back (it gets up).
+// The order is sent again while it rests: nothing to do when the pet rests already.
+void CPetRestMsgImp::callback(std::string const& name, NLNET::TServiceId id)
+{
+	CAIEntityPhysical* const petEntPtr = CAIS::instance().getEntityPhysical(PetMirrorRow);
+	if (!petEntPtr || petEntPtr->getRyzomType()!=RYZOMID::pack_animal)
+		return;
+	
+	CSpawnBotPet* const pet = NLMISC::type_cast<CSpawnBotPet*>(petEntPtr);
+	if (!pet || !pet->isAlive() || !pet->isCompanion())
+		return;
+	
+	pet->setResting(Resting);
+	IAIProfile* const profile = pet->getAIProfile();
+	if (Resting)
+	{
+		// the pet that follows its owner (or stands: its care or heal spot) lies down; a pet that is somewhere else (a goto, a fight)
+		// does it when it follows again (see CAIPetProfileFollowPlayer::updateProfile) or at the next order
+		if (dynamic_cast<CAIPetProfileFollowPlayer*>(profile) || dynamic_cast<CAIPetProfileStand*>(profile))
+			pet->setAIProfile(new CAIPetProfileRest(pet, CharacterMirrorRow));
+	}
+	else if (dynamic_cast<CAIPetProfileRest*>(profile))
+	{
+		// it gets up (the end of the profile sets the NORMAL mode) and follows its owner
+		pet->setAIProfile(new CAIPetProfileFollowPlayer(pet, CharacterMirrorRow));
+	}
+}

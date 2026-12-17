@@ -53,6 +53,8 @@ CVariable<sint32> FameForGuardHelp("ai", "FameForGuardHelp", "The fame value tha
 
 CVariable<uint32> DefaultNpcAggroDist("ai", "DefaultNpcAggroDist", "The default aggro distance for NPC", 15, 0, true);
 CVariable<float> DefaultEscortRange("ai", "DefaultEscortRange", "The default escort range", 10, 0, true);
+CVariable<float> CompanionIdleLieSeconds("ai", "CompanionIdleLieSeconds", "A companion lies down (REST pose) once its owner has stood idle (not moving, fighting or acting) this many seconds, and gets up as soon as the owner moves or acts", 10.f, 0, true);
+CVariable<float> CompanionRestFollowMeters("ai", "CompanionRestFollowMeters", "A resting companion (no energy left) lies where it is while its owner is within this many meters, and gets up to follow once the owner goes farther", 15.f, 0, true);
 
 
 namespace AISStat

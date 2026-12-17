@@ -163,6 +163,63 @@ public:
 };
 
 //----------------------------------------------------------------
+// Classic+ Predators: the Guard companion of a player fights a creature that hurt its owner (Stop: it stops and follows its owner
+// again). The pet goes to the target and attacks it with its creature melee (the EGS resolves the damage); the AIS ends the fight
+// by itself when the target dies, is farther than MaxChaseMeters from the owner, or the owner is gone.
+// Scuffle: the target is the companion of another player (a scuffle between two predator companions, see CCharacter::updateCompanionScuffle):
+// the only case where a pet may be the target of a pet
+//----------------------------------------------------------------
+class CPetGuardMsg : public CMirrorTransportClass
+{
+public:
+	TDataSetRow	CharacterMirrorRow;
+	TDataSetRow PetMirrorRow;
+	TDataSetRow TargetMirrorRow;
+	bool		Stop = false;
+	float		MaxChaseMeters = 30.f;
+	bool		Scuffle = false;
+	// Classic+ Prime Roots: a scared companion bolts (with Stop and Scuffle): it runs off away from the target (any entity) even
+	// when it fights nothing, like the break-away at the end of a scuffle
+	bool		Flee = false;
+
+	virtual void description () NL_OVERRIDE
+	{
+		className ("CPetGuardMsg");
+		property ("CharacterMirrorRow", PropDataSetRow, TDataSetRow(), CharacterMirrorRow);
+		property ("PetMirrorRow", PropDataSetRow, TDataSetRow(), PetMirrorRow);
+		property ("TargetMirrorRow", PropDataSetRow, TDataSetRow(), TargetMirrorRow);
+		property ("Stop", PropBool, false, Stop);
+		property ("MaxChaseMeters", PropFloat, 30.f, MaxChaseMeters);
+		property ("Scuffle", PropBool, false, Scuffle);
+		property ("Flee", PropBool, false, Flee);
+	}
+
+	virtual void callback (const std::string &/* name */, NLNET::TServiceId /* id */) NL_OVERRIDE {}
+};
+
+//----------------------------------------------------------------
+// Classic+ companions: the companion has no energy left (Resting) and lies down where it is, or has its breath back (not Resting)
+// and gets up. Sent again every few seconds while it rests (a companion respawned meanwhile, or sent elsewhere, rests again)
+//----------------------------------------------------------------
+class CPetRestMsg : public CMirrorTransportClass
+{
+public:
+	TDataSetRow	CharacterMirrorRow;
+	TDataSetRow PetMirrorRow;
+	bool		Resting = false;
+
+	virtual void description () NL_OVERRIDE
+	{
+		className ("CPetRestMsg");
+		property ("CharacterMirrorRow", PropDataSetRow, TDataSetRow(), CharacterMirrorRow);
+		property ("PetMirrorRow", PropDataSetRow, TDataSetRow(), PetMirrorRow);
+		property ("Resting", PropBool, false, Resting);
+	}
+
+	virtual void callback (const std::string &/* name */, NLNET::TServiceId /* id */) NL_OVERRIDE {}
+};
+
+//----------------------------------------------------------------
 // pet owner
 //----------------------------------------------------------------
 class CPetSetOwner : public CMirrorTransportClass

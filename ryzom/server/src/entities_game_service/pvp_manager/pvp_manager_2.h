@@ -105,7 +105,7 @@ public:
 	// send list of users to player
 	void sendChannelUsers(TChanID channel, CCharacter * user, bool outputToSys = false);
 	// add faction channel to character if needed
-	void addFactionChannelToCharacter(TChanID channel, CCharacter * user, bool writeRight = true, bool userChannel = false);
+	void addFactionChannelToCharacter(TChanID channel, CCharacter * user, bool writeRight = true, bool userChannel = false, bool announce = true);
 	// remove faction channel for character
 	void removeFactionChannelForCharacter(TChanID channel, CCharacter * user, bool userChannel = false);
 	// add/remove faction channel to this character with privilege
@@ -165,6 +165,14 @@ public:
 	void createExtraFactionChannel(const std::string & channelName, bool universalChannel = false);
 	// create an user channel if not already exist
 	TChanID createUserChannel(const std::string & channelName, const std::string & pass);
+	// Classic+: create the permanent language channels listed in PermanentLangChannels
+	void createPermanentLangChannels();
+	// Classic+: true if the channel is a permanent language channel
+	bool isPermanentLangChannel(TChanID channel) const;
+	// Classic+: permanent channel of a language code ("fr"), DYN_CHAT_INVALID_CHAN if none
+	TChanID getPermanentLangChannel(const std::string & code) const;
+	// Classic+: silently put the character in the permanent channel of its client language (if any)
+	void joinPermanentLangChannel(CCharacter * user, const std::string & languageId);
 	// remove a user channel
 	void deleteUserChannel(const std::string & channelName);
 	// remove a fation channel if faction is no more involved in a war
@@ -221,6 +229,9 @@ private:
 	TMAPFactionChannel	_FactionChannel;
 	TMAPExtraFactionChannel	_ExtraFactionChannel;
 	TMAPExtraFactionChannel	_UserChannel;
+	/// Classic+: permanent language channels (code -> channel), also present in _UserChannel
+	typedef std::map< std::string, TChanID > TPermanentLangChannels;
+	TPermanentLangChannels	_PermanentLangChannels;
 	typedef std::map< TChanID, std::vector<NLMISC::CEntityId> > TChannelsCharacter;
 	TChannelsCharacter	_UserChannelCharacters;
 	TMAPPassChannel _PassChannels;

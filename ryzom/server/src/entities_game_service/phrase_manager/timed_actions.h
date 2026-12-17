@@ -27,6 +27,7 @@ class CTimedActionPhrase;
 class CStaticItem;
 class CCharacter;
 class CCreature;
+struct TReportAction;
 
 #include "nel/misc/sheet_id.h"
 #include "game_share/base_types.h"
@@ -301,6 +302,8 @@ namespace TAMING
 /**
  * Timed action specialized class for taming a beast. The phrase is made of the Tame root brick, a beast level brick, a
  * focus credit and options (TA_TAME, TAME_LEVEL, TAME_MOD, FOCUS and FG_ECT_SPC properties of its bricks).
+ * Classic+ Predators: the same class does the Subdue action (TA_SUBDUE root brick), the "Tame" of a weakened carnivore: instant, made
+ * in the fight, a share of the Tame chance, one try per beast. A Tame refuses carnivores.
  */
 class CTameTimedAction : public CTimedAction
 {
@@ -313,6 +316,12 @@ public:
 
 	/// read the properties of a brick of the phrase
 	void addBrickParam(const TBrickParam::IId *param);
+
+	/// the root brick is the Subdue one (TA_SUBDUE)
+	void setSubdue() { _Subdue = true; }
+
+	/// admin command forceSubdue: the beast is subdued whatever the chance (nothing is checked, spent or earned)
+	void subdueByAdmin(CCharacter *player, CCreature *beast) { _Subdue = true; tameSucceeds(player, beast, NULL); }
 
 	/// the phrase is complete: compute the focus cost of the character
 	void endBuild(CCharacter *player);
@@ -339,7 +348,7 @@ public:
 	virtual bool updateAction(CTimedActionPhrase *phrase, CEntityBase *actor) NL_OVERRIDE;
 
 	/// a hit on the player always breaks the taming
-	virtual bool testCancelOnHit( sint32 attackSkillValue, CEntityBase * attacker, CEntityBase * defender) NL_OVERRIDE { return true; }
+	virtual bool testCancelOnHit( sint32 attackSkillValue, CEntityBase * attacker, CEntityBase * defender) NL_OVERRIDE { return !_Subdue; }
 
 private:
 	/// check the character, the target and the focus. tell: send the reason to the player
@@ -347,6 +356,10 @@ private:
 
 	/// true if the player or the beast were hit or got into a fight since the last call
 	bool interrupted(CCharacter *player, CCreature *beast);
+
+	/// the beast is tamed or subdued: it goes away and the Keep/Release window comes. report: the XP of the action (NULL: nothing is
+	/// spent and no XP, see subdueByAdmin)
+	void tameSucceeds(CCharacter *player, CCreature *beast, TReportAction *report);
 
 	/// take the focus of the action from the player
 	void spendFocus(CCharacter *player);
@@ -367,6 +380,9 @@ private:
 	float	_ReachMeters;
 	/// percent added to the success chance by Steady Hand
 	float	_SteadyPercent;
+	bool	_Subdue = false;		// Classic+ Predators: the phrase is a Subdue action
+	/// percent the crafted Dmg of the Taming Stick gives at full quality (scaled by its effective quality once the beast is known)
+	float	_StickSteadyPercent;
 	/// Ecosystem Lore: the ecosystem where the success chance has a bonus (ECOSYSTEM::unknown for none)
 	ECOSYSTEM::EECosystem _EcosystemLore;
 
@@ -386,17 +402,22 @@ private:
 /**
  * Timed action of the Call Companion stanza: the beast of the companion item equipped in the Companion slot comes out beside the
  * player doing the roles of the stanza (the Loot, Heal and Care role bricks), or, if it is out already, changes its roles. The
- * Companion Bond brick of the stanza (its credit) says how many roles it pays: the server counts them again at the cast.
+ * Heal and Care roles work on the stat of the stat brick to their right (one stat for Heal and Care, two for the Alternate and Shared
+ * ones: used in turn, or the cast shared 60/40). The Companion Bond brick of the stanza (a mandatory brick, it pays nothing) says how many roles it holds. The
+ * action costs focus (the Focus Credit brick, like the Tame action). The server counts it all again at the cast.
  */
 class CCallCompanionTimedAction : public CTimedAction
 {
 public:
-	CCallCompanionTimedAction() : _Roles(0), _NbRoles(0), _BondRoles(0), _MessageSent(false), _EmotePlayed(false) {}
+	CCallCompanionTimedAction() : _Roles(0), _NbRoles(0), _HealStats(0), _CareStats(0), _HealNeed(0), _CareNeed(0), _Modes(0), _FocusBad(false), _LastOption(LastNone), _BondRoles(0), _FocusCost(0), _MessageSent(false), _EmotePlayed(false) {}
 
 	virtual ~CCallCompanionTimedAction() NL_OVERRIDE {}
 
 	/// read the properties of a brick of the phrase
 	void addBrickParam(const TBrickParam::IId *param);
+
+	/// the stanza is complete: wearing heavy things costs more focus, like the forage actions
+	void endBuild(CCharacter *player);
 
 	/// the time to cast, in seconds
 	float castSeconds() const;
@@ -415,8 +436,23 @@ private:
 	/// the roles of the stanza, a bit per CCharacter::TCompanionSkill
 	uint8	_Roles;
 	uint	_NbRoles;
-	/// how many roles the Bond brick of the stanza pays (0: no Bond brick)
+	/// the stats of the stat bricks of the Heal and of the Care role (a bit per CCharacter::TCompanionFocus): the bricks come in
+	/// action order, the stat bricks (in the slots to the right of their role) follow their role (_LastOption)
+	uint8	_HealStats;
+	uint8	_CareStats;
+	/// how many stats the Heal and the Care role take: 1 for Heal and Care, 2 for the Alternate and Shared ones (0: the role is not in the action)
+	uint	_HealNeed;
+	uint	_CareNeed;
+	/// Alternate roles (a bit per CCharacter::TCompanionMode; a two-stat role without its bit is Shared)
+	uint8	_Modes;
+	/// a stat brick without a role, of the wrong kind or given twice, or a role given twice
+	bool	_FocusBad;
+	enum TLastOption { LastNone, LastHeal, LastCare };
+	TLastOption	_LastOption;
+	/// how many roles the Bond brick of the stanza allows (0: no Bond brick)
 	uint	_BondRoles;
+	/// the focus the action takes (the Focus Credit brick)
+	sint32	_FocusCost;
 	bool	_MessageSent;
 	/// the beckoning emote is played at the first validation only (the phrase is validated again when the cast ends)
 	bool	_EmotePlayed;

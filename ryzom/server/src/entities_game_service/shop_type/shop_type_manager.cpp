@@ -723,6 +723,9 @@ void CShopTypeManager::mountItemShopBase( const std::string& type )
 								// Classic+: NPC jewels stop at their own maximum quality (jewellers resell player jewels of any quality)
 								if( itemForm->Family == ITEMFAMILY::JEWELRY && (sint32)l > MaxLevelNpcJewelInStore )
 									continue;
+								// Classic+: NPC taming sticks stop at their own maximum quality too
+								if( itemForm->Family == ITEMFAMILY::TAMING_TOOL && (sint32)l > MaxLevelNpcTamingStickInStore )
+									continue;
 
 								IShopUnit * shopUnit = shop->getShopUnit( itemForm->Origin, quality, level, IShopUnit::StaticShop );
 								if( shopUnit == 0 )
@@ -788,6 +791,9 @@ void CShopTypeManager::mountItemShopBase( const std::string& type )
 										uint16 l;
 										NLMISC::fromString(_CategoryName[ _LevelStart + level + 1 ].substr(1), l);
 										if( l > MaxLevelNpcItemInStore )
+											continue;
+										// Classic+: NPC taming sticks stop at their own maximum quality
+										if( (*it2).second.Family == ITEMFAMILY::TAMING_TOOL && (sint32)l > MaxLevelNpcTamingStickInStore )
 											continue;
 
 										IShopUnit * shopUnit = shop->getShopUnit( (*it2).second.Origin, quality, level, IShopUnit::StaticShop );

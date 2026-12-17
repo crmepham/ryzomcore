@@ -90,6 +90,17 @@ using namespace NLPACS;
 using namespace std;
 using namespace CLFECOMMON;
 
+// Classic+ riding test: where a rider sits on a mount that has no "stick_1" seat bone.
+// Change them in the dev client with /RiderSeatBone, /RiderSeatX ... /RiderSeatRoll (metres and degrees, in the mount's axes).
+NLMISC::CVariable<std::string> RiderSeatBone("client", "RiderSeatBone", "bone of a seatless mount whose height the rider follows", "Bip01 Spine1", 0, true);
+NLMISC::CVariable<float> RiderSeatX("client", "RiderSeatX", "rider offset on a seatless mount, to the mount's side (m)", 0.f, 0, true);
+NLMISC::CVariable<float> RiderSeatY("client", "RiderSeatY", "rider offset on a seatless mount, forward or back along the mount (m)", 0.f, 0, true);
+NLMISC::CVariable<float> RiderSeatZ("client", "RiderSeatZ", "rider height above the RiderSeatBone bone of a seatless mount (m)", 0.3f, 0, true);
+NLMISC::CVariable<float> RiderSeatYaw("client", "RiderSeatYaw", "rider turn on a seatless mount (degrees)", 0.f, 0, true);
+NLMISC::CVariable<float> RiderSeatPitch("client", "RiderSeatPitch", "rider tilt forward or back on a seatless mount (degrees)", 0.f, 0, true);
+NLMISC::CVariable<float> RiderSeatRoll("client", "RiderSeatRoll", "rider tilt to the side on a seatless mount (degrees)", 0.f, 0, true);
+
+
 
 
 ////////////
@@ -2000,14 +2011,21 @@ void CEntityCL::addChild(CEntityCL *c)
 	{
 		const string stickBone = "stick_1";
 		sint idBones = skeleton()->getBoneIdByName(stickBone);
-		if(idBones != -1)
+		c->_RiderSeatFallback = false;
+		// Classic+ riding test: a mount with no seat bone (any creature but the saddled Mektoub) does not carry the
+		// rider on a bone: the rider is placed upright, facing the way the mount faces, at the height of the
+		// RiderSeatBone bone plus the RiderSeat* offsets (CCharacterCL::updateDisplay)
+		if(idBones == -1)
+		{
+			c->_RiderSeatFallback = true;
+		}
+		else
 		{
 			// Child position is relative to the parent so set its position to 0 0 0.
 			c->skeleton()->setPos(CVector::Null);
 			skeleton()->stickObjectEx(*(c->skeleton()), idBones, true);
 		}
-		else
-			nlwarning("ENT:addChild:%d: the Bone '%s' does not exist", _Slot, stickBone.c_str());
+
 	}
 }// addChild //
 
@@ -2029,8 +2047,9 @@ void CEntityCL::delChild(CEntityCL *c)
 		// Remove the child from the list if found.
 		if((*it) == c)
 		{
-			if(skeleton() && c->skeleton())
+			if(skeleton() && c->skeleton() && !c->_RiderSeatFallback)
 				skeleton()->detachSkeletonSon(*(c->skeleton()));
+			c->_RiderSeatFallback = false;
 			_Children.erase(it);
 			break;
 		}

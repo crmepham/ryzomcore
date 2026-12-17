@@ -2212,6 +2212,47 @@ void CDBCtrlSheet::displayCharBitmaps(sint32 rdrLayer, sint32 x, sint32 y, CRGBA
 
 
 // ***************************************************************************
+// Classic+: the range in meters of a Tame or Subdue phrase, as the server counts it (CTameTimedAction::rangeMeters: the base range plus
+// the Reach options, at most the longest range). The client has no access to the variables of the server: these are their defaults
+// (TameBaseRangeMeters, TameMaxRangeMeters).
+static double tamePhraseRangeMeters(const CSPhraseCom &phrase)
+{
+	const double tameBaseRange = 5.0;
+	const double tameMaxRange = 30.0;
+	CSBrickManager *pBM = CSBrickManager::getInstance();
+	double reach = 0.0;
+	for (uint i = 0; i < phrase.Bricks.size(); ++i)
+	{
+		const CSBrickSheet *brick = pBM->getBrick(phrase.Bricks[i]);
+		if (!brick)
+			continue;
+		for (uint j = 0; j < brick->Properties.size(); ++j)
+		{
+			// "TAME_MOD: reach:10"
+			const std::string text = NLMISC::toLowerAscii(brick->Properties[j].Text);
+			if (text.compare(0, 8, "tame_mod") != 0)
+				continue;
+			const size_t pos = text.find("reach:");
+			if (pos != std::string::npos)
+			{
+				float value = 0.f;
+				NLMISC::fromString(text.substr(pos + 6), value);
+				reach += value;
+			}
+		}
+	}
+	return std::min(tameMaxRange, tameBaseRange + reach);
+}
+
+// ***************************************************************************
+// Classic+ Predators: the phrase is a Subdue action (its root brick is bttr02)
+static bool isSubduePhrase(const CSPhraseCom &phrase)
+{
+	static const NLMISC::CSheetId subdueRoot("bttr02.sbrick");
+	return !phrase.Bricks.empty() && phrase.Bricks[0] == subdueRoot;
+}
+
+// ***************************************************************************
 void CDBCtrlSheet::draw()
 {
 	H_AUTO( RZ_Interface_CDBCtrlSheet_draw )
@@ -2833,19 +2874,24 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 				// Draw Quantity
 				if (!ticketLevel && _UseQuantity && _DispQuantity>-1)
 				{
-					sint32	crossId= rVR.getSystemTextureId(CViewRenderer::QuantityCrossTexture);
-					sint32	crossW= rVR.getSystemTextureW(CViewRenderer::QuantityCrossTexture);
-					// +1 for lookandfeel
-					// draw the "x" bitmap. decal layer because must drawn after Items/Brick in DXTC
-					rVR.draw11RotFlipBitmap (_RenderLayer+2, x+1, y+1, 0, false, crossId, curSheetColor);
-					// draw the number next to it
-
 					sint32 quantity = _DispQuantity;
 					if (getLockValuePtr())
 					{
 						quantity -= getLockValuePtr()->getValue32();
 					}
-					drawNumber(x+1+crossW, y+1, wSheet, hSheet, curSheetColor, quantity, false);
+
+					// Classic+: a single teleporter ticket shows no "x1"
+					const bool singleTeleport = quantity == 1 && _ItemSheet && _ItemSheet->Family == ITEMFAMILY::TELEPORT;
+					if (!singleTeleport)
+					{
+						sint32	crossId= rVR.getSystemTextureId(CViewRenderer::QuantityCrossTexture);
+						sint32	crossW= rVR.getSystemTextureW(CViewRenderer::QuantityCrossTexture);
+						// +1 for lookandfeel
+						// draw the "x" bitmap. decal layer because must drawn after Items/Brick in DXTC
+						rVR.draw11RotFlipBitmap (_RenderLayer+2, x+1, y+1, 0, false, crossId, curSheetColor);
+						// draw the number next to it
+						drawNumber(x+1+crossW, y+1, wSheet, hSheet, curSheetColor, quantity, false);
+					}
 				}
 
 				// if a raw material for example, must add special icon text.
@@ -3046,6 +3092,15 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 							{
 								forceGrayed = target->isNeutral();
 							}
+							else if(rootBrick && rootBrick->BrickFamily == BRICK_FAMILIES::BTTR)
+							{
+								// Classic+: Tame and Subdue have a range (5 m, more with Reach bricks, the server checks it again): the red cross
+								// shows when the target is farther than that
+								double rangeDist = tamePhraseRangeMeters(phrase);
+								rangeDist += 0.5 + target->getSheetScale() * target->getSheetColRadius(); // player radius and collision radius, as the server counts it
+								if (dist2 > rangeDist * rangeDist)
+									showOutOfRangeSymbol = true;
+							}
 							else if(rootBrick && rootBrick->isSpecialPower())
 							{
 								bool isTaunt = false;
@@ -3078,6 +3133,14 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 								}
 							}
 						}
+					}
+					// Classic+ Predators: a Subdue is only for a weakened carnivore: the server tells the client when the target is one
+					// (SERVER:COMPANION:TARGET_SUBDUABLE, a display only: the server checks everything again)
+					if (isSubduePhrase(phrase))
+					{
+						CCDBNodeLeaf *subduable = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:COMPANION:TARGET_SUBDUABLE", false);
+						if (subduable == NULL || subduable->getValue32() == 0)
+							forceGrayed = true;
 					}
 					// a taunt needs a target: the server refuses it without one
 					if ((targetSlot >= CLFECOMMON::INVALID_SLOT || EntitiesMngr.entity(targetSlot) == NULL) && isTauntPhrase(phrase))

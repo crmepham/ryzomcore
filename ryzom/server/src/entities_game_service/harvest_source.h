@@ -243,6 +243,7 @@ public:
 	void						resetSource( const CHarvestSource& ini ) { _NbExtractions = 0; initFrom( ini ); }
 
 	void						setSafeSource(bool value) { _SafeSource = value; }
+	bool						isSafeSource() const { return _SafeSource; }
 	
 protected:
 

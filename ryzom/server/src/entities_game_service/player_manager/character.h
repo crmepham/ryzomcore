@@ -343,6 +343,7 @@ struct CPetAnimal
 	bool				BeastCacheValid;
 	uint8				BeastRoleCap;
 	float				BeastBonus;
+	bool				BeastPredator;	// Classic+ Predators: the beast is a carnivore (its role slot 1 is Guard, not Heal)
 
 	// ctor
 	CPetAnimal();
@@ -824,6 +825,14 @@ public:
 	/// Classic+: unlock the Taming root skill (called when the Tame brick is learned)
 	/// Classic+: the Call Companion root, Companion Loot and Companion Bond 1, given with the Tame root brick
 	void grantCallCompanionBricks();
+	/// Classic+: the focus bricks that come free with the Heal and Care roles (Heal: HP, Care: Life). At login (fromSave), a
+	/// character that has a role but not its free focus brick yet (a save from before the focus bricks) also gets the focus
+	/// bricks its Taming skill allows (Care: Stability at STB 50, Heal: Sap and Stamina at ST 100)
+	void grantCompanionFocusBricks( bool fromSave );
+	/// Classic+: once per character (saved marker), the Taming skill points that the lowered prices of the taming bricks it already
+	/// knows are worth (the old price minus the new one, never a charge); the message follows at login (sendTamingRefundReport)
+	void refundTamingBrickPrices();
+	void sendTamingRefundReport();
 	/// Classic+: the ready made Tame and Call Companion actions (once each); true if one was added
 	bool grantTamingStarterPhrases();
 	void unlockTamingSkill();
@@ -1071,7 +1080,28 @@ public:
 	bool getActiveCompanion( uint& petIndex, CPetAnimal *& companion, CCreature ** creature = NULL );
 
 	/// companion pet skills
-	enum TCompanionSkill { CompanionLoot, CompanionHeal, CompanionCare };
+	enum TCompanionSkill { CompanionLoot, CompanionHeal, CompanionCare, CompanionGuard /* Predator Guard role bit (8), no skill of its own */ };
+
+	/// Classic+: what the Heal and Care roles of a called companion work on (a bit each, set by the focus bricks of the stanza)
+	enum TCompanionFocus
+	{
+		CompanionFocusLife		= 1 << 0,	// Care: the lifetime of the source (preservation)
+		CompanionFocusStability	= 1 << 1,	// Care: the stability of the source (explosion risk)
+		CompanionFocusHp		= 1 << 2,	// Heal: hit points
+		CompanionFocusSap		= 1 << 3,	// Heal: sap
+		CompanionFocusStamina	= 1 << 4,	// Heal: stamina
+		CompanionFocusAll		= 0x1F,	// the five stats
+		// a Call Companion has one stat for Heal and one for Care (the focus), and a second one of each with the Alternate and Shared roles
+		// (the twin): the default of the dev command
+		CompanionFocusDefault	= CompanionFocusLife | CompanionFocusHp
+	};
+	/// how a role with two stats shares its work (a bit per role: set = Alternate, each cast to the lower of the two stats; clear = Shared, 60/40)
+	enum TCompanionMode
+	{
+		CompanionModeHealAlternate	= 1 << 0,
+		CompanionModeKillingBlow	= 1 << 1,	// Classic+ Predators: the Command was given with Guard and Killing Blow (bttol02)
+		CompanionModeTaunt			= 1 << 2	// Classic+ Predators: the Command was given with Guard and Taunt (bttkt01)
+	};
 
 	/// xp a companion skill needs to go from 'level' to the next level
 	static uint32 getCompanionXpForNextLevel( uint8 level ) { return 20 + 12 * (uint32)level; }
@@ -1108,11 +1138,90 @@ public:
 	void updateCompanionHealHold();
 	/// this character damaged a creature: the companion heal xp only counts while the owner fights back
 	void noteCompanionOwnerStrike();
+	/// Classic+ Predators (Guard role): true if this species is a predator (a carnivore): it can have the Loot and Guard roles only,
+	/// a herbivore the Loot, Heal and Care roles only. A predator keeps its Guard level and xp in the skill slot of Heal (slot 1)
+	static bool isCompanionBeastPredator( const NLMISC::CSheetId& beast );
+	/// true if the companion that is out (or the equipped companion item, when none is out) is a predator
+	bool isCompanionPredator();
+	/// the Guard role is on and the companion is out: it is vulnerable to creatures (never to players) and fights the creatures that
+	/// hurt its owner
+	bool isCompanionGuardActive();
+	/// the companion hits its target now (the Guard role): the damage a hit does, replaced for a Guard companion (see CCombatAttackerAI),
+	/// 0 if this creature is not the Guard companion of this character
+	float getCompanionGuardDamage( const TDataSetRow& companionRow, sint32 *skillLevel = NULL );
+	/// a creature hurt this character: the Guard companion goes for it (if the owner has no target for it yet)
+	void noteCompanionGuardHit( const TDataSetRow& attackerRow );
+	/// the Guard companion damaged a creature: Guard xp
+	void noteCompanionGuardDamage( const TDataSetRow& targetRow, sint32 damage );
+	/// the Guard companion fight: stop conditions, next target, out of combat regen (called from updateCompanionFastActions)
+	void updateCompanionGuard();
+	/// end the Guard fight, sending the companion back to its owner (the AIS does it by itself when it ended the fight)
+	void stopCompanionGuard( bool tellAis );
+	/// the companion is vulnerable (a Guard predator) or invulnerable (any other role set): sets the flags of its creature
+	void updateCompanionVulnerability();
+	/// Classic+ Predators: Killing Blow (the owner knows the brick). The Guard companion just hit the creature (its hp are already
+	/// lowered): true if that creature (a wild creature, not a boss or a named one) is finished off now. Sends the message to the owner
+	bool tryCompanionKillingBlow( CCreature& target, CCreature& companion );
+	/// Classic+ Predators: Taunt (an option of the Command with Guard), called every 2 game cycles: every CompanionTauntSeconds the
+	/// companion taunts the creature the owner fights, like the Taunt power (the creature may turn on the companion)
+	void updateCompanionTaunt();
+	/// Classic+ Predators: true while the companion of this character has a scuffle with the one of another player
+	bool isCompanionScuffling() const { return !_CompanionScuffleOwner.isNull(); }
+	/// the scuffle: starts one (once a minute for a predator companion near another one, called from updateCompanionFastActions),
+	/// checks that it goes on, ends it after its time (or as soon as the conditions are lost)
+	void updateCompanionScuffle();
+	/// ends the scuffle of this companion and of its opponent (the AIS sends the opponent's pet back to its owner, and this one's if tellMyAis). The owners are told
+	void stopCompanionScuffle( bool tellMyAis );
+	/// dev (forceCompanionScuffle): starts a scuffle with the nearest other eligible companion, whatever the chance; false (and why) if it cannot
+	bool forceCompanionScuffle( std::string& why );
+	/// the creature of the companion that is out reached 0 hp (CEntityBase::changeCurrentHp calls it for a companion): it is knocked out,
+	/// not killed: it goes back to its item and cannot be called for CompanionKnockoutSeconds
+	void onCompanionKnockedOut();
+	/// seconds left of the knock-out of the companion (0: it can be called). Not saved: a relog clears it
+	uint32 getCompanionKnockoutSecondsLeft() const;
 	/// companion care skill: while the owner extracts a forage source, the companion goes next to it and lowers its D and E
 	/// meters like a player care action (rate-limited internally, cheap when the owner is not foraging)
 	void updateCompanionCare();
 	/// end the companion care session, sending the companion back to its owner (once) if the care moved it and follow is true
 	void stopCompanionCare( bool follow );
+	/// companion energy: true if the companion has at least this much (else the owner is told once that it is too tired)
+	bool hasCompanionEnergy( float cost );
+	/// companion energy: spends this much (a Heal cast or a Care application was made)
+	void useCompanionEnergy( float cost );
+	/// companion energy: refills it, writes the database (called from updateCompanionFastActions)
+	void updateCompanionEnergy();
+	/// companion energy: the companion has none left for its work, it lies down until it has enough for one of its actions again
+	/// (see updateCompanionRest). Only sets the state; the companion actions refuse to work while it rests
+	void startCompanionRest();
+	/// the rest of the companion: tells the AIS (lies down / gets up), stops its work, ends when the energy is back (called from updateCompanionEnergy)
+	void updateCompanionRest();
+	/// the highest energy cost among the roles of the companion that is out (0: none of its roles spends energy)
+	float getCompanionRestEnergy();
+	// what every companion energy cost is multiplied by: CompanionPredatorEnergyFactor for a predator, times the Prime Roots fear factor
+	float getCompanionEnergyCostFactor();
+	bool isCompanionResting() const { return _CompanionResting; }
+	/// Classic+: the Prime Roots Taming level of this character (the best level any skill of the Prime Roots branch reached)
+	sint32 getPrimeRootsTamingLevel() const;
+	/// Classic+: true if the character is in the Prime Roots (the continents BAGNE, ROUTE_GOUFFRE, SOURCES and TERRE)
+	bool isInPrimeRoots() const;
+	/// Classic+: the fear of the companion in the Prime Roots (0 to 0.95): CompanionPrimeRootsFear, down to 0 as the Prime Roots Taming level
+	/// gets to CompanionPrimeRootsFearlessSkill; 0 outside the Prime Roots. Does not look at the companion itself (callers have it out)
+	float getCompanionFear() const;
+	/// Classic+: what the fear does to the work of the companion, in one place: its strength (Heal amount, Care effect, Guard damage) is
+	/// multiplied by getCompanionFearStrength (1 - fear), its Loot interval divided by it, and its energy costs multiplied by
+	/// getCompanionFearCostFactor (1 + fear)
+	float getCompanionFearStrength() const { return 1.f - getCompanionFear(); }
+	float getCompanionFearCostFactor() const { return 1.f + getCompanionFear(); }
+	/// Classic+: true while the companion that bolted runs off and does nothing (CompanionPrimeRootsBoltSeconds)
+	bool isCompanionBolting() const;
+	/// Classic+: seconds left before the companion can bolt again (0: it can)
+	uint32 getCompanionBoltCooldownSecondsLeft() const;
+	/// Classic+: a creature (attackerRow) aggroes the owner: a scared companion may panic and run off away from it. True if it bolted
+	bool tryCompanionBolt( const TDataSetRow& attackerRow );
+	/// Classic+: tells the owner that the companion is uneasy in the Prime Roots, or calm again (called from updateCompanionFastActions)
+	void updateCompanionFear();
+	/// Classic+ Predators: tells the client when the target of the player is a weakened wild carnivore a Subdue can work on (display of the Subdue action)
+	void updateSubduableTarget();
 	/// the companion actions that must react quickly (loot fetching, source care): called every 2 game cycles from the bar update timer
 	void updateCompanionFastActions();
 	/// the companion should be out but is not (spawn request or answer lost): ask the AIS again, every 10 s
@@ -1158,7 +1267,7 @@ public:
 	void onCompanionUnequipped();
 	/// the Call Companion action: the beast of the equipped item comes out doing the roles (a bit per TCompanionSkill), or only
 	/// changes its roles if it is out. false if no companion item is equipped
-	bool callCompanion( uint8 roles );
+	bool callCompanion( uint8 roles, uint8 focus = CompanionFocusDefault, uint8 twin = 0, uint8 modes = 0 );
 	/// tell the character that the Call Companion worked (the beast came, or only its roles changed)
 	void sendCompanionCalledMessage( const CGameItemPtr &item, bool rolesOnly );
 	/// the beast of this item is out now
@@ -1188,7 +1297,11 @@ public:
 	/// true if the role is active on the beast that is out
 	bool isCompanionRoleActive( TCompanionSkill role );
 	/// the roles of the beast that is out change
-	void setCompanionRoles( uint8 roles );
+	void setCompanionRoles( uint8 roles, uint8 focus = CompanionFocusDefault, uint8 twin = 0, uint8 modes = 0 );
+	/// the focus of the beast that is out (a bit per TCompanionFocus, 0 if none is out)
+	uint8 getCompanionFocus() const { return _CompanionFocus; }
+	/// the second stat of the Alternate and Shared Heal and Care roles of the beast that is out (a bit per TCompanionFocus)
+	uint8 getCompanionTwin() const { return _CompanionTwin; }
 	/// the client asks to rename a companion item (ITEM:RENAME_COMPANION): checks the name and the owner of the item
 	void renameCompanionItem( INVENTORIES::TInventory inventory, uint32 slot, const std::string &utf8Name );
 	/// the name of a companion item to the spawned beast (over its head) and the animal slot of the client
@@ -1284,6 +1397,24 @@ public:
 	
 	// \return true if pet animal inventory is accessible
 	bool petInventoryDistance( uint32 beastIndex );
+
+	// Classic+ companion bag: one inventory (pet_animal5) the companions share, saved with the character. Its size is a share of
+	// the bag of a pack animal that grows with the Taming region branches at level CompanionBagBranchSkill; it exists once the
+	// Taming level CompanionBagUnlockSkill is reached in a region branch
+	/// the number of Taming region branches (desert, forest, lakes, jungle, prime roots) at level CompanionBagBranchSkill
+	uint32 getCompanionBagBranches() const;
+	/// the bag is unlocked (Taming CompanionBagUnlockSkill in any region branch)
+	bool isCompanionBagUnlocked() const;
+	/// the bulk (inventory units) and slots the bag holds: 0 bulk while it is locked
+	void getCompanionBagCapacity( uint32 &maxBulk, uint32 &maxSlots ) const;
+	/// bring the limits of the bag up to date with the skills (cheap, called at each pet update)
+	void updateCompanionBag();
+	/// a companion is out, within reach of the owner, and the bag is unlocked: items can go in
+	bool isCompanionBagUsable();
+	/// the free slots of the bag and, when it can be used, of the companion bag
+	uint32 getCompanionLootFreeSlots();
+	/// an item the companion looted: into the bag, else into the companion bag. Tells the owner why when both are full
+	bool addCompanionLootItem( CGameItemPtr &item );
 
 	// remove pet from player corresponding to item and despawn it
 	void removeAnimal( CGameItemPtr item, CPetCommandMsg::TCommand command );
@@ -3818,11 +3949,68 @@ private:
 	// update, so a spawn asked at once for the new companion is answered "already spawned" with this row (not saved)
 	TDataSetRow					_CompanionStaleRow;
 	uint8						_CompanionRoles;	// the roles of the beast that is out (a bit per TCompanionSkill), not saved
+	uint8						_CompanionFocus;	// what its Heal and Care roles work on (a bit per TCompanionFocus), not saved
+	uint8						_CompanionTwin;		// the second stat of Heal and Care (two-stat roles), not saved
+	uint8						_CompanionModes;	// Alternate or Shared for the two-stat roles (a bit per TCompanionMode), not saved
+	// Classic+ Predators (not saved): no call of the companion before this cycle (0: none), the creature the Guard companion fights
+	// (null: none) and the newest creature that hurt the owner meanwhile, next Guard check, the Guard xp not yet given
+	NLMISC::TGameCycle			_CompanionKnockoutEndCycle;
+	TDataSetRow					_CompanionGuardTarget;
+	TDataSetRow					_CompanionGuardPending;
+	NLMISC::TGameCycle			_CompanionGuardCheckCycle;
+	NLMISC::TGameCycle			_CompanionGuardRegenCycle;
+	NLMISC::TGameCycle			_CompanionTauntCycle;	// game cycle of the next taunt of the Guard companion (Taunt option), not saved
+	uint32						_CompanionGuardXpRemainder;
+	// scuffle between two predator companions (not saved): the other owner (null: no scuffle) and its id, the pets of both sides, the end of
+	// the scuffle, the next start check (0: none yet) and the next time the AIS gets its order again
+	TDataSetRow					_CompanionScuffleOwner;
+	NLMISC::CEntityId			_CompanionScuffleOwnerId;
+	TDataSetRow					_CompanionScuffleOpponentPet;
+	TDataSetRow					_CompanionScuffleMyPet;
+	NLMISC::TGameCycle			_CompanionScuffleEndCycle;
+	NLMISC::TGameCycle			_CompanionScuffleCheckCycle;
+	NLMISC::TGameCycle			_CompanionScuffleOrderCycle;
+	// the owner whose companion this one last scuffled with (Unknown: none): no new scuffle between these two until their companions
+	// have been farther apart than CompanionScuffleRangeMeters (or one is gone) after the break-away time; the end of that scuffle and
+	// the next check of that distance
+	NLMISC::CEntityId			_CompanionScuffleLastOpponent;
+	NLMISC::TGameCycle			_CompanionScuffleEndedCycle;
+	NLMISC::TGameCycle			_CompanionScuffleApartCheckCycle;
+	/// clears _CompanionScuffleLastOpponent once the two companions have left each other's range (see above)
+	void updateCompanionScuffleApart();
+	/// one side of the scuffle ends (the state, the vulnerability of the creature, the order to the AIS, the message)
+	void endCompanionScuffleSide( bool tellAis );
+	/// one side of the scuffle begins against the other owner (its companion is out and eligible, see canCompanionScuffle)
+	void beginCompanionScuffleSide( CCharacter& other, NLMISC::TGameCycle endCycle );
+	/// true if this side of the scuffle goes on (owner and companion fine); creature: the companion
+	bool checkCompanionScuffleSide( CCreature *& creature );
+	/// true if the companion can have a scuffle now (see updateCompanionScuffle); why: the reason when not (dev command)
+	bool canCompanionScuffle( std::string* why = NULL );
+	// companion energy (0..100, not saved): spent by each Heal cast and Care application, refilled slowly (faster when idle)
+	float						_CompanionEnergy;
+	NLMISC::TGameCycle			_CompanionEnergyCycle;		// last refill update (0: none yet)
+	NLMISC::TGameCycle			_CompanionEnergyBusyCycle;	// last time energy was spent (0: never)
+	bool						_CompanionEnergyTiredSent;	// the "too tired" message was sent and the energy is not back above 50 yet
+	uint8						_CompanionEnergyDb;			// the value last written to the database
+	bool						_CompanionResting;			// no energy left: the companion lies down (not saved)
+	NLMISC::TGameCycle			_CompanionRestStartCycle;	// when the rest began
+	NLMISC::TGameCycle			_CompanionRestOrderCycle;	// when the AIS is told again that it rests (0: not told yet)
+	// Classic+ Prime Roots: the companion bolted until this cycle (0: it did not), may bolt again from this cycle, and the owner was told
+	// that it is uneasy (until it calms down, see updateCompanionFear)
+	NLMISC::TGameCycle			_CompanionBoltEndCycle;
+	NLMISC::TGameCycle			_CompanionBoltCooldownCycle;
+	bool						_CompanionFearSent;
+	uint8						_CompanionFearDb;			// the fear (percent) last written to the database
+	bool						_TargetSubduableDb;			// Classic+ Predators: TAMING target subduable flag last written to the database
 	// the bestiary of a save from before the companion items (load only, see migrateLegacyCompanions)
 	std::vector< CLegacyCompanionEntry >	_LegacyCompanions;
 	// per role (TCompanionSkill), the highest level any companion of this character reached: a companion below it levels up faster
 	// (CompanionCatchUpXpFactor). Saved when not 0
 	uint8						_CompanionBestLevel[ 3 ];
+	// Classic+: 1 once the lowered taming brick prices were refunded (refundTamingBrickPrices), saved when not 0; a new character has it set
+	uint32						_TamingPriceVersion;
+	// Taming skill points refunded at this login, told to the player once in the world, not saved
+	uint32						_TamingRefundSP;
 
 	/// vector of the creatures in the current player train
 	std::vector<TDataSetRow>	_BeastTrain;

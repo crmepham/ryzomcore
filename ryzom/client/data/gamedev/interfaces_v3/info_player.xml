@@ -220,7 +220,7 @@
 	-->
 	
 		
-	<group id="header_opened" x="0" y="0" w="400" h="552" posref="TL TL"
+	<group id="header_opened" x="0" y="0" w="400" h="568" posref="TL TL"
 		group_onclick_r="active_menu" group_params_r="menu=ui:interface:base_menu_with_color">
 		
 		<!-- <group id="basics_skills" sizeref="wh" w="0" y="0" h="0" posref="TL TL"> -->

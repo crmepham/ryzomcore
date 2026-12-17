@@ -1722,6 +1722,11 @@ bool addParam(const std::string &paramStr, std::vector<TBrickParam::IIdPtr> &Par
 		Params.push_back(new CSBrickParamTame(tail));
 		break;
 
+	case TBrickParam::TA_SUBDUE:
+		// $*STRUCT CSBrickParamSubdue TBrickParam::TA_SUBDUE
+		Params.push_back(new CSBrickParamSubdue(tail));
+		break;
+
 	case TBrickParam::TAME_LEVEL:
 		// $*STRUCT CSBrickParamTameLevel TBrickParam::TAME_LEVEL
 		// $*-i uint32 Level	// highest level of the beast the phrase tames
@@ -1743,6 +1748,12 @@ bool addParam(const std::string &paramStr, std::vector<TBrickParam::IIdPtr> &Par
 		// $*STRUCT CSBrickParamCompanionBond TBrickParam::COMPANION_BOND
 		// $*-i uint32 Roles	// how many roles the bond pays
 		Params.push_back(new CSBrickParamCompanionBond(tail));
+		break;
+
+	case TBrickParam::COMPANION_FOCUS:
+		// $*STRUCT CSBrickParamCompanionFocus TBrickParam::COMPANION_FOCUS
+		// $*-s std::string Focus	// life, stability, hp, sap, stamina
+		Params.push_back(new CSBrickParamCompanionFocus(tail));
 		break;
 
 	case TBrickParam::TAME_MOD:

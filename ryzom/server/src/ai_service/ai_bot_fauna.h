@@ -139,7 +139,11 @@ public:
 
 	float getReturnDistCheck() const NL_OVERRIDE;
 	
+	/// Classic+ Predators: a yielding bot forgets all its aggro, ignores new aggro and is held (stunned) where it stands
+	void setYielding(bool yielding);
+	
 private:
+	bool	_Yielding = false;
 	float	_Hungry;
 	float	_Food;
 	CAITimer	_TimeBeforeNextCuriosity;

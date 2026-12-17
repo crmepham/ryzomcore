@@ -1400,16 +1400,17 @@ public:
 			if( !rootBrick->isForageExtraction() && pPM->avoidCyclicForPhrase(phraseCom) )
 				cyclic= false;
 
-			// Classic+: Tame (its root brick is a bttr... brick) only on a beast that can be tamed, as the server checks it (the
-			// ordinary fauna sheets "ch..." and "cb..."; the "cc..." predators are not tameable in this release): on a plant, a
-			// goo, a kitin, a predator, an npc or a player the cast does not start. Without a target, the server tells why.
+			// Classic+: Tame and Subdue (their root brick is a bttr... brick) only on a beast that can be tamed, as the server checks it
+			// (the ordinary fauna sheets "ch..." herbivores, "cc..." predators and "cb..." birds; the server checks the rest, such as a
+			// predator that is not weakened, or a Tame on a predator): on a plant, a goo, a kitin, an npc or a player the cast does not
+			// start. Without a target, the server tells why. Subdue is made in a fight and while moving, like Tame: nothing else is checked here.
 			if (UserEntity && rootBrick->Id.toString().compare(0, 4, "bttr") == 0)
 			{
 				CEntityCL *tameTarget = EntitiesMngr.entity(UserEntity->targetSlot());
 				if (tameTarget && tameTarget != UserEntity)
 				{
 					const std::string sheet = tameTarget->sheetId().toString();
-					if (sheet.size() < 3 || sheet[0] != 'c' || (sheet[1] != 'h' && sheet[1] != 'b'))
+					if (sheet.size() < 3 || sheet[0] != 'c' || (sheet[1] != 'h' && sheet[1] != 'c' && sheet[1] != 'b'))
 					{
 						string msg = CI18N::get("uiTameNotTameable");
 						string cat = getStringCategory(msg, msg);

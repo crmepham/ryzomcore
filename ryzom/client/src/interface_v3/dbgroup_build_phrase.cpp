@@ -309,9 +309,12 @@ void			CDBGroupBuildPhrase::startComposition(const CSPhraseCom &phrase)
 		// Append a dummy number
 		_NewSpellNumber++;
 		name+= " " + toString(_NewSpellNumber);
+		_AutoName= name;
 	}
 	else
 	{
+		// an action that already exists keeps its name
+		_AutoName.clear();
 		// copy name
 		name= phrase.Name.toUtf8();
 
@@ -351,6 +354,11 @@ void			CDBGroupBuildPhrase::startComposition(const CSPhraseCom &phrase)
 					// If this parameter has additonal parameter they follow
 					if( brick && !brick->ParameterFamilies.empty() )
 						numParam+= (uint)brick->ParameterFamilies.size();
+				}
+				// Classic+ Predators: Killing Blow / Taunt go in the slots of the Guard row, not in a row of their own
+				else if( brick && (brick->BrickFamily == BRICK_FAMILIES::BTTOL || brick->BrickFamily == BRICK_FAMILIES::BTTKT) && getGuardIndex() )
+				{
+					validateNewOpCredit(brick);
 				}
 				// a mandatory/optional/credit?
 				else
@@ -504,6 +512,22 @@ void			CDBGroupBuildPhrase::fillSelectionParam(uint index, uint paramIndex)
 		return;
 	}
 
+	// Classic+ Predators: an empty slot of the Guard row offers the Killing Blow / Taunt bricks known and not in the row yet
+	if( index && index == getGuardIndex() && paramIndex >= _MainWords[index].NumTotalParams )
+	{
+		std::vector<CSheetId>	options;
+		const uint16	families[2]= { (uint16)BRICK_FAMILIES::BTTOL, (uint16)BRICK_FAMILIES::BTTKT };
+		for(uint f=0;f<2;f++)
+		{
+			if(guardHasOption(families[f]))	continue;
+			const std::vector<CSheetId>	&famBricks= pBM->getFamilyBricks(families[f]);
+			options.insert(options.end(), famBricks.begin(), famBricks.end());
+		}
+		filterKnownBricks(options);
+		fillSelection(options);
+		return;
+	}
+
 	// get the current Brick.
 	const CSBrickSheet	*brick;
 	brick= _MainWords[index].ParamSlot[paramIndex].Brick->asSBrickSheet();
@@ -517,6 +541,18 @@ void			CDBGroupBuildPhrase::fillSelectionParam(uint index, uint paramIndex)
 	bricks= pBM->getFamilyBricks(brick->BrickFamily);
 	// get only ones known
 	filterKnownBricks(bricks);
+	// Classic+: a brick already in another slot of the same brick is not offered again (the two stats of Companion Heal 2)
+	const CWord	&word= _MainWords[index];
+	for(uint j=0;j<word.NumTotalParams && j<MaxParam;j++)
+	{
+		if(j == paramIndex)	continue;
+		const CSBrickSheet	*other= word.ParamSlot[j].Brick->asSBrickSheet();
+		if(other && other->BrickFamily == brick->BrickFamily)
+			bricks.erase(std::remove(bricks.begin(), bricks.end(), other->Id), bricks.end());
+	}
+	// Classic+ Predators: a Killing Blow / Taunt slot of the Guard row can be removed
+	if( brick->BrickFamily == BRICK_FAMILIES::BTTOL || brick->BrickFamily == BRICK_FAMILIES::BTTKT )
+		bricks.insert(bricks.begin(), pBM->getInterfaceRemoveBrick());
 	// fill db
 	fillSelection(bricks);
 }
@@ -572,6 +608,21 @@ void			CDBGroupBuildPhrase::validateRoot(const CSBrickSheet *sheet)
 	if(getRootBrick() == sheet)
 		return;
 
+	// Classic+: a new Tame or Subdue action is named after its root ("Tame", "Subdue"), as long as the player
+	// has not typed a name of their own
+	if(_UserSentenceName && !_AutoName.empty() && _UserSentenceName->getInputString() == _AutoName)
+	{
+		if(sheet->BrickFamily == BRICK_FAMILIES::BTTR)
+		{
+			const char *rootName= STRING_MANAGER::CStringManagerClient::getSBrickLocalizedName(sheet->Id);
+			if(rootName && rootName[0])
+			{
+				_AutoName= rootName;
+				_UserSentenceName->setInputString(_AutoName);
+			}
+		}
+	}
+
 	// reset the whole sentence with default values
 	resetSentence(sheet->Id.asInt());
 
@@ -617,6 +668,31 @@ void			CDBGroupBuildPhrase::validateParam(uint index, uint paramIndex, const CSB
 	if(!rootBrick)			return;
 	if(paramIndex>=MaxParam)	return;
 
+	// Classic+ Predators: "Remove Brick" on a Killing Blow / Taunt slot of the Guard row
+	if( sheet && index<_MainWords.size() && paramIndex<_MainWords[index].NumTotalParams &&
+		sheet->Id == CSBrickManager::getInstance()->getInterfaceRemoveBrick() )
+	{
+		CWord	&word= _MainWords[index];
+		for(uint i=paramIndex+1;i<word.NumTotalParams;i++)
+		{
+			word.setParamBrick(i-1, word.ParamSlot[i].Brick->getSheetId());
+			word.ParamSlot[i-1].Valid= word.ParamSlot[i].Valid;
+		}
+		word.ParamSlot[word.NumTotalParams-1].reset();
+		word.NumTotalParams--;
+		updateAllDisplay();
+		return;
+	}
+
+	// Classic+ Predators: a brick picked in an empty slot of the Guard row becomes an option of the action
+	if( sheet && index && index == getGuardIndex() && paramIndex >= _MainWords[index].NumTotalParams &&
+		(sheet->BrickFamily == BRICK_FAMILIES::BTTOL || sheet->BrickFamily == BRICK_FAMILIES::BTTKT) )
+	{
+		addGuardOption(sheet);
+		updateAllDisplay();
+		return;
+	}
+
 	// The setuped parameter may have also parameter sons
 	bool	mustResetParamHrc= false;
 	vector<uint16>		newParamSons;
@@ -648,6 +724,13 @@ void			CDBGroupBuildPhrase::validateNewOpCredit(const CSBrickSheet *sheet)
 	if(!sheet)
 		return;
 
+	// Classic+ Predators: Killing Blow / Taunt are shown in the slots of the Guard row (still options of the root in the phrase)
+	if( (sheet->BrickFamily == BRICK_FAMILIES::BTTOL || sheet->BrickFamily == BRICK_FAMILIES::BTTKT) && addGuardOption(sheet) )
+	{
+		updateAllDisplay();
+		return;
+	}
+
 	// we should not have to do this test...
 	if(getNumMainBricks()>=_MainWords.size())
 		return;
@@ -660,6 +743,28 @@ void			CDBGroupBuildPhrase::validateNewOpCredit(const CSBrickSheet *sheet)
 	// else optional brick
 	else
 		index= 1+_NumMandatories+_NumOptionals;
+
+	// Classic+ Predators: Killing Blow and Taunt are options of Command Guard: they go right after the Guard brick (after
+	// the other one if it is there already), not at the end of the options
+	if(sheet->BrickFamily == BRICK_FAMILIES::BTTOL || sheet->BrickFamily == BRICK_FAMILIES::BTTKT)
+	{
+		for(uint j=1+_NumMandatories;j<1+_NumMandatories+_NumOptionals;j++)
+		{
+			const CSBrickSheet	*brick= _MainWords[j].Slot.Brick->asSBrickSheet();
+			if(brick && brick->BrickFamily == BRICK_FAMILIES::BTTKG)
+			{
+				index= j+1;
+				while(index<1+_NumMandatories+_NumOptionals)
+				{
+					const CSBrickSheet	*next= _MainWords[index].Slot.Brick->asSBrickSheet();
+					if(!next || (next->BrickFamily != BRICK_FAMILIES::BTTOL && next->BrickFamily != BRICK_FAMILIES::BTTKT))
+						break;
+					index++;
+				}
+				break;
+			}
+		}
+	}
 
 	// Shift Optional Row. Copy the Brick setup from index to index+1.
 	for(uint i= getNumMainBricks();i>index;i--)
@@ -704,6 +809,13 @@ void			CDBGroupBuildPhrase::deleteOpCredit(uint index)
 	else
 		return;
 
+	// Classic+ Predators: remember if the removed brick is the Guard one (Killing Blow only works with it)
+	bool	removedGuard= false;
+	{
+		const CSBrickSheet	*removed= _MainWords[index].Slot.Brick->asSBrickSheet();
+		removedGuard= removed && removed->BrickFamily == BRICK_FAMILIES::BTTKG;
+	}
+
 	// Shift Optional Row. Copy the Brick setup from index+1 to index.
 	for(uint i= index+1;i<getNumMainBricks();i++)
 	{
@@ -718,6 +830,31 @@ void			CDBGroupBuildPhrase::deleteOpCredit(uint index)
 		_NumCredits--;
 	else
 		_NumOptionals--;
+
+	// Classic+ Predators: without its Guard brick the action cannot keep a Killing Blow or a Taunt brick, remove them too
+	// (each deleteOpCredit updates the display itself)
+	if(removedGuard)
+	{
+		bool	removedOption= false;
+		bool	found;
+		do
+		{
+			found= false;
+			for(uint j=1+_NumMandatories;j<1+_NumMandatories+_NumOptionals;j++)
+			{
+				const CSBrickSheet	*brick= _MainWords[j].Slot.Brick->asSBrickSheet();
+				if(brick && (brick->BrickFamily == BRICK_FAMILIES::BTTOL || brick->BrickFamily == BRICK_FAMILIES::BTTKT))
+				{
+					deleteOpCredit(j);
+					found= removedOption= true;
+					break;
+				}
+			}
+		}
+		while(found);
+		if(removedOption)
+			return;
+	}
 
 	// update the NewOp ctrl
 	updateNewButtons();
@@ -750,11 +887,24 @@ static uint			getLowestBit(uint64 val)
 
 
 // ***************************************************************************
-static void			getDefaultSheetForFamily(uint familyId, sint32 &sheet, bool &valid)
+static void			getDefaultSheetForFamily(uint familyId, sint32 &sheet, bool &valid, const std::vector<sint32> *exclude= nullptr)
 {
 	CSBrickManager		*pBM= CSBrickManager::getInstance();
 
 	uint64	knownBF= pBM->getKnownBrickBitField(familyId);
+	// Classic+: two slots of the same family on one brick (Command Heal: Alternate or Shared) start on different bricks
+	if(exclude && !exclude->empty())
+	{
+		uint64	freeBF= knownBF;
+		for(uint pos=0;pos<64;pos++)
+		{
+			if( (freeBF & (UINT64_CONSTANT(1)<<pos)) &&
+				std::find(exclude->begin(), exclude->end(), (sint32)pBM->getBrickSheet(familyId, pos).asInt()) != exclude->end() )
+				freeBF&= ~(UINT64_CONSTANT(1)<<pos);
+		}
+		if(freeBF)
+			knownBF= freeBF;
+	}
 	// Known?
 	if(knownBF)
 	{
@@ -887,8 +1037,14 @@ public:
 			uint	familyId= ViewParamFamilies[i];
 			sint32	sheet;
 			bool	sonValid;
-			// bkup the valid state in this node
-			getDefaultSheetForFamily(familyId, sheet, sonValid);
+			// bkup the valid state in this node; a brick already given to a slot of the same family is not given again
+			std::vector<sint32>	used;
+			for(uint j=0;j<Sons.size();j++)
+			{
+				if(Sons[j]->Brick && Sons[j]->Brick->BrickFamily == (sint)familyId)
+					used.push_back(Sons[j]->Brick->Id.asInt());
+			}
+			getDefaultSheetForFamily(familyId, sheet, sonValid, &used);
 
 			// init son
 			CParamTreeNode	*sonNode= new CParamTreeNode(this);
@@ -975,6 +1131,13 @@ void			CDBGroupBuildPhrase::updateParamHrc(uint index)
 	if(word->ParamError)
 		return;
 
+	// Classic+ Predators: the slots of the Guard row hold its Killing Blow / Taunt options, not real parameters
+	{
+		const CSBrickSheet	*main= word->Slot.Brick->asSBrickSheet();
+		if(main && main->BrickFamily == BRICK_FAMILIES::BTTKG)
+			return;
+	}
+
 
 	// **** From the current View setup of 'word', build the Parameter Hierarchy (in simple tree form)
 	CParamTreeNode		rootNode(nullptr);
@@ -1048,6 +1211,9 @@ void			CDBGroupBuildPhrase::updateParamHrc(uint index)
 void			CDBGroupBuildPhrase::updateAllDisplay(const CSPhraseCom &phrase)
 {
 	// NB: phrase MUST COME FROM buildCurrentPhrase() else doesn't work.
+
+	// Classic+ Predators: (re)draw the empty Killing Blow / Taunt slots of the Guard row (display only, not in the phrase)
+	refreshGuardEmptySlots();
 
 	CSBrickManager		*pBM= CSBrickManager::getInstance();
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
@@ -1377,13 +1543,14 @@ void			CDBGroupBuildPhrase::filterFamilySetuped(std::vector<uint16> &families)
 	for(uint i=0;i<families.size();i++)
 	{
 		uint	family= families[i];
-		bool	ok= true;
+		// Classic+ Predators: Killing Blow / Taunt shown in the Guard row count as setuped
+		bool	ok= !guardHasOption(family);
 
 		// test for all opionals/Credits
 		for(uint j=1+_NumMandatories;j<getNumMainBricks();j++)
 		{
 			const CSBrickSheet	*brick= _MainWords[j].Slot.Brick->asSBrickSheet();
-			if(brick && brick->BrickFamily==(sint)family)
+			if(ok && brick && brick->BrickFamily==(sint)family)
 			{
 				ok= false;
 				break;
@@ -1970,6 +2137,78 @@ void			CDBGroupBuildPhrase::updateSpellView()
 
 
 // ***************************************************************************
+// Classic+ Predators: Killing Blow / Taunt are options of the root in the phrase, but the composer shows them in the
+// parameter slots of the Command Guard row (grey bricks to its right), like the focus of a Heal. The Guard has no parameter
+// of its own, so its slots hold only these options, and buildCurrentPhrase() emits them right after the Guard brick.
+uint			CDBGroupBuildPhrase::getGuardIndex() const
+{
+	for(uint j=1+_NumMandatories;j<1+_NumMandatories+_NumOptionals && j<_MainWords.size();j++)
+	{
+		const CSBrickSheet	*brick= _MainWords[j].Slot.Brick->asSBrickSheet();
+		if(brick && brick->BrickFamily == BRICK_FAMILIES::BTTKG)
+			return j;
+	}
+	return 0;
+}
+
+// ***************************************************************************
+bool			CDBGroupBuildPhrase::guardHasOption(uint family) const
+{
+	uint	g= getGuardIndex();
+	if(!g)	return false;
+	const CWord	&word= _MainWords[g];
+	for(uint j=0;j<word.NumTotalParams && j<MaxParam;j++)
+	{
+		const CSBrickSheet	*brick= word.ParamSlot[j].Brick->asSBrickSheet();
+		if(brick && brick->BrickFamily == (sint)family)
+			return true;
+	}
+	return false;
+}
+
+// ***************************************************************************
+// One empty grey slot per option (Killing Blow, Taunt) the player knows and the Guard row does not have yet. They come after
+// the filled slots, and are not counted in NumTotalParams: not in the phrase, not in the cost.
+void			CDBGroupBuildPhrase::refreshGuardEmptySlots()
+{
+	uint	g= getGuardIndex();
+	if(!g)	return;
+	CWord	&word= _MainWords[g];
+	CSBrickManager	*pBM= CSBrickManager::getInstance();
+	for(uint k=word.NumTotalParams;k<MaxParam;k++)
+		word.ParamSlot[k].reset();
+	const uint16	families[2]= { (uint16)BRICK_FAMILIES::BTTOL, (uint16)BRICK_FAMILIES::BTTKT };
+	uint	slot= word.NumTotalParams;
+	for(uint f=0;f<2 && slot<MaxParam;f++)
+	{
+		if(guardHasOption(families[f]))	continue;
+		std::vector<CSheetId>	known= pBM->getFamilyBricks(families[f]);
+		filterKnownBricks(known);
+		if(known.empty())	continue;
+		word.setParamBrick(slot, 0);
+		word.ParamSlot[slot].Valid= true;
+		word.ParamSlot[slot].Brick->setGrayed(true);
+		slot++;
+	}
+}
+
+// ***************************************************************************
+bool			CDBGroupBuildPhrase::addGuardOption(const CSBrickSheet *sheet)
+{
+	uint	g= getGuardIndex();
+	if(!g || !sheet)	return false;
+	CWord	&word= _MainWords[g];
+	if(word.NumTotalParams >= MaxParam)	return false;
+	if(guardHasOption(sheet->BrickFamily))	return true;
+	uint	slot= word.NumTotalParams++;
+	word.setParamBrick(slot, sheet->Id.asInt());
+	word.ParamSlot[slot].Valid= true;
+	word.ParamSlot[slot].Brick->setGrayed(false);
+	word.ParamSlot[slot].ViewParamFamilies.clear();
+	return true;
+}
+
+// ***************************************************************************
 void			CDBGroupBuildPhrase::fillNewOptionalBricks(std::vector<NLMISC::CSheetId> &bricks)
 {
 	if(!_GroupValid)		return;
@@ -1984,6 +2223,40 @@ void			CDBGroupBuildPhrase::fillNewOptionalBricks(std::vector<NLMISC::CSheetId> 
 	// Don't filter Combat and Power optional families (Use Brick exclusion system instead)
 	if( !rootBrick->isCombat() && !rootBrick->isSpecialPower())
 		filterFamilySetuped(optionalFamilies);
+
+	// Call Companion: a role is offered while the action has fewer roles than the level of its Bond brick (the mandatory
+	// brick, so nothing is offered before a Bond is set)
+	if( rootBrick->BrickFamily == BRICK_FAMILIES::BTTK )
+	{
+		uint	bondLevel= 0;
+		if( _NumMandatories >= 1 )
+		{
+			const CSBrickSheet	*bond= _MainWords[1].Slot.Brick->asSBrickSheet();
+			if( bond && bond->BrickFamily == BRICK_FAMILIES::BTTKB )
+				bondLevel= bond->IndexInFamily;
+		}
+		uint	nbRoles= 0;
+		bool	hasGuard= false;
+		for(uint j=1+_NumMandatories;j<getNumMainBricks();j++)
+		{
+			const CSBrickSheet	*brick= _MainWords[j].Slot.Brick->asSBrickSheet();
+			if(!brick)	continue;
+			const sint	bf= brick->BrickFamily;
+			if(bf == BRICK_FAMILIES::BTTKL || bf == BRICK_FAMILIES::BTTKH || bf == BRICK_FAMILIES::BTTKC || bf == BRICK_FAMILIES::BTTKG)	nbRoles++;
+			if(bf == BRICK_FAMILIES::BTTKG)	hasGuard= true;
+		}
+		vector<uint16>	shown;
+		for(uint i=0;i<optionalFamilies.size();i++)
+		{
+			uint16	f= optionalFamilies[i];
+			// Classic+ Predators: Killing Blow (BTTOL) is an option of Command Guard, it can only be added once the action has a Guard brick
+			// (the same for Taunt, BTTKT, its own family so that both can be in one action)
+			if( (f == BRICK_FAMILIES::BTTOL || f == BRICK_FAMILIES::BTTKT) && !hasGuard )	continue;
+			if( (f == BRICK_FAMILIES::BTTKL || f == BRICK_FAMILIES::BTTKH || f == BRICK_FAMILIES::BTTKC || f == BRICK_FAMILIES::BTTKG) && nbRoles >= bondLevel )	continue;
+			shown.push_back(f);
+		}
+		optionalFamilies= shown;
+	}
 
 	// Select all bricks for those families.
 	for(uint i=0;i<optionalFamilies.size();i++)

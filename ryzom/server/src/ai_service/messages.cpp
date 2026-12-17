@@ -761,6 +761,13 @@ public:
 	void callback (const std::string &name, NLNET::TServiceId id) NL_OVERRIDE;
 };
 
+class CPredatorYieldMsgImp
+:public	CPredatorYieldMsg
+{
+public:
+	void callback (const std::string &name, NLNET::TServiceId id) NL_OVERRIDE;
+};
+
 //-------------------------------------------------------------------------
 // singleton initialisation and release
 //--------------------------------------------------------------------------
@@ -799,6 +806,8 @@ void CMessages::init()
 	TRANSPORT_CLASS_REGISTER (CPetSpawnConfirmationMsg);
 
 	TRANSPORT_CLASS_REGISTER (CPetCommandMsgImp);
+	TRANSPORT_CLASS_REGISTER (CPetGuardMsgImp);
+	TRANSPORT_CLASS_REGISTER (CPetRestMsgImp);
 	TRANSPORT_CLASS_REGISTER (CPetCommandConfirmationMsg);
 	
 	TRANSPORT_CLASS_REGISTER (CBSAIDeathReport);
@@ -841,6 +850,7 @@ void CMessages::init()
 	TRANSPORT_CLASS_REGISTER (CChangeCreatureMaxHPMsg)
 	TRANSPORT_CLASS_REGISTER (CChangeCreatureHPMsg);
 	TRANSPORT_CLASS_REGISTER (CChangeCreatureModeMsgImp);
+	TRANSPORT_CLASS_REGISTER (CPredatorYieldMsgImp);
 	TRANSPORT_CLASS_REGISTER (CQueryEgs);
 	
 	// setup the callback array
@@ -955,6 +965,15 @@ void	CChangeCreatureModeMsgImp::callback (const std::string &name, NLNET::TServi
 		phys->stun() = 1;
 
 	static_cast<CModEntityPhysical*>(phys)->setMode( MBEHAV::EMode(NewMode) );
+}
+
+// Classic+ Predators: a fauna bot yields (forgets its aggro, stands still) or recovers
+void	CPredatorYieldMsgImp::callback (const std::string &name, NLNET::TServiceId id)
+{
+	CSpawnBotFauna *bot = dynamic_cast<CSpawnBotFauna*>(CAIS::instance().getEntityPhysical(CreatureId));
+	if (!bot)
+		return;
+	bot->setYielding(Yielding);
 }
 
 //

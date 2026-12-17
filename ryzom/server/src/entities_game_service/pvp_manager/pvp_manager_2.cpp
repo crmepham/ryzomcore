@@ -57,6 +57,9 @@ CVariable<bool>	DisablePVPDuel("egs", "DisablePVPDuel", "If true PVP duel is dis
 CVariable<uint32> FactionChannelHistoricSize("egs", "FactionChannelHistoricSize", "size of history for player faction channel", false, 1000, true );
 CVariable<string> FactionChannelModeratorWriteRight("privilege", "FactionChannelModeratorWriteRight", "Privilege that writre in faction channel for moderator", string(":GM:SGM:DEV:"), 0, true);
 
+// Classic+: language chat channels that always exist and that players of that client language join at login
+CVariable<string> PermanentLangChannels("egs", "PermanentLangChannels", "Classic+: space-separated language codes of the permanent chat channels; a player whose client language is one of them joins it at login", string("fr de es ru"), 0, true);
+
 extern CAdminCommand * findAdminCommand(const std::string & name);
 
 NL_INSTANCE_COUNTER_IMPL(CPVPManager2);
@@ -474,7 +477,7 @@ void CPVPManager2::sendChannelUsers(TChanID channel, CCharacter * user, bool out
 
 
 //----------------------------------------------------------------------------
-void CPVPManager2::addFactionChannelToCharacter(TChanID channel, CCharacter * user, bool writeRight, bool userChannel)
+void CPVPManager2::addFactionChannelToCharacter(TChanID channel, CCharacter * user, bool writeRight, bool userChannel, bool announce)
 {
 	if( channel != DYN_CHAT_INVALID_CHAN )
 	{
@@ -503,8 +506,12 @@ void CPVPManager2::addFactionChannelToCharacter(TChanID channel, CCharacter * us
 					(*it).second.push_back(user->getId());
 				}
 
-				const string playerName = CEntityIdTranslator::getInstance()->getByEntity(user->getId()).toString();
-				broadcastMessage(channel, string("<INFO>"), "<-- "+playerName);
+				// Classic+: the automatic join of a permanent channel at login is not announced
+				if (announce)
+				{
+					const string playerName = CEntityIdTranslator::getInstance()->getByEntity(user->getId()).toString();
+					broadcastMessage(channel, string("<INFO>"), "<-- "+playerName);
+				}
 
 				sendChannelUsers(channel, user);
 			}
@@ -522,6 +529,9 @@ void CPVPManager2::removeFactionChannelForCharacter(TChanID channel, CCharacter 
 		currentChannels = getCharacterUserChannels(user);
 		for (uint i = 0; i < currentChannels.size(); i++)
 		{
+			// Classic+: no leave message in permanent channels (they are joined silently at login)
+			if (isPermanentLangChannel(currentChannels[i]))
+				continue;
 			const string playerName = CEntityIdTranslator::getInstance()->getByEntity(user->getId()).toString();
 			broadcastMessage(currentChannels[i], string("<INFO>"), playerName+" -->[]");
 		}
@@ -532,6 +542,7 @@ void CPVPManager2::removeFactionChannelForCharacter(TChanID channel, CCharacter 
 		const string playerName = CEntityIdTranslator::getInstance()->getByEntity(user->getId()).toString();
 		broadcastMessage(channel, string("<INFO>"), playerName+" -->[]");
 	}
+	const bool permanentChannel = isPermanentLangChannel(channel);
 
 	currentChannels = getCharacterRegisteredChannels(user);
 	for (uint i = 0; i < currentChannels.size(); i++)
@@ -539,7 +550,8 @@ void CPVPManager2::removeFactionChannelForCharacter(TChanID channel, CCharacter 
 		if ((currentChannels[i] == channel))
 		{
 			DynChatEGS.removeSession(currentChannels[i], user->getEntityRowId());
-			if (userChannel && (DynChatEGS.getSessionCount(currentChannels[i]) == 0))
+			// Classic+: a permanent language channel is never removed, even when empty
+			if (userChannel && !permanentChannel && (DynChatEGS.getSessionCount(currentChannels[i]) == 0))
 			{
 				DynChatEGS.removeChan(currentChannels[i]);
 				TMAPPassChannel::iterator it = _PassChannels.find(currentChannels[i]);
@@ -624,6 +636,9 @@ void CPVPManager2::playerConnects(CCharacter * user)
 	std::vector<TChanID> currentChannels = getCharacterUserChannels(user);
 	for (uint i = 0; i < currentChannels.size(); i++)
 	{
+		// Classic+: no arrival message in permanent channels (they are joined silently at login)
+		if (isPermanentLangChannel(currentChannels[i]))
+			continue;
 		const string playerName = CEntityIdTranslator::getInstance()->getByEntity(user->getId()).toString();
 		broadcastMessage(currentChannels[i], string("<INFO>"), "<-- "+playerName);
 	}
@@ -1194,6 +1209,8 @@ void CPVPManager2::onIOSMirrorUp()
 	createExtraFactionChannel("ru", true);
 	createExtraFactionChannel("es", true);
 
+	createPermanentLangChannels();
+
 	for (uint i = PVP_CLAN::BeginClans; i <= PVP_CLAN::EndClans; i++)
 	{
 		//createFactionChannel(PVP_CLAN::getClanFromIndex(i));
@@ -1281,10 +1298,78 @@ TChanID CPVPManager2::createUserChannel(const std::string & channelName, const s
 	return DYN_CHAT_INVALID_CHAN;
 }
 
+//----------------------------------------------------------------------------
+// Classic+: create the permanent language channels as ordinary user channels (same name and
+// password as what "/channel fr" makes), so that "/channel fr" joins the same channel
+void CPVPManager2::createPermanentLangChannels()
+{
+	const string list = NLMISC::strlwr(PermanentLangChannels.get());
+	vector<string> codes;
+	NLMISC::explode(list, string(" "), codes, true);
+	for (uint i = 0; i < codes.size(); i++)
+	{
+		string code = codes[i];
+		// trim any stray whitespace (tabs, commas)
+		string::size_type b = code.find_first_not_of(" \t\r\n,;");
+		string::size_type e = code.find_last_not_of(" \t\r\n,;");
+		if (b == string::npos)
+			continue;
+		code = code.substr(b, e - b + 1);
+
+		TChanID channel = getUserDynChannel(code);
+		if (channel == DYN_CHAT_INVALID_CHAN)
+			channel = createUserChannel(code, code);
+		if (channel == DYN_CHAT_INVALID_CHAN)
+		{
+			nlwarning("PermanentLangChannels: can't create the permanent channel '%s', skipped", code.c_str());
+			continue;
+		}
+		_PermanentLangChannels[code] = channel;
+	}
+}
+
+//----------------------------------------------------------------------------
+bool CPVPManager2::isPermanentLangChannel(TChanID channel) const
+{
+	if (channel == DYN_CHAT_INVALID_CHAN)
+		return false;
+	for (TPermanentLangChannels::const_iterator it = _PermanentLangChannels.begin(); it != _PermanentLangChannels.end(); ++it)
+		if ((*it).second == channel)
+			return true;
+	return false;
+}
+
+//----------------------------------------------------------------------------
+TChanID CPVPManager2::getPermanentLangChannel(const std::string & code) const
+{
+	TPermanentLangChannels::const_iterator it = _PermanentLangChannels.find(NLMISC::strlwr(code));
+	if (it != _PermanentLangChannels.end())
+		return (*it).second;
+	return DYN_CHAT_INVALID_CHAN;
+}
+
+//----------------------------------------------------------------------------
+// Classic+: put a character into the permanent channel of its client language, silently
+void CPVPManager2::joinPermanentLangChannel(CCharacter * user, const std::string & languageId)
+{
+	if (languageId.size() < 2)
+		return;
+	TChanID channel = getPermanentLangChannel(languageId.substr(0, 2));
+	if (channel == DYN_CHAT_INVALID_CHAN)
+		return;
+
+	std::vector<TChanID> userChannels = getCharacterUserChannels(user);
+	if (std::find(userChannels.begin(), userChannels.end(), channel) != userChannels.end())
+		return;
+
+	addFactionChannelToCharacter(channel, user, true, true, false);
+}
+
 void CPVPManager2::deleteUserChannel(const std::string & channelName)
 {
 	TMAPExtraFactionChannel::iterator it = _UserChannel.find(channelName);
-	if( it != _UserChannel.end() )
+	// Classic+: a permanent language channel can't be deleted
+	if( it != _UserChannel.end() && !isPermanentLangChannel((*it).second) )
 	{
 		DynChatEGS.removeChan( (*it).second );
 		TMAPPassChannel::iterator it2 = _PassChannels.find((*it).second);

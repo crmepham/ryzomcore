@@ -60,6 +60,7 @@
 #include "guild_manager/guild_manager.h"
 #include "guild_manager/guild.h"
 #include "entities_game_service.h"
+#include "egs_variables.h"
 #include "shop_type/character_shopping_list.h"
 #include "player_manager/gear_latency.h"
 #include "progression/progression_pvp.h"
@@ -100,6 +101,7 @@ extern CVariable<bool> RingLootEnabled;
 extern CVariable<float> TameStickQuickSeconds;
 extern CVariable<float> TameStickSteadyPercent;
 extern CVariable<float> TameStickPenaltyPercent;
+extern CVariable<float> TameStickFullBonusQuality;
 extern CVariable<sint32> TameStickMaxLevelsAbove;
 
 // ****************************************************************************
@@ -934,6 +936,18 @@ void CCharacter::moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVE
 			return;
 	}
 
+	// Classic+ companion bag: nothing goes in while it is locked (what it still holds can come out), and a companion item
+	// never goes in it (the bag is shared by the companions, it is not one of them)
+	if (dstInvId == INVENTORIES::pet_animal + CompanionPetIndex)
+	{
+		updateCompanionBag();
+		if (!isCompanionBagUnlocked() || srcForm->Type == ITEM_TYPE::COMPANION_TICKET)
+		{
+			sendDynamicSystemMessage(_EntityRowId, "NON_DROPABLE_ITEM");
+			return;
+		}
+	}
+
 	/***  END OF GAME PLAY RULES  ***/
 	/********************************/
 
@@ -961,6 +975,139 @@ void CCharacter::moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVE
 		// for other errors just return
 		return;
 	}
+}
+
+// ****************************************************************************
+// Classic+ companion bag
+// ****************************************************************************
+
+// the Taming region skills (desert, forest, jungle, lakes, prime roots): the region skill and the three skills under it
+static const SKILLS::ESkills CompanionBagRegionSkills[5][4] =
+{
+	{ SKILLS::STBD, SKILLS::STBDA, SKILLS::STBDAE, SKILLS::STBDAEM },
+	{ SKILLS::STBF, SKILLS::STBFA, SKILLS::STBFAE, SKILLS::STBFAEM },
+	{ SKILLS::STBJ, SKILLS::STBJA, SKILLS::STBJAE, SKILLS::STBJAEM },
+	{ SKILLS::STBL, SKILLS::STBLA, SKILLS::STBLAE, SKILLS::STBLAEM },
+	{ SKILLS::STBP, SKILLS::STBPA, SKILLS::STBPAE, SKILLS::STBPAEM }
+};
+
+// the best level a region branch ever reached (any skill of the branch)
+static sint32 companionBagBranchLevel(const CCharacter &c, uint branch)
+{
+	sint32 best = 0;
+	for (uint i = 0; i < 4; ++i)
+		best = std::max(best, c.getBestChildSkillValue(CompanionBagRegionSkills[branch][i]));
+	return best;
+}
+
+// ****************************************************************************
+// Classic+ Prime Roots: the Taming branch 4 (STBP, STBPA, STBPAE, STBPAEM), see CCharacter::getCompanionFear
+sint32 CCharacter::getPrimeRootsTamingLevel() const
+{
+	return companionBagBranchLevel(*this, 4);
+}
+
+// ****************************************************************************
+uint32 CCharacter::getCompanionBagBranches() const
+{
+	uint32 n = 0;
+	for (uint b = 0; b < 5; ++b)
+		if (companionBagBranchLevel(*this, b) >= CompanionBagBranchSkill.get())
+			++n;
+	return n;
+}
+
+// ****************************************************************************
+bool CCharacter::isCompanionBagUnlocked() const
+{
+	for (uint b = 0; b < 5; ++b)
+		if (companionBagBranchLevel(*this, b) >= CompanionBagUnlockSkill.get())
+			return true;
+	return false;
+}
+
+// ****************************************************************************
+void CCharacter::getCompanionBagCapacity(uint32 &maxBulk, uint32 &maxSlots) const
+{
+	// the bag of a pack animal (pack_animal_inventory.sitem), its slots are NbPackerSlots
+	static uint32 packBulk = 0;
+	if (packBulk == 0)
+	{
+		const CStaticItem *form = CSheets::getForm(CSheetId("pack_animal_inventory.sitem"));
+		packBulk = form != NULL ? form->BulkMax : 500000;
+	}
+
+	// the base share, plus one for each branch at the level beyond the first, 5 branches at most
+	const uint32 branches = getCompanionBagBranches();
+	const uint32 percent = std::max<sint32>(0, CompanionBagPercent.get()) + (branches > 1 ? (branches - 1) * std::max<sint32>(0, CompanionBagBranchPercent.get()) : 0);
+
+	maxBulk = isCompanionBagUnlocked() ? (uint32)((uint64)packBulk * percent / 100) : 0;
+	// the client shows NbPackerSlots slots per pack animal inventory: the bag holds no more
+	maxSlots = (uint32)std::min<uint64>(INVENTORIES::NbPackerSlots, (uint64)INVENTORIES::NbPackerSlots * percent / 100);
+}
+
+// ****************************************************************************
+void CCharacter::updateCompanionBag()
+{
+	CPetInventory *inv = dynamic_cast<CPetInventory *>((CInventoryBase *)_Inventory[INVENTORIES::pet_animal + CompanionPetIndex]);
+	if (inv == NULL)
+		return;
+	uint32 maxBulk, maxSlots;
+	getCompanionBagCapacity(maxBulk, maxSlots);
+	if (inv->getMaxBulk() != maxBulk || inv->getMaxSlot() != maxSlots)
+	{
+		inv->setCompanionBagLimits(maxBulk, maxSlots);
+	}
+}
+
+// ****************************************************************************
+bool CCharacter::isCompanionBagUsable()
+{
+	return isCompanionBagUnlocked() && petInventoryDistance(CompanionPetIndex);
+}
+
+// ****************************************************************************
+uint32 CCharacter::getCompanionLootFreeSlots()
+{
+	uint32 free = 0;
+	CInventoryPtr bag = getInventory(INVENTORIES::bag);
+	if (bag != NULL)
+		free += bag->getFreeSlotCount();
+	if (isCompanionBagUsable())
+	{
+		CInventoryPtr companionBag = getInventory(INVENTORIES::pet_animal5);
+		if (companionBag != NULL)
+			free += companionBag->getFreeSlotCount();
+	}
+	return free;
+}
+
+// ****************************************************************************
+bool CCharacter::addCompanionLootItem(CGameItemPtr &item)
+{
+	if (item == NULL)
+		return false;
+
+	// quietly first: addItemToInventory tells the owner the bag is full, which is not true if the companion bag takes it
+	const INVENTORIES::TItemId itemId = item->getItemId();
+	CInventoryPtr bag = getInventory(INVENTORIES::bag);
+	if (bag != NULL && bag->insertItem(item, INVENTORIES::INSERT_IN_FIRST_FREE_SLOT, true) == CInventoryBase::ior_ok)
+	{
+		log_Item_Move(itemId, INVENTORIES::UNDEFINED, INVENTORIES::bag);
+		return true;
+	}
+	if (isCompanionBagUsable())
+	{
+		CInventoryPtr companionBag = getInventory(INVENTORIES::pet_animal5);
+		if (companionBag != NULL && companionBag->insertItem(item, INVENTORIES::INSERT_IN_FIRST_FREE_SLOT, true) == CInventoryBase::ior_ok)
+		{
+			log_Item_Move(itemId, INVENTORIES::UNDEFINED, INVENTORIES::pet_animal5);
+			return true;
+		}
+	}
+
+	// both are full: the usual refusal, with its message
+	return addItemToInventory(INVENTORIES::bag, item);
 }
 
 // ****************************************************************************
@@ -2559,8 +2706,10 @@ void CCharacter::sendItemInfos( uint16 slotId )
 		if( item->getStaticForm() != NULL && item->getStaticForm()->Family == ITEMFAMILY::TAMING_TOOL )
 		{
 			const CItemCraftParameters *craft = item->getCraftParameters();
-			infos.HitRate = craft ? std::max(0.f, std::min(1.f, craft->Speed)) * TameStickQuickSeconds.get() : 0.f;
-			infos.Range = craft ? std::max(0.f, std::min(1.f, craft->Dmg)) * TameStickSteadyPercent.get() : 0.f;
+			// both shrink with the quality of the stick under TameStickFullBonusQuality (its quality only: the viewer may not be the wielder)
+			const float qualityScale = std::max(0.f, std::min(1.f, (float)item->quality() / std::max(1.f, TameStickFullBonusQuality.get())));
+			infos.HitRate = craft ? std::max(0.f, std::min(1.f, craft->Speed)) * TameStickQuickSeconds.get() * qualityScale : 0.f;
+			infos.Range = craft ? std::max(0.f, std::min(1.f, craft->Dmg)) * TameStickSteadyPercent.get() * qualityScale : 0.f;
 			infos.MaxDamage = (uint32)std::max((sint32)0, (sint32)item->quality() + TameStickMaxLevelsAbove.get());
 			infos.CurrentDamage = 0;
 			infos.ProtectionFactor = TameStickPenaltyPercent.get();
@@ -2584,7 +2733,10 @@ void CCharacter::sendItemInfos( uint16 slotId )
 			}
 			// the roles are the ones of the stanza that called the beast: only the item of the beast that is out has them
 			infos.CompanionCalled = isCompanionCalled( item );
-			infos.CompanionRoles = infos.CompanionCalled ? _CompanionRoles : 0;
+			infos.CompanionRoles = infos.CompanionCalled ? ( _CompanionRoles & 0x0F ) : 0;
+			// Classic+ Predators: bit 7 marks a predator (its skill slot 1 is Guard, not Heal), called or not
+			if( isCompanionBeastPredator( infos.CompanionBeast ) )
+				infos.CompanionRoles |= 0x80;
 		}
 
 		CMessage msgout( "IMPULSION_ID" );

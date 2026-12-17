@@ -711,7 +711,7 @@ namespace BRICK_FAMILIES
 				BTTOR,							// Reach 1-5 (longer range)
 				BTTOQ,							// Quick Hands 1-2 (shorter cast)
 				BTTOS,							// Steady Hand 1-3 (better success)
-				BTTOL,							// Predator Lore (carnivores)
+				BTTOL,							// Killing Blow (an option of Command Companion next to Guard, see BTTK)
 				BTTOE,							// Ecosystem Lore (better success in an ecosystem)
 			EndTamingOption = BTTOE,
 
@@ -730,10 +730,26 @@ namespace BRICK_FAMILIES
 				BTTKC,							// Companion Care
 			EndTamingCallOption = BTTKC,
 
-			BeginTamingCallCredit,
-				BTTKB = BeginTamingCallCredit,	// Companion Bond 1-3
-			EndTamingCallCredit = BTTKB,
-		EndTaming = EndTamingCallCredit,
+			// Companion Bond 1-3: the mandatory brick of the Call Companion action (it pays nothing, it sets how many roles the
+			// action holds); released as a credit, its value must not change
+			BeginTamingCallBond,
+				BTTKB = BeginTamingCallBond,	// Companion Bond 1-3
+			EndTamingCallBond = BTTKB,
+
+			// Call Companion stat parameters: the stat a Heal or Care role works on, in the slots to the right of the role (one
+			// for Heal and Care, two for the Alternate and Shared ones)
+			BeginTamingCallParameter,
+				BTTKPH = BeginTamingCallParameter,	// Heal stat: HP, Sap, Stamina
+				BTTKPC,							// Care stat: Life, Stability
+			EndTamingCallParameter = BTTKPC,
+
+			// more Call Companion roles, added after the other ranges so that no family number changes
+			BeginTamingCallOption2,
+				BTTKG = BeginTamingCallOption2,	// Companion Guard (predators)
+					BTTKT,							// Taunt, Command Companion option next to Guard
+			EndTamingCallOption2 = BTTKT,
+
+		EndTaming = EndTamingCallOption2,
 
 
 		NbFamilies,
@@ -805,7 +821,8 @@ namespace BRICK_FAMILIES
 			(family >= BeginForageProspectionMandatory && family <=EndForageProspectionMandatory) ||
 			(family >= BeginForageExtractionMandatory && family <=EndForageExtractionMandatory) ||
 			(family >= BeginPowerMandatory && family <=EndPowerMandatory) ||
-			(family >= BeginTamingMandatory && family <=EndTamingMandatory)
+			(family >= BeginTamingMandatory && family <=EndTamingMandatory) ||
+			(family >= BeginTamingCallBond && family <=EndTamingCallBond)
 			);
 	}
 
@@ -821,7 +838,8 @@ namespace BRICK_FAMILIES
 			(family >= BeginForageProspectionOption && family <=EndForageProspectionOption) ||
 			(family >= BeginForageExtractionOption && family <=EndForageExtractionOption) ||
 			(family >= BeginTamingOption && family <=EndTamingOption) ||
-			(family >= BeginTamingCallOption && family <=EndTamingCallOption)
+			(family >= BeginTamingCallOption && family <=EndTamingCallOption) ||
+			(family >= BeginTamingCallOption2 && family <=EndTamingCallOption2)
 			);
 	}
 
@@ -837,8 +855,7 @@ namespace BRICK_FAMILIES
 			(family >= BeginForageProspectionCredit && family <=EndForageProspectionCredit) ||
 			(family >= BeginForageExtractionCredit && family <=EndForageExtractionCredit) ||
 			(family >= BeginMagicPowerCredit && family <=EndMagicPowerCredit) ||
-			(family >= BeginTamingCredit && family <=EndTamingCredit) ||
-			(family >= BeginTamingCallCredit && family <=EndTamingCallCredit)
+			(family >= BeginTamingCredit && family <=EndTamingCredit)
 			);
 	}
 
@@ -853,7 +870,8 @@ namespace BRICK_FAMILIES
 			(family >= BeginHarvestParameter && family <=EndHarvestParameter) ||
 			(family >= BeginForageProspectionParameter && family <=EndForageProspectionParameter) ||
 			(family >= BeginForageExtractionParameter && family <=EndForageExtractionParameter) ||
-			(family >= BeginPowerParameter && family <=EndPowerParameter)
+			(family >= BeginPowerParameter && family <=EndPowerParameter) ||
+			(family >= BeginTamingCallParameter && family <=EndTamingCallParameter)
 			);
 	}
 

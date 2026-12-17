@@ -2012,6 +2012,10 @@ void CGroupMap::updateGiverMarks()
 			lmb->setScale(true);
 			lmb->setW(16);
 			lmb->setH(16);
+			// Classic+: the amber cube of a rite is drawn above every other icon of the map (they are on layer 0, 1 while
+			// the mouse is over them; a button draws its over state one layer above its own)
+			if (MapGiverMarks[i].Rite)
+				lmb->setRenderLayer(2);
 			lmb->setParent(this);
 			addCtrl(lmb);
 			_GiverLM.push_back(lmb);

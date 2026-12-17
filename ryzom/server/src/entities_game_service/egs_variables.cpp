@@ -561,6 +561,7 @@ CVariable<NLMISC::TGameCycle> MaxGameCycleSaleStore("egs", "MaxGameCycleSaleStor
 CVariable<sint32>	MaxLevelNpcItemInStore("egs","MaxLevelNpcItemInStore", "Maximum level for item solded by NPC", 250, 0, true );
 NLMISC::CVariable<bool> BonusMalusShowLinks("egs","BonusMalusShowLinks", "Classic+: the bonus/malus window shows links (cast and received, with their icon) and the goo", false, 0, true);
 CVariable<sint32>	MaxLevelNpcJewelInStore("egs","MaxLevelNpcJewelInStore", "Classic+: maximum quality of the jewels sold by NPC jewellers", 100, 0, true );
+CVariable<sint32>	MaxLevelNpcTamingStickInStore("egs","MaxLevelNpcTamingStickInStore", "Classic+: maximum quality of the taming sticks sold by NPC merchants (players resell crafted sticks of any quality)", 150, 0, true );
 
 CVariable<bool>		VerboseShopParsing("egs","VerboseShopParsing", "activate verbose mode for shop category parsing", false, 0, true );
 
@@ -705,3 +706,17 @@ CVariable<bool> RingLootEnabled("egs", "RingLootEnabled", "Enable looting mobs i
 // Scores
 CVariable<sint32> PhysicalCharacteristicsBaseValue( "egs", "PhysicalCharacteristicsBaseValue", "Physical characteristic base value used to compute base score value", 10, 0, true );
 CVariable<sint32> PhysicalCharacteristicsFactor( "egs", "PhysicalCharacteristicsFactor", "Factor used to compute base score value from characteristic value", 10, 0, true );
+
+// Classic+ companion bag: one extra inventory shared by the companions, a share of the bag of a pack animal
+CVariable<sint32> CompanionBagUnlockSkill( "egs", "CompanionBagUnlockSkill", "Taming level (in any region branch) that unlocks the companion bag (stands in for riding a companion)", 100, 0, true );
+CVariable<sint32> CompanionBagBranchSkill( "egs", "CompanionBagBranchSkill", "Taming level a region branch must reach to add CompanionBagBranchPercent to the companion bag", 250, 0, true );
+CVariable<sint32> CompanionBagPercent( "egs", "CompanionBagPercent", "Size of the companion bag, in percent of the bag of a pack animal (slots and bulk)", 30, 0, true );
+CVariable<sint32> CompanionBagBranchPercent( "egs", "CompanionBagBranchPercent", "Percent added to the companion bag for each region branch at CompanionBagBranchSkill beyond the first", 30, 0, true );
+// Classic+ companions are scared in the Prime Roots (see CCharacter::getCompanionFear)
+CVariable<float> CompanionPrimeRootsFear( "egs", "CompanionPrimeRootsFear", "Fear (0 to 1) of a companion in the Prime Roots for an owner with no Prime Roots Taming: its Heal, Care and Guard damage are multiplied by (1 - fear), its Loot interval divided by (1 - fear) and its energy costs by (1 + fear). It shrinks with the Prime Roots Taming level of the owner down to 0 at CompanionPrimeRootsFearlessSkill", 0.3f, 0, true );
+CVariable<float> CompanionPrimeRootsFearlessSkill( "egs", "CompanionPrimeRootsFearlessSkill", "Prime Roots Taming level of the owner at which a companion is not afraid in the Prime Roots any more (the fear shrinks in proportion before it; also used by TamePrimeRootsPenalty)", 250.0f, 0, true );
+CVariable<float> CompanionPrimeRootsBoltChancePercent( "egs", "CompanionPrimeRootsBoltChancePercent", "Percent chance that a scared companion bolts when a creature aggroes its owner, for the full CompanionPrimeRootsFear (it is multiplied by fear / CompanionPrimeRootsFear)", 15.0f, 0, true );
+CVariable<float> CompanionPrimeRootsBoltCooldownSeconds( "egs", "CompanionPrimeRootsBoltCooldownSeconds", "Seconds after a bolt before the companion of the same owner can bolt again", 60.0f, 0, true );
+CVariable<float> CompanionPrimeRootsBoltSeconds( "egs", "CompanionPrimeRootsBoltSeconds", "Seconds a companion that bolted does nothing (no Heal, Care, Guard or Loot) while it runs off and comes back", 6.0f, 0, true );
+CVariable<float> TamePrimeRootsPenalty( "egs", "TamePrimeRootsPenalty", "Share (0 to 1) of the chance of a Tame action lost in the Prime Roots by an owner with no Prime Roots Taming (the Tame chance is multiplied by 1 - penalty * (1 - Prime Roots Taming level / CompanionPrimeRootsFearlessSkill))", 0.25f, 0, true );
+

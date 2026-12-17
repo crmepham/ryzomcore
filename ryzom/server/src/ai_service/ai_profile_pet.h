@@ -24,6 +24,8 @@
 #include "path_behaviors.h"		// for CPathCont
 
 class CSpawnBotPet;
+#include "ai_bot.h"			// for CSpawnBot (ai_generic_fight.h)
+#include "ai_generic_fight.h"	// for CBotProfileFight (the Guard profile)
 /*
 #include "ai_mgr.h"
 #include "ai_bot_pet.h"
@@ -64,11 +66,14 @@ public:
 	
 	virtual void beginProfile() NL_OVERRIDE { }
 	virtual	void updateProfile(uint ticksSinceLastUpdate) NL_OVERRIDE;
-	virtual void endProfile() NL_OVERRIDE { }
-	
+	virtual void endProfile() NL_OVERRIDE;
+
 	virtual std::string getOneLineInfoString() const NL_OVERRIDE { return std::string("follow_player pet profile"); }
 	
 	AITYPES::TProfiles getAIProfileType() const NL_OVERRIDE { return AITYPES::PET_FOLLOW; }
+	
+	/// the walk after the owner (no check of the rest of a companion: the profile of a resting companion calls it)
+	void follow(uint ticksSinceLastUpdate);
 	
 protected:
 private:
@@ -78,6 +83,46 @@ private:
 	CAIVector	_LastOwnerPos;
 	bool		_HasLastOwnerPos;
 	float		_OwnerSpeed;
+	// Classic+: a companion lies down (REST mode) while its owner stands idle (see updateIdleLie)
+	bool		_IdleLying;			// the companion lies because of the owner's idleness
+	bool		_HasIdleBase;		// the idle baselines below are valid
+	CAIVector	_IdleOwnerPos;		// where the owner stood when its idleness started
+	uint64		_IdleOwnerBehaviour;
+	uint64		_IdlePetBehaviour;
+	uint32		_IdleTicks;			// ticks the owner has been idle
+
+	/// true if the companion lies (or has just lain) down because its owner is idle; the follow is then skipped
+	bool updateIdleLie(uint ticksSinceLastUpdate);
+	void stopIdleLie();
+};
+
+//////////////////////////////////////////////////////////////////////////////
+// CAIPetProfileRest                                                        //
+//////////////////////////////////////////////////////////////////////////////
+
+/// Classic+ companions: a companion with no energy left (the EGS tells the AIS, see CPetRestMsg and CSpawnBotPet::isResting) lies down
+/// (REST mode) where it stands (at once) while its owner is within CompanionRestFollowMeters. The owner going farther makes it get up (NORMAL
+/// mode) and follow like CAIPetProfileFollowPlayer; once it has stopped near its owner again it lies down again. The mode is back to
+/// NORMAL when the profile ends (the rest is over, or another profile takes the pet: guard, goto, stand)
+class CAIPetProfileRest
+: public CAIBaseProfile
+{
+public:
+	CAIPetProfileRest(CSpawnBotPet* bot, TDataSetRow const& playerRow);
+	
+	virtual void beginProfile() NL_OVERRIDE { }
+	virtual	void updateProfile(uint ticksSinceLastUpdate) NL_OVERRIDE;
+	virtual void endProfile() NL_OVERRIDE;
+	
+	virtual std::string getOneLineInfoString() const NL_OVERRIDE { return std::string("rest pet profile"); }
+	
+	AITYPES::TProfiles getAIProfileType() const NL_OVERRIDE { return AITYPES::PET_FOLLOW; }
+	
+private:
+	NLMISC::CDbgPtr<CSpawnBotPet>	_Bot;
+	TDataSetRow						_PlayerRow;
+	CAIPetProfileFollowPlayer		_Follow;
+	bool							_Lying;
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -88,7 +133,9 @@ class CAIPetProfileGotoPoint
 : public CAIBaseProfile
 {
 public:
-	CAIPetProfileGotoPoint(CSpawnBotPet* bot, CAIPos const& position, RYAI_MAP_CRUNCH::TAStarFlag denyFlags, bool despawn = false);
+	/// followOwnerRow: once there (or stuck), the pet follows this player again instead of standing (Classic+: a companion breaking
+	/// away from a scuffle)
+	CAIPetProfileGotoPoint(CSpawnBotPet* bot, CAIPos const& position, RYAI_MAP_CRUNCH::TAStarFlag denyFlags, bool despawn = false, TDataSetRow const& followOwnerRow = TDataSetRow());
 	
 	bool isValid() const { return _Valid; }
 	
@@ -105,7 +152,43 @@ private:
 	CPathCont	_PathCont;
 	CAIVector	_Pos;
 	bool const	_Despawn;
+	TDataSetRow	_FollowOwnerRow;
+	/// Classic+: ticks the pet has not moved while not there yet (path still computing, or stuck)
+	uint32		_StillTicks;
 	bool		_Valid;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+// CAIPetProfileGuard                                                       //
+//////////////////////////////////////////////////////////////////////////////
+
+/// Classic+ Predators: the Guard companion fights the creature that hurt its owner, with the generic fight profile of the bots (it
+/// runs to the target and attacks it with its creature melee, the EGS resolves the damage). The fight ends, and the pet follows its
+/// owner again, when the target dies or is lost, goes farther than MaxChaseMeters from the owner, or the owner is gone or dead.
+/// The pet never starts a fight by itself and never takes aggro (see CSpawnBotFauna::processEvent)
+class CAIPetProfileGuard
+: public CBotProfileFight
+{
+public:
+	CAIPetProfileGuard(CSpawnBotPet* bot, TDataSetRow const& ownerRow, CAIEntityPhysical* target, float maxChaseMeters);
+	
+	virtual std::string getOneLineInfoString() const NL_OVERRIDE { return std::string("guard pet profile"); }
+	
+	virtual void updateProfile(uint ticksSinceLastUpdate) NL_OVERRIDE;
+	
+	// the fight is over: the pet follows its owner again
+	virtual void noMoreTarget() NL_OVERRIDE;
+	virtual void eventBeginFight() NL_OVERRIDE { }
+	virtual void eventTargetKilled() NL_OVERRIDE { }
+	// the pet has no aggro list: the target stays valid without it
+	virtual bool fightsWithoutAggro() const NL_OVERRIDE { return true; }
+	
+	/// true if this profile fights this creature
+	bool fights(TDataSetRow const& target) const;
+	
+private:
+	TDataSetRow	_OwnerRow;
+	float		_MaxChaseMeters;
 };
 
 #endif

@@ -1218,11 +1218,16 @@
   <branch name="WEATHER" bank="PLR">
     <leaf name="VALUE" type="I16" />
   </branch>
-  <!-- Classic+: equipped companion, for the skill tracker (CAP 0: no companion; ROLES: bit sk set if the role of skill sk is on; CATCHUP: catch-up XP factor, 0 when off; SKILL BEST: best level reached by any companion in that role) -->
+  <!-- Classic+: equipped companion, for the skill tracker (CAP 0: no companion; ROLES: bit sk set if the role of skill sk is on; CATCHUP: catch-up XP factor, 0 when off; ACTIVE: role (skill 0..2) of the last role action of the companion, also when that role is at its cap; SKILL BEST: best level reached by any companion in that role; PREDATOR: 1 if the companion is a predator, whose skill 1 is Guard instead of Heal; FEAR: percent the companion is weakened by fear in the Prime Roots, 0 when not afraid; TARGET_SUBDUABLE: 1 if the target of the player is a weakened wild carnivore a Subdue can work on, for the display of the Subdue action) -->
   <branch name="COMPANION" bank="PLR">
     <leaf name="CAP" type="I8" />
     <leaf name="ROLES" type="I3" />
     <leaf name="CATCHUP" type="I4" />
+    <leaf name="ACTIVE" type="I2" />
+    <leaf name="ENERGY" type="I7" />
+    <leaf name="PREDATOR" type="I1" />
+    <leaf name="FEAR" type="I7" />
+    <leaf name="TARGET_SUBDUABLE" type="I1" />
     <branch name="SKILL" count="3">
       <leaf name="LEVEL" type="I8" />
       <leaf name="XP" type="I7" />

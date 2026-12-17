@@ -321,6 +321,30 @@ void CSpawnBotFauna::eventEngaged(TDataSetRow const& originId)
 {
 }
 
+void CSpawnBotFauna::setYielding(bool yielding)
+{
+	if (yielding == _Yielding)
+		return;
+	_Yielding = yielding;
+	if (yielding)
+	{
+		// forget everybody (each entry tells the EGS that the aggro is lost), then hold the bot
+		std::vector<TDataSetRow> bots;
+		FOREACHC(it, TBotAggroList, getBotAggroList())
+			bots.push_back(it->first);
+		for (size_t i=0; i<bots.size(); ++i)
+			forgetAggroFor(bots[i]);
+		++stun();
+	}
+	else
+	{
+		if (stun() > 0)
+			--stun();
+		if (!isStuned())
+			updateProfile(10);
+	}
+}
+
 void CSpawnBotFauna::processEvent(CCombatInterface::CEvent const& event)
 {
 	// no self aggro.
@@ -334,6 +358,14 @@ void CSpawnBotFauna::processEvent(CCombatInterface::CEvent const& event)
 		nlwarning("AIInstance Problem !!");
 		return;
 	}
+	
+	// Classic+ Predators: no aggro while it yields (the EGS ends the yield first when it is hurt)
+	if (_Yielding)
+		return;
+	
+	// Classic+ Predators: the Guard companion of a player never draws aggro (the creature keeps fighting the owner)
+	if (ep->getRyzomType()==RYZOMID::pack_animal)
+		return;
 	
 	if ((event._nature==ACTNATURE::FIGHT || event._nature==ACTNATURE::OFFENSIVE_MAGIC) && !getPersistent().ignoreOffensiveActions())
 	{

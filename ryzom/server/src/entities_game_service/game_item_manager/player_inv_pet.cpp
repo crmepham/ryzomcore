@@ -34,6 +34,7 @@ CPetInventory::CPetInventory()
 	_PetMaxBulk = 0xFFFFFFFF;
 
 	_PetIndex = ~0;
+	_PetMaxSlot = INVENTORIES::NbPackerSlots;
 }
 
 
@@ -57,7 +58,27 @@ uint32 CPetInventory::getMaxBulk() const
 
 uint32 CPetInventory::getMaxSlot() const
 {
-	return INVENTORIES::NbPackerSlots;
+	return _PetMaxSlot;
+}
+
+void CPetInventory::setCompanionBagLimits(uint32 maxBulk, uint32 maxSlots)
+{
+	maxSlots = std::min<uint32>(maxSlots, INVENTORIES::NbPackerSlots);
+	_PetMaxBulk = maxBulk;
+	_PetMaxSlot = maxSlots;
+
+	// the slots of the inventory are its size: never cut an item off
+	uint32 slotCount = maxSlots;
+	for (uint32 slot = getSlotCount(); slot > slotCount; --slot)
+	{
+		if (getItem(slot - 1) != NULL)
+		{
+			slotCount = slot;
+			break;
+		}
+	}
+	if (slotCount != getSlotCount())
+		setSlotCount(slotCount);
 }
 
 //void CPetInventory::onItemChanged(uint32 slot)

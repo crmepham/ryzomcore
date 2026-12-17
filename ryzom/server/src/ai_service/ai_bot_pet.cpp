@@ -22,6 +22,7 @@
 #include "ai_grp_pet.h"
 #include "owners.h"
 #include "game_share/properties.h"
+#include "game_share/inventories.h" // MAX_PACK_ANIMAL, MAX_MEKTOUB_MOUNT (isCompanion)
 
 using namespace NLMISC;
 using namespace std;
@@ -76,6 +77,19 @@ bool CSpawnBotPet::isMounted() const
 	return currentMode().isMountMode();
 }
 
+void CSpawnBotPet::setRestMode(bool lying)
+{
+	if (!TheDataset.isAccessible(dataSetRow()))
+		return;
+	CMirrorPropValueRO<MBEHAV::TMode> currentMode(TheDataset, dataSetRow(), DSPropertyMODE);
+	const MBEHAV::EMode mode = (MBEHAV::EMode)currentMode().Mode;
+	// (set through setMode only: it is the pet's own mode, the fauna REST stun of CChangeCreatureModeMsgImp is not involved)
+	if (lying && mode == MBEHAV::NORMAL)
+		setMode(MBEHAV::REST);
+	else if (!lying && mode == MBEHAV::REST)
+		setMode(MBEHAV::NORMAL);
+}
+
 /// Take position from mirror
 void CSpawnBotPet::updatePos()
 {
@@ -118,6 +132,12 @@ void CSpawnBotPet::setVisualPropertiesName()
 		return;
 		
 	CVisualPropertiesInterface::setName(dataSetRow(), name);
+}
+
+bool CSpawnBotPet::isCompanion() const
+{
+	// same index as CompanionPetIndex of the EGS (the pets are created in the slot of their pet index)
+	return getPersistent().getChildIndex() == (uint32)(MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT);
 }
 
 bool CSpawnBotPet::isBotAttackable() const

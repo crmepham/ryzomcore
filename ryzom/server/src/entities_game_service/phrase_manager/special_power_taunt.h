@@ -59,6 +59,13 @@ public:
 	/// apply effects
 	virtual void apply() NL_OVERRIDE;
 
+	/**
+	 * Classic+ Predators: the success test of a taunt of this power on an entity (what the Taunt power does, also used by the Taunt
+	 * option of a Guard companion). The chance is the one of the power: sure if the TauntLevel of the creature is not above the power,
+	 * else the FightPhrase success table for the difference.
+	 */
+	static bool rollTauntSuccess(const CEntityBase *entity, uint16 tauntPower);
+
 protected:
 	/**
      *test if the taunt works on given entity

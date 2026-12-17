@@ -1977,7 +1977,8 @@ class CHandlerItemMenuCheck : public IActionHandler
 
 			if (isCompanionItem)
 			{
-				// never to the guild, never dropped
+				// never into the companion bag (the last pack animal entry), never to the guild, never dropped
+				if(pMoveToPa[MAX_INVENTORY_ANIMAL-1])	pMoveToPa[MAX_INVENTORY_ANIMAL-1]->setActive(false);
 				if(pMoveToGuild)	pMoveToGuild->setActive(false);
 				if(pDrop)			pDrop->setActive(false);
 			}

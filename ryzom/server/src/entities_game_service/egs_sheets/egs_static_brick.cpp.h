@@ -169,11 +169,13 @@ public:
 		TA_UNMOUNT,
 		TA_CONSUME,
 		TA_TAME,
+		TA_SUBDUE,
 		TAME_LEVEL,
 		TAME_MOD,
 		TA_CALL_COMPANION,
 		COMPANION_ROLE,
 		COMPANION_BOND,
+		COMPANION_FOCUS,
 		NUM_VALUES,
 		BAD_VALUE= NUM_VALUES
 	};
@@ -354,11 +356,13 @@ public:
 		if (copyOfStr=="ta_unmount") {_Value=TA_UNMOUNT; return *this;}
 		if (copyOfStr=="ta_consume") {_Value=TA_CONSUME; return *this;}
 		if (copyOfStr=="ta_tame") {_Value=TA_TAME; return *this;}
+		if (copyOfStr=="ta_subdue") {_Value=TA_SUBDUE; return *this;}
 		if (copyOfStr=="tame_level") {_Value=TAME_LEVEL; return *this;}
 		if (copyOfStr=="tame_mod") {_Value=TAME_MOD; return *this;}
 		if (copyOfStr=="ta_call_companion") {_Value=TA_CALL_COMPANION; return *this;}
 		if (copyOfStr=="companion_role") {_Value=COMPANION_ROLE; return *this;}
 		if (copyOfStr=="companion_bond") {_Value=COMPANION_BOND; return *this;}
+		if (copyOfStr=="companion_focus") {_Value=COMPANION_FOCUS; return *this;}
 
 		_Value=BAD_VALUE;
 		return *this;
@@ -5398,6 +5402,35 @@ struct CSBrickParamTame : public TBrickParam::IId
 };
 
 
+struct CSBrickParamSubdue : public TBrickParam::IId
+{
+
+	CSBrickParamSubdue()
+	{
+		_Id = TBrickParam::TA_SUBDUE;
+	}
+
+	CSBrickParamSubdue(const std::string&str)
+	{
+		*this=CSBrickParamSubdue();
+		*this=str;
+	}
+
+	const CSBrickParamSubdue& operator=(const std::string& input)
+	{
+		std::vector<std::string> args;
+		convertInput(args, input);
+
+		if (args.size()!=0)
+			return *this;
+
+		ParsedOk=true;
+
+		return *this;
+	}
+};
+
+
 struct CSBrickParamTameLevel : public TBrickParam::IId
 {
 	// highest level of the beast the phrase tames
@@ -5523,6 +5556,39 @@ struct CSBrickParamCompanionRole : public TBrickParam::IId
 
 		ParsedOk=true;
 		Role=args[0].c_str();
+
+		return *this;
+	}
+};
+
+
+struct CSBrickParamCompanionFocus : public TBrickParam::IId
+{
+	// the stat a Heal or Care role works on: life, stability (Care), hp, sap, stamina (Heal)
+	std::string Focus;
+
+	CSBrickParamCompanionFocus():
+		Focus()
+	{
+		_Id = TBrickParam::COMPANION_FOCUS;
+	}
+
+	CSBrickParamCompanionFocus(const std::string&str)
+	{
+		*this=CSBrickParamCompanionFocus();
+		*this=str;
+	}
+
+	const CSBrickParamCompanionFocus& operator=(const std::string& input)
+	{
+		std::vector<std::string> args;
+		convertInput(args, input);
+
+		if (args.size()!=1)
+			return *this;
+
+		ParsedOk=true;
+		Focus=args[0].c_str();
 
 		return *this;
 	}

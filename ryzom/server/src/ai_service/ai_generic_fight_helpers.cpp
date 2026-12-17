@@ -594,7 +594,7 @@ static void s_updateProfile(
 		return;
 	}
 	// Ignore players that go out of authorized zones
-	if (!heal && !_Bot->isAggroValid(target->dataSetRow()))
+	if (!heal && !profile->fightsWithoutAggro() && !_Bot->isAggroValid(target->dataSetRow()))
 	{
 		_Bot->forgetAggroFor(target->dataSetRow(), true, true); // Classic+: chase abandoned (target left the authorized zone)
 		s_disengage(_Bot, _RangeCalculated, _Engaged, heal);

@@ -291,7 +291,8 @@ void CCombatAttackerAI::initFromRowId( const TDataSetRow &rowId )
 		return;
 
 #if !FINAL_VERSION
-	nlassert(entity->getId().getType() == RYZOMID::creature);
+	// (the companion pet of a player is a pack animal)
+	nlassert(entity->getId().getType() == RYZOMID::creature || entity->getId().getType() == RYZOMID::pack_animal);
 #endif
 
 	const CStaticCreatures * form = entity->getForm();
@@ -301,14 +302,28 @@ void CCombatAttackerAI::initFromRowId( const TDataSetRow &rowId )
 		return;
 	}
 
+	// Classic+ Predators: the Guard companion of a player hits like its owner's level and Guard level say, not like its sheet
+	float guardDamage = 0.f;
+	sint32 guardSkill = 0;
+	if (!entity->getCompanionOwnerRow().isNull())
+	{
+		CCharacter *owner = PlayerManager.getChar(entity->getCompanionOwnerRow());
+		if (owner != NULL)
+			guardDamage = owner->getCompanionGuardDamage(rowId, &guardSkill);
+	}
+
 	if (entity->getId().getType() != RYZOMID::npc)
 	{
-		nlassert(form->getAttackLevel() != 0);
+		nlassert(guardDamage > 0.f || form->getAttackLevel() != 0);
 		_SkillValue = form->getAttackLevel();
+		if (guardDamage > 0.f && (sint32)_SkillValue < guardSkill)
+			_SkillValue = guardSkill;
 		
 		_RightHandWeapon.Quality = (uint16)_SkillValue;
 		uint32 creatureDph = ApplyAverageDodgeFactor ? form->getCreatureDamagePerHit() : form->getCreatureDamagePerHitWithoutAverageDodge();
 		_RightHandWeapon.Damage = (float)creatureDph * BotDamageFactor;
+		if (guardDamage > 0.f)
+			_RightHandWeapon.Damage = guardDamage;
 		
 		_RightHandWeapon.DmgType = DMGTYPE::SLASHING;
 		_RightHandWeapon.LatencyInTicks = (double)form->getAttackLatency();

@@ -591,6 +591,8 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 	LPROP2(_CompanionBestLoot,			uint8,		if (_CompanionBestLevel[0] != 0),	_CompanionBestLevel[0],		_CompanionBestLevel[0]=val)\
 	LPROP2(_CompanionBestHeal,			uint8,		if (_CompanionBestLevel[1] != 0),	_CompanionBestLevel[1],		_CompanionBestLevel[1]=val)\
 	LPROP2(_CompanionBestCare,			uint8,		if (_CompanionBestLevel[2] != 0),	_CompanionBestLevel[2],		_CompanionBestLevel[2]=val)\
+	/* 1 once the lowered taming brick prices were refunded (refundTamingBrickPrices), a save without it gets the refund at login */ \
+	LPROP(uint32,_TamingPriceVersion,if(_TamingPriceVersion!=0))\
 \
 	LPROP_MAP2(SkillPoints, string, double,\
 		for(uint32 i=0;i<CSPType::EndSPType;++i),\

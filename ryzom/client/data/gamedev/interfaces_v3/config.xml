@@ -1859,6 +1859,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:VARIABLES:ISACTIVE:INV_PA1" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:INV_PA2" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:INV_PA3" type="sint32" value="0" />
+<variable entry="UI:VARIABLES:ISACTIVE:INV_PA4" type="sint32" value="0" />
 <variable entry="UI:VARIABLES:ISACTIVE:INV_ROOM" type="sint32" value="0" />
 
 <variable entry="UI:VARIABLES:ISACTIVE:INVENTORY" type="sint32" value="0" />
@@ -1918,6 +1919,15 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA3:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_MISSMP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_TP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA4:SORT_TYPE" type="sint32" value="0" />
+<variable entry="UI:SAVE:INV_PA4:ICON_LIST" type="sint32" value="0" />
+<variable entry="UI:SAVE:INV_PA4:FILTER_ARMOR" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA4:FILTER_WEAPON" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA4:FILTER_TOOL" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA4:FILTER_PET" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA4:FILTER_MP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA4:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA4:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:SORT_TYPE" type="sint32" value="1" />
 <!-- 1 == SortType -->
 <variable entry="UI:SAVE:INV_GUILD:ICON_LIST" type="sint32" value="1" />

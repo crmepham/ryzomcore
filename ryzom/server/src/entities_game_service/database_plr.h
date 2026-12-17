@@ -12435,6 +12435,11 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		ICDBStructNode	*_CAP;
 		ICDBStructNode	*_ROLES;
 		ICDBStructNode	*_CATCHUP;
+		ICDBStructNode	*_ACTIVE;
+		ICDBStructNode	*_ENERGY;
+		ICDBStructNode	*_PREDATOR;
+		ICDBStructNode	*_FEAR;
+		ICDBStructNode	*_TARGET_SUBDUABLE;
 		TSKILL _SKILL[3];
 		
 
@@ -12514,7 +12519,115 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			return _CATCHUP;
 		}
-	
+		
+		void setACTIVE(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+			// Check that the value is not out of database precision
+			STOP_IF(value > (1<<2)-1, "setACTIVE : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 2 bits");
+				
+
+			_setProp(dbGroup, _ACTIVE, value, forceSending);
+		}
+
+		uint8 getACTIVE(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _ACTIVE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getACTIVECDBNode()
+		{
+			return _ACTIVE;
+		}
+
+		void setENERGY(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+
+			// Check that the value is not out of database precision
+			STOP_IF(value > (1<<7)-1, "setENERGY : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 7 bits");
+
+
+			_setProp(dbGroup, _ENERGY, value, forceSending);
+		}
+
+		uint8 getENERGY(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _ENERGY, value);
+
+			return value;
+		}
+
+		ICDBStructNode *getENERGYCDBNode()
+		{
+			return _ENERGY;
+		}
+
+		void setPREDATOR(CCDBSynchronised &dbGroup, bool value, bool forceSending = false)
+		{
+
+			_setProp(dbGroup, _PREDATOR, value, forceSending);
+		}
+
+		bool getPREDATOR(const CCDBSynchronised &dbGroup)
+		{
+			bool value;
+			_getProp(dbGroup, _PREDATOR, value);
+
+			return value;
+		}
+
+		ICDBStructNode *getPREDATORCDBNode()
+		{
+			return _PREDATOR;
+		}
+
+		void setFEAR(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+
+			// Check that the value is not out of database precision
+			STOP_IF(value > (1<<7)-1, "setFEAR : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 7 bits");
+
+
+			_setProp(dbGroup, _FEAR, value, forceSending);
+		}
+
+		uint8 getFEAR(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _FEAR, value);
+
+			return value;
+		}
+
+		ICDBStructNode *getFEARCDBNode()
+		{
+			return _FEAR;
+		}
+
+		void setTARGET_SUBDUABLE(CCDBSynchronised &dbGroup, bool value, bool forceSending = false)
+		{
+
+			_setProp(dbGroup, _TARGET_SUBDUABLE, value, forceSending);
+		}
+
+		bool getTARGET_SUBDUABLE(const CCDBSynchronised &dbGroup)
+		{
+			bool value;
+			_getProp(dbGroup, _TARGET_SUBDUABLE, value);
+
+			return value;
+		}
+
+		ICDBStructNode *getTARGET_SUBDUABLECDBNode()
+		{
+			return _TARGET_SUBDUABLE;
+		}
+
+
 		TSKILL &getSKILL(uint32 index)
 		{
 			nlassert(index < 3);

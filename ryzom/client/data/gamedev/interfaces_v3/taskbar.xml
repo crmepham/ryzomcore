@@ -967,6 +967,25 @@
 </template>
 
 
+<!-- Classic+: like win_button, but toggles a saved flag (#pushflag, 0/1) instead of showing a window; no key binding -->
+<template name="win_button_flag" id="" posparent="parent" posref="TL TL" x="0" y="0" sizeref="w" w="0" h="14" pushflag="" >
+
+	<group id="#id" sizeref="w" w="0" h="14" x="#x" y="#y" posref="#posref" posparent="#posparent">
+		<ctrl type="button" id="but" button_type="toggle_button" x="8" y="0" posref="ML ML"
+										tx_normal="W_slot_on.tga" tx_pushed="W_opacity_on.tga"
+									 	color="#color" col_pushed="#color" col_over="#color"
+										global_color_normal="false" global_color_over="false" global_color_pushed="false"
+										click_when_pushed="true" onclick_l="set" params_l="dblink=#pushflag|value=not(@#pushflag)" />
+
+		<view type="text_formated" id="text" posparent="but" posref="MR ML" x="4" y="-3" fontsize="11" global_color="false" color="#color" shadow="true" format="#text" />
+
+		<link expr="@#pushflag" target="but:pushed" />
+		<link expr="ifthenelse(eq(@#pushflag,1), makeRGB(255,255,255), intToColor(@#color))" target="text:color_rgba" />
+		<link expr="intToColor(@#color)" target="but:col_normal_rgba,but:col_over_rgba,but:col_pushed_rgba" />
+	</group>
+</template>
+
+
 <template name="win_button_grayed" id="" posparent="parent" posref="TL TL" x="0" y="0" sizeref="w" w="0" h="14" 
 	pushflag="" win_name="" test_grayed="" color="" color_grayed="" >
 		
@@ -1031,8 +1050,9 @@
 		<instance template="win_button" id="bonus_malus"		color="UI:SAVE:WIN:COLORS:PLA" text="uimwBonusMalus" posparent="jauge" posref="BL TL" x="0" y="-4"
 			pushflag="UI:VARIABLES:ISACTIVE:BONUS_MALUS"	win_name="bonus_malus" />
 
-		<instance template="win_button" id="skill_tracker"		color="UI:SAVE:WIN:COLORS:PLA" text="uiSkillTracker" posparent="bonus_malus" posref="BL TL" x="0" y="-4"
-			pushflag="UI:VARIABLES:ISACTIVE:SKILL_TRACKER"	win_name="skill_tracker" />
+		<!-- Classic+: shows/hides the skill name and XP bar of the player window (UI:SAVE:SHOW_SKILL_XP), not a window -->
+		<instance template="win_button_flag" id="skill_tracker"		color="UI:SAVE:WIN:COLORS:PLA" text="uiSkillTracker" posparent="bonus_malus" posref="BL TL" x="0" y="-4"
+			pushflag="UI:SAVE:SHOW_SKILL_XP" />
 
 		<instance template="win_button" id="ency"		color="UI:SAVE:WIN:COLORS:PLA" text="uimwEncyclopedia" posparent="skill_tracker" posref="BL TL" x="0" y="-4"
 			pushflag="UI:VARIABLES:ISACTIVE:ENCYCLOPEDIA"	win_name="encyclopedia" />
@@ -1231,7 +1251,6 @@
 	<param value="status:target|target" />
 	<param value="status:jauge|player" />
 	<param value="status:bonus_malus|bonus_malus" />
-	<param value="status:skill_tracker|skill_tracker" />
 	<param value="status:ency|encyclopedia" />
 
 	<param value="inventory:hands|gestionsets" />

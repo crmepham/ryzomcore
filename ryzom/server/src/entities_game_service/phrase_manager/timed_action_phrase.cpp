@@ -186,6 +186,16 @@ bool CTimedActionPhrase::build( const TDataSetRow & actorRowId, const std::vecto
 				}
 				break;
 
+			case TBrickParam::TA_SUBDUE:
+				{
+					// Classic+ Predators: the Tame action of a weakened carnivore, instant (one tick)
+					CTameTimedAction *subdue = new CTameTimedAction();
+					subdue->setSubdue();
+					_TimedAction = subdue;
+					_ActionType = CLIENT_ACTION_TYPE::Tame;
+				}
+				break;
+
 			case TBrickParam::TA_CALL_COMPANION:
 				{
 					_TimedAction = new CCallCompanionTimedAction();
@@ -194,6 +204,7 @@ bool CTimedActionPhrase::build( const TDataSetRow & actorRowId, const std::vecto
 				break;
 
 			case TBrickParam::COMPANION_ROLE:
+			case TBrickParam::COMPANION_FOCUS:
 			case TBrickParam::COMPANION_BOND:
 				{
 					// the roles and the bond of a Call Companion phrase, after its root brick
@@ -208,10 +219,16 @@ bool CTimedActionPhrase::build( const TDataSetRow & actorRowId, const std::vecto
 			case TBrickParam::FOCUS:
 			case TBrickParam::FG_ECT_SPC:
 				{
-					// the options and the credit of a Tame phrase, after its root brick
+					// the options and the credit of a Tame phrase, after its root brick (the Focus Credit also pays a Call Companion)
 					CTameTimedAction *tame = dynamic_cast<CTameTimedAction *>(_TimedAction);
 					if (tame)
 						tame->addBrickParam(param);
+					else if (param->id() == TBrickParam::FOCUS)
+					{
+						CCallCompanionTimedAction *callFocus = dynamic_cast<CCallCompanionTimedAction *>(_TimedAction);
+						if (callFocus)
+							callFocus->addBrickParam(param);
+					}
 				}
 				break;
 
@@ -222,13 +239,16 @@ bool CTimedActionPhrase::build( const TDataSetRow & actorRowId, const std::vecto
 
 	CCallCompanionTimedAction *call = dynamic_cast<CCallCompanionTimedAction *>(_TimedAction);
 	if (call)
+	{
+		call->endBuild(PlayerManager.getChar(_ActorRowId));
 		_ExecutionDuration = (TGameCycle)ceil(call->castSeconds() / CTickEventHandler::getGameTimeStep());
+	}
 
 	CTameTimedAction *tame = dynamic_cast<CTameTimedAction *>(_TimedAction);
 	if (tame)
 	{
 		tame->endBuild(PlayerManager.getChar(_ActorRowId));
-		_ExecutionDuration = (TGameCycle)ceil(tame->castSeconds() / CTickEventHandler::getGameTimeStep());
+		_ExecutionDuration = std::max((TGameCycle)1, (TGameCycle)ceil(tame->castSeconds() / CTickEventHandler::getGameTimeStep()));
 	}
 
 	return true;

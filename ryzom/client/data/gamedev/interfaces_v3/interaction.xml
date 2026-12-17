@@ -159,50 +159,16 @@
         <link expr="depends(@UI:VARIABLES:TARGET:UID,@UI:VARIABLES:TARGET_WEAKNESS:UID,@UI:VARIABLES:TARGET_WEAKNESS:V0,@UI:VARIABLES:TARGET_WEAKNESS:V1,@UI:VARIABLES:TARGET_WEAKNESS:V2,@UI:VARIABLES:TARGET_WEAKNESS:V3,@UI:VARIABLES:TARGET_WEAKNESS:V4,@UI:VARIABLES:TARGET_WEAKNESS:V5,@UI:VARIABLES:TARGET_WEAKNESS:V6,@UI:VARIABLES:TARGET_WEAKNESS:V7,@UI:VARIABLES:TARGET_WEAKNESS:V8,@UI:VARIABLES:TARGET_WEAKNESS:V9)" action="lua" params="game:updateTargetWeaknesses()" />
         </group>
         <tree node="target_weakness" />
-        <!-- ****************** -->
-        <!-- * SKILL TRACKER  * -->
-        <!-- ****************** -->
+        <!-- ************************************************************************************* -->
+        <!-- * SKILL XP (Classic+): the skill tracker, merged into the player window (level circle  * -->
+        <!-- * in its header, skill name + XP bar under the gauges) and the companion window       * -->
+        <!-- * (player.xml: HP and role XP bar). Drawn by game:skillTrackerRefresh().              * -->
+        <!-- ************************************************************************************* -->
         <!-- last skill that gained experience (-1 = none yet), saved with the UI -->
         <variable entry="UI:SAVE:SKILL_TRACKER:SKILL" type="sint32" value="-1" />
-        <variable entry="UI:VARIABLES:ISACTIVE:SKILL_TRACKER" type="sint32" value="0" />
-        <group type="container" id="skill_tracker" x="4" y="200" w="182" h="56" title="" min_w="182" max_w="182" min_h="56" max_h="88" resizer="false" global_color="false" global_color_over="true" movable="true" active="false" opened="true" openable="false" right_button="false" on_active="lua" on_active_params="game:transparentWindowShown('skill_tracker', 'SKILL_TRACKER')" on_deactive="set" on_deactive_params="dblink=UI:VARIABLES:ISACTIVE:SKILL_TRACKER|value=0" header_active="false">
-                <group id="header_closed" x="0" y="0" h="28" posref="TL TL" group_onclick_r="active_menu" group_params_r="menu=ui:interface:base_menu_with_color">
-                </group>
-                <group id="header_opened" x="0" y="0" h="56" posref="TL TL" group_onclick_r="active_menu" group_params_r="menu=ui:interface:base_menu_with_color" group_onclick_l="set" group_params_l="target_property=ui:interface:phrase_book:active|value=1">
-                        <view type="text" id="name" posref="TL TL" x="0" y="-12" color="255 255 255 255" global_color="true" fontsize="11" shadow="true" hardtext="" line_maxw="130" over_extend_view_text="true" />
-                        <view type="bitmap" id="lvl_bg" posref="TR TR" x="0" y="-2" w="28" h="28" scale="true" color="255 255 255 255" global_color="false" texture="cp_level_circle.tga" />
-                        <view type="text" id="level" posref="MM MM" posparent="lvl_bg" x="0" y="0" color="255 255 255 255" fontsize="10" shadow="true" hardtext="" global_color="false" />
-                        <!-- Classic+: while the character has a death penalty, the skull replaces the level and the bar shows the penalty left -->
-                        <view type="bitmap" id="death" posref="MM MM" posparent="lvl_bg" x="0" y="-1" w="17" h="17" scale="true" texture="MP_skull.tga" global_color="false" active="false" render_layer="1" />
-                        <view type="text" id="hint" posref="TL TL" x="0" y="-6" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" multi_line="true" line_maxw="160" />
-                        <group id="bar" x="0" y="-34" w="164" h="16" posref="TL TL">
-                                <view type="bitmap" id="b_skill" posref="TL TL" x="0" y="0" texture="slot_jauge.tga" inherit_gc_alpha="false" />
-                                <group id="jauge_bar" posparent="b_skill" posref="TL TL" w="0" h="16">
-                                        <view type="bitmap" id="jauge_graph" posref="TL TL" texture="jauge.tga" color="214 170 40 255" global_color="false" />
-                                </group>
-                                <view type="text" id="pct" posref="MM MM" posparent="b_skill" x="0" y="0" color="255 255 255 255" fontsize="10" shadow="true" hardtext="" global_color="false" render_layer="2" />
-                                <ctrl type="tooltip" id="tt" posref="TL TL" x="0" y="0" w="164" h="16" on_tooltip="lua:game:tooltipSkillXp(-1)" />
-                        </group>
-                        <!-- Classic+: the XP bar of the companion role that gained XP last (game:skillTrackerRefresh), like the character's:
-                             the role name above it, the % in the bar (the level is in the tooltip) -->
-                        <group id="comp" posref="TL TL" x="0" y="-52" w="170" h="30" active="false">
-                                <view type="text" id="crole" posref="TL TL" x="0" y="0" color="255 255 255 255" fontsize="9" shadow="true" hardtext="" global_color="true" />
-                                <group id="cbar" posref="TL TL" x="0" y="-14" w="98" h="10">
-                                        <view type="bitmap" id="cb_skill" posref="TL TL" x="0" y="0" w="98" h="10" scale="true" texture="slot_jauge.tga" global_color="false" inherit_gc_alpha="false" />
-                                        <group id="cjauge" posparent="cb_skill" posref="TL TL" w="0" h="10">
-                                                <view type="bitmap" id="cgraph" posref="TL TL" w="93" h="10" scale="true" texture="jauge.tga" color="214 170 40 255" global_color="false" />
-                                        </group>
-                                        <view type="text" id="cpct" posref="MM MM" posparent="cb_skill" x="0" y="0" color="255 255 255 255" fontsize="8" shadow="true" hardtext="" global_color="false" render_layer="2" />
-                                        <!-- the role is catching up (it earns CATCHUP times the xp up to the best level the character reached in it) -->
-                                        <view type="bitmap" id="ccatchup" posparent="cpct" posref="MR ML" x="2" y="0" w="7" h="7" scale="true" texture="ico_companion_catchup.png" global_color="false" render_layer="2" active="false" />
-                                        <ctrl type="tooltip" id="ctt" posref="TL TL" x="0" y="0" w="98" h="10" on_tooltip="lua:game:tooltipCompanionXp()" />
-                                        <ctrl type="tooltip" id="ccatchup_tt" posref="TL TL" posparent="ccatchup" x="0" y="0" w="7" h="7" tooltip="uittCompanionCatchUp" />
-                                </group>
-                        </group>
-                </group>
-                <link expr="depends(@UI:VARIABLES:ISACTIVE:SKILL_TRACKER, @UI:SAVE:SKILL_TRACKER:SKILL, @SERVER:USER:DEATH_XP_MALUS, @SERVER:COMPANION:CAP, @SERVER:COMPANION:ROLES, @SERVER:COMPANION:SKILL0:LEVEL, @SERVER:COMPANION:SKILL0:XP, @SERVER:COMPANION:SKILL1:LEVEL, @SERVER:COMPANION:SKILL1:XP, @SERVER:COMPANION:SKILL2:LEVEL, @SERVER:COMPANION:SKILL2:XP, @SERVER:COMPANION:CATCHUP, @SERVER:COMPANION:SKILL0:BEST, @SERVER:COMPANION:SKILL1:BEST, @SERVER:COMPANION:SKILL2:BEST, @UI:SAVE:SHOW_COMPANION_XP, @UI:SAVE:COMPANION_XP_LAST)" action="lua" params="game:skillTrackerRefresh()" />
-        </group>
-        <tree node="skill_tracker" />
+        <!-- show the skill name and XP bar in the player window (taskbar button uiSkillTracker) -->
+        <variable entry="UI:SAVE:SHOW_SKILL_XP" type="bool" value="true" />
+        <link expr="depends(@UI:SAVE:SHOW_SKILL_XP, @UI:SAVE:SKILL_TRACKER:SKILL, @SERVER:USER:DEATH_XP_MALUS, @SERVER:COMPANION:CAP, @SERVER:COMPANION:ROLES, @SERVER:COMPANION:SKILL0:LEVEL, @SERVER:COMPANION:SKILL0:XP, @SERVER:COMPANION:SKILL1:LEVEL, @SERVER:COMPANION:SKILL1:XP, @SERVER:COMPANION:SKILL2:LEVEL, @SERVER:COMPANION:SKILL2:XP, @SERVER:COMPANION:CATCHUP, @SERVER:COMPANION:ACTIVE, @SERVER:COMPANION:PREDATOR, @SERVER:COMPANION:ENERGY, @SERVER:COMPANION:FEAR, @SERVER:COMPANION:SKILL0:BEST, @SERVER:COMPANION:SKILL1:BEST, @SERVER:COMPANION:SKILL2:BEST, @UI:SAVE:SHOW_COMPANION_XP, @UI:SAVE:COMPANION_XP_LAST, @SERVER:PACK_ANIMAL:BEAST4:NAME, @SERVER:PACK_ANIMAL:BEAST4:STATUS, @SERVER:PACK_ANIMAL:BEAST4:UID, @UI:VARIABLES:BARS:ANIMAL:4:HP)" action="lua" params="game:skillTrackerRefresh()" />
         <!-- one observer per skill (247 = SKILLS::NUM_SKILLS): tells the tracker which skill gained -->
         <link expr="depends(@SERVER:CHARACTER_INFO:SKILLS:0:PROGRESS_BAR, @SERVER:CHARACTER_INFO:SKILLS:0:BaseSKILL)" action="lua" params="game:skillTrackerChanged(0)" />
         <link expr="depends(@SERVER:CHARACTER_INFO:SKILLS:1:PROGRESS_BAR, @SERVER:CHARACTER_INFO:SKILLS:1:BaseSKILL)" action="lua" params="game:skillTrackerChanged(1)" />
@@ -888,6 +854,17 @@
                         <link expr="@UI:SAVE:ISENABLED:#chat_db" target="button:pushed" />
                 </group>
         </template>
+        <!-- Classic+: tick of a language channel entry (1 when the player is in that channel) -->
+        <variable entry="UI:VARIABLES:LANGCHAN:FR" type="sint32" value="0" />
+        <variable entry="UI:VARIABLES:LANGCHAN:DE" type="sint32" value="0" />
+        <variable entry="UI:VARIABLES:LANGCHAN:ES" type="sint32" value="0" />
+        <variable entry="UI:VARIABLES:LANGCHAN:RU" type="sint32" value="0" />
+        <template name="lang_chan_tick" id="but" chan="FR" keep="true">
+                <group id="#id" posref="TL TL" x="0" y="0" w="16" h="16">
+                        <view type="bitmap" id="tick" posref="ML ML" x="0" y="0" w="16" h="16" texture="W_answer_16_valid.tga" global_color="false" active="false" />
+                        <link expr="@UI:VARIABLES:LANGCHAN:#chan" target="tick:active" />
+                </group>
+        </template>
         <group type="menu" id="main_chat_source_menu" extends="base_menu_with_color">
                 <separator />
                 <action id="tab" name="uimChatTab">
@@ -906,6 +883,13 @@
                         <action id="dyn5" name="5" usergroup_l="chat_menu_button" usergroup_params_l="chat_db=DYNAMIC_CHAT5" />
                         <action id="dyn6" name="6" usergroup_l="chat_menu_button" usergroup_params_l="chat_db=DYNAMIC_CHAT6" />
                         <action id="dyn7" name="7" usergroup_l="chat_menu_button" usergroup_params_l="chat_db=DYNAMIC_CHAT7" />
+                </action>
+                <!-- Classic+: join / leave the permanent language channels (ticks are set by CHandlerSelectChatSource) -->
+                <action id="langchan" name="uimChatLangChannels">
+                        <action id="fr" name="Français" handler="lua" params="game:toggleLangChannel('fr')" usergroup_l="lang_chan_tick" usergroup_params_l="chan=FR" />
+                        <action id="de" name="Deutsch" handler="lua" params="game:toggleLangChannel('de')" usergroup_l="lang_chan_tick" usergroup_params_l="chan=DE" />
+                        <action id="es" name="Español" handler="lua" params="game:toggleLangChannel('es')" usergroup_l="lang_chan_tick" usergroup_params_l="chan=ES" />
+                        <action id="ru" name="Русский" handler="lua" params="game:toggleLangChannel('ru')" usergroup_l="lang_chan_tick" usergroup_params_l="chan=RU" />
                 </action>
                 <separator />
         </group>

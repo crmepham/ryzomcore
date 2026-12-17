@@ -251,6 +251,16 @@ protected:
 	// return the current number of main brick setuped. at least 1 with the root
 	uint			getNumMainBricks() const {return 1+_NumMandatories+_NumOptionals+_NumCredits;}
 
+	// Classic+ Predators: Killing Blow / Taunt (options of the root) are shown in the row of the Command Guard brick, in its
+	// parameter slots (grey bricks to its right). Index of the Guard row, 0 if none.
+	uint			getGuardIndex() const;
+	// true if the Guard row has this option family in its slots
+	bool			guardHasOption(uint family) const;
+	// show the empty option slots of the Guard row
+	void			refreshGuardEmptySlots();
+	// add the option to the Guard row slots. false if not possible
+	bool			addGuardOption(const CSBrickSheet *sheet);
+
 	// get the current rootBrick
 	const CSBrickSheet	*getRootBrick();
 
@@ -260,6 +270,8 @@ protected:
 protected:
 	CGroupEditBox				*_UserSentenceName;
 	sint						_NewSpellNumber;
+	// Classic+: the name the composer gave a new action itself, replaced by the root name (Tame, Subdue) while the player has not changed it
+	std::string					_AutoName;
 	// The spell icon builded.
 	CDBCtrlSheet				*_SpellView;
 

@@ -764,6 +764,27 @@ bool CEntityBase::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEnti
 	// entity is taking damage
 	if (deltaValue < 0)
 	{
+		// Classic+ Predators: a subdued carnivore takes no damage (melee, magic, DoT, AoE)
+		{
+			const CCreature *subdued = dynamic_cast<const CCreature *>(this);
+			if (subdued != NULL && subdued->isSubdued())
+				return false;
+		}
+
+		// Classic+ Predators: the companion of a player (a Guard predator is vulnerable) is hurt by creatures only: a player, even by
+		// an area spell, another pet or an unknown source never hurts it
+		{
+			const CCreature *companion = dynamic_cast<const CCreature *>(this);
+			if (companion != NULL && !companion->getCompanionOwnerRow().isNull())
+			{
+				if (!companion->canCompanionBeHurtBy(responsibleEntity))
+					return false;
+				// a scuffle hit never takes a companion under its floor hp (and none is done once it is there)
+				if (!companion->limitScuffleDamage(responsibleEntity, deltaValue))
+					return false;
+			}
+		}
+
 		// if entity is invincible, damage are reduced to 0
 		const CSEffect *invincible = lookForActiveEffect( EFFECT_FAMILIES::Invincibility);
 		if (invincible)
@@ -783,11 +804,48 @@ bool CEntityBase::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEnti
 	_PhysScores._PhysicalScores[SCORES::hit_points].Current = _PhysScores._PhysicalScores[SCORES::hit_points].Current + deltaValue;
 
 	// Classic+: a player damaged a creature: its companion's Heal role earns xp while it fights back
+	TDataSetRow killerRow = responsibleEntity;
 	if (deltaValue < 0 && _Id.getType() != RYZOMID::player && TheDataset.isAccessible(responsibleEntity))
 	{
 		CCharacter * striker = PlayerManager.getChar(responsibleEntity);
 		if (striker != NULL)
 			striker->noteCompanionOwnerStrike();
+		else
+		{
+			// Classic+ Predators: the Guard companion of a player damaged a creature: Guard xp for it, and a kill by its hand is a kill
+			// of its owner (xp and loot rights of the owner, who is in the fight)
+			CCreature * guard = CreatureManager.getCreature(responsibleEntity);
+			// (a hit on another companion, in a scuffle, earns no Guard xp, no kill credit and no killing blow)
+			CCreature * hurtCreature = dynamic_cast<CCreature *>(this);
+			if (guard != NULL && !guard->getCompanionOwnerRow().isNull() && hurtCreature != NULL && hurtCreature->getCompanionOwnerRow().isNull())
+			{
+				CCharacter * owner = PlayerManager.getChar(guard->getCompanionOwnerRow());
+				if (owner != NULL)
+				{
+					owner->noteCompanionGuardDamage(_EntityRowId, -deltaValue);
+					killerRow = guard->getCompanionOwnerRow();
+					// Classic+ Predators: Killing Blow, a creature that is nearly beaten may be finished off outright (through the
+					// normal kill path below: the kill, the xp and the loot are the owner's)
+					if (_PhysScores._PhysicalScores[SCORES::hit_points].Current > 0 && owner->tryCompanionKillingBlow(*hurtCreature, *guard))
+						_PhysScores._PhysicalScores[SCORES::hit_points].Current = 0;
+				}
+			}
+		}
+	}
+
+	// Classic+ Predators: a hurt carnivore may become weakened (see CCreature::noteDamageForWeakened). A single blow of a player who
+	// knows Subdue that would kill a carnivore that was never weakened leaves it at 1 hp, once, so a strong hunter still gets
+	// the chance to subdue a weak predator
+	if (deltaValue < 0 && _Id.getType() != RYZOMID::player)
+	{
+		CCreature *predator = dynamic_cast<CCreature *>(this);
+		if (predator != NULL)
+		{
+			if (_PhysScores._PhysicalScores[SCORES::hit_points].Current <= 0 && predator->sparesBlowFrom(responsibleEntity))
+				_PhysScores._PhysicalScores[SCORES::hit_points].Current = 1;
+			if (_PhysScores._PhysicalScores[SCORES::hit_points].Current > 0)
+				predator->noteDamageForWeakened();
+		}
 	}
 
 	// if entity is mezzed and delta is != 0 unmezz it
@@ -800,8 +858,13 @@ bool CEntityBase::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEnti
 	{
 		// for god mode
 		if (!_GodMode && !_Invulnerable)
-		{				
-			kill(responsibleEntity);
+		{
+			// Classic+ Predators: a Guard companion that reaches 0 hp is knocked out, not killed (no corpse, no loot, no xp)
+			CCreature *companion = dynamic_cast<CCreature *>(this);
+			if (companion != NULL && companion->knockOutCompanion())
+				return false;
+
+			kill(killerRow);
 			
 			CCreature *c = dynamic_cast<CCreature *>(this);
 			if (c!=NULL)
