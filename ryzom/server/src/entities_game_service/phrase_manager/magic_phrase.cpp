@@ -302,11 +302,11 @@ bool CMagicPhrase::initPhraseFromAiAction( const TDataSetRow & actorRowId, const
 //-----------------------------------------------
 // CMagicPhrase overrideAiHealHp
 //-----------------------------------------------
-bool CMagicPhrase::overrideAiHealHp( sint32 hp )
+bool CMagicPhrase::overrideAiHealHp( sint32 hp, SCORES::TScores score )
 {
 	for ( uint i = 0; i < _Actions.size(); i++ )
 	{
-		if ( _Actions[i] && _Actions[i]->overrideHealHp( hp, this ) )
+		if ( _Actions[i] && _Actions[i]->overrideHealHp( hp, this, score ) )
 			return true;
 	}
 	return false;

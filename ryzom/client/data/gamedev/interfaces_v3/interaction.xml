@@ -168,7 +168,7 @@
         <variable entry="UI:SAVE:SKILL_TRACKER:SKILL" type="sint32" value="-1" />
         <!-- show the skill name and XP bar in the player window (taskbar button uiSkillTracker) -->
         <variable entry="UI:SAVE:SHOW_SKILL_XP" type="bool" value="true" />
-        <link expr="depends(@UI:SAVE:SHOW_SKILL_XP, @UI:SAVE:SKILL_TRACKER:SKILL, @SERVER:USER:DEATH_XP_MALUS, @SERVER:COMPANION:CAP, @SERVER:COMPANION:ROLES, @SERVER:COMPANION:SKILL0:LEVEL, @SERVER:COMPANION:SKILL0:XP, @SERVER:COMPANION:SKILL1:LEVEL, @SERVER:COMPANION:SKILL1:XP, @SERVER:COMPANION:SKILL2:LEVEL, @SERVER:COMPANION:SKILL2:XP, @SERVER:COMPANION:CATCHUP, @SERVER:COMPANION:SKILL0:BEST, @SERVER:COMPANION:SKILL1:BEST, @SERVER:COMPANION:SKILL2:BEST, @UI:SAVE:SHOW_COMPANION_XP, @UI:SAVE:COMPANION_XP_LAST, @SERVER:PACK_ANIMAL:BEAST4:NAME, @SERVER:PACK_ANIMAL:BEAST4:STATUS, @SERVER:PACK_ANIMAL:BEAST4:UID, @UI:VARIABLES:BARS:ANIMAL:4:HP)" action="lua" params="game:skillTrackerRefresh()" />
+        <link expr="depends(@UI:SAVE:SHOW_SKILL_XP, @UI:SAVE:SKILL_TRACKER:SKILL, @SERVER:USER:DEATH_XP_MALUS, @SERVER:COMPANION:CAP, @SERVER:COMPANION:ROLES, @SERVER:COMPANION:SKILL0:LEVEL, @SERVER:COMPANION:SKILL0:XP, @SERVER:COMPANION:SKILL1:LEVEL, @SERVER:COMPANION:SKILL1:XP, @SERVER:COMPANION:SKILL2:LEVEL, @SERVER:COMPANION:SKILL2:XP, @SERVER:COMPANION:CATCHUP, @SERVER:COMPANION:ACTIVE, @SERVER:COMPANION:PREDATOR, @SERVER:COMPANION:ENERGY, @SERVER:COMPANION:FEAR, @SERVER:COMPANION:SKILL0:BEST, @SERVER:COMPANION:SKILL1:BEST, @SERVER:COMPANION:SKILL2:BEST, @UI:SAVE:SHOW_COMPANION_XP, @UI:SAVE:COMPANION_XP_LAST, @SERVER:PACK_ANIMAL:BEAST4:NAME, @SERVER:PACK_ANIMAL:BEAST4:STATUS, @SERVER:PACK_ANIMAL:BEAST4:UID, @UI:VARIABLES:BARS:ANIMAL:4:HP)" action="lua" params="game:skillTrackerRefresh()" />
         <!-- one observer per skill (247 = SKILLS::NUM_SKILLS): tells the tracker which skill gained -->
         <link expr="depends(@SERVER:CHARACTER_INFO:SKILLS:0:PROGRESS_BAR, @SERVER:CHARACTER_INFO:SKILLS:0:BaseSKILL)" action="lua" params="game:skillTrackerChanged(0)" />
         <link expr="depends(@SERVER:CHARACTER_INFO:SKILLS:1:PROGRESS_BAR, @SERVER:CHARACTER_INFO:SKILLS:1:BaseSKILL)" action="lua" params="game:skillTrackerChanged(1)" />
@@ -854,6 +854,17 @@
                         <link expr="@UI:SAVE:ISENABLED:#chat_db" target="button:pushed" />
                 </group>
         </template>
+        <!-- Classic+: tick of a language channel entry (1 when the player is in that channel) -->
+        <variable entry="UI:VARIABLES:LANGCHAN:FR" type="sint32" value="0" />
+        <variable entry="UI:VARIABLES:LANGCHAN:DE" type="sint32" value="0" />
+        <variable entry="UI:VARIABLES:LANGCHAN:ES" type="sint32" value="0" />
+        <variable entry="UI:VARIABLES:LANGCHAN:RU" type="sint32" value="0" />
+        <template name="lang_chan_tick" id="but" chan="FR" keep="true">
+                <group id="#id" posref="TL TL" x="0" y="0" w="16" h="16">
+                        <view type="bitmap" id="tick" posref="ML ML" x="0" y="0" w="16" h="16" texture="W_answer_16_valid.tga" global_color="false" active="false" />
+                        <link expr="@UI:VARIABLES:LANGCHAN:#chan" target="tick:active" />
+                </group>
+        </template>
         <group type="menu" id="main_chat_source_menu" extends="base_menu_with_color">
                 <separator />
                 <action id="tab" name="uimChatTab">
@@ -872,6 +883,13 @@
                         <action id="dyn5" name="5" usergroup_l="chat_menu_button" usergroup_params_l="chat_db=DYNAMIC_CHAT5" />
                         <action id="dyn6" name="6" usergroup_l="chat_menu_button" usergroup_params_l="chat_db=DYNAMIC_CHAT6" />
                         <action id="dyn7" name="7" usergroup_l="chat_menu_button" usergroup_params_l="chat_db=DYNAMIC_CHAT7" />
+                </action>
+                <!-- Classic+: join / leave the permanent language channels (ticks are set by CHandlerSelectChatSource) -->
+                <action id="langchan" name="uimChatLangChannels">
+                        <action id="fr" name="Français" handler="lua" params="game:toggleLangChannel('fr')" usergroup_l="lang_chan_tick" usergroup_params_l="chan=FR" />
+                        <action id="de" name="Deutsch" handler="lua" params="game:toggleLangChannel('de')" usergroup_l="lang_chan_tick" usergroup_params_l="chan=DE" />
+                        <action id="es" name="Español" handler="lua" params="game:toggleLangChannel('es')" usergroup_l="lang_chan_tick" usergroup_params_l="chan=ES" />
+                        <action id="ru" name="Русский" handler="lua" params="game:toggleLangChannel('ru')" usergroup_l="lang_chan_tick" usergroup_params_l="chan=RU" />
                 </action>
                 <separator />
         </group>

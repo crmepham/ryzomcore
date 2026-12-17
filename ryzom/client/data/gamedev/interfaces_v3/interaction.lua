@@ -81,6 +81,20 @@ function game:switchChatTab(dbEntry)
 end
 
 ------------------------------------------------------------------------------------------------------------
+-- Classic+: join or leave a permanent language channel ('fr', 'de', 'es', 'ru') from the chat menu.
+-- Same command as typing /channel fr (leaving is /channel fr *). The tick is refreshed when the menu opens.
+function game:toggleLangChannel(code)
+	local	db= 'UI:VARIABLES:LANGCHAN:' .. string.upper(code);
+	if getDbProp(db) == 0 then
+		runCommand('channel', code);
+		setDbProp(db, 1);
+	else
+		runCommand('channel', code, '*');
+		setDbProp(db, 0);
+	end
+end
+
+------------------------------------------------------------------------------------------------------------
 --
 function game:updateEmoteMenu(prop, tooltip, tooltip_pushed, name, param)
 	for i=0,9 do
@@ -628,10 +642,20 @@ end
 -- Classic+: tooltip of the companion XP bar: "Loot: level 12" (k: 0 loot, 1 heal, 2 care; none: the role shown in the bar)
 local COMPANION_ROLE_KEYS = { "uihelpCompanionRoleLoot", "uihelpCompanionRoleHeal", "uihelpCompanionRoleCare" }
 local COMPANION_ROW_KEYS = { "uihelpCompanionRowLoot", "uihelpCompanionRowHeal", "uihelpCompanionRowCare" }
+-- a predator companion has no Heal and no Care: its skill 1 is the Guard role (SERVER:COMPANION:PREDATOR), its skill 2 is unused
+local function companionRoleKey(k)
+	if k == 1 and getDbProp("SERVER:COMPANION:PREDATOR") ~= 0 then return "uihelpCompanionRoleGuard" end
+	return COMPANION_ROLE_KEYS[k + 1]
+end
+local function companionRowKey(k)
+	if k == 1 and getDbProp("SERVER:COMPANION:PREDATOR") ~= 0 then return "uihelpCompanionRowGuard" end
+	return COMPANION_ROW_KEYS[k + 1]
+end
 function game:tooltipCompanionXp(k)
 	k = tonumber(k) or getDbProp("UI:SAVE:COMPANION_XP_LAST")
-	if COMPANION_ROW_KEYS[k + 1] == nil then return end
-	local text = i18n.get(COMPANION_ROW_KEYS[k + 1])
+	if k == 2 and getDbProp("SERVER:COMPANION:PREDATOR") ~= 0 then k = 1 end
+	if companionRowKey(k) == nil then return end
+	local text = i18n.get(companionRowKey(k))
 	text = findReplaceAll(text, "%level", tostring(getDbProp("SERVER:COMPANION:SKILL" .. k .. ":LEVEL")))
 	setContextHelpText(text)
 end
@@ -680,6 +704,36 @@ function game:companionNameOnDraw()
 	if ui ~= nil then companionNameRefresh(ui) end
 end
 
+-- Classic+: the companion bag tab of the inventory (inventory.xml, tab8) shows the name of the companion, cut to
+-- COMPANION_BAG_TAB_CHARS characters (whole UTF-8 characters); "Companion bag" while the companion has no name. Called by a
+-- link on its NAME field; while the name's dynamic string has not arrived, it tries again at every draw of the tab row.
+local COMPANION_BAG_TAB_CHARS = 6
+function game:companionBagTabRefresh()
+	local tabs = getUI("ui:interface:inventory:header_opened:inv_select", false)
+	if tabs == nil then return end
+	local tab = tabs:find("tab8")
+	if tab == nil then return end
+	local name, pending = companionName()
+	if name ~= nil then
+		local count, cut = 0, string.len(name)
+		for pos in string.gmatch(name, "()[%z\1-\127\194-\244][\128-\191]*") do
+			count = count + 1
+			if count > COMPANION_BAG_TAB_CHARS then cut = pos - 1; break end
+		end
+		tab.text = string.sub(name, 1, cut)
+	else
+		tab.text = i18n.get("uitabInvPADemon4")
+	end
+	setOnDraw(tabs, pending and "game:companionBagTabRefresh()" or "")
+end
+
+-- Classic+: tooltip of the fear icon of the companion window: how much weaker the companion is in the Prime Roots
+function game:tooltipCompanionFear()
+	local text = i18n.get("uittCompanionFear")
+	text = findReplaceAll(text, "%pct", tostring(getDbProp("SERVER:COMPANION:FEAR")) .. "%")
+	setContextHelpText(text)
+end
+
 -- Classic+: the info window of the equipped companion, as Info on its item in the equipment does
 function game:openCompanionInfo()
 	for _, id in ipairs({ "ui:interface:inventory:content:equip:armors:companion", "ui:interface:inv_equip:content:equip:armors:companion" }) do
@@ -699,7 +753,7 @@ local function skillTrackerCompanion()
 	if cap <= 0 then
 		companionSeen = nil
 	else
-		local seen = { cap = cap, lv = {}, xp = {} }
+		local seen = { cap = cap, lv = {}, xp = {}, active = getDbProp("SERVER:COMPANION:ACTIVE") }
 		for k = 0, 2 do
 			seen.lv[k] = getDbProp("SERVER:COMPANION:SKILL" .. k .. ":LEVEL")
 			seen.xp[k] = getDbProp("SERVER:COMPANION:SKILL" .. k .. ":XP")
@@ -710,6 +764,10 @@ local function skillTrackerCompanion()
 					last = k
 				end
 			end
+			-- the role that acts, also when it is at its cap and gains no XP
+			if seen.active ~= companionSeen.active then
+				last = seen.active
+			end
 			if last ~= getDbProp("UI:SAVE:COMPANION_XP_LAST") then
 				setDbProp("UI:SAVE:COMPANION_XP_LAST", last) -- calls this again through the link: nothing changes then
 			end
@@ -717,6 +775,8 @@ local function skillTrackerCompanion()
 		companionSeen = seen
 	end
 	if last < 0 or last > 2 then last = 0 end
+	-- a predator has no Care: the bar of skill 2 (kept from a herbivore companion) is the one of its Guard
+	if last == 2 and getDbProp("SERVER:COMPANION:PREDATOR") ~= 0 then last = 1 end
 
 	companionNameRefresh(ui)
 
@@ -728,9 +788,15 @@ local function skillTrackerCompanion()
 	wgLevel.color = forceColor
 	ui:find("comp_lvl_bg").color = forceColor
 
+	-- afraid in the Prime Roots: the fear icon in the header (tooltip: game:tooltipCompanionFear)
+	local fear = ui:find("comp_fear")
+	if fear ~= nil then fear.active = getDbProp("SERVER:COMPANION:FEAR") > 0 end
+
 	-- HP: 0..127 from the server, shown as a %
 	local hp = math.max(0, math.min(127, getDbProp("UI:VARIABLES:BARS:ANIMAL:4:HP")))
 	ui:find("hp_pct").hardtext = tostring(math.floor(hp * 100 / 127 + 0.5)) .. "%"
+	-- energy: 0..100 from the server
+	ui:find("energy_pct").hardtext = tostring(math.max(0, math.min(100, getDbProp("SERVER:COMPANION:ENERGY")))) .. "%"
 
 	local show = cap > 0 and getDbProp("UI:SAVE:SHOW_COMPANION_XP") ~= 0
 	local row = ui:find("comp")
@@ -740,7 +806,7 @@ local function skillTrackerCompanion()
 			local xp = getDbProp("SERVER:COMPANION:SKILL" .. last .. ":XP") -- 0..100
 			row:find("cjauge").w = math.floor(XP_BAR_W * xp / 100)
 			row:find("cpct").hardtext = tostring(xp) .. "%"
-			row:find("crole").hardtext = i18n.get(COMPANION_ROLE_KEYS[last + 1])
+			row:find("crole").hardtext = i18n.get(companionRoleKey(last))
 			row:find("ccatchup").active = companionCatchUpLevel(last) > 0
 		end
 	end

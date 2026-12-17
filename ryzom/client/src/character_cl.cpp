@@ -147,6 +147,10 @@ using namespace std;
 using namespace MBEHAV;
 using namespace CLFECOMMON;
 
+// Classic+ riding test: seat of a rider on a mount with no "stick_1" bone (defined in entity_cl.cpp)
+extern NLMISC::CVariable<std::string> RiderSeatBone;
+extern NLMISC::CVariable<float> RiderSeatX, RiderSeatY, RiderSeatZ, RiderSeatYaw, RiderSeatPitch, RiderSeatRoll;
+
 ////////////
 // EXTERN //
 ////////////
@@ -7562,10 +7566,39 @@ ADD_METHOD(void CCharacterCL::updateDisplay(CEntityCL *parent))
 			// If the entity is on a mount, just adjust the position with the animation.
 			else
 				tmpPos = currentAnimPos;
+			// Classic+ riding test: on a mount with no seat bone the rider is not stuck to a bone. Place it in world
+			// space: upright, facing the way the mount faces, at the height of the mount's RiderSeatBone bone
+			CQuat seatRot = current.getRot();
+			if(parent != nullptr && _RiderSeatFallback && parent->skeleton())
+			{
+				NL3D::USkeleton *mountSkel = parent->skeleton();
+				const CMatrix &mountMat = mountSkel->getMatrix();
+				CMatrix seat;
+				seat.identity();
+				seat.rotateZ(RiderSeatYaw.get() * (float)Pi / 180.f);
+				seat.rotateX(RiderSeatPitch.get() * (float)Pi / 180.f);
+				seat.rotateY(RiderSeatRoll.get() * (float)Pi / 180.f);
+				CQuat seatTurn;
+				seat.getRot(seatTurn);
+				CQuat mountRot;
+				mountMat.getRot(mountRot);
+				seatRot = mountRot * seatTurn * seatRot;
+				CVector world = mountMat * CVector(RiderSeatX.get(), RiderSeatY.get(), 0.f);
+				CMatrix mountTurn;
+				mountTurn.identity();
+				mountTurn.setRot(mountRot);
+				world += mountTurn * (seat * CVector(tmpPos));
+				float seatHeight = mountMat.getPos().z;
+				sint boneId = mountSkel->getBoneIdByName(RiderSeatBone.get());
+				if(boneId != -1 && mountSkel->forceComputeBone((uint)boneId))
+					seatHeight = mountSkel->getBone((uint)boneId).getLastWorldMatrixComputed().getPos().z;
+				world.z += seatHeight + RiderSeatZ.get() - mountMat.getPos().z;
+				tmpPos = world;
+			}
 			// Set the skeleton position and rotation.
 			if(!_Skeleton.empty())
 			{
-				_Skeleton.setRotQuat(current.getRot());
+				_Skeleton.setRotQuat(seatRot);
 				_Skeleton.setPos(tmpPos);
 			}
 			// Only Instances with no skeleton (objects).

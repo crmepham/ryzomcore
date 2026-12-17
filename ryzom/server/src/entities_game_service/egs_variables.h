@@ -392,6 +392,7 @@ extern NLMISC::CVariable<sint32>				MaxLevelNpcItemInStore;
 extern NLMISC::CVariable<sint32>				ForageToolPriceQ50; // Classic+
 extern NLMISC::CVariable<sint32>				CraftingToolPriceQ50; // Classic+
 extern NLMISC::CVariable<sint32>				MaxLevelNpcJewelInStore; // Classic+
+extern NLMISC::CVariable<sint32>				MaxLevelNpcTamingStickInStore; // Classic+
 extern NLMISC::CVariable<bool>				BonusMalusShowLinks; // Classic+
 
 extern NLMISC::CVariable<uint32>				NBMaxItemPlayerSellDisplay;
@@ -503,6 +504,19 @@ extern NLMISC::CVariable<uint32>				TickFrequencyNpcControlUpdate;
 // scores
 extern NLMISC::CVariable<sint32>				PhysicalCharacteristicsBaseValue;
 extern NLMISC::CVariable<sint32>				PhysicalCharacteristicsFactor;
+
+// Classic+ companion bag
+extern NLMISC::CVariable<sint32>				CompanionBagUnlockSkill;
+extern NLMISC::CVariable<sint32>				CompanionBagBranchSkill;
+extern NLMISC::CVariable<sint32>				CompanionBagPercent;
+extern NLMISC::CVariable<sint32>				CompanionBagBranchPercent;
+// Classic+ companions scared in the Prime Roots
+extern NLMISC::CVariable<float>				CompanionPrimeRootsFear;
+extern NLMISC::CVariable<float>				CompanionPrimeRootsFearlessSkill;
+extern NLMISC::CVariable<float>				CompanionPrimeRootsBoltChancePercent;
+extern NLMISC::CVariable<float>				CompanionPrimeRootsBoltCooldownSeconds;
+extern NLMISC::CVariable<float>				CompanionPrimeRootsBoltSeconds;
+extern NLMISC::CVariable<float>				TamePrimeRootsPenalty;
 
 #endif // RY_EGS_VARIABLES_H
 

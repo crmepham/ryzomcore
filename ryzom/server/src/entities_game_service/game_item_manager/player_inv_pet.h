@@ -30,6 +30,10 @@ public:
 
 	void initPetInventory(uint32 petIndex, uint32 petMaxWeight, uint32 petMaxBulk);
 
+	/// Classic+ companion bag: the limits changed (the skills of the owner). The bulk limit can be under what the bag holds
+	/// (nothing more fits then), the slots never go under the last used one
+	void setCompanionBagLimits(uint32 maxBulk, uint32 maxSlots);
+
 	//@{
 	//@name Overloads from inventory base
 	/// Return the max bulk according to player capacity
@@ -47,6 +51,7 @@ private:
 	uint32	_PetIndex;
 	uint32	_PetMaxWeight;
 	uint32	_PetMaxBulk;
+	uint32	_PetMaxSlot;
 };
 
 /** View for the mektoub inventory */

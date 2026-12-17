@@ -4300,6 +4300,26 @@ void CBankAccessor_PLR::TCOMPANION::init(ICDBStructNode *parent)
 	nlassert(node != NULL);
 	_CATCHUP = node;
 	
+	node  = parent->getNode( ICDBStructNode::CTextId("ACTIVE"), false );
+	nlassert(node != NULL);
+	_ACTIVE = node;
+
+	node  = parent->getNode( ICDBStructNode::CTextId("ENERGY"), false );
+	nlassert(node != NULL);
+	_ENERGY = node;
+
+	node  = parent->getNode( ICDBStructNode::CTextId("PREDATOR"), false );
+	nlassert(node != NULL);
+	_PREDATOR = node;
+
+	node  = parent->getNode( ICDBStructNode::CTextId("FEAR"), false );
+	nlassert(node != NULL);
+	_FEAR = node;
+
+	node  = parent->getNode( ICDBStructNode::CTextId("TARGET_SUBDUABLE"), false );
+	nlassert(node != NULL);
+	_TARGET_SUBDUABLE = node;
+
 
 	// branch init
 	

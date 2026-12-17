@@ -39,6 +39,7 @@
 #include "../entities.h"
 #include "nel/gui/dbgroup_combo_box.h"
 #include "nel/gui/dbview_bar.h"
+#include "nel/gui/ctrl_button.h"
 #include "../debug_client.h"
 #include "interface_3d_scene.h"
 #include "character_3d.h"
@@ -155,6 +156,7 @@ static bool isItemInfoAskedForRawMaterial(uint itemSlotId)
 	case INVENTORIES::pet_animal2:
 	case INVENTORIES::pet_animal3:
 	case INVENTORIES::pet_animal4:
+	case INVENTORIES::pet_animal5: // the companion bag
 	case INVENTORIES::temporary:
 	case INVENTORIES::exchange:
 	case INVENTORIES::exchange_proposition:
@@ -2308,8 +2310,8 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 				if (itemInfo.CompanionCalled)
 				{
 					string list;
-					static const char *roleNames[3] = { "uihelpCompanionRoleLoot", "uihelpCompanionRoleHeal", "uihelpCompanionRoleCare" };
-					for (uint sk = 0; sk < 3; ++sk)
+					static const char *roleNames[4] = { "uihelpCompanionRoleLoot", "uihelpCompanionRoleHeal", "uihelpCompanionRoleCare", "uihelpCompanionRoleGuard" };
+					for (uint sk = 0; sk < 4; ++sk)
 						if (itemInfo.CompanionRoles & (1 << sk))
 							list += (list.empty() ? "" : ", ") + CI18N::get(roleNames[sk]);
 					if (list.empty())
@@ -3169,8 +3171,11 @@ static void setupItemCompanion(CSheetHelpSetup &setup, const CItemSheet *pIS, st
 			range = next == 0 ? 1 : (sint32)std::min<uint32>(next, 0x7FFFFFFF);
 			value = next == 0 ? 1 : (sint32)std::min<uint32>(itemInfo.CompanionXp[sk], 0x7FFFFFFF);
 		}
+		// Classic+ Predators: the skill 1 of a predator is Guard (bit 3 of the roles), its skill 2 (Care) is unused
+		const uint8 itemRoles = known ? getInventory().getItemInfo(itemSlotId).CompanionRoles : 0;
+		const bool predator = known && (itemRoles & 0x80) != 0;
 		// a role the companion is not doing (not in the last Call Companion cast) is greyed out: icon, level and bar
-		const bool roleActive = !known || (getInventory().getItemInfo(itemSlotId).CompanionRoles & (1 << sk)) != 0;
+		const bool roleActive = !known || (predator ? (sk == 0 ? (itemRoles & 1) != 0 : sk == 1 && (itemRoles & 8) != 0) : (itemRoles & (1 << sk)) != 0);
 		const uint8 textAlpha = roleActive ? 255 : 110;
 		const uint8 barAlpha = roleActive ? 255 : 80;
 		const NLMISC::CRGBA iconColor = roleActive ? NLMISC::CRGBA(255, 255, 255, 255) : NLMISC::CRGBA(110, 110, 110, 200);
@@ -3180,7 +3185,7 @@ static void setupItemCompanion(CSheetHelpSetup &setup, const CItemSheet *pIS, st
 		if (catchUpIcon)
 		{
 			bool catchingUp = false;
-			if (known)
+			if (known && !(predator && sk == 2))
 			{
 				NLGUI::CDBManager *dbManager = NLGUI::CDBManager::getInstance();
 				CCDBNodeLeaf *catchUpNode = dbManager->getDbProp("SERVER:COMPANION:CATCHUP", false);
@@ -3197,11 +3202,25 @@ static void setupItemCompanion(CSheetHelpSetup &setup, const CItemSheet *pIS, st
 		}
 		if (icon)
 		{
+			if (sk == 1)
+			{
+				icon->setDefaultContextHelp(CI18N::get(predator ? "uittCompanionRoleGuard" : "uittCompanionRoleHeal"));
+				CCtrlButton *iconButton = dynamic_cast<CCtrlButton*>(icon);
+				if (iconButton)
+				{
+					const std::string tx = predator ? "ico_tame_role_guard.tga" : "ico_tame_role_heal.tga";
+					iconButton->setTexture(tx);
+					iconButton->setTexturePushed(tx);
+					iconButton->setTextureOver(tx);
+				}
+			}
 			icon->setColor(iconColor);
 			icon->setColorOver(iconColor);
 			icon->setColorPushed(iconColor);
 		}
 		// a one line view: plain text (the tagged format is for multi line views, and complains in the chat on the others)
+		if (predator && sk == 2)
+			level = "-";
 		if (label)
 		{
 			label->setText(level);

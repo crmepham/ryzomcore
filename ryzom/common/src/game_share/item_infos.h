@@ -154,7 +154,7 @@ public:
 	uint32 CompanionXp[NbCompanionSkills];		// xp towards the next level
 	uint32 CompanionXpNext[NbCompanionSkills];	// xp the next level needs (0: at the max level)
 	bool CompanionCalled;				// the beast of this item is out now
-	uint8 CompanionRoles;				// bit per skill: the roles it does now (only when CompanionCalled)
+	uint8 CompanionRoles;				// bit per skill: the roles it does now (only when CompanionCalled); bit 3: Guard; bit 7: the beast is a predator (its skill 1 is Guard, not Heal), called or not
 	uint8 CompanionMaxLevel;			// the highest level its skills can reach (from the level of the beast)
 
 	//@}

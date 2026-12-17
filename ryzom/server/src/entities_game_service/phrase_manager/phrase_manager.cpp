@@ -1210,7 +1210,7 @@ void CPhraseManager::executeAiAction( const TDataSetRow &actorRowId, const TData
 //-----------------------------------------------
 //			executeAiHealAction()
 //-----------------------------------------------
-bool CPhraseManager::executeAiHealAction( const TDataSetRow &actorRowId, const TDataSetRow &targetRowId, const NLMISC::CSheetId &actionId, sint32 healHp )
+bool CPhraseManager::executeAiHealAction( const TDataSetRow &actorRowId, const TDataSetRow &targetRowId, const NLMISC::CSheetId &actionId, sint32 healHp, SCORES::TScores score )
 {
 	H_AUTO(CPhraseManager_executeAiHealAction);
 
@@ -1220,7 +1220,7 @@ bool CPhraseManager::executeAiHealAction( const TDataSetRow &actorRowId, const T
 
 	CSPhrasePtr phrase = new CMagicPhrase();
 	CMagicPhrase * magicPhrase = dynamic_cast<CMagicPhrase*>( static_cast<CSPhrase*> (phrase) );
-	if ( !magicPhrase || !magicPhrase->initPhraseFromAiAction(actorRowId, aiActionForm) || !magicPhrase->overrideAiHealHp(healHp) )
+	if ( !magicPhrase || !magicPhrase->initPhraseFromAiAction(actorRowId, aiActionForm) || !magicPhrase->overrideAiHealHp(healHp, score) )
 		return false;
 
 	magicPhrase->setForceSuccess();

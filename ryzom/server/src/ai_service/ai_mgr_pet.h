@@ -89,8 +89,28 @@ class CPetCommandMsgImp
 	virtual void callback(std::string const& name, NLNET::TServiceId id) NL_OVERRIDE;
 };
 
+//////////////////////////////////////////////////////////////////////////////
+// CPetGuardMsgImp                                                          //
+//////////////////////////////////////////////////////////////////////////////
+
+class CPetGuardMsgImp
+: public CPetGuardMsg
+{
+	virtual void callback(std::string const& name, NLNET::TServiceId id) NL_OVERRIDE;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+// CPetRestMsgImp                                                           //
+//////////////////////////////////////////////////////////////////////////////
+
+class CPetRestMsgImp
+: public CPetRestMsg
+{
+	virtual void callback(std::string const& name, NLNET::TServiceId id) NL_OVERRIDE;
+};
+
 /****************************************************************************/
-/* Inlined methods                                                          */
+/* Inlined methods                                                         */
 /****************************************************************************/
 
 //////////////////////////////////////////////////////////////////////////////

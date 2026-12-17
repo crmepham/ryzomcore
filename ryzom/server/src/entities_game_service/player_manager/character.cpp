@@ -98,6 +98,7 @@
 #include "phrase_manager/available_phrases.h"
 #include "phrase_manager/s_effect.h"
 #include "phrase_manager/timed_actions.h"
+#include "phrase_manager/special_power_taunt.h"
 #include "phrase_manager/mod_magic_protection_effet.h"
 #include "guild_manager/fame_manager.h"
 #include "forage_progress.h"
@@ -112,6 +113,7 @@
 #include "building_manager/building_manager.h"
 #include "building_manager/building_physical.h"
 #include "world_instances.h"
+#include "weapon_damage_table.h"
 #include "pvp_manager/pvp_manager_2.h"
 #include "pvp_manager/pvp_manager.h"
 #include "pvp_manager/pvp.h"
@@ -229,6 +231,16 @@ CVariable<float>			CompanionCareSecondsMax("egs", "CompanionCareSecondsMax", "Se
 CVariable<float>			CompanionCareSecondsMin("egs", "CompanionCareSecondsMin", "Seconds between two cares of a companion on the forage source its owner extracts, at care level E 250", 2.0f, 0, true );
 CVariable<float>			CompanionCareDeltaMin("egs", "CompanionCareDeltaMin", "Preservation and stability of a care of a companion at care level E 0 (the player care bricks give 3 to 9)", 3.0f, 0, true );
 CVariable<float>			CompanionCareDeltaMax("egs", "CompanionCareDeltaMax", "Preservation and stability of a care of a companion at care level E 250 (the player care bricks give 3 to 9)", 9.0f, 0, true );
+// companion energy (Classic+): 0..100, spent by each Heal cast and Care application. The defaults empty a full bar in about
+// 2 minutes of continuous work at the default cadences (heal every 3 s: 40 casts; care every 2 to 3 s: about 48 cares)
+CVariable<float>			CompanionEnergyPerHeal("egs", "CompanionEnergyPerHeal", "Companion energy (of 100) spent by each Heal cast", 2.5f, 0, true );
+CVariable<float>			CompanionEnergyPerGuardHit("egs", "CompanionEnergyPerGuardHit", "Companion energy (of 100) spent by each hit of a Guard companion that lands; an empty bar ends the fight, and it rests until it has enough energy for one of its actions again", 2.5f, 0, true );
+CVariable<float>			CompanionRestMinSeconds("egs", "CompanionRestMinSeconds", "Seconds a companion that ran out of energy lies down at least (it then gets up once it has enough energy for one of its actions)", 4.0f, 0, true );
+CVariable<float>			CompanionPredatorEnergyFactor("egs", "CompanionPredatorEnergyFactor", "A predator (carnivore) companion spends its energy this many times as fast as the others", 2.0f, 0, true );
+CVariable<float>			CompanionEnergyPerCare("egs", "CompanionEnergyPerCare", "Companion energy (of 100) spent by each Care application", 2.1f, 0, true );
+CVariable<float>			CompanionEnergyIdleRefillSeconds("egs", "CompanionEnergyIdleRefillSeconds", "Seconds to refill an empty companion energy bar while the companion is idle (0: at once)", 60.0f, 0, true );
+CVariable<float>			CompanionEnergyIdleDelaySeconds("egs", "CompanionEnergyIdleDelaySeconds", "Seconds without a Heal cast or Care application before the companion counts as idle", 5.0f, 0, true );
+CVariable<float>			CompanionEnergyBusyRefillFactor("egs", "CompanionEnergyBusyRefillFactor", "Companion energy refill speed while it is not idle, as a fraction of the idle speed", 0.25f, 0, true );
 #ifdef RYZOM_FORGE
 CVariable<uint32>			FreeTrialSkillLimit("egs", "FreeTrialSkillLimit", "Level limit for characters belonging to free trial accounts", 125,0,true);
 #else
@@ -517,6 +529,9 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_CompanionFetchGotoCycle = 0;
 	_CompanionHealNextCycle = 0;
 	_CompanionRoles = 0;
+	_CompanionFocus = 0;
+	_CompanionTwin = 0;
+	_CompanionModes = 0;
 	_CompanionRespawnCycle = 0;
 	_CompanionFarSinceCycle = 0;
 	_CompanionLeashFollowCycle = 0;
@@ -531,12 +546,42 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_CompanionRenameCycle = 0;
 	_CompanionLootScanCycle = 0;
 	_CompanionRespawnFailures = 0;
+	_CompanionKnockoutEndCycle = 0;
+	_CompanionGuardTarget = TDataSetRow();
+	_CompanionGuardPending = TDataSetRow();
+	_CompanionGuardCheckCycle = 0;
+	_CompanionGuardRegenCycle = 0;
+	_CompanionTauntCycle = 0;
+	_CompanionGuardXpRemainder = 0;
+	_CompanionScuffleOwner = TDataSetRow();
+	_CompanionScuffleOwnerId = CEntityId::Unknown;
+	_CompanionScuffleOpponentPet = TDataSetRow();
+	_CompanionScuffleMyPet = TDataSetRow();
+	_CompanionScuffleEndCycle = 0;
+	_CompanionScuffleCheckCycle = 0;
+	_CompanionScuffleOrderCycle = 0;
+	_CompanionScuffleLastOpponent = CEntityId::Unknown;
+	_CompanionScuffleEndedCycle = 0;
+	_CompanionScuffleApartCheckCycle = 0;
 	_CompanionCareCheckCycle = 0;
 	_CompanionCareNextCycle = 0;
 	_CompanionCareGotoCycle = 0;
 	_CompanionCareGotoTries = 0;
 	_CompanionCareStarted = false;
 	_CompanionCareMoved = false;
+	_CompanionEnergy = 100.f;
+	_CompanionEnergyCycle = 0;
+	_CompanionEnergyBusyCycle = 0;
+	_CompanionEnergyTiredSent = false;
+	_CompanionResting = false;
+	_CompanionRestStartCycle = 0;
+	_CompanionRestOrderCycle = 0;
+	_CompanionBoltEndCycle = 0;
+	_CompanionBoltCooldownCycle = 0;
+	_CompanionFearSent = false;
+	_CompanionEnergyDb = 0;
+	_CompanionFearDb = 0;
+	_TargetSubduableDb = false;
 	clearTameKeepPending();
 	NearPetTpAllowed = false;
 
@@ -866,11 +911,33 @@ void CCharacter::clear()
 	_CompanionRenameCycle = 0;
 	_CompanionLootScanCycle = 0;
 	_CompanionRespawnFailures = 0;
+	_CompanionKnockoutEndCycle = 0;
+	_CompanionGuardTarget = TDataSetRow();
+	_CompanionGuardPending = TDataSetRow();
+	_CompanionGuardCheckCycle = 0;
+	_CompanionGuardRegenCycle = 0;
+	_CompanionTauntCycle = 0;
+	_CompanionGuardXpRemainder = 0;
+	_CompanionScuffleOwner = TDataSetRow();
+	_CompanionScuffleOwnerId = CEntityId::Unknown;
+	_CompanionScuffleOpponentPet = TDataSetRow();
+	_CompanionScuffleMyPet = TDataSetRow();
+	_CompanionScuffleEndCycle = 0;
+	_CompanionScuffleCheckCycle = 0;
+	_CompanionScuffleOrderCycle = 0;
+	_CompanionScuffleLastOpponent = CEntityId::Unknown;
+	_CompanionScuffleEndedCycle = 0;
+	_CompanionScuffleApartCheckCycle = 0;
 	clearTameKeepPending();
 	_LegacyCompanions.clear();
 	_CompanionBestLevel[0] = _CompanionBestLevel[1] = _CompanionBestLevel[2] = 0;
+	_TamingPriceVersion = 0;
+	_TamingRefundSP = 0;
 	_CompanionStaleRow = TDataSetRow();
 	_CompanionRoles = 0;
+	_CompanionFocus = 0;
+	_CompanionTwin = 0;
+	_CompanionModes = 0;
 	_CompanionLootReadyCycle = 0;
 	_CompanionLootCorpses.clear();
 	_CompanionFetchRetryCycle = 0;
@@ -888,6 +955,16 @@ void CCharacter::clear()
 	_CompanionCareGotoTries = 0;
 	_CompanionCareStarted = false;
 	_CompanionCareMoved = false;
+	_CompanionEnergy = 100.f;
+	_CompanionEnergyCycle = 0;
+	_CompanionEnergyBusyCycle = 0;
+	_CompanionEnergyTiredSent = false;
+	_CompanionResting = false;
+	_CompanionRestStartCycle = 0;
+	_CompanionRestOrderCycle = 0;
+	_CompanionBoltEndCycle = 0;
+	_CompanionBoltCooldownCycle = 0;
+	_CompanionFearSent = false;
 
 	for(uint32 i=0;i<EGSPD::CSPType::EndSPType;++i)
 		_SpType[i]=0.0;
@@ -1725,6 +1802,7 @@ void CCharacter::setEnterFlag( bool b )
 		_BarUpdateTimer.setRemaining(1, new CCharacterBarUpdateTimerEvent( this ),1);
 
 		sendTeleportMigrationReport();
+		sendTamingRefundReport();
 
 		// Classic+: the apartments and the guild hall for the map
 		sendBuildingMarks();
@@ -3196,9 +3274,12 @@ void CCharacter::postLoadTreatment()
 	if( _KnownBricks.find( CSheetId( "bttr01.sbrick" ) ) != _KnownBricks.end() )
 	{
 		grantCallCompanionBricks();
+		grantCompanionFocusBricks( true );
 		// and the ready made Tame and Call Companion actions (the phrase book is sent at the connection)
 		grantTamingStarterPhrases();
 	}
+	// the lowered taming brick prices are refunded once (a save without the marker)
+	refundTamingBrickPrices();
 
 	/* fix the pets to their tickets */
 	vector< bool > tickets;
@@ -4665,6 +4746,10 @@ void CCharacter::addKnownBrick( const CSheetId& brickId )
 				sendPhrasesToClient();
 		}
 
+		// the Heal and Care roles come with their free focus brick
+		if ( brickForm->Family == BRICK_FAMILIES::BTTKH || brickForm->Family == BRICK_FAMILIES::BTTKC )
+			grantCompanionFocusBricks( false );
+
 		// if the brick is a training brick, then apply charac increase
 		if ( BRICK_FAMILIES::brickType(brickForm->Family) == BRICK_TYPE::TRAINING)
 		{
@@ -4736,13 +4821,113 @@ void CCharacter::addKnownBrick( const CSheetId& brickId )
 } //addKnownBrick//
 
 //-----------------------------------------------
-// Classic+: the bricks of the first Call Companion stanza (root, Loot role, Bond 1), given with the Tame root brick
+// Classic+: the bricks of the first Call Companion stanza (root, Loot role, Bond 1, Focus Credit 1), given with the Tame root brick
 //-----------------------------------------------
 void CCharacter::grantCallCompanionBricks()
 {
-	static const CSheetId bricks[ 3 ] = { CSheetId( "bttk01.sbrick" ), CSheetId( "bttkl01.sbrick" ), CSheetId( "bttkb01.sbrick" ) };
-	for ( uint i = 0; i < 3; ++i )
+	// the Focus Credit pays the Call Companion action, like the Tame action
+	static const CSheetId bricks[ 4 ] = { CSheetId( "bttk01.sbrick" ), CSheetId( "bttkl01.sbrick" ), CSheetId( "bttkb01.sbrick" ), CSheetId( "bttc01.sbrick" ) };
+	for ( uint i = 0; i < 4; ++i )
 		addKnownBrick( bricks[ i ] );
+}
+
+//-----------------------------------------------
+// Classic+: the focus bricks of the Heal and Care roles. Heal: HP and Care: Life come free with their role. A save from before
+// the focus bricks (fromSave, at login: the role is known but not its free focus yet, which happens once) also gets, free, the
+// focus bricks its Taming skill allows: Care: Stability (STB 50, as the Care role) and Heal: Sap and Stamina (ST 80). Later
+// they are learned from a Tamer Trainer like the other taming bricks.
+//-----------------------------------------------
+void CCharacter::grantCompanionFocusBricks( bool fromSave )
+{
+	static const CSheetId healRole( "bttkh01.sbrick" ), careRole( "bttkc01.sbrick" );
+	static const CSheetId healHp( "bttkph01.sbrick" ), healSap( "bttkph02.sbrick" ), healSta( "bttkph03.sbrick" );
+	static const CSheetId careLife( "bttkpc01.sbrick" ), careStab( "bttkpc02.sbrick" );
+
+	if ( _KnownBricks.find( healRole ) != _KnownBricks.end() && _KnownBricks.find( healHp ) == _KnownBricks.end() )
+	{
+		addKnownBrick( healHp );
+		if ( fromSave && getSkillBaseValue( SKILLS::ST ) >= 80 )
+		{
+			addKnownBrick( healSap );
+			addKnownBrick( healSta );
+		}
+	}
+	if ( _KnownBricks.find( careRole ) != _KnownBricks.end() && _KnownBricks.find( careLife ) == _KnownBricks.end() )
+	{
+		addKnownBrick( careLife );
+		if ( fromSave && getSkillBaseValue( SKILLS::STB ) >= 50 )
+			addKnownBrick( careStab );
+	}
+}
+
+//-----------------------------------------------
+// Classic+: the SP price the taming bricks had before they were lowered (0: not a taming brick, or free)
+//-----------------------------------------------
+static uint32 oldTamingBrickPrice( const std::string &sheetName )
+{
+	// sheetName: "bttl05.sbrick"
+	if ( sheetName.size() < 8 || sheetName.compare( 0, 3, "btt" ) != 0 )
+		return 0;
+	const std::string name = sheetName.substr( 0, sheetName.find( '.' ) );
+	if ( name.size() < 6 )
+		return 0;
+	const std::string fam = name.substr( 3, name.size() - 5 ); // between "btt" and the two digits
+	const uint32 n = (uint32)atoi( name.substr( name.size() - 2 ).c_str() );
+	// the rite and the starter actions give bttr01, bttl01, bttk01, bttkl01 and bttkb01 free: nothing was paid for them
+	if ( fam == "r" ) return 0;
+	if ( fam == "l" ) return n >= 2 && n <= 25 ? 8 + 4 * ( n - 1 ) : 0;
+	if ( fam == "c" ) return n >= 1 && n <= 15 ? 5 * n : 0;
+	if ( fam == "oe" ) return n >= 1 && n <= 4 ? 15 : ( n == 5 ? 40 : 0 );
+	if ( fam == "op" ) return n >= 1 && n <= 3 ? 10 * n : 0;
+	if ( fam == "oq" ) return n >= 1 && n <= 2 ? 12 * n : 0;
+	if ( fam == "or" ) return n >= 1 && n <= 5 ? 8 * n : 0;
+	if ( fam == "os" ) return n >= 1 && n <= 3 ? 10 * n : 0;
+	if ( fam == "k" ) return 0;
+	if ( fam == "kb" ) return n == 1 ? 0 : ( n == 2 ? 40 : ( n == 3 ? 80 : 0 ) );
+	if ( fam == "kh" || fam == "kc" ) return n >= 1 && n <= 3 ? 10 : 0;
+	if ( fam == "kl" ) return 0;
+	if ( fam == "kpc" || fam == "kph" ) return n >= 2 && n <= 3 ? 10 : 0; // the first stat of each is free
+	return 0;
+}
+
+//-----------------------------------------------
+// Classic+: the taming brick prices were lowered: a character that knows taming bricks bought at the old prices gets the
+// difference back in Taming skill points, once (_TamingPriceVersion). Never a charge when a price went up.
+//-----------------------------------------------
+void CCharacter::refundTamingBrickPrices()
+{
+	if ( _TamingPriceVersion >= 1 )
+		return;
+	_TamingPriceVersion = 1;
+
+	uint32 total = 0;
+	for ( std::set<CSheetId>::const_iterator it = _KnownBricks.begin(); it != _KnownBricks.end(); ++it )
+	{
+		const uint32 oldPrice = oldTamingBrickPrice( it->toString() );
+		if ( oldPrice == 0 )
+			continue;
+		const CStaticBrick *form = CSheets::getSBrickForm( *it );
+		if ( form == NULL )
+			continue;
+		if ( oldPrice > form->SkillPointPrice )
+			total += oldPrice - form->SkillPointPrice;
+	}
+	if ( total == 0 )
+		return;
+	addSP( (double)total, EGSPD::CSPType::Taming );
+	_TamingRefundSP = total;
+	nlinfo( "<TAMING> %s gets %u Taming SP back for the lowered brick prices", _Id.toString().c_str(), total );
+}
+
+//-----------------------------------------------
+void CCharacter::sendTamingRefundReport()
+{
+	if ( _TamingRefundSP == 0 )
+		return;
+	SM_STATIC_PARAMS_1( params, STRING_MANAGER::integer );
+	params[ 0 ].Int = (sint32)_TamingRefundSP;
+	PHRASE_UTILITIES::sendDynamicSystemMessage( _EntityRowId, "TAMING_SP_REFUND", params );
+	_TamingRefundSP = 0;
 }
 
 //-----------------------------------------------
@@ -5927,6 +6112,7 @@ void CCharacter::cacheCompanionBeast( CPetAnimal& pet )
 	const CSheetId beast = getCompanionBeastOf( pet );
 	pet.BeastRoleCap = getCompanionRoleCap( beast );
 	pet.BeastBonus = getCompanionBeastBonus( beast );
+	pet.BeastPredator = isCompanionBeastPredator( beast );
 	pet.BeastCacheValid = true;
 }
 
@@ -6238,6 +6424,9 @@ bool CCharacter::spawnWaitingCharacterAnimalNear( uint index, const SGameCoordin
 //-----------------------------------------------
 bool CCharacter::spawnCharacterAnimal(uint index )
 {
+	// Classic+ Predators: a knocked out companion does not come back before its time
+	if( index != 255 && isCompanionIndex( index ) && getCompanionKnockoutSecondsLeft() > 0 )
+		return false;
 	if( index == 255 )
 	{
 		bool returnValue = true;
@@ -6449,6 +6638,9 @@ void CCharacter::onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnSta
 						c->getContextualProperty().directAccessForStructMembers().invulnerable( true );
 						c->getContextualProperty().setChanged();
 						c->setInvulnerableMode( true ); // what the damage code checks (CEntityBase::changeCurrentHp)
+						// Classic+ Predators: the creature knows its owner (the Guard damage, the knock-out); a Guard predator is
+						// vulnerable to creatures (never to players): the flags above are set again for it once its row is known
+						c->setCompanionOwnerRow( _EntityRowId );
 					}
 				}
 
@@ -6457,7 +6649,10 @@ void CCharacter::onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnSta
 
 				// the name of the companion item over its beast
 				if( isCompanionIndex( PetIdx ) )
+				{
 					sendCompanionNameToWorld();
+					updateCompanionVulnerability();
+				}
 
 				if ( isInit )
 				{
@@ -7076,6 +7271,9 @@ void CCharacter::removeAnimalIndex( uint32 beastIndex, CPetCommandMsg::TCommand 
 //-----------------------------------------------
 void CCharacter::updatePetCoordinateAndDatabase()
 {
+	// the size of the companion bag follows the Taming skills
+	updateCompanionBag();
+
 	// the PvP flag has timers, so poll it (the zone changes call this too, see setCurrentPVPZone/setCurrentOutpostZone)
 	updateCompanionPvPState();
 	updateCompanionRespawn();
@@ -7232,13 +7430,16 @@ void CCharacter::onCompanionEquipped( const CGameItemPtr &item )
 // the stanza of the Call Companion action: the beast of the equipped item comes out beside the character doing the roles of the
 // stanza (a bit per TCompanionSkill), or, if it is out already, only changes its roles
 //-----------------------------------------------
-bool CCharacter::callCompanion( uint8 roles )
+bool CCharacter::callCompanion( uint8 roles, uint8 focus, uint8 twin, uint8 modes )
 {
 	CGameItemPtr item = getEquippedCompanionItem();
 	if( item == NULL || CompanionPetIndex >= _PlayerPets.size() || !PackAnimalSystemEnabled )
 		return false;
 	const CStaticItem * form = item->getStaticForm();
 	if( form == NULL || form->Type != ITEM_TYPE::COMPANION_TICKET )
+		return false;
+	// Classic+ Predators: a knocked out companion cannot be called again before its time (the Command action tells why)
+	if( getCompanionKnockoutSecondsLeft() > 0 )
 		return false;
 
 	if( _PlayerPets[ CompanionPetIndex ].TicketPetSheetId != CSheetId::Unknown && _PlayerPets[ CompanionPetIndex ].ItemPtr == item )
@@ -7248,7 +7449,7 @@ bool CCharacter::callCompanion( uint8 roles )
 		CPetAnimal& outPet = _PlayerPets[ CompanionPetIndex ];
 		if( !outPet.IsFollowing && outPet.PetStatus == CPetAnimal::landscape && TheDataset.isAccessible( outPet.SpawnedPets ) && !_CompanionHiddenByPvP )
 			sendPetCommand( CPetCommandMsg::FOLLOW, CompanionPetIndex, true );
-		setCompanionRoles( roles );
+		setCompanionRoles( roles, focus, twin, modes );
 		sendCompanionCalledMessage( item, true );
 		return true;
 	}
@@ -7288,8 +7489,20 @@ bool CCharacter::callCompanion( uint8 roles )
 	_PlayerPets[ CompanionPetIndex ] = pet;
 	item->setPetIndex( (uint8)CompanionPetIndex );
 	_CompanionRoles = roles;
+	_CompanionFocus = focus;
+	_CompanionTwin = twin;
+	_CompanionModes = modes;
 
 	_CompanionHealNextCycle = 0;
+	_CompanionEnergy = 100.f;
+	_CompanionEnergyCycle = 0;
+	_CompanionEnergyBusyCycle = 0;
+	_CompanionEnergyTiredSent = false;
+	_CompanionResting = false;
+	_CompanionRestStartCycle = 0;
+	_CompanionRestOrderCycle = 0;
+	_CompanionBoltEndCycle = 0;
+	_CompanionFearSent = false;
 	_CompanionHealXpRemainder = 0;
 	_CompanionHealActiveCycle = 0;
 	_CompanionRespawnFailures = 0;
@@ -7318,8 +7531,8 @@ void CCharacter::sendCompanionCalledMessage( const CGameItemPtr &item, bool role
 	if( rolesOnly )
 	{
 		std::string roles;
-		static const char * const roleNames[] = { "Loot", "Heal", "Care" };
-		for( uint r = 0; r < 3; ++r )
+		static const char * const roleNames[] = { "Loot", "Heal", "Care", "Guard" };
+		for( uint r = 0; r < 4; ++r )
 		{
 			if( _CompanionRoles & ( 1 << r ) )
 				roles += ( roles.empty() ? "" : ", " ) + std::string( roleNames[ r ] );
@@ -7378,6 +7591,8 @@ void CCharacter::clearCompanionPet()
 	// the skills are written to the item at each change: it is up to date, but make sure
 	syncCompanionToItem();
 
+	stopCompanionGuard( false );
+	stopCompanionScuffle( false );
 	stopCompanionFetch( false, 0 );
 	stopCompanionCare( false );
 
@@ -7395,7 +7610,19 @@ void CCharacter::clearCompanionPet()
 	CGameItemPtr dismissedItem = pet.ItemPtr;
 	_PlayerPets[ CompanionPetIndex ] = CPetAnimal();
 	_CompanionRoles = 0;
+	_CompanionFocus = 0;
+	_CompanionTwin = 0;
+	_CompanionModes = 0;
 	_CompanionHealActiveCycle = 0;
+	_CompanionEnergy = 100.f;
+	_CompanionEnergyCycle = 0;
+	_CompanionEnergyBusyCycle = 0;
+	_CompanionEnergyTiredSent = false;
+	_CompanionResting = false;
+	_CompanionRestStartCycle = 0;
+	_CompanionRestOrderCycle = 0;
+	_CompanionBoltEndCycle = 0;
+	_CompanionFearSent = false;
 	_CompanionHiddenByPvP = false;
 	_CompanionRespawnCycle = 0;
 	_CompanionFarSinceCycle = 0;
@@ -7475,7 +7702,9 @@ void CCharacter::updateCompanionDatabase( bool noCompanion )
 
 	db.setCAP( _PropertyDatabase, cap );
 	// same rule as the item info: the roles are those of the beast that is out
-	db.setROLES( _PropertyDatabase, isCompanionCalled( item ) ? ( _CompanionRoles & 7 ) : 0 );
+	// (the leaf has 3 bits: the Guard role of a predator, whose skill is the one of slot 1, is the bit of slot 1)
+	db.setROLES( _PropertyDatabase, isCompanionCalled( item ) ? (uint8)( ( _CompanionRoles & 7 ) | ( ( _CompanionRoles & ( 1 << CompanionGuard ) ) ? 2 : 0 ) ) : 0 );
+	db.setPREDATOR( _PropertyDatabase, isCompanionBeastPredator( item->getCompanionBeast() != CSheetId::Unknown ? item->getCompanionBeast() : getDefaultCompanionBeast( item->getSheetId() ) ) );
 	// every change of a companion level of the character goes through here (xp, dev command, equip): the best levels follow
 	for( uint sk = 0; sk < 3; ++sk )
 		raiseCompanionBestLevel( sk, level[ sk ] );
@@ -7632,11 +7861,18 @@ bool CCharacter::isCompanionRoleActive( TCompanionSkill role )
 //-----------------------------------------------
 // the roles of the called beast change (a Call Companion stanza cast while it is out): the work of a role that went off stops
 //-----------------------------------------------
-void CCharacter::setCompanionRoles( uint8 roles )
+void CCharacter::setCompanionRoles( uint8 roles, uint8 focus, uint8 twin, uint8 modes )
 {
 	const uint8 off = _CompanionRoles & ~roles;
 	_CompanionRoles = roles;
+	_CompanionFocus = focus;
+	_CompanionTwin = twin;
+	_CompanionModes = modes;
 	updateCompanionDatabase();
+	// Classic+ Predators: the Guard role makes the companion vulnerable (to creatures only) or invulnerable again, and its fight ends with it
+	updateCompanionVulnerability();
+	if( off & ( 1 << CompanionGuard ) )
+		stopCompanionGuard( true );
 	if( off & ( 1 << CompanionLoot ) )
 		stopCompanionFetch( true, 0 );
 	if( off & ( 1 << CompanionCare ) )
@@ -7890,6 +8126,9 @@ void CCharacter::updateCompanionRespawn()
 {
 	if( CompanionPetIndex >= _PlayerPets.size() )
 		return;
+	// Classic+ Predators: no respawn of a knocked out companion before its time
+	if( getCompanionKnockoutSecondsLeft() > 0 )
+		return;
 	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
 	if( pet.TicketPetSheetId != CSheetId::Unknown && pet.PetStatus == CPetAnimal::death && getEnterFlag() && !teleportInProgress() )
 	{
@@ -7954,7 +8193,7 @@ void CCharacter::updateCompanionLeash()
 	uint petIndex;
 	CPetAnimal * companion = NULL;
 	CCreature * creature = NULL;
-	if( _CompanionFetching || !_CompanionCareSource.isNull() || !getEnterFlag() || isDead() || currentHp() <= 0
+	if( _CompanionFetching || !_CompanionCareSource.isNull() || !_CompanionGuardTarget.isNull() || isCompanionScuffling() || !getEnterFlag() || isDead() || currentHp() <= 0
 		|| isTeleporting() || teleportInProgress() || CompanionPetIndex >= _PlayerPets.size()
 		|| _PlayerPets[ CompanionPetIndex ].PetStatus != CPetAnimal::landscape
 		|| !getActiveCompanion( petIndex, companion, &creature ) || creature == NULL )
@@ -8027,6 +8266,9 @@ void CCharacter::updateCompanionHeal()
 		return;
 	if( !isCompanionRoleActive( CompanionHeal ) )
 		return;
+	// Classic+ Prime Roots: a companion that bolted does nothing until it has run off and calmed down
+	if( isCompanionBolting() )
+		return;
 
 	// within 30 m of the companion (positions are in mm)
 	const double dx = (double)getState().X() - (double)creature->getState().X();
@@ -8045,20 +8287,103 @@ void CCharacter::updateCompanionHeal()
 	if( isDead() || currentHp() <= 0 || teleportInProgress() )
 		return;
 
-	const sint32 maxHpValue = maxHp();
-	if( maxHpValue <= 0 )
-		return;
-
+	// Classic+ focus: Heal restores the stat of its stat brick (hp, sap or stamina). With two heal stats, Shared: each cast
+	// restores both, 60% of it to the one that is lower as a share of its maximum, 40% to the other (all of it to the first if the
+	// other one is full); Alternate: each cast restores one of them, all of it, the lower one as a share of its maximum (the other
+	// one when the lower has too little missing to be healed).
 	// a maxed companion heals what a player healer of its owner's level does (the bmdhtma bricks: about 4.16 hp per level,
 	// 1040 hp at 250), a less trained one a fraction of it, a stronger beast a bit more; never more than the missing hp
 	const float healLevel = (float)getCompanionOwnerHealLevel() * getCompanionRoleFractionOf( companion->getHealLevel(), *companion ) * getCompanionBeastBonusOf( *companion );
 	const float healLevelMax = 250.f * ( 1.f + std::max( 0.f, CompanionBeastBonusMax.get() ) );
-	sint32 healAmount = 20 + (sint32)( 4.08f * std::min( healLevel, healLevelMax ) );
+	// Classic+ Prime Roots: a scared companion heals less (getCompanionFearStrength: 1 in a normal place)
+	const sint32 baseHeal = (sint32)( (float)( 20 + (sint32)( 4.08f * std::min( healLevel, healLevelMax ) ) ) * getCompanionFearStrength() );
+	SCORES::TScores healScore = SCORES::hit_points;
+	sint32 maxHpValue = 0;
+	sint32 currentValue = 0;
+	bool hasSecond = false;
+	SCORES::TScores secondScore = SCORES::hit_points;
+	sint32 secondMax = 0;
+	sint32 secondValue = 0;
+	{
+		float ratios[ 3 ];
+		sint32 maxes[ 3 ], values[ 3 ];
+		bool ok[ 3 ];
+		const uint8 focus = _CompanionFocus;
+		const uint8 twin = _CompanionTwin;
+		const SCORES::TScores scores[ 3 ] = { SCORES::hit_points, SCORES::sap, SCORES::stamina };
+		const uint8 bits[ 3 ] = { CompanionFocusHp, CompanionFocusSap, CompanionFocusStamina };
+		uint nbFocused = 0;
+		for( uint i = 0; i < 3; ++i )
+		{
+			maxes[ i ] = ( i == 0 ) ? maxHp() : getScores()._PhysicalScores[ scores[ i ] ].Max;
+			values[ i ] = ( i == 0 ) ? currentHp() : getScores()._PhysicalScores[ scores[ i ] ].Current;
+			ok[ i ] = ( ( focus | twin ) & bits[ i ] ) != 0 && maxes[ i ] > 0;
+			ratios[ i ] = ok[ i ] ? (float)values[ i ] / (float)maxes[ i ] : 2.f;
+			if( ok[ i ] )
+				++nbFocused;
+		}
+		if( nbFocused == 0 )
+			return;
+		sint32 first = -1, second = -1;
+		for( sint32 i = 0; i < 3; ++i )
+			if( ok[ i ] && ( first < 0 || ratios[ i ] < ratios[ first ] ) )
+				first = i;
+		const uint8 healMask = CompanionFocusHp | CompanionFocusSap | CompanionFocusStamina;
+		const bool alternate = ( _CompanionModes & CompanionModeHealAlternate ) != 0 && nbFocused >= 2 && ( focus & healMask ) != 0 && ( twin & healMask ) != 0;
+		if( alternate )
+		{
+			// Classic+: Heal: Alternate: the whole cast goes to the lower of the two chosen stats (as a share of its maximum); a stat
+			// with too little missing to be healed is skipped for the other one, so a nearly full lowest stat does not block the heal
+			sint32 idxFocus = -1, idxTwin = -1;
+			bool eligible[ 3 ];
+			for( sint32 i = 0; i < 3; ++i )
+			{
+				if( ( focus & bits[ i ] ) != 0 )
+					idxFocus = i;
+				if( ( twin & bits[ i ] ) != 0 )
+					idxTwin = i;
+				const float f = ( i == 1 ) ? 870.f / 1040.f : ( i == 2 ) ? 1250.f / 1040.f : 1.f;
+				const sint32 amount = std::max( (sint32)1, (sint32)( (float)baseHeal * f ) );
+				const sint32 trig = std::max( (sint32)1, std::min( amount / 2, maxes[ i ] / 4 ) );
+				eligible[ i ] = ok[ i ] && maxes[ i ] - values[ i ] >= trig;
+			}
+			if( idxFocus >= 0 && idxTwin >= 0 )
+			{
+				const sint32 lower = ( ratios[ idxTwin ] < ratios[ idxFocus ] ) ? idxTwin : idxFocus;
+				const sint32 higher = ( lower == idxFocus ) ? idxTwin : idxFocus;
+				first = ( eligible[ lower ] || !eligible[ higher ] ) ? lower : higher;
+			}
+		}
+		else if( nbFocused >= 2 && ( twin & ( CompanionFocusHp | CompanionFocusSap | CompanionFocusStamina ) ) != 0 )
+			for( sint32 i = 0; i < 3; ++i )
+				if( ok[ i ] && i != first && values[ i ] < maxes[ i ] && ( second < 0 || ratios[ i ] < ratios[ second ] ) )
+					second = i;
+		healScore = scores[ first ];
+		maxHpValue = maxes[ first ];
+		currentValue = values[ first ];
+		if( second >= 0 )
+		{
+			hasSecond = true;
+			secondScore = scores[ second ];
+			secondMax = maxes[ second ];
+			secondValue = values[ second ];
+		}
+	}
+
+	// sap and stamina are sized like the player heal bricks of the same level: at level 250 bmdhtma 1040 hp, bmdhtmp 870 sap,
+	// bmdhtmt 1250 stamina
+	const float scoreFactor = ( healScore == SCORES::sap ) ? 870.f / 1040.f : ( healScore == SCORES::stamina ) ? 1250.f / 1040.f : 1.f;
+	const float secondFactor = ( secondScore == SCORES::sap ) ? 870.f / 1040.f : ( secondScore == SCORES::stamina ) ? 1250.f / 1040.f : 1.f;
+	// Heal: Shared: the cast is shared 60/40 between the two stats (Heal: Alternate: all of it to the lower stat)
+	sint32 healAmount = baseHeal;
+	const sint32 baseAmount = healAmount;
+	healAmount = (sint32)( (float)baseAmount * ( hasSecond ? 0.6f : 1.f ) * scoreFactor );
 	if( healAmount < 1 )
 		healAmount = 1;
+	sint32 secondAmount = hasSecond ? std::max( (sint32)1, (sint32)( (float)baseAmount * 0.4f * secondFactor ) ) : 0;
 
 	// heal as soon as at least half of the heal (or a quarter of the max hp, for a low max hp) would be used
-	const sint32 missingHp = maxHpValue - currentHp();
+	const sint32 missingHp = maxHpValue - currentValue;
 	const sint32 trigger = std::max( (sint32)1, std::min( healAmount / 2, maxHpValue / 4 ) );
 	if( missingHp < trigger )
 		return;
@@ -8074,9 +8399,20 @@ void CCharacter::updateCompanionHeal()
 	CPhraseManager& phraseManager = CPhraseManager::getInstance();
 	if( phraseManager.hasActionInProgress( creature->getEntityRowId() ) )
 		return;
+	// not enough energy: no cast (checked again at the next update)
+	if( !hasCompanionEnergy( CompanionEnergyPerHeal.get() ) )
+		return;
 	static const CSheetId healActionSheet( "companion_heal.aiaction" );
-	if( !phraseManager.executeAiHealAction( creature->getEntityRowId(), _EntityRowId, healActionSheet, healAmount ) )
-		changeCurrentHp( std::min( healAmount, maxHp() - currentHp() ) );
+	if( !phraseManager.executeAiHealAction( creature->getEntityRowId(), _EntityRowId, healActionSheet, healAmount, healScore ) )
+	{
+		if( healScore == SCORES::hit_points )
+			changeCurrentHp( std::min( healAmount, maxHp() - currentHp() ) );
+		else
+		{
+			SCharacteristicsAndScores &score = getScores()._PhysicalScores[ healScore ];
+			score.Current = std::min( (sint32)score.Max, (sint32)score.Current + healAmount );
+		}
+	}
 	else if( !_CompanionFetching && _CompanionCareSource.isNull() )
 	{
 		// like a player healer, the companion stands still while it casts: a fleeing owner leaves it behind (see
@@ -8084,6 +8420,23 @@ void CCharacter::updateCompanionHeal()
 		sendPetCommand( CPetCommandMsg::STAND, petIndex, true, NULL, true );
 		_CompanionHealHoldCycle = std::max( (NLMISC::TGameCycle)1, now );
 	}
+	// the second part of a Heal: Shared cast: applied directly (the spell carries one score), never over the missing amount
+	sint32 usedSecond = 0;
+	if( hasSecond )
+	{
+		usedSecond = std::max( (sint32)0, std::min( secondAmount, secondMax - secondValue ) );
+		if( usedSecond > 0 )
+		{
+			if( secondScore == SCORES::hit_points )
+				changeCurrentHp( usedSecond );
+			else
+			{
+				SCharacteristicsAndScores &score = getScores()._PhysicalScores[ secondScore ];
+				score.Current = std::min( (sint32)score.Max, (sint32)score.Current + usedSecond );
+			}
+		}
+	}
+	useCompanionEnergy( CompanionEnergyPerHeal.get() );
 	_CompanionHealNextCycle = now + std::max( (NLMISC::TGameCycle)1, (NLMISC::TGameCycle)( std::max( 0.f, CompanionHealCastSeconds.get() ) / CTickEventHandler::getGameTimeStep() ) );
 
 	// xp: 1 per 10 hp healed (the clamped amount, given when the spell is started), the remainder is kept for the next heals.
@@ -8142,7 +8495,8 @@ void CCharacter::updateCompanionHeal()
 		entry = &_CompanionHealAttackers.back();
 	}
 
-	_CompanionHealXpRemainder += (uint32)( (float)usedHeal * xpFactor );
+	// the xp counts the hp-equivalent of what was restored
+	_CompanionHealXpRemainder += (uint32)( ( (float)usedHeal / scoreFactor + (float)usedSecond / secondFactor ) * xpFactor );
 	uint32 xp = _CompanionHealXpRemainder / 10;
 	_CompanionHealXpRemainder %= 10;
 	const uint32 perLevel = CompanionHealXpPerAttackerLevel.get();
@@ -8173,6 +8527,13 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 	CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
 	if( pet.TicketPetSheetId == CSheetId::Unknown )
 		return;
+
+	// the role that acts, for the skill tracker: also when it is at its cap and gets no xp
+	{
+		CBankAccessor_PLR::TCOMPANION &db = CBankAccessor_PLR::getCOMPANION();
+		if( db.getACTIVE( _PropertyDatabase ) != (uint8)skill )
+			db.setACTIVE( _PropertyDatabase, (uint8)skill );
+	}
 
 	uint8 level;
 	uint32 total;
@@ -8228,7 +8589,7 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 	switch( skill )
 	{
 	case CompanionLoot:	pet.setLootSkill( level, total ); levelMsg = "EGS_COMPANION_LOOT_LEVEL"; break;
-	case CompanionHeal:	pet.setHealSkill( level, total ); levelMsg = "EGS_COMPANION_HEAL_LEVEL"; break;
+	case CompanionHeal:	pet.setHealSkill( level, total ); levelMsg = pet.BeastCacheValid && pet.BeastPredator ? "EGS_COMPANION_GUARD_LEVEL" : "EGS_COMPANION_HEAL_LEVEL"; break;
 	default:			pet.setCareSkill( level, total ); levelMsg = "EGS_COMPANION_CARE_LEVEL"; break;
 	}
 
@@ -8244,6 +8605,986 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 		params[0].Int = level;
 		sendDynamicSystemMessage( _Id, levelMsg, params );
 	}
+}
+
+
+//-----------------------------------------------
+// Classic+ Predators: the Guard role of a predator companion, and its knock-out.
+// A carnivore companion can have the Loot and Guard roles only; its Guard level and xp are the ones of the skill slot 1 (CompanionHeal:
+// a predator cannot heal, so the slot is free). While the Guard role is on, a creature that hurts the owner is fought by the
+// companion (the AIS runs the fight, CAIPetProfileGuard; the EGS resolves the damage like for any creature, but its damage is the one
+// of getCompanionGuardDamage). The companion is hurt by creatures only; at 0 hp it is knocked out: it goes back to its item
+// (clearCompanionPet) and cannot be called again before CompanionKnockoutSeconds.
+//-----------------------------------------------
+CVariable<float> CompanionGuardChaseMeters( "egs", "CompanionGuardChaseMeters", "Meters from its owner up to which a Guard companion goes after a creature that hurt the owner (it stops the fight when the creature is farther than this from the owner)", 30.0f, 0, true );
+CVariable<float> CompanionGuardDamageFactor( "egs", "CompanionGuardDamageFactor", "Damage of a hit of a Guard companion at the maximum Guard level, as a multiple of the damage a melee player of its owner's level does with an average weapon (1: the same)", 1.0f, 0, true );
+CVariable<float> CompanionGuardMinFraction( "egs", "CompanionGuardMinFraction", "Share (0 to 1) of that damage a Guard companion of level 0 does: the Guard level raises it up to 1 at the cap of its beast (so it earns its first xp)", 0.1f, 0, true );
+CVariable<uint32> CompanionKnockoutSeconds( "egs", "CompanionKnockoutSeconds", "Seconds a companion that was knocked out (0 hp) cannot be called again (not saved: a relog clears it)", 180, 0, true );
+CVariable<float> CompanionGuardRegenPercent( "egs", "CompanionGuardRegenPercent", "Percent of its max hp a Guard companion regains each second out of a fight, when its creature sheet has no hp regeneration", 2.0f, 0, true );
+
+//-----------------------------------------------
+bool CCharacter::isCompanionBeastPredator( const CSheetId& beast )
+{
+	const CStaticCreatures *form = beast != CSheetId::Unknown ? CSheets::getCreaturesForm( beast ) : NULL;
+	return form != NULL && TAMING::beastClass( form->getRace() ) == TAMING::Carnivore;
+}
+
+//-----------------------------------------------
+bool CCharacter::isCompanionPredator()
+{
+	if( CompanionPetIndex < _PlayerPets.size() )
+	{
+		const CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+		if( pet.TicketPetSheetId != CSheetId::Unknown )
+			return pet.BeastCacheValid ? pet.BeastPredator : isCompanionBeastPredator( getCompanionBeastOf( pet ) );
+	}
+	CGameItemPtr item = getEquippedCompanionItem();
+	if( item == NULL )
+		return false;
+	return isCompanionBeastPredator( item->getCompanionBeast() != CSheetId::Unknown ? item->getCompanionBeast() : getDefaultCompanionBeast( item->getSheetId() ) );
+}
+
+//-----------------------------------------------
+bool CCharacter::isCompanionGuardActive()
+{
+	return ( _CompanionRoles & ( 1 << CompanionGuard ) ) != 0 && isCompanionRoleActive( CompanionGuard ) && isCompanionPredator();
+}
+
+//-----------------------------------------------
+// the damage of a hit of the Guard companion: what a melee player of the owner's level (its best fight skill) does per hit with an
+// average weapon of that level (the reference damage table: weapon quality and skill at the owner's level, weapon damage factor 1),
+// times its Guard level as a share of the cap of its beast (at least CompanionGuardMinFraction, so a new Guard can earn its first xp),
+// times CompanionGuardDamageFactor, times the beast bonus (a bit more for a high level beast, like the Heal role)
+//-----------------------------------------------
+float CCharacter::getCompanionGuardDamage( const TDataSetRow& companionRow, sint32 *skillLevel )
+{
+	if( !isCompanionGuardActive() )
+		return 0.f;
+	const CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+	if( pet.SpawnedPets != companionRow )
+		return 0.f;
+	const sint32 ownerLevel = std::max( (sint32)0, std::min( (sint32)250, getBestChildSkillValue( SKILLS::SF ) ) );
+	const float minFraction = std::max( 0.f, std::min( 1.f, CompanionGuardMinFraction.get() ) );
+	const float fraction = std::max( minFraction, getCompanionRoleFractionOf( pet.getHealLevel(), pet ) );
+	const float reference = CWeaponDamageTable::getInstance().getRefenceDamage( ownerLevel, ownerLevel );
+	// Classic+ Prime Roots: a scared companion hits less hard (getCompanionFearStrength: 1 in a normal place)
+	const float damage = reference * fraction * std::max( 0.f, CompanionGuardDamageFactor.get() ) * getCompanionBeastBonusOf( pet ) * getCompanionFearStrength();
+	if( skillLevel != NULL )
+		*skillLevel = (sint32)( (float)ownerLevel * fraction );
+	return std::max( 1.f, damage );
+}
+
+//-----------------------------------------------
+// the creature a Guard companion may fight: a living creature of the wild (not a player, an npc, a pet, a beast being tamed), that
+// does not yield (a hit would end its yield)
+//-----------------------------------------------
+static CCreature * getCompanionGuardTarget( const TDataSetRow& row )
+{
+	if( !TheDataset.isAccessible( row ) || TheDataset.getEntityId( row ).getType() != RYZOMID::creature )
+		return NULL;
+	CCreature * creature = CreatureManager.getCreature( TheDataset.getEntityId( row ) );
+	if( creature == NULL || creature->isDead() || creature->isSubdued() || creature->isTamed() || creature->getIsAPet() )
+		return NULL;
+	return creature;
+}
+
+// true if the creature is within this many meters of the character
+static bool isCreatureNear( const CCharacter& owner, const CCreature& creature, double meters )
+{
+	const double dx = (double)owner.getState().X() - (double)creature.getState().X();
+	const double dy = (double)owner.getState().Y() - (double)creature.getState().Y();
+	return dx * dx + dy * dy <= meters * meters * 1000.0 * 1000.0;
+}
+
+// tell the AI service to fight a creature (or to stop)
+static void sendCompanionGuardMsg( const TDataSetRow& ownerRow, const TDataSetRow& petRow, const TDataSetRow& targetRow, bool stop, bool scuffle = false, bool flee = false )
+{
+	CPetGuardMsg msg;
+	msg.Scuffle = scuffle;
+	msg.Flee = flee;
+	msg.CharacterMirrorRow = ownerRow;
+	msg.PetMirrorRow = petRow;
+	msg.TargetMirrorRow = targetRow;
+	msg.Stop = stop;
+	// a scuffle is not a chase after a creature that hurt the owner: the pet stays with its opponent whatever the owner does (the EGS ends it)
+	msg.MaxChaseMeters = scuffle ? 200.f : std::max( 1.f, CompanionGuardChaseMeters.get() );
+	CMirrorPropValueRO<uint32> instanceNumber( TheDataset, petRow, DSPropertyAI_INSTANCE );
+	CWorldInstances::instance().msgToAIInstance( instanceNumber, msg );
+}
+
+// tell the AI service that the companion lies down (resting) or gets up
+static void sendCompanionRestMsg( const TDataSetRow& ownerRow, const TDataSetRow& petRow, bool resting )
+{
+	CPetRestMsg msg;
+	msg.CharacterMirrorRow = ownerRow;
+	msg.PetMirrorRow = petRow;
+	msg.Resting = resting;
+	CMirrorPropValueRO<uint32> instanceNumber( TheDataset, petRow, DSPropertyAI_INSTANCE );
+	CWorldInstances::instance().msgToAIInstance( instanceNumber, msg );
+}
+
+//-----------------------------------------------
+// a creature hurt the owner: it becomes the target of the Guard companion once it has none (the newest attacker is kept)
+//-----------------------------------------------
+void CCharacter::noteCompanionGuardHit( const TDataSetRow& attackerRow )
+{
+	// Classic+ Prime Roots: a companion that bolted fights nothing until it has calmed down
+	if( isCompanionBolting() )
+		return;
+	if( ( _CompanionRoles & ( 1 << CompanionGuard ) ) == 0 || !isCompanionGuardActive() || _CompanionResting )
+		return;
+	if( getCompanionGuardTarget( attackerRow ) == NULL )
+		return;
+	// the Guard companion has to defend its owner: the scuffle is over
+	if( isCompanionScuffling() )
+		stopCompanionScuffle( true );
+	if( attackerRow != _CompanionGuardTarget )
+		_CompanionGuardPending = attackerRow;
+}
+
+//-----------------------------------------------
+// Guard xp: 1 per 10 hp of damage (the remainder is kept), cut like the Heal xp for a creature far below the owner, and capped per
+// creature (CompanionHealXp* variables: the same limits, a predator never heals so the list of creatures is shared)
+//-----------------------------------------------
+void CCharacter::noteCompanionGuardDamage( const TDataSetRow& targetRow, sint32 damage )
+{
+	if( damage <= 0 || !isCompanionGuardActive() )
+		return;
+	// each hit that lands tires the companion (see updateCompanionGuard)
+	useCompanionEnergy( CompanionEnergyPerGuardHit.get() );
+	const CCreature * target = CreatureManager.getCreature( targetRow );
+	if( target == NULL || target->getForm() == NULL )
+		return;
+	const sint32 targetLevel = (sint32)target->getForm()->getXPLevel();
+
+	const sint32 levelGap = std::max( (sint32)0, getBestChildSkillValue( SKILLS::SF ) ) - targetLevel;
+	const sint32 fullGap = CompanionHealXpFullLevels.get();
+	const sint32 greyGap = std::max( fullGap + 1, (sint32)CompanionHealXpGreyLevels.get() );
+	float xpFactor = 1.f;
+	if( levelGap >= greyGap )
+		return;
+	if( levelGap > fullGap )
+		xpFactor = (float)( greyGap - levelGap ) / (float)( greyGap - fullGap );
+
+	for( uint i = 0; i < _CompanionHealAttackers.size(); )
+	{
+		if( !TheDataset.isAccessible( _CompanionHealAttackers[ i ].Row ) || CreatureManager.getCreature( _CompanionHealAttackers[ i ].Row ) == NULL )
+		{
+			_CompanionHealAttackers[ i ] = _CompanionHealAttackers.back();
+			_CompanionHealAttackers.pop_back();
+		}
+		else
+			++i;
+	}
+	CCompanionHealAttacker * entry = NULL;
+	for( uint i = 0; i < _CompanionHealAttackers.size() && entry == NULL; ++i )
+		if( _CompanionHealAttackers[ i ].Row == targetRow )
+			entry = &_CompanionHealAttackers[ i ];
+	if( entry == NULL )
+	{
+		if( _CompanionHealAttackers.size() >= 32 )
+			_CompanionHealAttackers.erase( _CompanionHealAttackers.begin() );
+		CCompanionHealAttacker newEntry;
+		newEntry.Row = targetRow;
+		newEntry.Xp = 0;
+		_CompanionHealAttackers.push_back( newEntry );
+		entry = &_CompanionHealAttackers.back();
+	}
+
+	_CompanionGuardXpRemainder += (uint32)( (float)damage * xpFactor );
+	uint32 xp = _CompanionGuardXpRemainder / 10;
+	_CompanionGuardXpRemainder %= 10;
+	const uint32 perLevel = CompanionHealXpPerAttackerLevel.get();
+	if( perLevel > 0 )
+	{
+		const uint32 cap = (uint32)std::max( (sint32)1, targetLevel ) * perLevel;
+		xp = ( entry->Xp >= cap ) ? 0 : std::min( xp, cap - entry->Xp );
+	}
+	entry->Xp += xp;
+	if( xp > 0 )
+		addCompanionSkillXp( CompanionHeal, xp ); // the Guard skill is the one of slot 1
+}
+
+//-----------------------------------------------
+void CCharacter::stopCompanionGuard( bool tellAis )
+{
+	const bool wasFighting = !_CompanionGuardTarget.isNull();
+	_CompanionGuardTarget = TDataSetRow();
+	_CompanionGuardPending = TDataSetRow();
+	if( tellAis && wasFighting && CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::landscape
+		&& TheDataset.isAccessible( _PlayerPets[ CompanionPetIndex ].SpawnedPets ) )
+		sendCompanionGuardMsg( _EntityRowId, _PlayerPets[ CompanionPetIndex ].SpawnedPets, TDataSetRow(), true );
+}
+
+//-----------------------------------------------
+// a Guard predator is vulnerable (to creatures only: it stays not attackable and CEntityBase::changeCurrentHp refuses the damage of
+// anything but a creature), any other companion invulnerable. Called when its creature appears and when its roles change
+//-----------------------------------------------
+void CCharacter::updateCompanionVulnerability()
+{
+	if( CompanionPetIndex >= _PlayerPets.size() )
+		return;
+	const CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+	if( pet.TicketPetSheetId == CSheetId::Unknown || !TheDataset.isAccessible( pet.SpawnedPets ) )
+		return;
+	CCreature * creature = CreatureManager.getCreature( TheDataset.getEntityId( pet.SpawnedPets ) );
+	if( creature == NULL )
+		return;
+	const bool vulnerable = isCompanionGuardActive() || isCompanionScuffling(); // (only the opponent of a scuffle can hurt it then, see CCreature::canCompanionBeHurtBy)
+	creature->getContextualProperty().directAccessForStructMembers().attackable( false );
+	creature->getContextualProperty().directAccessForStructMembers().invulnerable( !vulnerable );
+	creature->getContextualProperty().setChanged();
+	creature->setInvulnerableMode( !vulnerable );
+}
+
+//-----------------------------------------------
+// the slow regeneration of a predator companion out of a fight, when the sheet of its creature has none (CompanionGuardRegenPercent)
+//-----------------------------------------------
+static void regenCompanionOutOfFight( CCreature& pet )
+{
+	const sint32 maxHp = pet.maxHp();
+	if( maxHp > 0 && pet.currentHp() < maxHp && !pet.isDead() && !TheDataset.isAccessible( CPhraseManager::getInstance().getEntityEngagedMeleeBy( pet.getEntityRowId() ) )
+		&& pet.getPhysScores()._PhysicalScores[ SCORES::hit_points ].CurrentRegenerate <= 0 )
+	{
+		const sint32 amount = std::max( (sint32)1, (sint32)( (float)maxHp * std::max( 0.f, CompanionGuardRegenPercent.get() ) / 100.f ) );
+		pet.changeCurrentHp( std::min( amount, maxHp - pet.currentHp() ), TDataSetRow() );
+	}
+}
+
+//-----------------------------------------------
+// the Guard fight, called every 2 game cycles: starts the fight against the creature that hurt the owner (when the companion has no
+// target), checks that it goes on (the target is alive, does not yield, is within CompanionGuardChaseMeters of the owner; the owner
+// is alive and in the world; the companion is within the leash) or ends it, sends the order again from time to time (the AIS ignores
+// an order for the target it fights already), and heals the companion slowly out of a fight
+//-----------------------------------------------
+void CCharacter::updateCompanionGuard()
+{
+	const bool guardRole = ( _CompanionRoles & ( 1 << CompanionGuard ) ) != 0;
+	if( !guardRole && _CompanionGuardTarget.isNull() && _CompanionGuardPending.isNull() )
+		return;
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * pet = NULL;
+	if( !guardRole || !isCompanionGuardActive() || !getActiveCompanion( petIndex, companion, &pet ) || companion == NULL || pet == NULL )
+	{
+		// no Guard companion out any more (role off, despawned, hidden by PvP, dead...): nothing to command
+		_CompanionGuardTarget = TDataSetRow();
+		_CompanionGuardPending = TDataSetRow();
+		return;
+	}
+
+	// the owner dead, teleporting or away: the fight ends (the AIS ends it too)
+	if( isDead() || currentHp() <= 0 || !getEnterFlag() || isTeleporting() || teleportInProgress() || !isCreatureNear( *this, *pet, 80.0 )
+		|| pet->getInstanceNumber() != getInstanceNumber() )
+	{
+		stopCompanionGuard( true );
+		return;
+	}
+
+	// the target still to fight, the next one
+	TDataSetRow pending = _CompanionGuardPending;
+	_CompanionGuardPending = TDataSetRow();
+	CCreature * pendingCreature = ( !pending.isNull() && pending != _CompanionGuardTarget ) ? getCompanionGuardTarget( pending ) : NULL;
+	if( pendingCreature != NULL && !isCreatureNear( *this, *pendingCreature, (double)CompanionGuardChaseMeters.get() ) )
+		pendingCreature = NULL;
+
+	// too tired to fight (no energy for a hit, see hasCompanionEnergy): the companion rests, the fight ends and new attackers are
+	// ignored until it has its breath back (see updateCompanionRest)
+	if( !_CompanionGuardTarget.isNull() || pendingCreature != NULL || _CompanionResting )
+	{
+		if( !hasCompanionEnergy( CompanionEnergyPerGuardHit.get() ) )
+		{
+			if( !_CompanionGuardTarget.isNull() )
+				stopCompanionGuard( true );
+			pendingCreature = NULL;
+		}
+	}
+
+	if( !_CompanionGuardTarget.isNull() )
+	{
+		CCreature * target = getCompanionGuardTarget( _CompanionGuardTarget );
+		if( target == NULL || !isCreatureNear( *this, *target, (double)CompanionGuardChaseMeters.get() ) )
+		{
+			// the target is dead (killed by the owner, or the companion), gone, subdued or too far: the fight is over, the companion
+			// follows its owner again (unless it goes straight on to the next creature)
+			stopCompanionGuard( pendingCreature == NULL );
+		}
+		else
+		{
+			// the order again: the AIS keeps the fight if it is the same, and takes it back if the pet was sent elsewhere
+			if( now >= _CompanionGuardCheckCycle )
+			{
+				_CompanionGuardCheckCycle = now + 20;
+				sendCompanionGuardMsg( _EntityRowId, companion->SpawnedPets, _CompanionGuardTarget, false );
+			}
+			// the current target is kept: the newest attacker waits for the end of the fight
+			pendingCreature = NULL;
+			if( pending != _CompanionGuardTarget )
+				_CompanionGuardPending = pending;
+		}
+	}
+
+	if( _CompanionGuardTarget.isNull() && pendingCreature != NULL )
+	{
+		_CompanionGuardTarget = pending;
+		_CompanionGuardCheckCycle = now + 20;
+		stopCompanionFetch( false, 0 );
+		sendCompanionGuardMsg( _EntityRowId, companion->SpawnedPets, _CompanionGuardTarget, false );
+	}
+
+	// out of a fight: a slow regeneration when the sheet of the creature has none (the creature regenerates by itself otherwise)
+	if( _CompanionGuardTarget.isNull() && !isCompanionScuffling() && now >= _CompanionGuardRegenCycle )
+	{
+		_CompanionGuardRegenCycle = now + 10;
+		regenCompanionOutOfFight( *pet );
+	}
+}
+
+//-----------------------------------------------
+// the creature of the companion reached 0 hp (CCreature::knockOutCompanion): knocked out, it goes back to its item like a dismissed
+// companion (its skills are kept, the item is untouched) and cannot be called again for CompanionKnockoutSeconds. Not saved: a
+// relog clears the delay
+//-----------------------------------------------
+void CCharacter::onCompanionKnockedOut()
+{
+	const uint32 seconds = CompanionKnockoutSeconds.get();
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	_CompanionKnockoutEndCycle = std::max( (NLMISC::TGameCycle)1, (NLMISC::TGameCycle)( now + (NLMISC::TGameCycle)( (float)seconds / CTickEventHandler::getGameTimeStep() ) ) );
+
+	stopCompanionGuard( false );
+	stopCompanionScuffle( false );
+	clearCompanionPet();
+
+	SM_STATIC_PARAMS_1( params, STRING_MANAGER::integer );
+	params[0].Int = (sint32)( ( seconds + 59 ) / 60 );
+	sendDynamicSystemMessage( _Id, "COMPANION_KNOCKED_OUT", params );
+}
+
+//-----------------------------------------------
+// Classic+ Predators: Killing Blow (the brick bttol02, an option of the Command Companion action) and the scuffles between the predator companions of two players.
+//-----------------------------------------------
+CVariable<float> CompanionKillingBlowChancePercent( "egs", "CompanionKillingBlowChancePercent", "Killing Blow: percent chance, at each hit of the Guard companion that leaves the creature under CompanionKillingBlowHpPercent, to finish it off", 2.0f, 0, true );
+CVariable<float> CompanionKillingBlowHpPercent( "egs", "CompanionKillingBlowHpPercent", "Killing Blow: percent of its max hp under which a creature hit by the Guard companion of its owner can be finished off", 15.0f, 0, true );
+CVariable<float> CompanionKillingBlowBossHpPercent( "egs", "CompanionKillingBlowBossHpPercent", "Killing Blow: the same for a boss, which must be lower first (0: bosses never)", 5.0f, 0, true );
+CVariable<float> CompanionScuffleChancePercent( "egs", "CompanionScuffleChancePercent", "Percent chance, at each check, that two predator companions of different players that are near each other start a scuffle (once per pair)", 2.0f, 0, true );
+CVariable<float> CompanionScuffleCheckSeconds( "egs", "CompanionScuffleCheckSeconds", "Seconds between two scuffle checks of a predator companion (set CompanionScuffleChancePercent to 100 to test)", 60.0f, 0, true );
+CVariable<float> CompanionScuffleRangeMeters( "egs", "CompanionScuffleRangeMeters", "Meters within which two predator companions of different players may start a scuffle", 15.0f, 0, true );
+CVariable<float> CompanionScuffleBreakMeters( "egs", "CompanionScuffleBreakMeters", "Meters between two scuffling companions over which the scuffle ends", 30.0f, 0, true );
+CVariable<float> CompanionScuffleMinSeconds( "egs", "CompanionScuffleMinSeconds", "Shortest duration in seconds of a scuffle between two predator companions", 10.0f, 0, true );
+CVariable<float> CompanionScuffleMaxSeconds( "egs", "CompanionScuffleMaxSeconds", "Longest duration in seconds of a scuffle between two predator companions", 20.0f, 0, true );
+
+// a percent roll: true with this chance (0 to 100, with two decimals)
+static bool rollPercent( float percent )
+{
+	return (float)RandomGenerator.rand( 9999 ) / 100.f < percent;
+}
+
+// the distance in meters between two creatures
+static double creaturesDistance( const CCreature& a, const CCreature& b )
+{
+	const double dx = (double)a.getState().X() - (double)b.getState().X();
+	const double dy = (double)a.getState().Y() - (double)b.getState().Y();
+	return sqrt( dx * dx + dy * dy ) / 1000.0;
+}
+
+//-----------------------------------------------
+// Classic+ companions are scared in the Prime Roots. The fear depends on the owner only (CompanionPrimeRootsFear, down to 0 as the
+// owner's Prime Roots Taming level reaches CompanionPrimeRootsFearlessSkill); see getCompanionFearStrength and getCompanionFearCostFactor
+// for what it does to the work of the companion, tryCompanionBolt for the panic and updateCompanionFear for the messages
+//-----------------------------------------------
+bool CCharacter::isInPrimeRoots() const
+{
+	return _CurrentContinent == CONTINENT::BAGNE || _CurrentContinent == CONTINENT::ROUTE_GOUFFRE
+		|| _CurrentContinent == CONTINENT::SOURCES || _CurrentContinent == CONTINENT::TERRE;
+}
+
+float CCharacter::getCompanionFear() const
+{
+	if( !isInPrimeRoots() )
+		return 0.f;
+	const float fearless = std::max( 1.f, CompanionPrimeRootsFearlessSkill.get() );
+	const float fear = std::max( 0.f, CompanionPrimeRootsFear.get() ) * std::max( 0.f, 1.f - (float)getPrimeRootsTamingLevel() / fearless );
+	// never the whole strength: the Loot interval is divided by 1 - fear
+	return std::min( 0.95f, fear );
+}
+
+bool CCharacter::isCompanionBolting() const
+{
+	return _CompanionBoltEndCycle != 0 && CTickEventHandler::getGameCycle() < _CompanionBoltEndCycle;
+}
+
+uint32 CCharacter::getCompanionBoltCooldownSecondsLeft() const
+{
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( now >= _CompanionBoltCooldownCycle )
+		return 0;
+	return (uint32)ceilf( (float)( _CompanionBoltCooldownCycle - now ) * CTickEventHandler::getGameTimeStep() );
+}
+
+// the message to the owner, naming the companion by its species like the scuffle messages (a companion creature sheet is named "... Companion")
+static void sendCompanionFearMsg( const TDataSetRow& owner, const char * message, const CSheetId& beast, const CCreature& creature )
+{
+	SM_STATIC_PARAMS_1( params, STRING_MANAGER::creature_model );
+	params[ 0 ].SheetId = beast != CSheetId::Unknown ? beast : creature.getType();
+	PHRASE_UTILITIES::sendDynamicSystemMessage( owner, message, params );
+}
+
+//-----------------------------------------------
+// a creature aggroes the owner (CCreature::addAggressivenessAgainstPlayerCharacter): a scared companion, whatever its roles, may panic:
+// CompanionPrimeRootsBoltChancePercent * fear / CompanionPrimeRootsFear, at most once every CompanionPrimeRootsBoltCooldownSeconds,
+// never while it rests, scuffles or is not out. It runs off away from the creature (the AIS flee order, the one of the end of a
+// scuffle), its Guard fight and fetch end, and it does no Heal, Care, Guard or Loot for CompanionPrimeRootsBoltSeconds
+//-----------------------------------------------
+bool CCharacter::tryCompanionBolt( const TDataSetRow& attackerRow )
+{
+	const float fear = getCompanionFear();
+	const float fullFear = CompanionPrimeRootsFear.get();
+	if( fear <= 0.f || fullFear <= 0.f )
+		return false;
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( _CompanionResting || isCompanionScuffling() || isCompanionBolting() || now < _CompanionBoltCooldownCycle )
+		return false;
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * creature = NULL;
+	if( !getActiveCompanion( petIndex, companion, &creature ) || companion == NULL || creature == NULL || getCompanionKnockoutSecondsLeft() > 0 )
+		return false;
+	if( !TheDataset.isAccessible( attackerRow ) || attackerRow == companion->SpawnedPets || CreatureManager.getCreature( TheDataset.getEntityId( attackerRow ) ) == NULL )
+		return false;
+	if( !rollPercent( std::max( 0.f, CompanionPrimeRootsBoltChancePercent.get() ) * fear / fullFear ) )
+		return false;
+
+	const float step = CTickEventHandler::getGameTimeStep();
+	_CompanionBoltCooldownCycle = now + std::max( (NLMISC::TGameCycle)1, (NLMISC::TGameCycle)( std::max( 0.f, CompanionPrimeRootsBoltCooldownSeconds.get() ) / step ) );
+	_CompanionBoltEndCycle = now + std::max( (NLMISC::TGameCycle)1, (NLMISC::TGameCycle)( std::max( 0.f, CompanionPrimeRootsBoltSeconds.get() ) / step ) );
+
+	// the work in progress ends; nobody sends it back to its owner, the flee order does (then it follows again)
+	stopCompanionGuard( false );
+	stopCompanionFetch( false, 0 );
+	if( !_CompanionCareSource.isNull() )
+		stopCompanionCare( false );
+	_CompanionHealHoldCycle = 0;
+	sendCompanionGuardMsg( _EntityRowId, companion->SpawnedPets, attackerRow, true, true, true );
+
+	nlinfo( "<COMPANION> %s: the companion bolts in the Prime Roots (fear %.2f)", _Id.toString().c_str(), fear );
+	sendCompanionFearMsg( _EntityRowId, "COMPANION_PR_BOLT", getCompanionBeastOf( *companion ), *creature );
+	return true;
+}
+
+//-----------------------------------------------
+// the owner is told once when the companion that is out becomes uneasy (the owner is in the Prime Roots and the fear is not 0: entering
+// them, or calling the companion there), and once when it calms down (the owner leaves them, or the fear is gone). Called every 2 game cycles
+//-----------------------------------------------
+void CCharacter::updateSubduableTarget()
+{
+	// the flag is only a display for the client (it greys the Subdue action): the server checks everything again when the action is made
+	bool subduable = false;
+	const CEntityId &targetId = getTarget();
+	if( targetId != CEntityId::Unknown && targetId.getType() == RYZOMID::creature )
+	{
+		const CCreature *creature = CreatureManager.getCreature( targetId );
+		subduable = creature != NULL && creature->isSubduableNow();
+	}
+	// only written when it changes
+	if( subduable != _TargetSubduableDb )
+	{
+		_TargetSubduableDb = subduable;
+		CBankAccessor_PLR::getCOMPANION().setTARGET_SUBDUABLE( _PropertyDatabase, subduable );
+	}
+}
+
+//-----------------------------------------------
+void CCharacter::updateCompanionFear()
+{
+	const float fear = getCompanionFear();
+	const bool scared = fear > 0.f;
+
+	// out: spawned in the landscape (not stabled, dead, or waiting to spawn), whatever it is doing
+	CCreature * creature = NULL;
+	const CPetAnimal * pet = NULL;
+	if( CompanionPetIndex < _PlayerPets.size() )
+	{
+		pet = &_PlayerPets[ CompanionPetIndex ];
+		if( pet->PetStatus != CPetAnimal::landscape || pet->TicketPetSheetId == CSheetId::Unknown || !TheDataset.isAccessible( pet->SpawnedPets ) )
+			pet = NULL;
+		else
+			creature = CreatureManager.getCreature( TheDataset.getEntityId( pet->SpawnedPets ) );
+	}
+	const bool out = pet != NULL && creature != NULL && !creature->isDead();
+
+	// the fear for the client (the fear icon of the companion window), only written when it changes: 0 with no companion out
+	const uint8 value = out ? (uint8)std::min( 100.f, fear * 100.f + 0.5f ) : 0;
+	if( value != _CompanionFearDb )
+	{
+		_CompanionFearDb = value;
+		CBankAccessor_PLR::getCOMPANION().setFEAR( _PropertyDatabase, value );
+	}
+
+	if( !out )
+	{
+		// no companion out: the next call tells the owner again
+		_CompanionFearSent = false;
+		_CompanionBoltEndCycle = 0;
+		return;
+	}
+
+	if( scared && !_CompanionFearSent )
+	{
+		_CompanionFearSent = true;
+		sendCompanionFearMsg( _EntityRowId, "COMPANION_PR_UNEASY", getCompanionBeastOf( *pet ), *creature );
+	}
+	else if( !scared && _CompanionFearSent )
+	{
+		_CompanionFearSent = false;
+		sendCompanionFearMsg( _EntityRowId, "COMPANION_PR_CALM", getCompanionBeastOf( *pet ), *creature );
+	}
+}
+
+//-----------------------------------------------
+// the Guard companion of this character (commanded with Killing Blow) just hit this creature, which is left with its hp as they
+// are now: it is finished off with CompanionKillingBlowChancePercent when it is under CompanionKillingBlowHpPercent of its max hp
+// (CompanionKillingBlowBossHpPercent for a boss). Only for a wild creature of the fauna (not an npc, a pet, a companion, a subdued
+// creature), never for a named creature or the other special ones (the fauna sheet name ends with a level code: 5 named, 6 a few
+// special ones, 7 bosses, 8 invasion creatures, 9 Tenwo)
+//-----------------------------------------------
+bool CCharacter::tryCompanionKillingBlow( CCreature& target, CCreature& companion )
+{
+	const sint32 maxHp = target.maxHp();
+	const sint32 hp = target.currentHp();
+	if( maxHp <= 0 || hp <= 0 )
+		return false;
+	if( target.isDead() || target.getId().getType() != RYZOMID::creature || target.getForm() == NULL || target.isSubdued() || target.isTamed()
+		|| target.getIsAPet() || !target.getCompanionOwnerRow().isNull() )
+		return false;
+	const std::string sheetName = target.getType().toString();
+	const char levelCode = sheetName.size() == 15 ? sheetName[ 5 ] : '0';
+	const bool boss = CAchievementManager::isBoss( target );
+	if( !boss && ( CAchievementManager::isNamed( target ) || ( levelCode >= '5' && levelCode <= '9' ) ) )
+		return false;
+	// a boss must be lower than the others first
+	const float hpPercent = boss ? CompanionKillingBlowBossHpPercent.get() : CompanionKillingBlowHpPercent.get();
+	if( (float)hp >= (float)maxHp * hpPercent / 100.f )
+		return false;
+	// Classic+ Predators: only when the companion was commanded with both Guard and Killing Blow (an option of the Command action)
+	if( !isCompanionGuardActive() || ( _CompanionModes & CompanionModeKillingBlow ) == 0 )
+		return false;
+	if( !rollPercent( CompanionKillingBlowChancePercent.get() ) )
+		return false;
+
+	// named like the other companion messages: by its species (the companion creature sheet is named "... Companion")
+	uint petIndex;
+	CPetAnimal * pet = NULL;
+	const CSheetId beast = getActiveCompanion( petIndex, pet ) && pet != NULL ? getCompanionBeastOf( *pet ) : CSheetId::Unknown;
+	SM_STATIC_PARAMS_1( params, STRING_MANAGER::creature_model );
+	params[ 0 ].SheetId = beast != CSheetId::Unknown ? beast : companion.getType();
+	sendDynamicSystemMessage( _Id, "COMPANION_KILLING_BLOW", params );
+	return true;
+}
+
+//-----------------------------------------------
+// Classic+ Predators: Taunt (the brick bttkt01, an option of the Command Companion action with Guard). Every CompanionTauntSeconds the
+// Guard companion taunts the creature or npc its owner targets, when that one fights the owner (the owner is in its aggro list) and is
+// within the range of the player Taunt power (25 m, bsfma01..06) of the companion. It works like the power: sure if the TauntLevel of the
+// target is not above the power of the companion (its Guard skill level, the one of its damage), else the chance of the FightPhrase
+// success table (CSpecialPowerTaunt::rollTauntSuccess); a boss or a named creature is only taunted with that chance times
+// CompanionTauntBossChanceFactor. A success sends the same CAITauntMsg as the power (the taunter is the companion creature): the AIS
+// gives the creature the top aggro for it. Every taunt costs energy like a hit of the Guard companion; no message to the owner.
+//-----------------------------------------------
+CVariable<float> CompanionTauntSeconds( "egs", "CompanionTauntSeconds", "Taunt: seconds between two taunts of the Guard companion (when the owner fights a creature near it)", 3.0f, 0, true );
+CVariable<float> CompanionTauntBossChanceFactor( "egs", "CompanionTauntBossChanceFactor", "Taunt: the chance of a taunt on a boss or a named creature is multiplied by this", 0.5f, 0, true );
+
+void CCharacter::updateCompanionTaunt()
+{
+	if( ( _CompanionModes & CompanionModeTaunt ) == 0 )
+		return;
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( now < _CompanionTauntCycle )
+		return;
+	if( !isCompanionGuardActive() || _CompanionResting || isCompanionBolting() || isCompanionScuffling() || getCompanionKnockoutSecondsLeft() > 0 )
+		return;
+	if( isDead() || currentHp() <= 0 || !getEnterFlag() || isTeleporting() || teleportInProgress() )
+		return;
+	const TDataSetRow targetRow = getTargetDataSetRow();
+	if( !TheDataset.isAccessible( targetRow ) )
+		return;
+	const CEntityId& targetId = TheDataset.getEntityId( targetRow );
+	if( targetId.getType() != RYZOMID::creature && targetId.getType() != RYZOMID::npc )
+		return;
+
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * pet = NULL;
+	if( !getActiveCompanion( petIndex, companion, &pet ) || companion == NULL || pet == NULL )
+		return;
+	// a living creature or npc that fights the owner (not only a teammate), not a pet or companion, not subdued or tamed
+	CCreature * target = CreatureManager.getCreature( targetId );
+	if( target == NULL || target == pet || target->isDead() || target->currentHp() <= 0 || target->isSubdued() || target->isTamed() || target->getIsAPet()
+		|| !target->getCompanionOwnerRow().isNull() || target->getAggroList().find( _EntityRowId ) == target->getAggroList().end() )
+		return;
+	// the range of the player Taunt power
+	if( target->getInstanceNumber() != pet->getInstanceNumber() || creaturesDistance( *pet, *target ) > 25.0 )
+		return;
+
+	// the energy of a hit: none left, no taunt (the companion rests, see hasCompanionEnergy)
+	if( !hasCompanionEnergy( CompanionEnergyPerGuardHit.get() ) )
+		return;
+	useCompanionEnergy( CompanionEnergyPerGuardHit.get() );
+	_CompanionTauntCycle = now + std::max( (NLMISC::TGameCycle)2, (NLMISC::TGameCycle)( std::max( 0.f, CompanionTauntSeconds.get() ) / CTickEventHandler::getGameTimeStep() ) );
+
+	// the taunt power of the companion: its Guard level (the skill of its damage)
+	sint32 guardLevel = 0;
+	getCompanionGuardDamage( companion->SpawnedPets, &guardLevel );
+	if( !CSpecialPowerTaunt::rollTauntSuccess( target, (uint16)std::max( (sint32)0, std::min( (sint32)65535, guardLevel ) ) ) )
+		return;
+	if( CAchievementManager::isBoss( *target ) || CAchievementManager::isNamed( *target ) )
+		if( !rollPercent( 100.f * CompanionTauntBossChanceFactor.get() ) )
+			return;
+
+	CAITauntMsg tauntMessage;
+	tauntMessage.PlayerRowId = pet->getEntityRowId();
+	tauntMessage.TargetRowId = targetRow;
+	CWorldInstances::instance().msgToAIInstance( target->getInstanceNumber(), tauntMessage );
+}
+
+//-----------------------------------------------
+// true if the companion of this character can have a scuffle now: both the owner and the companion are fine, the companion is a
+// predator out and following, not knocked out, not fighting as Guard, and has more hp than the scuffle floor
+//-----------------------------------------------
+bool CCharacter::canCompanionScuffle( std::string* why )
+{
+#define NO_SCUFFLE( text ) { if( why != NULL ) *why = text; return false; }
+	if( !getEnterFlag() || isDead() || currentHp() <= 0 || isTeleporting() || teleportInProgress() )
+		NO_SCUFFLE( "the owner is not in the game, dead or teleporting" );
+	if( isCompanionScuffling() )
+		NO_SCUFFLE( "already in a scuffle" );
+	if( _CompanionResting )
+		NO_SCUFFLE( "the companion has no energy left and rests" );
+	if( isCompanionBolting() )
+		NO_SCUFFLE( "the companion bolted (Prime Roots)" );
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * creature = NULL;
+	if( !getActiveCompanion( petIndex, companion, &creature ) || companion == NULL || creature == NULL )
+		NO_SCUFFLE( "no companion out and following (or it is away because of PvP)" );
+	if( !isCompanionPredator() )
+		NO_SCUFFLE( "the companion is not a predator" );
+	if( getCompanionKnockoutSecondsLeft() > 0 )
+		NO_SCUFFLE( "the companion is knocked out" );
+	if( !_CompanionGuardTarget.isNull() || !_CompanionGuardPending.isNull() )
+		NO_SCUFFLE( "the companion is in a Guard fight" );
+	if( !creature->getScuffleOpponentRow().isNull() )
+		NO_SCUFFLE( "the companion creature has a scuffle opponent already" );
+	if( creature->currentHp() <= creature->getScuffleFloorHp() )
+		NO_SCUFFLE( "the companion has too few hp for a scuffle" );
+#undef NO_SCUFFLE
+	return true;
+}
+
+//-----------------------------------------------
+// the scuffle goes on for this side: the owner and the companion are still fine (the companion is the one of the scuffle, out, not
+// knocked out or sent away, not on a Guard duty, above the floor hp). creature: the companion creature
+//-----------------------------------------------
+bool CCharacter::checkCompanionScuffleSide( CCreature *& creature )
+{
+	if( !getEnterFlag() || isDead() || currentHp() <= 0 || isTeleporting() || teleportInProgress() )
+		return false;
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	if( !getActiveCompanion( petIndex, companion, &creature ) || companion == NULL || creature == NULL || companion->SpawnedPets != _CompanionScuffleMyPet )
+		return false;
+	if( getCompanionKnockoutSecondsLeft() > 0 || !_CompanionGuardTarget.isNull() || !_CompanionGuardPending.isNull() || _CompanionResting )
+		return false;
+	return !creature->scuffleFloorReached() && creature->currentHp() > creature->getScuffleFloorHp();
+}
+
+//-----------------------------------------------
+void CCharacter::beginCompanionScuffleSide( CCharacter& other, NLMISC::TGameCycle endCycle )
+{
+	uint petIndex;
+	CPetAnimal * pet = NULL;
+	CCreature * mine = NULL;
+	CPetAnimal * otherPet = NULL;
+	CCreature * theirs = NULL;
+	if( !getActiveCompanion( petIndex, pet, &mine ) || !other.getActiveCompanion( petIndex, otherPet, &theirs ) )
+		return;
+
+	_CompanionScuffleOwner = other.getEntityRowId();
+	_CompanionScuffleOwnerId = other.getId();
+	_CompanionScuffleMyPet = pet->SpawnedPets;
+	_CompanionScuffleOpponentPet = otherPet->SpawnedPets;
+	_CompanionScuffleEndCycle = endCycle;
+	_CompanionScuffleOrderCycle = CTickEventHandler::getGameCycle() + 20;
+	mine->setScuffleOpponentRow( otherPet->SpawnedPets );
+	stopCompanionFetch( false, 0 );
+	updateCompanionVulnerability();
+	sendCompanionGuardMsg( _EntityRowId, pet->SpawnedPets, otherPet->SpawnedPets, false, true );
+
+	SM_STATIC_PARAMS_3( params, STRING_MANAGER::creature_model, STRING_MANAGER::player, STRING_MANAGER::creature_model );
+	// named like the other companion messages: by their species (a companion creature sheet is named "... Companion")
+	const CSheetId myBeast = getCompanionBeastOf( *pet );
+	const CSheetId theirBeast = getCompanionBeastOf( *otherPet );
+	params[ 0 ].SheetId = myBeast != CSheetId::Unknown ? myBeast : mine->getType();
+	params[ 1 ].setEId( other.getId() );
+	params[ 2 ].SheetId = theirBeast != CSheetId::Unknown ? theirBeast : theirs->getType();
+	sendDynamicSystemMessage( _Id, "COMPANION_SCUFFLE_START", params );
+}
+
+//-----------------------------------------------
+void CCharacter::endCompanionScuffleSide( bool tellAis )
+{
+	if( !isCompanionScuffling() )
+		return;
+	const TDataSetRow myPet = _CompanionScuffleMyPet;
+	const TDataSetRow opponentPet = _CompanionScuffleOpponentPet;
+	// no new scuffle with this one before the two companions have left each other's range
+	_CompanionScuffleLastOpponent = _CompanionScuffleOwnerId;
+	nlinfo( "<SCUFFLE> %s scuffle with %s over: no new one before they part", _Id.toString().c_str(), _CompanionScuffleOwnerId.toString().c_str() );
+	_CompanionScuffleEndedCycle = CTickEventHandler::getGameCycle();
+	_CompanionScuffleOwner = TDataSetRow();
+	_CompanionScuffleOwnerId = CEntityId::Unknown;
+	_CompanionScuffleOpponentPet = TDataSetRow();
+	_CompanionScuffleMyPet = TDataSetRow();
+	_CompanionScuffleEndCycle = 0;
+	_CompanionScuffleOrderCycle = 0;
+	// the next check is a whole period away
+	_CompanionScuffleCheckCycle = CTickEventHandler::getGameCycle() + (NLMISC::TGameCycle)( std::max( 1.f, CompanionScuffleCheckSeconds.get() ) / CTickEventHandler::getGameTimeStep() );
+
+	if( TheDataset.isAccessible( myPet ) )
+	{
+		CCreature * creature = CreatureManager.getCreature( TheDataset.getEntityId( myPet ) );
+		if( creature != NULL )
+			creature->setScuffleOpponentRow( TDataSetRow() );
+		if( tellAis && CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::landscape
+			&& _PlayerPets[ CompanionPetIndex ].SpawnedPets == myPet )
+			// the AIS makes it break away from the other pet before it follows its owner again
+			sendCompanionGuardMsg( _EntityRowId, myPet, opponentPet, true, true );
+	}
+	// invulnerable again (or vulnerable to creatures only, for a Guard companion)
+	updateCompanionVulnerability();
+	sendDynamicSystemMessage( _Id, "COMPANION_SCUFFLE_END" );
+}
+
+//-----------------------------------------------
+void CCharacter::stopCompanionScuffle( bool tellMyAis )
+{
+	if( !isCompanionScuffling() )
+		return;
+	CCharacter * other = PlayerManager.getChar( _CompanionScuffleOwner );
+	if( other != NULL && ( other->getId() != _CompanionScuffleOwnerId || other->_CompanionScuffleOwnerId != _Id ) )
+		other = NULL;
+	endCompanionScuffleSide( tellMyAis );
+	if( other != NULL )
+		other->endCompanionScuffleSide( true );
+}
+
+//-----------------------------------------------
+// the nearest other character, within CompanionScuffleBreakMeters of this one's companion, whose companion can have a scuffle now
+//-----------------------------------------------
+bool CCharacter::forceCompanionScuffle( std::string& why )
+{
+	if( !canCompanionScuffle( &why ) )
+		return false;
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * mine = NULL;
+	getActiveCompanion( petIndex, companion, &mine );
+
+	CCharacter * best = NULL;
+	double bestDistance = 0.0;
+	std::string others;
+	const CPlayerManager::TMapPlayers &players = PlayerManager.getPlayers();
+	for( CPlayerManager::TMapPlayers::const_iterator it = players.begin(); it != players.end(); ++it )
+	{
+		if( (*it).second.Player == NULL )
+			continue;
+		CCharacter * other = (*it).second.Player->getActiveCharacter();
+		if( other == NULL || other == this || !other->getEnterFlag() )
+			continue;
+		std::string reason;
+		CCreature * theirs = NULL;
+		CPetAnimal * theirPet = NULL;
+		if( !other->canCompanionScuffle( &reason ) )
+		{
+			others += " [" + other->getId().toString() + ": " + reason + "]";
+			continue;
+		}
+		other->getActiveCompanion( petIndex, theirPet, &theirs );
+		if( theirs == NULL || theirs->getInstanceNumber() != mine->getInstanceNumber() )
+		{
+			others += " [" + other->getId().toString() + ": its companion is in another instance]";
+			continue;
+		}
+		const double distance = creaturesDistance( *mine, *theirs );
+		if( distance > (double)CompanionScuffleBreakMeters.get() )
+		{
+			others += " [" + other->getId().toString() + ": its companion is " + NLMISC::toString( "%.0f", distance ) + " m away]";
+			continue;
+		}
+		if( best == NULL || distance < bestDistance )
+		{
+			best = other;
+			bestDistance = distance;
+		}
+	}
+	if( best == NULL )
+	{
+		why = "no other eligible predator companion within " + NLMISC::toString( "%.0f", CompanionScuffleBreakMeters.get() ) + " m;" + ( others.empty() ? std::string( " no other character in the game with a companion" ) : others );
+		return false;
+	}
+
+	const float min = std::max( 0.f, CompanionScuffleMinSeconds.get() );
+	const float duration = min + std::max( 0.f, CompanionScuffleMaxSeconds.get() - min ) * (float)RandomGenerator.rand( 9999 ) / 10000.f;
+	const NLMISC::TGameCycle endCycle = CTickEventHandler::getGameCycle() + std::max( (NLMISC::TGameCycle)1, (NLMISC::TGameCycle)( duration / CTickEventHandler::getGameTimeStep() ) );
+	beginCompanionScuffleSide( *best, endCycle );
+	best->beginCompanionScuffleSide( *this, endCycle );
+	return true;
+}
+
+//-----------------------------------------------
+// called every 2 game cycles. A predator companion that is out checks every CompanionScuffleCheckSeconds if the companion of another
+// player is within CompanionScuffleRangeMeters: the pair starts a scuffle with CompanionScuffleChancePercent (only the character with the
+// lowest id of the pair rolls, so the chance is the one of the pair). The two companions then hit each other (the AIS runs the fight like a
+// Guard fight, the EGS resolves the hits: see CCreature::limitScuffleDamage) for CompanionScuffleMinSeconds to CompanionScuffleMaxSeconds,
+// and the scuffle ends sooner when a companion reaches its floor hp, one has to defend its owner (Guard), is sent away or dismissed, an
+// owner dies or leaves, or the two are more than CompanionScuffleBreakMeters apart
+//-----------------------------------------------
+void CCharacter::updateCompanionScuffleApart()
+{
+	if( _CompanionScuffleLastOpponent == CEntityId::Unknown )
+		return;
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	// the break-away right after the scuffle does not count (each pet runs up to 10 m away from the other)
+	if( now < _CompanionScuffleEndedCycle + 100 || now < _CompanionScuffleApartCheckCycle )
+		return;
+	_CompanionScuffleApartCheckCycle = now + 10;
+	uint petIndex;
+	CPetAnimal * pet = NULL;
+	CCreature * mine = NULL;
+	CPetAnimal * otherPet = NULL;
+	CCreature * theirs = NULL;
+	CCharacter * other = PlayerManager.getChar( _CompanionScuffleLastOpponent );
+	// gone (logged out, companion sent away or stabled, another place) or farther apart than the scuffle range: they may scuffle again
+	const char * why = NULL;
+	if( other == NULL || !other->getEnterFlag() ) why = "the other owner is gone";
+	else if( !getActiveCompanion( petIndex, pet, &mine ) || mine == NULL ) why = "this companion is not out";
+	else if( !other->getActiveCompanion( petIndex, otherPet, &theirs ) || theirs == NULL ) why = "the other companion is not out";
+	else if( mine->getInstanceNumber() != theirs->getInstanceNumber() ) why = "another instance";
+	else if( creaturesDistance( *mine, *theirs ) > (double)CompanionScuffleRangeMeters.get() ) why = "out of range";
+	if( why != NULL )
+	{
+		nlinfo( "<SCUFFLE> %s may scuffle with %s again: %s", _Id.toString().c_str(), _CompanionScuffleLastOpponent.toString().c_str(), why );
+		_CompanionScuffleLastOpponent = CEntityId::Unknown;
+	}
+}
+
+//-----------------------------------------------
+void CCharacter::updateCompanionScuffle()
+{
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+
+	if( isCompanionScuffling() )
+	{
+		bool over = false;
+		CCharacter * other = PlayerManager.getChar( _CompanionScuffleOwner );
+		CCreature * mine = NULL;
+		CCreature * theirs = NULL;
+		if( other == NULL || other->getId() != _CompanionScuffleOwnerId || other->_CompanionScuffleOwnerId != _Id )
+			over = true;
+		else if( now >= _CompanionScuffleEndCycle )
+			over = true;
+		else if( !checkCompanionScuffleSide( mine ) || !other->checkCompanionScuffleSide( theirs ) )
+			over = true;
+		else if( mine->getInstanceNumber() != theirs->getInstanceNumber() || creaturesDistance( *mine, *theirs ) > (double)CompanionScuffleBreakMeters.get() )
+			over = true;
+		if( over )
+		{
+			stopCompanionScuffle( true );
+			return;
+		}
+		// the order again: the AIS keeps the fight if it is the same, and takes it back if the pet was sent elsewhere
+		if( now >= _CompanionScuffleOrderCycle )
+		{
+			_CompanionScuffleOrderCycle = now + 20;
+			sendCompanionGuardMsg( _EntityRowId, _CompanionScuffleMyPet, _CompanionScuffleOpponentPet, false, true );
+		}
+		return;
+	}
+
+	updateCompanionScuffleApart();
+
+	if( CompanionPetIndex >= _PlayerPets.size() || _PlayerPets[ CompanionPetIndex ].PetStatus != CPetAnimal::landscape )
+	{
+		_CompanionScuffleCheckCycle = 0;
+		return;
+	}
+
+	// a predator without the Guard role does not regain its hp after a scuffle on its own when its sheet has no regeneration
+	if( ( _CompanionRoles & ( 1 << CompanionGuard ) ) == 0 && now >= _CompanionGuardRegenCycle )
+	{
+		_CompanionGuardRegenCycle = now + 10;
+		uint petIndex;
+		CPetAnimal * companion = NULL;
+		CCreature * creature = NULL;
+		if( isCompanionPredator() && getActiveCompanion( petIndex, companion, &creature ) && creature != NULL )
+			regenCompanionOutOfFight( *creature );
+	}
+
+	const NLMISC::TGameCycle period = (NLMISC::TGameCycle)( std::max( 1.f, CompanionScuffleCheckSeconds.get() ) / CTickEventHandler::getGameTimeStep() );
+	if( _CompanionScuffleCheckCycle == 0 )
+		_CompanionScuffleCheckCycle = now + period;
+	if( now < _CompanionScuffleCheckCycle )
+		return;
+	_CompanionScuffleCheckCycle = now + period;
+
+	if( !canCompanionScuffle() )
+		return;
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * mine = NULL;
+	getActiveCompanion( petIndex, companion, &mine );
+
+	const CPlayerManager::TMapPlayers &players = PlayerManager.getPlayers();
+	for( CPlayerManager::TMapPlayers::const_iterator it = players.begin(); it != players.end(); ++it )
+	{
+		if( (*it).second.Player == NULL )
+			continue;
+		CCharacter * other = (*it).second.Player->getActiveCharacter();
+		// the pair is rolled by the character with the lowest id only
+		if( other == NULL || other == this || !other->getEnterFlag() || !( _Id < other->getId() ) )
+			continue;
+		CPetAnimal * theirPet = NULL;
+		CCreature * theirs = NULL;
+		// these two scuffled and have not left each other's range since
+		if( _CompanionScuffleLastOpponent == other->getId() || other->_CompanionScuffleLastOpponent == _Id )
+			continue;
+		if( !other->canCompanionScuffle() || !other->getActiveCompanion( petIndex, theirPet, &theirs ) || theirs == NULL
+			|| theirs->getInstanceNumber() != mine->getInstanceNumber() || creaturesDistance( *mine, *theirs ) > (double)CompanionScuffleRangeMeters.get() )
+			continue;
+		if( !rollPercent( CompanionScuffleChancePercent.get() ) )
+			continue;
+		nlinfo( "<SCUFFLE> %s and %s start a scuffle (marks %s / %s)", _Id.toString().c_str(), other->getId().toString().c_str(), _CompanionScuffleLastOpponent.toString().c_str(), other->_CompanionScuffleLastOpponent.toString().c_str() );
+
+		const float min = std::max( 0.f, CompanionScuffleMinSeconds.get() );
+		const float duration = min + std::max( 0.f, CompanionScuffleMaxSeconds.get() - min ) * (float)RandomGenerator.rand( 9999 ) / 10000.f;
+		const NLMISC::TGameCycle endCycle = now + std::max( (NLMISC::TGameCycle)1, (NLMISC::TGameCycle)( duration / CTickEventHandler::getGameTimeStep() ) );
+		beginCompanionScuffleSide( *other, endCycle );
+		other->beginCompanionScuffleSide( *this, endCycle );
+		return;
+	}
+}
+
+
+//-----------------------------------------------
+uint32 CCharacter::getCompanionKnockoutSecondsLeft() const
+{
+	if( _CompanionKnockoutEndCycle == 0 )
+		return 0;
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( now >= _CompanionKnockoutEndCycle )
+		return 0;
+	return (uint32)ceil( (float)( _CompanionKnockoutEndCycle - now ) * CTickEventHandler::getGameTimeStep() );
 }
 
 
@@ -8343,6 +9684,21 @@ void CCharacter::updateCompanionLoot()
 {
 	// a new corpse starts a fetch at once (the pick pace only applies once the companion stands at a corpse)
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	// Classic+ Prime Roots: a companion that bolted drops its fetch (it must not be sent to follow, it runs off) and fetches nothing until it calms down
+	if( isCompanionBolting() )
+	{
+		stopCompanionFetch( false, 0 );
+		return;
+	}
+	// Classic+: a companion with no energy left rests (it picks up the loot once it has its breath back)
+	if( _CompanionResting )
+	{
+		stopCompanionFetch( true, 0 );
+		return;
+	}
+	// Classic+ Predators: a Guard companion fights first, it picks up the loot once the fight is over
+	if( !_CompanionGuardTarget.isNull() || isCompanionScuffling() )
+		return;
 	if( !_CompanionFetching && _CompanionLootCorpses.empty() )
 		return;
 
@@ -8395,15 +9751,16 @@ void CCharacter::updateCompanionLoot()
 	else if( now < _CompanionFetchRetryCycle )
 	{
 		// waiting because the bag was full: go again as soon as the owner makes room in it
-		CInventoryPtr bag = ( _CompanionBagFreeAtFull != ~0u ) ? getInventory( INVENTORIES::bag ) : CInventoryPtr();
-		if( bag == NULL || bag->getFreeSlotCount() <= _CompanionBagFreeAtFull )
+		// (the free slots of the bag and, when the companion bag can be used, of the companion bag)
+		if( _CompanionBagFreeAtFull == ~0u || getCompanionLootFreeSlots() <= _CompanionBagFreeAtFull )
 			return;
 		_CompanionFetchRetryCycle = 0;
 		_CompanionBagFreeAtFull = ~0u;
 	}
 
 	const uint8 level = companion->getLootLevel();
-	const TGameCycle intervalCycles = std::max( TGameCycle( 1 ), TGameCycle( getCompanionLootInterval( level, *companion ) / CTickEventHandler::getGameTimeStep() ) );
+	// Classic+ Prime Roots: a scared companion is slower (the interval is divided by getCompanionFearStrength: 1 in a normal place)
+	const TGameCycle intervalCycles = std::max( TGameCycle( 1 ), TGameCycle( getCompanionLootInterval( level, *companion ) / getCompanionFearStrength() / CTickEventHandler::getGameTimeStep() ) );
 	const sint32 rangeMm = (sint32)( getCompanionLootRange( level, *companion ) * 1000.f );
 	const sint64 rangeSq = (sint64)rangeMm * (sint64)rangeMm;
 	const sint32 ownerX = getState().X();
@@ -8573,9 +9930,9 @@ void CCharacter::updateCompanionLoot()
 			const uint32 itemStackSize = item->getStackSize();
 			const uint16 itemQuality = item->quality();
 
-			if( ! addItemToInventory( INVENTORIES::bag, item ) )
+			if( ! addCompanionLootItem( item ) )
 			{
-				// bag full (or too heavy): leave the item in the corpse and stop
+				// bag and companion bag full (or too heavy): leave the item in the corpse and stop
 				loot->insertItem( item, slot );
 				bagFull = true;
 				break;
@@ -8614,9 +9971,9 @@ void CCharacter::updateCompanionLoot()
 			CGameItemPtr item = createItem( mpQuality, mpQuantity, mpItemId );
 			if( item == NULL )
 				continue;
-			if( ! addItemToInventory( INVENTORIES::bag, item ) )
+			if( ! addCompanionLootItem( item ) )
 			{
-				// bag full (or too heavy): the raw material stays on the corpse, the pass stops
+				// bag and companion bag full (or too heavy): the raw material stays on the corpse, the pass stops
 				bagFull = true;
 				break;
 			}
@@ -8677,8 +10034,7 @@ void CCharacter::updateCompanionLoot()
 		stopCompanionFetch( true, 300 );
 	if( bagFull )
 	{
-		CInventoryPtr bag = getInventory( INVENTORIES::bag );
-		_CompanionBagFreeAtFull = bag != NULL ? bag->getFreeSlotCount() : ~0u;
+		_CompanionBagFreeAtFull = getCompanionLootFreeSlots();
 	}
 }
 
@@ -8693,9 +10049,177 @@ void CCharacter::updateCompanionFastActions()
 {
 	if( !getEnterFlag() )
 		return;
+	updateCompanionGuard();
+	updateCompanionTaunt();
+	updateCompanionScuffle();
 	updateCompanionLoot();
 	updateCompanionCare();
 	updateCompanionHealHold();
+	updateCompanionEnergy();
+	updateCompanionFear();
+	updateSubduableTarget();
+}
+
+//-----------------------------------------------
+// companion energy (0..100): spent by each Heal cast and Care application (CompanionEnergyPerHeal, CompanionEnergyPerCare). A
+// companion without enough energy skips that cast or care. It refills in CompanionEnergyIdleRefillSeconds from empty when it
+// did neither for CompanionEnergyIdleDelaySeconds, at CompanionEnergyBusyRefillFactor of that speed otherwise.
+//-----------------------------------------------
+bool CCharacter::hasCompanionEnergy( float cost )
+{
+	// a predator, and a companion scared in the Prime Roots, tire faster (every energy cost goes through here, useCompanionEnergy and
+	// getCompanionRestEnergy)
+	cost = std::max( 0.f, cost ) * getCompanionEnergyCostFactor();
+	// a companion that rests works again once it has enough for one of its actions (see updateCompanionRest)
+	if( _CompanionResting )
+		return false;
+	if( _CompanionEnergy >= cost )
+		return true;
+	// not enough for this action: the companion lies down (the owner is told once)
+	startCompanionRest();
+	return false;
+}
+
+void CCharacter::useCompanionEnergy( float cost )
+{
+	cost = std::max( 0.f, cost ) * getCompanionEnergyCostFactor();
+	_CompanionEnergy = std::max( 0.f, _CompanionEnergy - cost );
+	_CompanionEnergyBusyCycle = std::max( (NLMISC::TGameCycle)1, CTickEventHandler::getGameCycle() );
+	// the bar is empty: the companion lies down
+	if( cost > 0.f && _CompanionEnergy <= 0.f )
+		startCompanionRest();
+}
+
+void CCharacter::startCompanionRest()
+{
+	if( _CompanionResting )
+		return;
+	_CompanionResting = true;
+	_CompanionRestStartCycle = std::max( (NLMISC::TGameCycle)1, CTickEventHandler::getGameCycle() );
+	_CompanionRestOrderCycle = 0;
+	// the owner is told once, until the energy is back above 50
+	if( !_CompanionEnergyTiredSent )
+	{
+		_CompanionEnergyTiredSent = true;
+		sendDynamicSystemMessage( _Id, "EGS_COMPANION_TIRED" );
+	}
+}
+
+float CCharacter::getCompanionEnergyCostFactor()
+{
+	return getCompanionFearCostFactor() * ( isCompanionPredator() ? std::max( 0.f, CompanionPredatorEnergyFactor.get() ) : 1.f );
+}
+
+float CCharacter::getCompanionRestEnergy()
+{
+	float cost = 0.f;
+	if( ( _CompanionRoles & ( 1 << CompanionHeal ) ) != 0 )
+		cost = std::max( cost, CompanionEnergyPerHeal.get() );
+	if( ( _CompanionRoles & ( 1 << CompanionCare ) ) != 0 )
+		cost = std::max( cost, CompanionEnergyPerCare.get() );
+	if( ( _CompanionRoles & ( 1 << CompanionGuard ) ) != 0 )
+		cost = std::max( cost, CompanionEnergyPerGuardHit.get() );
+	return cost * getCompanionEnergyCostFactor();
+}
+
+//-----------------------------------------------
+// the companion with no energy left lies down where it is (the AIS plays its rest animation and makes it follow when the owner goes
+// far, see CAIPetProfileRest) until it has enough energy for one of its actions again, after CompanionRestMinSeconds at least. It
+// does no Heal, Care, Guard, Loot or scuffle meanwhile, and refills as if it were idle. The AIS is told when it lies down, every
+// 3 s while it rests (a companion respawned or sent elsewhere meanwhile rests again) and when it gets up.
+//-----------------------------------------------
+void CCharacter::updateCompanionRest()
+{
+	if( !_CompanionResting )
+		return;
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	const NLMISC::TGameCycle minCycles = (NLMISC::TGameCycle)( std::max( 0.f, CompanionRestMinSeconds.get() ) / CTickEventHandler::getGameTimeStep() );
+	if( now >= _CompanionRestStartCycle && now - _CompanionRestStartCycle >= minCycles && _CompanionEnergy >= getCompanionRestEnergy() )
+	{
+		_CompanionResting = false;
+		_CompanionRestStartCycle = 0;
+		_CompanionRestOrderCycle = 0;
+		if( CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::landscape
+			&& TheDataset.isAccessible( _PlayerPets[ CompanionPetIndex ].SpawnedPets ) )
+			sendCompanionRestMsg( _EntityRowId, _PlayerPets[ CompanionPetIndex ].SpawnedPets, false );
+		return;
+	}
+
+	if( _CompanionRestOrderCycle != 0 && now < _CompanionRestOrderCycle )
+		return;
+	const bool first = _CompanionRestOrderCycle == 0;
+	_CompanionRestOrderCycle = now + 30;
+	if( first )
+	{
+		// the work in progress ends (the companion follows its owner, where it lies down)
+		stopCompanionGuard( true );
+		_CompanionGuardPending = TDataSetRow();
+		stopCompanionFetch( true, 0 );
+		if( isCompanionScuffling() )
+			stopCompanionScuffle( true );
+	}
+	if( CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::landscape
+		&& TheDataset.isAccessible( _PlayerPets[ CompanionPetIndex ].SpawnedPets ) )
+		sendCompanionRestMsg( _EntityRowId, _PlayerPets[ CompanionPetIndex ].SpawnedPets, true );
+}
+
+void CCharacter::updateCompanionEnergy()
+{
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	CBankAccessor_PLR::TCOMPANION &db = CBankAccessor_PLR::getCOMPANION();
+
+	// out: called and not dead (a waiting-to-spawn or teleporting companion keeps its energy)
+	bool out = false;
+	if( CompanionPetIndex < _PlayerPets.size() )
+	{
+		const CPetAnimal & pet = _PlayerPets[ CompanionPetIndex ];
+		out = pet.TicketPetSheetId != CSheetId::Unknown && pet.PetStatus != CPetAnimal::not_present && pet.PetStatus != CPetAnimal::death;
+	}
+	if( !out )
+	{
+		// no companion, or knocked out: the next call starts with a full bar
+		_CompanionEnergy = 100.f;
+		_CompanionEnergyCycle = 0;
+		_CompanionEnergyBusyCycle = 0;
+		_CompanionEnergyTiredSent = false;
+		_CompanionResting = false;
+		_CompanionRestStartCycle = 0;
+		_CompanionRestOrderCycle = 0;
+		if( _CompanionEnergyDb != 0 )
+		{
+			_CompanionEnergyDb = 0;
+			db.setENERGY( _PropertyDatabase, 0 );
+		}
+		return;
+	}
+
+	const float step = CTickEventHandler::getGameTimeStep();
+	const float elapsed = ( _CompanionEnergyCycle == 0 || now < _CompanionEnergyCycle ) ? 0.f : (float)( now - _CompanionEnergyCycle ) * step;
+	_CompanionEnergyCycle = now;
+	if( _CompanionEnergy < 100.f )
+	{
+		const float idleRefill = CompanionEnergyIdleRefillSeconds.get();
+		if( idleRefill <= 0.f )
+			_CompanionEnergy = 100.f;
+		else
+		{
+			const NLMISC::TGameCycle delayCycles = (NLMISC::TGameCycle)( std::max( 0.f, CompanionEnergyIdleDelaySeconds.get() ) / step );
+			const bool idle = _CompanionResting || _CompanionEnergyBusyCycle == 0 || now < _CompanionEnergyBusyCycle || now - _CompanionEnergyBusyCycle >= delayCycles;
+			const float speed = 100.f / idleRefill * ( idle ? 1.f : std::max( 0.f, CompanionEnergyBusyRefillFactor.get() ) );
+			_CompanionEnergy = std::min( 100.f, _CompanionEnergy + speed * elapsed );
+		}
+	}
+	if( _CompanionEnergy > 50.f )
+		_CompanionEnergyTiredSent = false;
+
+	updateCompanionRest();
+
+	const uint8 value = (uint8)std::max( 0.f, std::min( 100.f, _CompanionEnergy + 0.5f ) );
+	if( value != _CompanionEnergyDb )
+	{
+		_CompanionEnergyDb = value;
+		db.setENERGY( _PropertyDatabase, value );
+	}
 }
 
 //-----------------------------------------------
@@ -8777,6 +10301,13 @@ void CCharacter::updateCompanionCare()
 			stopCompanionCare( true );
 		return;
 	}
+	// Classic+ Prime Roots: a companion that bolted does nothing (and must not be sent back to the source) until it calms down
+	if( isCompanionBolting() )
+	{
+		if( !_CompanionCareSource.isNull() )
+			stopCompanionCare( false );
+		return;
+	}
 
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
 	if( now < _CompanionCareCheckCycle )
@@ -8836,6 +10367,9 @@ void CCharacter::updateCompanionCare()
 	}
 	if( companionCreature->getInstanceNumber() != getInstanceNumber() )
 		return;
+	// a companion with no energy left rests where it is (the care goes on once it has its breath back)
+	if( _CompanionResting )
+		return;
 
 	// go next to the source
 	const sint32 sourceX = (sint32)( source->pos().x * 1000.f );
@@ -8848,7 +10382,7 @@ void CCharacter::updateCompanionCare()
 	if( distSq > (sint64)CompanionCareArriveMm * CompanionCareArriveMm && now >= _CompanionCareGotoCycle
 		&& ( distSq > (sint64)CompanionCareRangeMm * CompanionCareRangeMm || _CompanionCareGotoTries < CompanionCareGotoTriesMax ) )
 	{
-		_CompanionCareGotoCycle = now + 15;
+		_CompanionCareGotoCycle = now + 40;	// 4 s: each order starts a new path, so not while it is still walking there
 		_CompanionCareMoved = true;
 		if( distSq <= (sint64)CompanionCareRangeMm * CompanionCareRangeMm )
 			++_CompanionCareGotoTries;	// already within care range: a few tries only, the last metres may be blocked
@@ -8864,6 +10398,9 @@ void CCharacter::updateCompanionCare()
 
 	// at the source: care at the pace of its level (the first care at once)
 	if( now < _CompanionCareNextCycle )
+		return;
+	// not enough energy: no care (checked again at the next update)
+	if( !hasCompanionEnergy( CompanionEnergyPerCare.get() ) )
 		return;
 	// a maxed companion cares like a player care brick of the level of its owner's forage skill for this extraction
 	// (E = owner skill * min(1, role level / cap of the beast) * beast bonus; ratio = E / 250, at most 1 + CompanionBeastBonusMax)
@@ -8884,14 +10421,35 @@ void CCharacter::updateCompanionCare()
 	}
 
 	// preservation and stability like a player care brick of level E (3 at level 0 to 9 at 250)
-	const float delta = std::max( 0.f, CompanionCareDeltaMin.get() + ( CompanionCareDeltaMax.get() - CompanionCareDeltaMin.get() ) * ratio );
+	// Classic+ Prime Roots: a scared companion cares less (getCompanionFearStrength: 1 in a normal place)
+	const float delta = std::max( 0.f, CompanionCareDeltaMin.get() + ( CompanionCareDeltaMax.get() - CompanionCareDeltaMin.get() ) * ratio ) * getCompanionFearStrength();
 	float deltas[ CHarvestSource::NbCareDeltas ];
 	for( uint i = 0; i < CHarvestSource::NbCareDeltas; ++i )
 		deltas[ i ] = 0.f;
-	deltas[ CHarvestSource::DeltaD ] = delta;
-	deltas[ CHarvestSource::DeltaE ] = delta;
+	// Classic+ focus: the care goes to the focused bar closest to running out, the one with the higher risk (D: lifetime /
+	// preservation, E: stability / explosion), not to both
+	const uint8 careAll = _CompanionFocus | _CompanionTwin;
+	const bool focusLife = ( careAll & CompanionFocusLife ) != 0;
+	// on a safe source the stability does not count (takeCare ignores it): all the care goes to the life, and a stability focus
+	// alone does nothing
+	const bool focusStability = ( careAll & CompanionFocusStability ) != 0 && !source->isSafeSource();
+	if( !focusLife && !focusStability )
+		return;
+	const bool twinCare = ( _CompanionTwin & ( CompanionFocusLife | CompanionFocusStability ) ) != 0;
+	if( focusLife && focusStability && twinCare )
+	{
+		// Care: Shared (both stats): 60% of the delta to the bar closer to running out (the one with the higher risk, life on a tie), 40% to the other
+		const bool dFirst = source->getD() >= source->getE();
+		deltas[ CHarvestSource::DeltaD ] = delta * ( dFirst ? 0.6f : 0.4f );
+		deltas[ CHarvestSource::DeltaE ] = delta * ( dFirst ? 0.4f : 0.6f );
+	}
+	else if( focusLife && ( !focusStability || source->getD() >= source->getE() ) )
+		deltas[ CHarvestSource::DeltaD ] = delta;
+	else
+		deltas[ CHarvestSource::DeltaE ] = delta;
 	bool isUseful = false;
 	source->takeCare( deltas, &isUseful );
+	useCompanionEnergy( CompanionEnergyPerCare.get() );
 
 	// xp: a quarter of the source stat quality per useful care (a care comes every 2 to 3 s, far more often than a loot pick per corpse)
 	if( isUseful )
@@ -9198,6 +10756,20 @@ void CCharacter::updateOnePetDatabase( uint petIndex, bool mustUpdateHungerDb )
 			}
 		}
 	}
+	// Classic+ companion bag: the bulk the client shows (0: no bag), and no access to it while it is locked and empty (what a
+	// locked bag still holds can be taken out)
+	if( isCompanionIndex( i ) )
+	{
+		CInventoryPtr companionBag = _Inventory[ INVENTORIES::pet_animal + CompanionPetIndex ];
+		uint32 bagSlots;
+		getCompanionBagCapacity( bulkMax, bagSlots );
+		const bool bagHoldsItems = companionBag != NULL && companionBag->getUsedSlotCount() != 0;
+		if( bulkMax == 0 && bagHoldsItems )
+			bulkMax = std::max<uint32>( 1000, companionBag->getInventoryBulk() );
+		if( bulkMax == 0 )
+			_PlayerPets[ i ].AnimalStatus &= ~ANIMAL_STATUS::InventoryAvailableFlag;
+	}
+
 	if (   _PlayerPets[ i ].PetStatus   != CPetAnimal::not_present /* Need to update */
 		|| _PlayerPets[ i ].DbPetStatus != _PlayerPets[ i ].PetStatus /* db expects update */ )
 	{
@@ -10982,6 +12554,7 @@ bool CCharacter::checkCreateParams( const CCreateCharMsg& createCharMsg, CCreate
 void CCharacter::setStartStatistics( const CCreateCharMsg& createCharMsg )
 {
 	_SavedVersion = getCurrentVersion();
+	_TamingPriceVersion = 1; // a new character never bought a taming brick at the old prices
 	CSheetId people_sheet;
 	const CStaticRaceStats* staticRaceStats = 0;
 
@@ -21116,6 +22689,8 @@ bool CCharacter::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEntit
 	{
 		_CompanionHitCycle = CTickEventHandler::getGameCycle();
 		_CompanionHitBy = responsibleEntity;
+		// Classic+ Predators: a creature hurt the owner: its Guard companion (if any) goes for it
+		noteCompanionGuardHit( responsibleEntity );
 	}
 
 	// if entity is mezzed and delta is != 0 unmezz it
@@ -23376,6 +24951,7 @@ void CPetAnimal::clear()
 	BeastCacheValid = false;
 	BeastRoleCap = CompanionSkillMaxLevel;
 	BeastBonus = 1.f;
+	BeastPredator = false;
 }
 
 //-----------------------------------------------------------------------------
@@ -25919,14 +27495,20 @@ bool CCharacter::initPetInventory(uint8 index)
 {
 	// init pet inventory
 	const uint32 petMaxWeight = 0xFFFFFFFF; // no weight limit
-	// the companion (last slot) has no inventory
-	const uint32 petMaxBulk = (index >= MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT) ? 0 : _PlayerPets[ index ].getAnimalMaxBulk();
+	// the companion (last slot) has no inventory of its own: it uses the companion bag, which the owner keeps and the skills size
+	uint32 petMaxBulk, companionBagSlots;
+	if (index >= MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT)
+		getCompanionBagCapacity(petMaxBulk, companionBagSlots);
+	else
+		petMaxBulk = _PlayerPets[ index ].getAnimalMaxBulk();
 
 	const INVENTORIES::TInventory petInvId = (INVENTORIES::TInventory)(index + INVENTORIES::pet_animal);
 	CPetInventory *petInventory = dynamic_cast<CPetInventory*> ((CInventoryBase*)_Inventory[petInvId]);
 	if (petInventory)
 	{
 		petInventory->initPetInventory( index, petMaxWeight, petMaxBulk );
+		if (index >= MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT)
+			updateCompanionBag();
 		return true;
 	}
 	return false;

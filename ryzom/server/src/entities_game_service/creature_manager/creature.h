@@ -379,6 +379,29 @@ public:
 	void requestTamedDespawn(NLMISC::TGameCycle waitCycles);
 	bool isTamed() const { return _Tamed; }
 
+	/// Classic+ Predators: a wild carnivore at or under PredatorWeakenedHpRatio of its life is weakened (a live state: it follows its hit
+	/// points). It keeps fighting and can die; a player who knows Subdue can then Subdue it (CTameTimedAction), once.
+	/// Called by CEntityBase::changeCurrentHp after every damage that does not kill: the first time the beast is weakened the players
+	/// of its aggro list who know Subdue are told.
+	void noteDamageForWeakened();
+	/// a wild carnivore (the ordinary fauna sheets, not a pet, not a tamed beast) that is not dead
+	bool isWildCarnivore() const;
+	/// a wild carnivore at or under the weakened share of its life now
+	bool isWeakened() const;
+	/// a blow of this attacker that would kill the carnivore leaves it at 1 hp, once (the first time it is brought under the weakened
+	/// share, a player who knows Subdue gets a chance with a strong blow): true if this creature has never been weakened and the
+	/// attacker is a player who knows Subdue
+	bool sparesBlowFrom(const TDataSetRow &attackerRow) const;
+	/// the Subdue action failed on this beast: it can never be subdued again (by anybody)
+	void setUnsubduable() { _Unsubduable = true; }
+	bool isUnsubduable() const { return _Unsubduable; }
+	/// a Subdue worked: the fight ends, the beast stops attacking and nobody can hurt it any more (it goes with the Keep/Release answer)
+	void subdue();
+	bool isSubdued() const { return _Subdued; }
+	/// the player could subdue this beast now: a weakened wild carnivore not marked unsubduable, not subdued yet (the PLR database leaf
+	/// TAMING:TARGET_SUBDUABLE of the target of a player)
+	bool isSubduableNow() const { return !_Subdued && !_Unsubduable && isWeakened(); }
+
 	/// try to abort a despawn request, returns true if despawn has been aborted
 	bool abortDespawn();
 
@@ -471,6 +494,24 @@ public:
 	bool getIsAPet() { return _IsAPet; }
 
 	void setIsAPet(bool isAPet) { _IsAPet = isAPet; }
+
+	/// Classic+ Predators: the character this creature is the companion of (null: it is not a companion)
+	const TDataSetRow &getCompanionOwnerRow() const { return _CompanionOwnerRow; }
+	void setCompanionOwnerRow(const TDataSetRow &ownerRow) { _CompanionOwnerRow = ownerRow; }
+	/// the companion of a player can be hurt by creatures only (never by a player, a pet or an unknown source: PvP stays impossible)
+	bool canCompanionBeHurtBy(const TDataSetRow &sourceRow) const;
+	/// a Guard companion that reached 0 hp is knocked out instead of dying (see CCharacter::onCompanionKnockedOut): true if it was
+	bool knockOutCompanion();
+	/// Classic+ Predators: the companion of another player this companion has a scuffle with (null: none). Only that companion can hurt it
+	/// (and only while the scuffle lasts: see CCharacter::updateCompanionScuffle)
+	const TDataSetRow &getScuffleOpponentRow() const { return _ScuffleOpponentRow; }
+	void setScuffleOpponentRow(const TDataSetRow &opponentRow) { _ScuffleOpponentRow = opponentRow; _ScuffleFloorReached = false; }
+	/// a scuffle hit stopped at the floor hp: the scuffle ends (even if its regeneration lifts it above the floor meanwhile)
+	bool scuffleFloorReached() const { return _ScuffleFloorReached; }
+	/// hit points under which a scuffle does not take the companion (CompanionScuffleMinHpPercent of its max hp)
+	sint32 getScuffleFloorHp() const;
+	/// a hit (delta < 0) of the scuffle opponent is cut so that the companion keeps its floor hp: false if it does no damage at all
+	bool limitScuffleDamage(const TDataSetRow &sourceRow, sint32 &delta) const;
 
 	/// Classic+ achievements: a forage source (explosion, toxic cloud) killed this pet
 	bool getKilledByForage() const { return _KilledByForage; }
@@ -638,6 +679,9 @@ private:
 	bool							_DespawnRequested;			// despawn has been requested
 	bool							_DespawnSentToAI;			// despawn has been sent to AI (too late to abort)
 	bool							_Tamed;						// a player tamed this beast, it is going away
+	bool							_HasBeenWeakened;			// Classic+: the creature has been weakened once (the strong hunter help and the message only come the first time)
+	bool							_Unsubduable;				// Classic+: a Subdue failed on it, it can never be subdued again
+	bool							_Subdued;					// Classic+: a Subdue worked, it is held until it goes
 	NLMISC::TGameCycle				_DespawnDate;				// despawn date
 
 	// loot rights management
@@ -677,6 +721,11 @@ private:
 
 	/// Flag : this creature is a pet
 	bool							_IsAPet;
+	/// Classic+ Predators: the character whose companion this creature is (null: none)
+	TDataSetRow						_CompanionOwnerRow;
+	/// Classic+ Predators: the companion this one has a scuffle with (null: none)
+	TDataSetRow						_ScuffleOpponentRow;
+	mutable bool					_ScuffleFloorReached;
 
 	/// Classic+ achievements: killed by a forage source
 	bool							_KilledByForage;

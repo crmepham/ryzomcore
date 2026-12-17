@@ -57,11 +57,20 @@ public:
 	// drop it as a target instead of fighting it to no effect)
 	virtual	bool isBotAttackable() const NL_OVERRIDE;
 	
+	// Classic+: true for the companion pet of a player (its pet slot is the last one; the pets of the stables are never companions)
+	bool isCompanion() const;
+	
 	// Take position from mirror
 	void updatePos();
 	
 	// Return true if the animal is mounted (thus controlled by the GPMS)
 	bool isMounted() const;
+	
+	// Classic+: a companion with no energy left rests (see CPetRestMsg): set by the EGS, honoured by the pet profiles
+	bool isResting() const { return _Resting; }
+	void setResting(bool resting) { _Resting = resting; }
+	// lies down (REST mode) or gets up (NORMAL mode), unless it is mounted or in another mode (a mode that is not its rest is left alone)
+	void setRestMode(bool lying);
 	
 	CPathPosition& pathPos() { return _PathPos; }
 	
@@ -72,6 +81,7 @@ public:
 private:
 
 	CPathPosition	_PathPos;
+	bool			_Resting;
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -130,6 +140,7 @@ CSpawnBotPet::CSpawnBotPet(TDataSetRow const& row, CBot& owner, NLMISC::CEntityI
 : CSpawnBot(row, owner, id, radius, level, denyFlags)
 , _DeathTime(0)
 , _PathPos(CAngle())
+, _Resting(false)
 {
 }
 

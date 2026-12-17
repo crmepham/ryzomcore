@@ -236,6 +236,12 @@ void CSpecialPowerTaunt::apply()
 //--------------------------------------------------------------
 bool CSpecialPowerTaunt::testTauntSuccessOnEntity(const CEntityBase *entity)
 {
+	return rollTauntSuccess(entity, _TauntPower);
+}
+
+//--------------------------------------------------------------
+bool CSpecialPowerTaunt::rollTauntSuccess(const CEntityBase *entity, uint16 tauntPower)
+{
 	if (!entity)
 	{
 		return false;
@@ -249,13 +255,13 @@ bool CSpecialPowerTaunt::testTauntSuccessOnEntity(const CEntityBase *entity)
 		return false;
 	}
 	
-	if (creatureForm->getTauntLevel() <= _TauntPower)
+	if (creatureForm->getTauntLevel() <= tauntPower)
 	{
 		return true;
 	}
 	else
 	{
-		sint32 deltaLevel = sint32(_TauntPower) - sint32(creatureForm->getTauntLevel());
+		sint32 deltaLevel = sint32(tauntPower) - sint32(creatureForm->getTauntLevel());
 		// use a standard success test
 		//uint8 chances = PHRASE_UTILITIES::getSuccessChance( deltaLevel );
 		//float result = PHRASE_UTILITIES::getSucessFactor(chances, (uint8)RandomGenerator.rand(99) );
@@ -263,7 +269,7 @@ bool CSpecialPowerTaunt::testTauntSuccessOnEntity(const CEntityBase *entity)
 		float result = CStaticSuccessTable::getSuccessFactor( SUCCESS_TABLE_TYPE::FightPhrase, deltaLevel, (uint8)RandomGenerator.rand(99) );
 #ifdef NL_DEBUG		
 		nldebug("Taunt : power = %u, creature '%s', level %u, chances = %u, result = %f", 
-			_TauntPower, 
+			tauntPower,
 			entity->_SheetId.toString().c_str(), 
 			creatureForm->getTauntLevel(), 
 			chances, 

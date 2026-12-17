@@ -3068,6 +3068,14 @@ void CCombatPhrase::applyAction(TApplyAction & action, std::vector<TReportAction
 
 		// test death but do not remove HP right now as report must be sent before killing target
 		killTarget = ( defender->currentHp() <= damage );
+		// Classic+ Predators: a carnivore that was never weakened is left at 1 hp by a blow that would kill it, once, when a player who
+		// knows Subdue strikes (CEntityBase::changeCurrentHp): it does not die, no death message, the hit is applied as an ordinary one
+		if ( killTarget && targetId.getType() == RYZOMID::creature )
+		{
+			const CCreature *predator = dynamic_cast<const CCreature *>(defender);
+			if ( predator != NULL && predator->sparesBlowFrom( actingEntity->getEntityRowId() ) )
+				killTarget = false;
+		}
 		// target do not die, check special effect and stamina and sap loss
 		if ( !killTarget )
 		{

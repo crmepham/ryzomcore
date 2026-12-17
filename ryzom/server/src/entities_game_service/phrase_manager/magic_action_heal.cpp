@@ -81,11 +81,17 @@ public:
 	}
 
 	/// replace the hp healed (companion heal), keeps the magic fx in line with the amount
-	virtual bool overrideHealHp( sint32 hp, CMagicPhrase *phrase ) NL_OVERRIDE
+	virtual bool overrideHealHp( sint32 hp, CMagicPhrase *phrase, SCORES::TScores score = SCORES::hit_points ) NL_OVERRIDE
 	{
-		if ( _HealHp == 0 || hp <= 0 )
+		if ( ( _HealHp == 0 && _HealSap == 0 && _HealSta == 0 ) || hp <= 0 )
 			return false;
-		_HealHp = hp;
+		_HealHp = _HealSap = _HealSta = 0;
+		switch ( score )
+		{
+		case SCORES::sap:		_HealSap = hp; break;
+		case SCORES::stamina:	_HealSta = hp; break;
+		default:				_HealHp = hp; break;
+		}
 		// a companion heal never brings its owner back from a coma (the owner may die during the cast)
 		_NoRevive = true;
 		phrase->setMagicFxType( MAGICFX::healtoMagicFx( _HealHp,_HealSap,_HealSta,false ), 3);

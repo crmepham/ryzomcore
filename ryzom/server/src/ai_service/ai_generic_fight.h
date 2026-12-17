@@ -71,6 +71,9 @@ public:
 	CBotProfileFightHeal() : CAIBaseProfile() { }
 	virtual void eventTargetKilled() = 0;
 	virtual void noMoreTarget() = 0;
+	/// Classic+: true for a fight that does not come from the aggro list of the bot (the Guard companion of a player fights the creature
+	/// it is sent against): the target stays valid without aggro on it
+	virtual bool fightsWithoutAggro() const { return false; }
 	
 public:
 	/// @name Fight ranges/distances parameters

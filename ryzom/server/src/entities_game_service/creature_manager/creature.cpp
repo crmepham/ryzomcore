@@ -38,6 +38,8 @@
 #include "creature_manager/creature_manager.h"
 #include "mission_manager/mission_template.h"
 #include "egs_variables.h"
+#include "phrase_manager/phrase_utilities_functions.h"
+#include "phrase_manager/timed_actions.h"
 #include "building_manager/building_manager.h"
 #include "zone_manager.h"
 #include "creature_tick_update_timer_event.h"
@@ -137,6 +139,10 @@ CCreature::CCreature() : CEntityBase(true)
 	_DespawnRequested = false;
 	_DespawnSentToAI = false;
 	_Tamed = false;
+	_HasBeenWeakened = false;
+	_ScuffleFloorReached = false;
+	_Unsubduable = false;
+	_Subdued = false;
 
 //#ifdef NL_DEBUG
 	// Looking for a 'Zombie' bug (creature dead on EGS, but not on AIS)
@@ -2100,6 +2106,11 @@ void CCreature::addAggressivenessAgainstPlayerCharacter( TDataSetRow PlayerRowId
 		{
 			++_NbOfPlayersInAggroList;
 			pChar->incAggroCount();
+			// Classic+ Predators: a creature that turns on a player is attacking it: the Guard companion goes for it at once, not only
+			// after its first hit that lands (a miss, a dodge or a parry used to leave the companion standing)
+			// Classic+ Prime Roots: a scared companion (any role) may panic and run off instead
+			if( !pChar->tryCompanionBolt( _EntityRowId ) )
+				pChar->noteCompanionGuardHit( _EntityRowId );
 		}
 	}
 }
@@ -2176,6 +2187,156 @@ uint32 CCreature::tickUpdate()
 	if (currentHp()!=maxHp() && !isDead()) return 12;
 	return 24;		
 } // tickUpdate //
+
+//---------------------------------------------------
+// Classic+ Predators
+//---------------------------------------------------
+CVariable<float> PredatorWeakenedHpRatio( "egs", "PredatorWeakenedHpRatio", "Share of its life (0 to 1) at or under which a wild carnivore is weakened: a player who knows the Subdue action can then Subdue it", 0.20f, 0, true );
+
+//---------------------------------------------------
+// a wild carnivore: the ordinary fauna sheets ("cc..." with a level code 1 to 4, as the Tame action accepts), not a
+// pet, not a creature a player tamed
+//---------------------------------------------------
+bool CCreature::isWildCarnivore() const
+{
+	const CStaticCreatures *form = getForm();
+	if (!form || isTamed() || isDead() || _IsAPet || !_CompanionOwnerRow.isNull())
+		return false;
+	const std::string sheetName = getType().toString();
+	if (sheetName.size() < 3 || sheetName[0] != 'c' || sheetName[1] != 'c')
+		return false;
+	if (sheetName.size() > 5 && sheetName[5] >= '5' && sheetName[5] <= '9')
+		return false;
+	return TAMING::beastClass(form->getRace()) == TAMING::Carnivore;
+}
+
+//---------------------------------------------------
+// tell the AI service to hold (stand still, no aggro) or to release the creature
+//---------------------------------------------------
+static void sendHoldToAIS(const TDataSetRow &creatureRow, bool hold)
+{
+	CMirrorPropValueRO<uint32> instanceNumber(TheDataset, creatureRow, DSPropertyAI_INSTANCE);
+	CPredatorYieldMsg msg;
+	msg.CreatureId = creatureRow;
+	msg.Yielding = hold;
+	CWorldInstances::instance().msgToAIInstance(instanceNumber, msg);
+}
+
+//---------------------------------------------------
+bool CCreature::isWeakened() const
+{
+	return maxHp() > 0 && (float)currentHp() <= PredatorWeakenedHpRatio.get() * (float)maxHp() && isWildCarnivore();
+}
+
+//---------------------------------------------------
+bool CCreature::sparesBlowFrom(const TDataSetRow &attackerRow) const
+{
+	if (_HasBeenWeakened || maxHp() <= 0 || !TheDataset.isAccessible(attackerRow))
+		return false;
+	// only a player who knows the Subdue action (bttr02) gets the help (no npc, pet or guard)
+	CCharacter *player = PlayerManager.getChar(attackerRow);
+	return player != NULL && player->haveBrick(CSheetId("bttr02.sbrick")) && isWildCarnivore();
+}
+
+//---------------------------------------------------
+void CCreature::noteDamageForWeakened()
+{
+	if (_HasBeenWeakened || !isWeakened())
+		return;
+	// the first time only (a beast that heals and is hurt again is weakened again, but nobody is told twice)
+	_HasBeenWeakened = true;
+
+	std::set<TDataSetRow> aggro = _Agressiveness;
+	for (std::set<TDataSetRow>::const_iterator it = aggro.begin(); it != aggro.end(); ++it)
+	{
+		CCharacter *player = PlayerManager.getChar(*it);
+		if (player == NULL || !player->haveBrick(CSheetId("bttr02.sbrick")))
+			continue;
+		SM_STATIC_PARAMS_1(params, STRING_MANAGER::creature_model);
+		params[0].SheetId = getType();
+		PHRASE_UTILITIES::sendDynamicSystemMessage(*it, "PREDATOR_WEAKENED", params);
+	}
+}
+
+//---------------------------------------------------
+void CCreature::subdue()
+{
+	if (_Subdued)
+		return;
+	_Subdued = true;
+	// nobody can attack or hurt it any more (CEntityBase::changeCurrentHp also refuses every damage); it goes with the Keep/Release answer
+	getContextualProperty().directAccessForStructMembers().attackable(false);
+	getContextualProperty().directAccessForStructMembers().invulnerable(true);
+	getContextualProperty().setChanged();
+	setInvulnerableMode(true);
+
+	// the fight ends, on both sides: the AI service forgets its aggro list (the lost aggro messages come back and clear the EGS
+	// list) and holds the creature where it stands
+	sendHoldToAIS(_EntityRowId, true);
+	std::set<TDataSetRow> aggro = _Agressiveness;
+	for (std::set<TDataSetRow>::const_iterator it = aggro.begin(); it != aggro.end(); ++it)
+		removeAggressivenessAgainstPlayerCharacter(*it);
+}
+
+//---------------------------------------------------
+// Classic+ Predators: the Guard companion of a player
+//---------------------------------------------------
+bool CCreature::canCompanionBeHurtBy(const TDataSetRow &sourceRow) const
+{
+	// the companion of the scuffle (and nobody else, a companion never hurts another one outside of it)
+	if (!_ScuffleOpponentRow.isNull() && sourceRow == _ScuffleOpponentRow)
+		return true;
+	// only the creatures of the wild (and the npcs) hurt a companion: a player (a duel, an area spell of a player), another pet or an
+	// unknown source (an effect without a caster) do not
+	if (!TheDataset.isAccessible(sourceRow))
+		return false;
+	const RYZOMID::TTypeId type = (RYZOMID::TTypeId)TheDataset.getEntityId(sourceRow).getType();
+	return type == RYZOMID::creature || type == RYZOMID::npc;
+}
+
+//---------------------------------------------------
+CVariable<float> CompanionScuffleMinHpPercent( "egs", "CompanionScuffleMinHpPercent", "Percent of its max hp under which a scuffle between two predator companions never takes a companion (the scuffle ends when one reaches it)", 30.0f, 0, true );
+
+sint32 CCreature::getScuffleFloorHp() const
+{
+	const float percent = std::max(0.f, std::min(100.f, CompanionScuffleMinHpPercent.get()));
+	return (sint32)ceil((float)maxHp() * percent / 100.f);
+}
+
+//---------------------------------------------------
+bool CCreature::limitScuffleDamage(const TDataSetRow &sourceRow, sint32 &delta) const
+{
+	if (_ScuffleOpponentRow.isNull() || sourceRow != _ScuffleOpponentRow || delta >= 0)
+		return true;
+	const sint32 floorHp = getScuffleFloorHp();
+	const sint32 hp = currentHp();
+	if (hp <= floorHp)
+	{
+		_ScuffleFloorReached = true;
+		return false;
+	}
+	if (hp + delta <= floorHp)
+	{
+		delta = floorHp - hp;
+		_ScuffleFloorReached = true;
+	}
+	return delta < 0;
+}
+
+//---------------------------------------------------
+bool CCreature::knockOutCompanion()
+{
+	if (!_IsAPet || _CompanionOwnerRow.isNull())
+		return false;
+	CCharacter *owner = PlayerManager.getChar(_CompanionOwnerRow);
+	if (owner == NULL)
+		return false;
+	// it is not hurt any more until the AI service despawns it (and does not die: no corpse, no loot, no xp)
+	_PhysScores._PhysicalScores[SCORES::hit_points].Current = 1;
+	setInvulnerableMode(true);
+	owner->onCompanionKnockedOut();
+	return true;
+}
 
 //---------------------------------------------------
 // enable loot rights for team

@@ -86,6 +86,7 @@ const std::string CInventoryManager::InventoryDBs[]=
 	"INVENTORY:PACK_ANIMAL1",
 	"INVENTORY:PACK_ANIMAL2",
 	"INVENTORY:PACK_ANIMAL3",
+	"INVENTORY:PACK_ANIMAL4", // the companion bag
 	"INVENTORY:TEMP",
 	"EXCHANGE:GIVE",
 	"EXCHANGE:RECEIVE",
@@ -98,7 +99,7 @@ const std::string CInventoryManager::InventoryDBs[]=
 static void dummyCheck()
 {
 	// if this raise, correct the 2 tables above and below
-	// the companion (last slot) has no inventory: this only lists the animals that have one
+	// the companion (last slot) has its bag: PACK_ANIMAL4 is listed after the animals that have an inventory
 	nlctassert(MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT == 4);
 }
 
@@ -110,6 +111,7 @@ const uint CInventoryManager::InventoryIndexes[]=
 	INVENTORIES::pet_animal2,
 	INVENTORIES::pet_animal3,
 	INVENTORIES::pet_animal4,
+	INVENTORIES::pet_animal5, // the companion bag
 	INVENTORIES::temporary,
 	INVENTORIES::exchange,
 	INVENTORIES::exchange_proposition,
@@ -2972,7 +2974,8 @@ class CHandlerInvCanDropTo : public IActionHandler
 				if ((pListDstIcon->getInvType() == CInventoryManager::InvPA0) ||
 					(pListDstIcon->getInvType() == CInventoryManager::InvPA1) ||
 					(pListDstIcon->getInvType() == CInventoryManager::InvPA2) ||
-					(pListDstIcon->getInvType() == CInventoryManager::InvPA3))
+					(pListDstIcon->getInvType() == CInventoryManager::InvPA3) ||
+					(pListDstIcon->getInvType() == CInventoryManager::InvPA4))
 				{
 					INVENTORIES::TInventory e = (INVENTORIES::TInventory)(INVENTORIES::pet_animal1 + (pListDstIcon->getInvType()-CInventoryManager::InvPA0));
 					if (!pInv->isInventoryAvailable(e))
@@ -2984,7 +2987,8 @@ class CHandlerInvCanDropTo : public IActionHandler
 				if ((pListDstText->getInvType() == CInventoryManager::InvPA0) ||
 					(pListDstText->getInvType() == CInventoryManager::InvPA1) ||
 					(pListDstText->getInvType() == CInventoryManager::InvPA2) ||
-					(pListDstText->getInvType() == CInventoryManager::InvPA3))
+					(pListDstText->getInvType() == CInventoryManager::InvPA3) ||
+					(pListDstText->getInvType() == CInventoryManager::InvPA4))
 				{
 					INVENTORIES::TInventory e = (INVENTORIES::TInventory)(INVENTORIES::pet_animal1 + (pListDstText->getInvType()-CInventoryManager::InvPA0));
 					if (!pInv->isInventoryAvailable(e))
@@ -3107,12 +3111,14 @@ class CHandlerInvDropTo : public IActionHandler
 					else if (((pListDstText != nullptr) && ((pListDstText->getInvType() == CInventoryManager::InvPA0) ||
 														 (pListDstText->getInvType() == CInventoryManager::InvPA1) ||
 														 (pListDstText->getInvType() == CInventoryManager::InvPA2) ||
-														 (pListDstText->getInvType() == CInventoryManager::InvPA3)
+														 (pListDstText->getInvType() == CInventoryManager::InvPA3) ||
+														 (pListDstText->getInvType() == CInventoryManager::InvPA4)
 														)) ||
 							((pListDstIcon != nullptr) && ((pListDstIcon->getInvType() == CInventoryManager::InvPA0) ||
 														(pListDstIcon->getInvType() == CInventoryManager::InvPA1) ||
 														(pListDstIcon->getInvType() == CInventoryManager::InvPA2) ||
-														(pListDstIcon->getInvType() == CInventoryManager::InvPA3)
+														(pListDstIcon->getInvType() == CInventoryManager::InvPA3) ||
+														(pListDstIcon->getInvType() == CInventoryManager::InvPA4)
 														)))
 					{
 						string sTmp;
@@ -3814,6 +3820,11 @@ void CInventoryManager::sortBag()
 	if (pIconList != nullptr) pIconList->needToSort();
 	pList = dynamic_cast<CDBGroupListSheetBag*>(CWidgetManager::getInstance()->getElementFromId(LIST_PA3_TEXT));
 	if (pList != nullptr) pList->needToSort();
+
+	pIconList = dynamic_cast<CDBGroupIconListBag*>(CWidgetManager::getInstance()->getElementFromId(LIST_PA4_ICONS));
+	if (pIconList != nullptr) pIconList->needToSort();
+	pList = dynamic_cast<CDBGroupListSheetBag*>(CWidgetManager::getInstance()->getElementFromId(LIST_PA4_TEXT));
+	if (pList != nullptr) pList->needToSort();
 }
 
 // ***************************************************************************
@@ -4450,6 +4461,7 @@ CInventoryManager::TInvType CInventoryManager::invTypeFromString(const string &s
 	if (sTmp == "inv_pa1")		return InvPA1;
 	if (sTmp == "inv_pa2")		return InvPA2;
 	if (sTmp == "inv_pa3")		return InvPA3;
+	if (sTmp == "inv_pa4")		return InvPA4;
 	if (sTmp == "inv_guild")	return InvGuild;
 	if (sTmp == "inv_room")		return InvRoom;
 	return InvUnknown;

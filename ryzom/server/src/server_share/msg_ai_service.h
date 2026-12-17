@@ -671,6 +671,26 @@ public:
 };
 
 //----------------------------------------------------------------------------
+// Classic+ Predators: EGS -> AIS a wild carnivore yields (Yielding = true: the bot forgets all its aggro and stands still)
+// or recovers (false: the bot is released, it fights again if it has aggro)
+//----------------------------------------------------------------------------
+class CPredatorYieldMsg : public CMirrorTransportClass
+{
+public:
+	TDataSetRow		CreatureId;
+	bool			Yielding = false;
+
+	virtual void description () NL_OVERRIDE
+	{
+		className ("CPredatorYieldMsg");
+		property ("CreatureId", PropDataSetRow, TDataSetRow(), CreatureId);
+		property ("Yielding", PropBool, false, Yielding);
+	}
+
+	virtual void callback (const std::string &/* name */, NLNET::TServiceId /* id */) NL_OVERRIDE {}
+};
+
+//----------------------------------------------------------------------------
 // EGS -> AIS Message used to despawn creatures
 //----------------------------------------------------------------------------
 class CCreatureDespawnMsg : public CMirrorTransportClass

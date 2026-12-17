@@ -326,6 +326,15 @@
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_MP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_MISSMP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_PA3:FILTER_TP|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA4:SORT_TYPE|value=0" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA4:ICON_LIST|value=0" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA4:FILTER_ARMOR|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA4:FILTER_WEAPON|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA4:FILTER_TOOL|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA4:FILTER_PET|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA4:FILTER_MP|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA4:FILTER_MISSMP|value=1" />
+	<action handler="set" params="dblink=UI:SAVE:INV_PA4:FILTER_TP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:SORT_TYPE|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:ICON_LIST|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:INV_GUILD:FILTER_ARMOR|value=1" />

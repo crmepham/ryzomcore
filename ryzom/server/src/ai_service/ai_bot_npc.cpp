@@ -88,6 +88,13 @@ void CSpawnBotNpc::processEvent(CCombatInterface::CEvent const& event)
 	if (event._targetRow==event._originatorRow)
 		return;
 	
+	// Classic+ Predators: the Guard companion of a player never draws aggro
+	{
+		CAIEntityPhysical const* const originator = CAIS::instance().getEntityPhysical(event._originatorRow);
+		if (originator && originator->getRyzomType()==RYZOMID::pack_animal)
+			return;
+	}
+	
 	if ((event._nature==ACTNATURE::FIGHT || event._nature==ACTNATURE::OFFENSIVE_MAGIC) && !getPersistent().ignoreOffensiveActions())
 	{
 		float aggro = event._weight;

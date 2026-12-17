@@ -3013,6 +3013,25 @@ class CHandlerSelectChatSource : public IActionHandler
 						pVTM->setText("["+s+"] " + title);
 					}
 				}
+
+				// Classic+: tick of the language channel entries (fr, de, es, ru) = the channels the player is in
+				{
+					static const char *langChannels[] = { "fr", "de", "es", "ru" };
+					for (uint l = 0; l < sizeof(langChannels) / sizeof(langChannels[0]); ++l)
+					{
+						bool joined = false;
+						for (uint i = 0; i < CChatGroup::MaxDynChanPerPlayer && !joined; i++)
+						{
+							uint32 textId = ChatMngr.getDynamicChannelNameFromDbIndex(i);
+							if (textId == 0) continue;
+							string title;
+							if (STRING_MANAGER::CStringManagerClient::instance()->getDynString(textId, title))
+								joined = (toLower(title) == langChannels[l]);
+						}
+						CCDBNodeLeaf *leaf = NLGUI::CDBManager::getInstance()->getDbProp("UI:VARIABLES:LANGCHAN:" + toUpper(string(langChannels[l])), false);
+						if (leaf) leaf->setValue32(joined ? 1 : 0);
+					}
+				}
 			}
 
 			// Menu with Filters
