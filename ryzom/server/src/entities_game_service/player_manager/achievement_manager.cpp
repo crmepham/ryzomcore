@@ -4,6 +4,7 @@
 #include "player_manager/achievement_manager.h"
 #include "player_manager/character.h"
 #include "player_manager/player_manager.h"
+#include "player_manager/player.h"
 #include "player_manager/player_room.h"
 #include "player_manager/character_encyclopedia.h"
 #include "zone_manager.h"
@@ -700,8 +701,9 @@ void CAchievementManager::evaluate(CCharacter &character, bool announce, bool ga
 //-----------------------------------------------------------------------------
 // Share of the players (accounts) that completed each achievement. The accounts are the ones that have an achievements
 // file: the files of the shard are read once, asynchronously through the backup service, the first time a player enters
-// the game (one characters/NNN directory, then one file, at a time). Until it is over no share is sent. Online accounts
-// are counted at login and when they complete something; an account is never counted twice.
+// the game (every characters/NNN directory is asked for at once, then every file found). Until it is over no share is sent;
+// then every player online gets the shares. Online accounts are counted at login and when they complete something; an
+// account is never counted twice.
 static const uint StatsDirCount = 1000;
 
 class CAchStatsListCallback : public IBackupFileClassReceiveCallback
@@ -740,55 +742,60 @@ void CAchievementManager::startStatsScan()
 	if (_StatsStarted)
 		return;
 	_StatsStarted = true;
-	_StatsDir = 0;
-	_StatsFiles.clear();
-	statsRequestDir();
-}
-
-void CAchievementManager::statsRequestDir()
-{
-	if (_StatsDir >= StatsDirCount)
-	{
-		_StatsReady = true;
-		nlinfo("<CAchievementManager> Achievement shares ready: %u accounts", (uint)_StatsAccounts.size());
-		return;
-	}
+	_StatsPending = 0;
+	_StatsQueued.clear();
 	// both formats are one class: the newest of an account comes first
 	vector<CBackupFileClass> classes(1);
 	classes[0].Patterns.push_back("account_*_achievements_pdr.bin");
 	classes[0].Patterns.push_back("account_*_achievements_pdr.xml");
-	BsiGlobal.requestFileClass(PlayerManager.getCharacterPath(_StatsDir, true), classes, new CAchStatsListCallback());
+	for (uint dir = 0; dir < StatsDirCount; ++dir)
+	{
+		++_StatsPending;
+		BsiGlobal.requestFileClass(PlayerManager.getCharacterPath(dir, true), classes, new CAchStatsListCallback());
+	}
+}
+
+// one answer of the backup service is in (a directory list or a file): when the last one is, the shares are ready
+void CAchievementManager::statsAnswered()
+{
+	if (_StatsPending > 0)
+		--_StatsPending;
+	if (_StatsPending != 0 || _StatsReady)
+		return;
+	_StatsReady = true;
+	_StatsQueued.clear();
+	nlinfo("<CAchievementManager> Achievement shares ready: %u accounts", (uint)_StatsAccounts.size());
+
+	// the players online got their list without the shares: send them now
+	set<string> ids;
+	for (uint i = 0; i < _Defs.Achievements.size(); ++i)
+		if (!_Defs.Achievements[i].Hidden)
+			ids.insert(_Defs.Achievements[i].Id);
+	const CPlayerManager::TMapPlayers &players = PlayerManager.getPlayers();
+	for (CPlayerManager::TMapPlayers::const_iterator it = players.begin(); it != players.end(); ++it)
+	{
+		if (it->second.Player == NULL)
+			continue;
+		CCharacter *c = it->second.Player->getActiveCharacter();
+		if (c != NULL && c->getEnterFlag())
+			sendUpdate(*c, ids, false);
+	}
 }
 
 void CAchievementManager::onStatsFileList(const CFileDescriptionContainer &fileList)
 {
-	// one file per account (the newest), the first of the list read first
-	set<uint32> seen;
-	vector<string> files;
+	// one file per account (the newest, the first of the list), all asked for at once
 	for (uint i = 0; i < fileList.size(); ++i)
 	{
 		uint32 userId = 0;
-		if (!statsUserIdOf(fileList[i].FileName, userId) || !seen.insert(userId).second)
+		if (!statsUserIdOf(fileList[i].FileName, userId) || !_StatsQueued.insert(userId).second)
 			continue;
 		if (_StatsAccounts.find(userId) != _StatsAccounts.end())
 			continue; // an account that is online (or was): already counted
-		files.push_back(fileList[i].FileName);
+		++_StatsPending;
+		BsiGlobal.requestFile(fileList[i].FileName, new CAchStatsFileCallback());
 	}
-	_StatsFiles.assign(files.rbegin(), files.rend());
-	statsNextFile();
-}
-
-void CAchievementManager::statsNextFile()
-{
-	if (_StatsFiles.empty())
-	{
-		++_StatsDir;
-		statsRequestDir();
-		return;
-	}
-	const string file = _StatsFiles.back();
-	_StatsFiles.pop_back();
-	BsiGlobal.requestFile(file, new CAchStatsFileCallback());
+	statsAnswered();
 }
 
 void CAchievementManager::onStatsFile(const CFileDescription &fileDescription, NLMISC::IStream &dataStream)
@@ -815,7 +822,7 @@ void CAchievementManager::onStatsFile(const CFileDescription &fileDescription, N
 			nlwarning("<CAchievementManager> Cannot read '%s' for the shares", fileDescription.FileName.c_str());
 		}
 	}
-	statsNextFile();
+	statsAnswered();
 }
 
 void CAchievementManager::countAccount(uint32 userId, const CAccountAchievements &acc)

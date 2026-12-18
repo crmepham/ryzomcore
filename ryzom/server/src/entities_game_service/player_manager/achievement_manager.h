@@ -214,12 +214,11 @@ public:
 	struct CGaugeValues;
 
 private:
-	CAchievementManager() : _StatsStarted(false), _StatsReady(false), _StatsDir(0) {}
+	CAchievementManager() : _StatsStarted(false), _StatsReady(false), _StatsPending(0) {}
 
 	/// begin reading every account file of the shard to count the completions (once; asynchronous, one request at a time)
 	void startStatsScan();
-	void statsRequestDir();
-	void statsNextFile();
+	void statsAnswered();
 	/// count what the account has done (the accounts and the completions already counted are not counted twice)
 	void countAccount(uint32 userId, const CAccountAchievements &acc);
 	/// the account completed this achievement now
@@ -262,8 +261,8 @@ private:
 	std::map<std::string, uint32>				_StatsDone;
 	bool								_StatsStarted;	///< the scan of the account files began
 	bool								_StatsReady;	///< the scan is over: the shares are sent
-	uint32								_StatsDir;		///< the characters/NNN directory being read
-	std::vector<std::string>			_StatsFiles;	///< account files of that directory still to read (the next one last)
+	uint32								_StatsPending;	///< answers of the backup service still awaited (directory lists and files)
+	std::set<uint32>					_StatsQueued;	///< accounts whose file was asked for (one file per account)
 };
 
 #endif // RY_ACHIEVEMENT_MANAGER_H
