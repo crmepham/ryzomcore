@@ -281,33 +281,33 @@ CCombatAttackerAI::CCombatAttackerAI(const TDataSetRow &rowId, const CStaticAiAc
 	_RightHandWeapon.Area = CAreaEffect::buildArea(aiAction);
 }
 
-//--------------------------------------------------------------
-//				CCombatAttackerAI::initFromRowId
-// Classic+ Predators: the damage type of a Guard companion's hits follows its beast: a bite or a beak pierces, horns, fists or a
-// heavy body strike blunt, claws, pincers or blades slash (the default)
+// Classic+ Predators: the damage type of a Guard companion's hits follows its beast: the type of the melee special attack of its
+// species where it is a physical one (fauna/aiaction/<race>_attack.aiaction), else what the beast fights with (a bite or a beak
+// pierces, horns or a heavy body strike blunt); claws, pincers and blades slash (the default)
 static DMGTYPE::EDamageType getCompanionGuardDamageType(EGSPD::CPeople::TPeople race)
 {
 	switch (race)
 	{
-	case EGSPD::CPeople::Chonari:	// gingo
-	case EGSPD::CPeople::Ryzerb:	// najab
-	case EGSPD::CPeople::Varinx:
-	case EGSPD::CPeople::Regus:	// ragus
-	case EGSPD::CPeople::Kazoar:	// igara
-	case EGSPD::CPeople::Lightbird:	// izam
-	case EGSPD::CPeople::Yber:
-	case EGSPD::CPeople::race_c1:	// javing
+	case EGSPD::CPeople::Jungler:	// torbak (its attack)
+	case EGSPD::CPeople::race_c2:	// cuttler (its attack)
+	case EGSPD::CPeople::race_c3:	// ocyx (its attack)
+	case EGSPD::CPeople::race_c7:	// yetin (its attack)
+	case EGSPD::CPeople::Varinx:	// bite
+	case EGSPD::CPeople::Lightbird:	// izam, beak
+	case EGSPD::CPeople::Yber:	// beak (its attack is shock)
+	case EGSPD::CPeople::Ryzerb:	// najab, bite (its attack is rot)
+	case EGSPD::CPeople::race_c1:	// javing, beak
 		return DMGTYPE::PIERCING;
-	case EGSPD::CPeople::Diranak:	// horncher
-	case EGSPD::CPeople::Ryzoholok:	// vorax
-	case EGSPD::CPeople::race_c4:	// jugula
-	case EGSPD::CPeople::race_c7:	// yetin
+	case EGSPD::CPeople::Diranak:	// horncher, horns
+	case EGSPD::CPeople::race_c4:	// jugula, heavy body
 		return DMGTYPE::BLUNT;
-	default:	// clopper, torbak, zerx, goari, cuttler, ocyx, tyrancha...
+	default:	// gingo, clopper, ragus, vorax, igara (their attack), goari, tyrancha, zerx...
 		return DMGTYPE::SLASHING;
 	}
 }
 
+//--------------------------------------------------------------
+//				CCombatAttackerAI::initFromRowId
 //--------------------------------------------------------------
 void CCombatAttackerAI::initFromRowId( const TDataSetRow &rowId )
 {
