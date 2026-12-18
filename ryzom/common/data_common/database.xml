@@ -1231,7 +1231,7 @@
     <branch name="SKILL" count="3">
       <leaf name="LEVEL" type="I8" />
       <leaf name="XP" type="I7" />
-      <leaf name="BEST" type="I6" />
+      <leaf name="BEST" type="I7" />
     </branch>
   </branch>
 </database_description>

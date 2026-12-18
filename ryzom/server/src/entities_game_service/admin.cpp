@@ -2513,7 +2513,7 @@ NLMISC_CATEGORISED_COMMAND(pdr,listPDRFiles,"list files in the current directory
 //-----------------------------------------------
 // setCompanionSkill (testing): set the level of a companion skill of a character's companion
 //-----------------------------------------------
-NLMISC_COMMAND(setCompanionSkill,"Set a skill level of the character's companion pet","<eid> <loot|heal|care> <level 0..50>")
+NLMISC_COMMAND(setCompanionSkill,"Set a skill level of the character's companion pet","<eid> <loot|heal|care> <level 0..100>")
 {
 	if (args.size () < 3) return false;
 	GET_CHARACTER

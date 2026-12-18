@@ -6049,19 +6049,28 @@ CSheetId CCharacter::getDefaultCompanionBeast( const CSheetId& petTicket )
 // CCharacter::getCompanionRoleCap
 //-----------------------------------------------
 CVariable<uint32> CompanionRoleCapBase( "egs", "CompanionRoleCapBase", "Highest level of the skills of a companion of a level 0 beast", 10, 0, true );
-CVariable<uint32> CompanionRoleCapLevelsPerStep( "egs", "CompanionRoleCapLevelsPerStep", "Levels of the beast that add one level to the highest level of the skills of its companion", 5, 0, true );
+CVariable<float> CompanionRoleCapPerLevel( "egs", "CompanionRoleCapPerLevel", "Levels added to the highest level of the skills of a companion per level of its beast (0.36: a level 250 beast reaches 100)", 0.36f, 0, true );
 CVariable<uint32> CompanionCatchUpXpFactor( "egs", "CompanionCatchUpXpFactor", "Xp multiplier of a companion role below the best level any companion of its owner reached in that role, up to that level (1: off)", 5, 0, true );
 uint32 CCharacter::getCompanionCatchUpFactor()
 {
 	return std::max( (uint32)1, CompanionCatchUpXpFactor.get() );
+}
+uint32 CCharacter::getCompanionXpForNextLevel( uint8 level )
+{
+	const float base = 20.f + 12.f * (float)level;
+	float mult = 1.f;
+	if( level >= 80 )
+		mult = 1.f + CompanionXpSlopeAbove50.get() * 30.f + CompanionXpSlopeAbove80.get() * (float)( level - 80 );
+	else if( level >= 50 )
+		mult = 1.f + CompanionXpSlopeAbove50.get() * (float)( level - 50 );
+	return std::max( (uint32)1, (uint32)( base * std::max( 1.f, mult ) + 0.5f ) );
 }
 uint8 CCharacter::getCompanionRoleCap( const CSheetId& beast )
 {
 	const CStaticCreatures *form = beast != CSheetId::Unknown ? CSheets::getCreaturesForm( beast ) : NULL;
 	if( form == NULL )
 		return CompanionSkillMaxLevel;
-	const uint32 perStep = std::max( (uint32)1, CompanionRoleCapLevelsPerStep.get() );
-	const uint32 cap = CompanionRoleCapBase.get() + (uint32)form->getXPLevel() / perStep;
+	const uint32 cap = CompanionRoleCapBase.get() + (uint32)( std::max( 0.f, CompanionRoleCapPerLevel.get() ) * (float)form->getXPLevel() );
 	return (uint8)std::max( (uint32)1, std::min( cap, (uint32)CompanionSkillMaxLevel ) );
 }
 
@@ -6641,6 +6650,14 @@ void CCharacter::onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnSta
 						// Classic+ Predators: the creature knows its owner (the Guard damage, the knock-out); a Guard predator is
 						// vulnerable to creatures (never to players): the flags above are set again for it once its row is known
 						c->setCompanionOwnerRow( _EntityRowId );
+						// Classic+ Predators: a predator companion has the hp and the defence of its owner's level and Guard level
+						// (the companion sheet gives every beast the same 716 hp, level 13); spawned at each call, so a knock-out
+						// re-call, a relog and a new companion item all get it, full
+						if( isCompanionBeastPredator( getCompanionBeastOf( animal ) ) )
+						{
+							updateCompanionGuardStats( *c, animal );
+							c->getPhysScores()._PhysicalScores[ SCORES::hit_points ].Current = c->maxHp();
+						}
 					}
 				}
 
@@ -7713,7 +7730,7 @@ void CCharacter::updateCompanionDatabase( bool noCompanion )
 	for( uint sk = 0; sk < 3; ++sk )
 	{
 		const uint8 lvl = std::min( level[ sk ], (uint8)255 );
-		db.getSKILL( sk ).setBEST( _PropertyDatabase, std::min( _CompanionBestLevel[ sk ], (uint8)63 ) );
+		db.getSKILL( sk ).setBEST( _PropertyDatabase, std::min( _CompanionBestLevel[ sk ], (uint8)127 ) );
 		uint32 pct = 100;
 		if( lvl < cap )
 			pct = std::min( (uint32)100, xp[ sk ] * 100 / getCompanionXpForNextLevel( lvl ) );
@@ -8620,6 +8637,7 @@ CVariable<float> CompanionGuardChaseMeters( "egs", "CompanionGuardChaseMeters", 
 CVariable<float> CompanionGuardDamageFactor( "egs", "CompanionGuardDamageFactor", "Damage of a hit of a Guard companion at the maximum Guard level, as a multiple of the damage a melee player of its owner's level does with an average weapon (1: the same)", 1.0f, 0, true );
 CVariable<float> CompanionGuardMinFraction( "egs", "CompanionGuardMinFraction", "Share (0 to 1) of that damage a Guard companion of level 0 does: the Guard level raises it up to 1 at the cap of its beast (so it earns its first xp)", 0.1f, 0, true );
 CVariable<uint32> CompanionKnockoutSeconds( "egs", "CompanionKnockoutSeconds", "Seconds a companion that was knocked out (0 hp) cannot be called again (not saved: a relog clears it)", 180, 0, true );
+CVariable<float> CompanionGuardHpFactor( "egs", "CompanionGuardHpFactor", "Max hp of a predator companion at the cap of its Guard level, as a multiple of the hp of a typical wild creature of its owner's level (24 * level - 600, at least 150); a Guard of level 0 has half of it", 1.0f, 0, true );
 CVariable<float> CompanionGuardRegenPercent( "egs", "CompanionGuardRegenPercent", "Percent of its max hp a Guard companion regains each second out of a fight, when its creature sheet has no hp regeneration", 2.0f, 0, true );
 
 //-----------------------------------------------
@@ -8656,7 +8674,7 @@ bool CCharacter::isCompanionGuardActive()
 // times its Guard level as a share of the cap of its beast (at least CompanionGuardMinFraction, so a new Guard can earn its first xp),
 // times CompanionGuardDamageFactor, times the beast bonus (a bit more for a high level beast, like the Heal role)
 //-----------------------------------------------
-float CCharacter::getCompanionGuardDamage( const TDataSetRow& companionRow, sint32 *skillLevel )
+float CCharacter::getCompanionGuardDamage( const TDataSetRow& companionRow, sint32 *skillLevel, sint32 *hitSkill )
 {
 	if( !isCompanionGuardActive() )
 		return 0.f;
@@ -8669,9 +8687,29 @@ float CCharacter::getCompanionGuardDamage( const TDataSetRow& companionRow, sint
 	const float reference = CWeaponDamageTable::getInstance().getRefenceDamage( ownerLevel, ownerLevel );
 	// Classic+ Prime Roots: a scared companion hits less hard (getCompanionFearStrength: 1 in a normal place)
 	const float damage = reference * fraction * std::max( 0.f, CompanionGuardDamageFactor.get() ) * getCompanionBeastBonusOf( pet ) * getCompanionFearStrength();
+	// skillLevel: the power of the Guard level (Taunt); hitSkill: the skill of its hit rolls, the owner's level whatever the Guard
+	// level, so a new Guard lands hits on the creatures its owner fights and can earn xp (only its damage grows with the Guard level)
 	if( skillLevel != NULL )
 		*skillLevel = (sint32)( (float)ownerLevel * fraction );
+	if( hitSkill != NULL )
+		*hitSkill = ownerLevel;
 	return std::max( 1.f, damage );
+}
+
+//-----------------------------------------------
+// Classic+ Predators: the max hp and the defence level of a predator companion follow its owner, like its damage: the hp of a typical
+// wild creature of the owner's level (24 * level - 600, at least 150: the median life of the fauna sheets for one player), times
+// 0.5 to 1 with its Guard level (1 at the cap of its beast), times the beast bonus and CompanionGuardHpFactor; it defends at the
+// owner's level. Called at its spawn and each second (a Guard level up, a new best fight skill); the max only changes when needed
+//-----------------------------------------------
+void CCharacter::updateCompanionGuardStats( CCreature& creature, const CPetAnimal& pet )
+{
+	const sint32 ownerLevel = std::max( (sint32)0, std::min( (sint32)250, getBestChildSkillValue( SKILLS::SF ) ) );
+	const float refHp = (float)std::max( (sint32)150, 24 * ownerLevel - 600 );
+	const float share = 0.5f + 0.5f * getCompanionRoleFractionOf( pet.getHealLevel(), pet );
+	const sint32 maxHp = std::max( (sint32)1, (sint32)( refHp * share * getCompanionBeastBonusOf( pet ) * std::max( 0.f, CompanionGuardHpFactor.get() ) ) );
+	creature.setCompanionMaxHp( maxHp );
+	creature.setCompanionDefenseLevel( ownerLevel );
 }
 
 //-----------------------------------------------
@@ -8938,6 +8976,7 @@ void CCharacter::updateCompanionGuard()
 	if( _CompanionGuardTarget.isNull() && !isCompanionScuffling() && now >= _CompanionGuardRegenCycle )
 	{
 		_CompanionGuardRegenCycle = now + 10;
+		updateCompanionGuardStats( *pet, *companion );
 		regenCompanionOutOfFight( *pet );
 	}
 }
@@ -9527,8 +9566,11 @@ void CCharacter::updateCompanionScuffle()
 		uint petIndex;
 		CPetAnimal * companion = NULL;
 		CCreature * creature = NULL;
-		if( isCompanionPredator() && getActiveCompanion( petIndex, companion, &creature ) && creature != NULL )
+		if( isCompanionPredator() && getActiveCompanion( petIndex, companion, &creature ) && creature != NULL && companion != NULL )
+		{
+			updateCompanionGuardStats( *creature, *companion );
 			regenCompanionOutOfFight( *creature );
+		}
 	}
 
 	const NLMISC::TGameCycle period = (NLMISC::TGameCycle)( std::max( 1.f, CompanionScuffleCheckSeconds.get() ) / CTickEventHandler::getGameTimeStep() );

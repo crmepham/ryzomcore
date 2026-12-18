@@ -409,7 +409,7 @@ private:
 class CCallCompanionTimedAction : public CTimedAction
 {
 public:
-	CCallCompanionTimedAction() : _Roles(0), _NbRoles(0), _HealStats(0), _CareStats(0), _HealNeed(0), _CareNeed(0), _Modes(0), _FocusBad(false), _LastOption(LastNone), _BondRoles(0), _FocusCost(0), _MessageSent(false), _EmotePlayed(false) {}
+	CCallCompanionTimedAction() : _Roles(0), _NbRoles(0), _HealStats(0), _CareStats(0), _HealNeed(0), _CareNeed(0), _Modes(0), _FocusBad(false), _CareSharedStatSeen(false), _LastOption(LastNone), _BondRoles(0), _FocusCost(0), _MessageSent(false), _EmotePlayed(false) {}
 
 	virtual ~CCallCompanionTimedAction() NL_OVERRIDE {}
 
@@ -443,6 +443,7 @@ private:
 	/// how many stats the Heal and the Care role take: 1 for Heal and Care, 2 for the Alternate and Shared ones (0: the role is not in the action)
 	uint	_HealNeed;
 	uint	_CareNeed;
+	bool	_CareSharedStatSeen;	// Classic+: the one Care stat brick the composer gives Care: Shared (ignored)
 	/// Alternate roles (a bit per CCharacter::TCompanionMode; a two-stat role without its bit is Shared)
 	uint8	_Modes;
 	/// a stat brick without a role, of the wrong kind or given twice, or a role given twice

@@ -23,6 +23,8 @@
 #include "phrase_manager/s_effect.h"
 #include "player_manager/player.h"
 #include "player_manager/gear_latency.h"
+#include "creature_manager/creature_manager.h"
+#include "creature_manager/creature.h"
 
 using namespace std;
 using namespace NLMISC;
@@ -331,6 +333,16 @@ CCombatDefenderAI::CCombatDefenderAI(const TDataSetRow &rowId) : CCombatDefender
 //	nldebug("Creature %s, armor : %s",_CreatureForm->Name.c_str(), _GlobalArmor.toString().c_str());
 	
 	_DefenseValue = _CreatureForm->getDefenseLevel();
+
+	// Classic+ Predators: a Guard companion defends at its owner's level (the protections of its own sheet are kept)
+	{
+		const CCreature *creature = CreatureManager.getCreature(entity->getId());
+		if (creature != NULL && creature->getCompanionDefenseLevel() >= 0)
+		{
+			_GlobalArmor.Quality = (uint16)std::max(sint32(1), creature->getCompanionDefenseLevel());
+			_DefenseValue = std::max(sint32(1), creature->getCompanionDefenseLevel());
+		}
+	}
 
 } // CCombatDefenderAI constructor //
 

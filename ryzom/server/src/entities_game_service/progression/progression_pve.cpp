@@ -1487,11 +1487,30 @@ bool CCharacterProgressionPVE::canCopyActionTo(const CCharacter *player, TDataSe
 //----------------------------------------------------------------------------
 // CCharacterProgressionPVE::addDamage
 //----------------------------------------------------------------------------
-void CCharacterProgressionPVE::addDamage(const NLMISC::CEntityId &actorId, const NLMISC::CEntityId &targetId, uint32 damage)
+void CCharacterProgressionPVE::addDamage(const NLMISC::CEntityId &actorIdIn, const NLMISC::CEntityId &targetId, uint32 damage)
 {
 	// only keep damage inflicted on creature or npc
 	if (targetId.getType() == RYZOMID::player)
 		return;
+
+	// Classic+ Predators: the damage of a player's companion (its Guard fight) counts as its owner's: the owner gets the loot rights and
+	// the kill credit of a creature its companion beat (the combat xp still goes to the skills the owner used on it). A hit on another
+	// companion (a scuffle) is no one's.
+	NLMISC::CEntityId actorId = actorIdIn;
+	if (actorId.getType() != RYZOMID::player)
+	{
+		const CCreature *companion = CreatureManager.getCreature(actorId);
+		if (companion != NULL && !companion->getCompanionOwnerRow().isNull())
+		{
+			const CCreature *target = CreatureManager.getCreature(targetId);
+			if (target != NULL && !target->getCompanionOwnerRow().isNull())
+				return;
+			const CCharacter *owner = PlayerManager.getChar(companion->getCompanionOwnerRow());
+			if (owner == NULL)
+				return;
+			actorId = owner->getId();
+		}
+	}
 
 	CCreatureTakenDamage *takenDmg = NULL;
 

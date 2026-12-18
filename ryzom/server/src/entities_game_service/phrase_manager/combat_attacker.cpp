@@ -302,14 +302,14 @@ void CCombatAttackerAI::initFromRowId( const TDataSetRow &rowId )
 		return;
 	}
 
-	// Classic+ Predators: the Guard companion of a player hits like its owner's level and Guard level say, not like its sheet
+	// Classic+ Predators: the Guard companion of a player rolls its hits at its owner's level and deals the damage of its Guard level, not of its sheet
 	float guardDamage = 0.f;
 	sint32 guardSkill = 0;
 	if (!entity->getCompanionOwnerRow().isNull())
 	{
 		CCharacter *owner = PlayerManager.getChar(entity->getCompanionOwnerRow());
 		if (owner != NULL)
-			guardDamage = owner->getCompanionGuardDamage(rowId, &guardSkill);
+			guardDamage = owner->getCompanionGuardDamage(rowId, NULL, &guardSkill);
 	}
 
 	if (entity->getId().getType() != RYZOMID::npc)
