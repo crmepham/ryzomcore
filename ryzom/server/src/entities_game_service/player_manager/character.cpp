@@ -238,7 +238,7 @@ CVariable<float>			CompanionEnergyPerGuardHit("egs", "CompanionEnergyPerGuardHit
 CVariable<float>			CompanionRestMinSeconds("egs", "CompanionRestMinSeconds", "Seconds a companion that ran out of energy lies down at least (it then gets up once it has enough energy for one of its actions)", 4.0f, 0, true );
 CVariable<float>			CompanionPredatorEnergyFactor("egs", "CompanionPredatorEnergyFactor", "A predator (carnivore) companion spends its energy this many times as fast as the others", 2.0f, 0, true );
 CVariable<float>			CompanionEnergyPerCare("egs", "CompanionEnergyPerCare", "Companion energy (of 100) spent by each Care application", 2.1f, 0, true );
-CVariable<float>			CompanionEnergyIdleRefillSeconds("egs", "CompanionEnergyIdleRefillSeconds", "Seconds to refill an empty companion energy bar while the companion is idle (0: at once)", 60.0f, 0, true );
+CVariable<float>			CompanionEnergyIdleRefillSeconds("egs", "CompanionEnergyIdleRefillSeconds", "Seconds to refill an empty companion energy bar while the companion is idle (0: at once)", 90.0f, 0, true );
 CVariable<float>			CompanionEnergyIdleDelaySeconds("egs", "CompanionEnergyIdleDelaySeconds", "Seconds without a Heal cast or Care application before the companion counts as idle", 5.0f, 0, true );
 CVariable<float>			CompanionEnergyBusyRefillFactor("egs", "CompanionEnergyBusyRefillFactor", "Companion energy refill speed while it is not idle, as a fraction of the idle speed", 0.25f, 0, true );
 #ifdef RYZOM_FORGE
