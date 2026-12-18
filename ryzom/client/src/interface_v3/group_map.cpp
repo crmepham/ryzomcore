@@ -1243,6 +1243,7 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 	_GiverMapMin.set(0.f, 0.f);
 	_GiverMapMax.set(0.f, 0.f);
 	_GiverToggleDB = NULL;
+	_GiverToggleShown = true;
 	_LandmarkFilter.clear();
 	_MatchedLandmarks.clear();
 	//
@@ -1497,9 +1498,6 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 	// bots that have a mission for the player (Classic+)
 	loadLandmarkInfo(cur, "giver", _GiverLMOptions);
 	loadLandmarkInfo(cur, "rite", _RiteLMOptions);
-	_RiteLockedLMOptions = _RiteLMOptions;
-	_RiteLockedLMOptions.ColorNormal = NLMISC::CRGBA(170, 170, 170, 140);
-	_RiteLockedLMOptions.ColorPushed = NLMISC::CRGBA(170, 170, 170, 140);
 
 	// player pos
 	ptr = (char*) xmlGetProp( cur, (xmlChar*)"player_pos_tex" );
@@ -1971,18 +1969,14 @@ void CGroupMap::updateGiverMarks()
 	if (_MapMode != MapMode_Normal)
 		return;
 
-	// the toggle button of the toolbar: when off, no mark and nothing asked to the server
+	// the toggle button of the toolbar hides the mission givers only: the rites stay on the map
 	if (_GiverToggleDB == NULL)
 		_GiverToggleDB = NLGUI::CDBManager::getInstance()->getDbProp("UI:SAVE:MAP_GIVERS", false);
-	if (_GiverToggleDB != NULL && _GiverToggleDB->getValue32() == 0)
+	const bool giversShown = _GiverToggleDB == NULL || _GiverToggleDB->getValue32() != 0;
+	if (giversShown != _GiverToggleShown)
 	{
-		if (!_GiverLM.empty())
-			removeLandMarks(_GiverLM);
-		_GiverNames.clear();
-		_GiverNamesPending = 0;
-		_GiverMarksGeneration = ~0u; // the marks are made again when it is switched on
-		_GiverAskTime = 0;           // and the list is asked at once
-		return;
+		_GiverToggleShown = giversShown;
+		_GiverPosDirty = true;
 	}
 
 	// ask when the map opens (the ask time is reset when it closes), then every 30 s while it stays open
@@ -2007,7 +2001,7 @@ void CGroupMap::updateGiverMarks()
 		_GiverPosDirty = true;
 		for (uint i = 0; i < MapGiverMarks.size(); ++i)
 		{
-			CLandMarkButton *lmb = createLandMarkButton(!MapGiverMarks[i].Rite ? _GiverLMOptions : (MapGiverMarks[i].Locked ? _RiteLockedLMOptions : _RiteLMOptions));
+			CLandMarkButton *lmb = createLandMarkButton(!MapGiverMarks[i].Rite ? _GiverLMOptions : _RiteLMOptions);
 			// the icon is shown at half size, like the buildings
 			lmb->setScale(true);
 			lmb->setW(16);
@@ -2044,7 +2038,7 @@ void CGroupMap::updateGiverMarks()
 				_GiverNames[i] = name;
 				--_GiverNamesPending;
 				_GiverPosDirty = true;
-				std::string tooltip = CI18N::get(!MapGiverMarks[i].Rite ? "uiMapMissionGiver" : (MapGiverMarks[i].Locked ? "uiMapRiteLocked" : "uiMapRite"));
+				std::string tooltip = CI18N::get(!MapGiverMarks[i].Rite ? "uiMapMissionGiver" : "uiMapRite");
 				strFindReplace(tooltip, "%title", title);
 				strFindReplace(tooltip, "%name", name);
 				strFindReplace(tooltip, "%count", NLMISC::toString("%u", (uint)MapGiverMarks[i].Count));
@@ -2071,7 +2065,7 @@ void CGroupMap::updateGiverMarks()
 		const CMapGiverMark &mark = MapGiverMarks[i];
 		NLMISC::CVector2f mapPos;
 		worldToMap(mapPos, NLMISC::CVector2f(mark.X * 0.001f, mark.Y * 0.001f));
-		if (_GiverNames[i].empty() || mapPos.x < 0.f || mapPos.x > 1.f || mapPos.y < 0.f || mapPos.y > 1.f)
+		if (_GiverNames[i].empty() || (!mark.Rite && !giversShown) || mapPos.x < 0.f || mapPos.x > 1.f || mapPos.y < 0.f || mapPos.y > 1.f)
 		{
 			_GiverLM[i]->setActive(false);
 			continue;

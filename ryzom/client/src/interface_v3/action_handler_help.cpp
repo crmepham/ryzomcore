@@ -2318,6 +2318,13 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 						list = CI18N::get("uihelpCompanionRoleNone");
 					roles = CI18N::get("uihelpCompanionRoles");
 					strFindReplace(roles, "%roles", list);
+					// the kills of the companion out (SERVER:COMPANION:KILLS), under its roles
+					if (CCDBNodeLeaf *kills = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:COMPANION:KILLS", false))
+					{
+						string line = CI18N::get("uihelpCompanionKills");
+						strFindReplace(line, "%kills", toString(kills->getValue32()));
+						roles += "\n" + line;
+					}
 				}
 				else
 					roles = CI18N::get("uihelpCompanionNotCalled");
