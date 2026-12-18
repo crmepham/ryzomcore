@@ -12407,7 +12407,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			
 			// Check that the value is not out of database precision
-			STOP_IF(value > (1<<6)-1, "setBEST : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 6 bits");
+			STOP_IF(value > (1<<7)-1, "setBEST : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 7 bits");
 				
 
 			_setProp(dbGroup, _BEST, value, forceSending);

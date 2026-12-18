@@ -515,6 +515,8 @@ extern NLMISC::CVariable<float>				CompanionPrimeRootsBoltChancePercent;
 extern NLMISC::CVariable<float>				CompanionPrimeRootsBoltCooldownSeconds;
 extern NLMISC::CVariable<float>				CompanionPrimeRootsBoltSeconds;
 extern NLMISC::CVariable<float>				TamePrimeRootsPenalty;
+extern NLMISC::CVariable<float>				CompanionXpSlopeAbove50;
+extern NLMISC::CVariable<float>				CompanionXpSlopeAbove80;
 
 #endif // RY_EGS_VARIABLES_H
 

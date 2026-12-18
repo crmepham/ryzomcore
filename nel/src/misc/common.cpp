@@ -1045,7 +1045,12 @@ std::string formatThousands(const std::string& s)
 {
 	sint i, k;
 	sint remaining = (sint)s.length() - 1;
-	static std::string separator = NLMISC::CI18N::get("uiThousandsSeparator");
+	// Classic+: the separator is only kept once the translations are loaded: a number formatted before (at startup) used to
+	// keep the "not found" text of the label for the whole session (a comma is used meanwhile)
+	static std::string cachedSeparator;
+	if (cachedSeparator.empty() && NLMISC::CI18N::hasTranslation("uiThousandsSeparator"))
+		cachedSeparator = NLMISC::CI18N::get("uiThousandsSeparator");
+	const std::string separator = cachedSeparator.empty() ? std::string(",") : cachedSeparator;
 
 	// Don't add separator if the number is < 10k
 	if (remaining < 4) return s;

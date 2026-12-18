@@ -720,3 +720,5 @@ CVariable<float> CompanionPrimeRootsBoltCooldownSeconds( "egs", "CompanionPrimeR
 CVariable<float> CompanionPrimeRootsBoltSeconds( "egs", "CompanionPrimeRootsBoltSeconds", "Seconds a companion that bolted does nothing (no Heal, Care, Guard or Loot) while it runs off and comes back", 6.0f, 0, true );
 CVariable<float> TamePrimeRootsPenalty( "egs", "TamePrimeRootsPenalty", "Share (0 to 1) of the chance of a Tame action lost in the Prime Roots by an owner with no Prime Roots Taming (the Tame chance is multiplied by 1 - penalty * (1 - Prime Roots Taming level / CompanionPrimeRootsFearlessSkill))", 0.25f, 0, true );
 
+CVariable<float> CompanionXpSlopeAbove50( "egs", "CompanionXpSlopeAbove50", "Companion role xp curve: from level 50 the xp of a level is (20 + 12 * level) * (1 + slope * (level - 50)), this is the slope for levels 50 to 79", 0.029152f, 0, true );
+CVariable<float> CompanionXpSlopeAbove80( "egs", "CompanionXpSlopeAbove80", "Companion role xp curve: from level 80 the multiplier is 1 + CompanionXpSlopeAbove50 * 30 + slope * (level - 80), this is the slope for levels 80 to 99", 0.0012881f, 0, true );

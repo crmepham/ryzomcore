@@ -275,7 +275,7 @@ typedef float TSatiety;
 const TSatiety SatietyNotInit = -9999.0f;
 
 /// max level of a companion pet skill (the player skill scale: a level L skill does what a level L player does)
-const uint8 CompanionSkillMaxLevel = 50;
+const uint8 CompanionSkillMaxLevel = 100;
 
 /// index of the pet slot of the companion (the last one, it has no inventory)
 const uint CompanionPetIndex = MAX_PACK_ANIMAL + MAX_MEKTOUB_MOUNT;
@@ -1044,8 +1044,8 @@ public:
 
 	/// the wild creature a companion ticket stands for when its item has no species (made by hand or before the species was kept); Unknown if none
 	static NLMISC::CSheetId getDefaultCompanionBeast( const NLMISC::CSheetId& petTicket );
-	/// the highest level the skills of a companion of this beast can reach: CompanionRoleCapBase + level of the beast /
-	/// CompanionRoleCapLevelsPerStep, at most CompanionSkillMaxLevel (an unknown beast has the max). The strength of a skill
+	/// the highest level the skills of a companion of this beast can reach: CompanionRoleCapBase + level of the beast *
+	/// CompanionRoleCapPerLevel (rounded down), at most CompanionSkillMaxLevel (an unknown beast has the max). The strength of a skill
 	/// is its level / cap of the beast (getCompanionRoleFraction): a maxed skill is at full strength on any beast
 	static uint8 getCompanionRoleCap( const NLMISC::CSheetId& beast );
 	/// min(1, level / cap of the beast)
@@ -1104,7 +1104,8 @@ public:
 	};
 
 	/// xp a companion skill needs to go from 'level' to the next level
-	static uint32 getCompanionXpForNextLevel( uint8 level ) { return 20 + 12 * (uint32)level; }
+	/// (20 + 12 * level, times a multiplier that rises from level 50: see CompanionXpSlopeAbove50 and CompanionXpSlopeAbove80)
+	static uint32 getCompanionXpForNextLevel( uint8 level );
 
 	/// give xp to a companion skill (no effect without a companion or at the max level); levels up and tells the character
 	void addCompanionSkillXp( TCompanionSkill skill, uint32 xp );
@@ -1148,7 +1149,9 @@ public:
 	bool isCompanionGuardActive();
 	/// the companion hits its target now (the Guard role): the damage a hit does, replaced for a Guard companion (see CCombatAttackerAI),
 	/// 0 if this creature is not the Guard companion of this character
-	float getCompanionGuardDamage( const TDataSetRow& companionRow, sint32 *skillLevel = NULL );
+	float getCompanionGuardDamage( const TDataSetRow& companionRow, sint32 *skillLevel = NULL, sint32 *hitSkill = NULL );
+	/// Classic+ Predators: the max hp and defence level of a predator companion, from its owner's level and its Guard level
+	void updateCompanionGuardStats( CCreature& creature, const CPetAnimal& pet );
 	/// a creature hurt this character: the Guard companion goes for it (if the owner has no target for it yet)
 	void noteCompanionGuardHit( const TDataSetRow& attackerRow );
 	/// the Guard companion damaged a creature: Guard xp

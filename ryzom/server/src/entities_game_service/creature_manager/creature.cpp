@@ -134,6 +134,7 @@ CCreature::CCreature() : CEntityBase(true)
 	_Form = 0;
 
 	_IsAPet = false;
+	_CompanionDefenseLevel = -1; // Classic+ Predators
 	_KilledByForage = false;
 
 	_DespawnRequested = false;
@@ -2321,6 +2322,30 @@ bool CCreature::limitScuffleDamage(const TDataSetRow &sourceRow, sint32 &delta) 
 		_ScuffleFloorReached = true;
 	}
 	return delta < 0;
+}
+
+//---------------------------------------------------
+// Classic+ Predators: the max hp of a Guard companion (CCharacter::updateCompanionGuardStats): it keeps the share of its max it
+// had (a living companion keeps at least 1 hp); the mirror max and current hp follow the score
+void CCreature::setCompanionMaxHp(sint32 maxHp)
+{
+	maxHp = std::max(sint32(1), maxHp);
+	SCharacteristicsAndScores &score = _PhysScores._PhysicalScores[SCORES::hit_points];
+	const sint32 oldMax = score.Max;
+	const sint32 oldCurrent = score.Current;
+	if (oldMax == maxHp)
+		return;
+	sint32 current = maxHp;
+	if (oldMax > 0)
+	{
+		current = sint32((double)maxHp * (double)oldCurrent / (double)oldMax);
+		if (oldCurrent > 0)
+			current = std::max(sint32(1), current);
+		current = std::min(maxHp, std::max(sint32(0), current));
+	}
+	score.Base = maxHp;
+	score.Max = maxHp;
+	score.Current = current;
 }
 
 //---------------------------------------------------

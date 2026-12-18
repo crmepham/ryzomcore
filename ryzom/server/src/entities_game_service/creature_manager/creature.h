@@ -498,6 +498,12 @@ public:
 	/// Classic+ Predators: the character this creature is the companion of (null: it is not a companion)
 	const TDataSetRow &getCompanionOwnerRow() const { return _CompanionOwnerRow; }
 	void setCompanionOwnerRow(const TDataSetRow &ownerRow) { _CompanionOwnerRow = ownerRow; }
+	/// Classic+ Predators: the defence level of a Guard companion (its owner's level, see CCharacter::updateCompanionGuardStats;
+	/// -1: the one of its sheet), used by CCombatDefenderAI
+	sint32 getCompanionDefenseLevel() const { return _CompanionDefenseLevel; }
+	void setCompanionDefenseLevel(sint32 level) { _CompanionDefenseLevel = level; }
+	/// sets the max hp of a Guard companion, keeping the share of its max it has (a living companion keeps at least 1 hp)
+	void setCompanionMaxHp(sint32 maxHp);
 	/// the companion of a player can be hurt by creatures only (never by a player, a pet or an unknown source: PvP stays impossible)
 	bool canCompanionBeHurtBy(const TDataSetRow &sourceRow) const;
 	/// a Guard companion that reached 0 hp is knocked out instead of dying (see CCharacter::onCompanionKnockedOut): true if it was
@@ -723,6 +729,8 @@ private:
 	bool							_IsAPet;
 	/// Classic+ Predators: the character whose companion this creature is (null: none)
 	TDataSetRow						_CompanionOwnerRow;
+	/// Classic+ Predators: the defence level of a Guard companion (-1: the one of its sheet)
+	sint32							_CompanionDefenseLevel;
 	/// Classic+ Predators: the companion this one has a scuffle with (null: none)
 	TDataSetRow						_ScuffleOpponentRow;
 	mutable bool					_ScuffleFloorReached;
