@@ -283,6 +283,31 @@ CCombatAttackerAI::CCombatAttackerAI(const TDataSetRow &rowId, const CStaticAiAc
 
 //--------------------------------------------------------------
 //				CCombatAttackerAI::initFromRowId
+// Classic+ Predators: the damage type of a Guard companion's hits follows its beast: a bite or a beak pierces, horns, fists or a
+// heavy body strike blunt, claws, pincers or blades slash (the default)
+static DMGTYPE::EDamageType getCompanionGuardDamageType(EGSPD::CPeople::TPeople race)
+{
+	switch (race)
+	{
+	case EGSPD::CPeople::Chonari:	// gingo
+	case EGSPD::CPeople::Ryzerb:	// najab
+	case EGSPD::CPeople::Varinx:
+	case EGSPD::CPeople::Regus:	// ragus
+	case EGSPD::CPeople::Kazoar:	// igara
+	case EGSPD::CPeople::Lightbird:	// izam
+	case EGSPD::CPeople::Yber:
+	case EGSPD::CPeople::race_c1:	// javing
+		return DMGTYPE::PIERCING;
+	case EGSPD::CPeople::Diranak:	// horncher
+	case EGSPD::CPeople::Ryzoholok:	// vorax
+	case EGSPD::CPeople::race_c4:	// jugula
+	case EGSPD::CPeople::race_c7:	// yetin
+		return DMGTYPE::BLUNT;
+	default:	// clopper, torbak, zerx, goari, cuttler, ocyx, tyrancha...
+		return DMGTYPE::SLASHING;
+	}
+}
+
 //--------------------------------------------------------------
 void CCombatAttackerAI::initFromRowId( const TDataSetRow &rowId )
 {
@@ -325,7 +350,7 @@ void CCombatAttackerAI::initFromRowId( const TDataSetRow &rowId )
 		if (guardDamage > 0.f)
 			_RightHandWeapon.Damage = guardDamage;
 		
-		_RightHandWeapon.DmgType = DMGTYPE::SLASHING;
+		_RightHandWeapon.DmgType = (guardDamage > 0.f) ? getCompanionGuardDamageType(form->getRace()) : DMGTYPE::SLASHING;
 		_RightHandWeapon.LatencyInTicks = (double)form->getAttackLatency();
 		_RightHandWeapon.Family = ITEMFAMILY::MELEE_WEAPON;
 		_RightHandWeapon.Skill = BarehandCombatSkill;
