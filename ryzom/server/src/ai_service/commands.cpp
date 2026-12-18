@@ -3012,6 +3012,35 @@ void cbBuilderMoveBot(NLNET::CMessage &msgin, const std::string &serviceName, NL
 	bot->moveStartPos(x, y, theta);
 }
 
+/* Dev builder tool: the EGS cut one bot out of an original primitive file (see builder_tool.cpp); the AIS that has it
+ * despawns it and removes it from its group, so that it does not come back (the file is not loaded again). The slot of the
+ * group keeps its index, so the other bots of the group are not touched.
+ */
+void cbBuilderDeleteBot(NLNET::CMessage &msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
+{
+	uint32 alias;
+	msgin.serial(alias);
+
+	NLMISC::CConfigFile::CVar *enabled = NLNET::IService::getInstance()->ConfigFile.getVarPtr("BuilderEnabled");
+	if (!enabled || enabled->asInt() == 0)
+	{
+		nlwarning("BUILDER: delete of bot %s refused, BuilderEnabled is not set", LigoConfig.aliasToString(alias).c_str());
+		return;
+	}
+
+	CBotNpc *bot = dynamic_cast<CBotNpc *>(CAliasTreeOwnerLocator::getInstance()->getEntity(alias));
+	if (!bot)
+	{
+		nldebug("BUILDER: no npc bot %s in this AIS", LigoConfig.aliasToString(alias).c_str());
+		return;
+	}
+	nlinfo("BUILDER: removing bot '%s' %s", bot->getAliasFullName().c_str(), bot->getAliasString().c_str());
+	if (bot->isSpawned())
+		bot->despawnBot();
+	// the bot may be destroyed by this call
+	bot->grp().bots().removeChildByIndex(bot->getChildIndex());
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // Bug simulation                                                           //
 //////////////////////////////////////////////////////////////////////////////

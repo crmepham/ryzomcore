@@ -217,6 +217,7 @@ AdminCommandsInit[] =
 		"builderList",					true,
 		"builderInfo",					true,
 		"builderTarget",				true,
+		"builderDuplicate",				true,
 
 		// Web commands managment
 		"webExecCommand",					true,
