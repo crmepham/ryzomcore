@@ -1458,11 +1458,7 @@ void CCallCompanionTimedAction::addBrickParam(const TBrickParam::IId *param)
 				slot = &_HealStats;
 			else if (_LastOption == LastCare && !healStat)
 				slot = &_CareStats;
-			// Classic+: Care: Shared already works on both Care stats, but the action composer still gives it the stat slot of
-			// Care (one stat brick it cannot leave out): a Care stat brick there is accepted and changes nothing
-			if (slot == &_CareStats && _CareNeed == 2 && *slot == (uint8)(CCharacter::CompanionFocusLife | CCharacter::CompanionFocusStability) && !_CareSharedStatSeen)
-				_CareSharedStatSeen = true;
-			else if (slot == NULL || (*slot & bit) != 0)
+			if (slot == NULL || (*slot & bit) != 0)
 				_FocusBad = true;
 			else
 				*slot |= bit;
