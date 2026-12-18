@@ -66,6 +66,18 @@ DEFAULT_SPHRASE_FACTORY(CMagicPhrase, BRICK_TYPE::MAGIC)
 NL_INSTANCE_COUNTER_IMPL(CMagicPhrase);
 
 
+// Classic+: the spell of a player's companion looks like its owner's: its fx intensity follows the owner's best fight
+// or magic level, not the companion sheet (level 13 for all, the smallest fx)
+static void companionSpellIntensity(const CEntityBase *caster, uint &intensity)
+{
+	const CCreature *companion = dynamic_cast<const CCreature *>(caster);
+	if (companion == NULL || companion->getCompanionOwnerRow().isNull())
+		return;
+	const CCharacter *owner = PlayerManager.getChar(companion->getCompanionOwnerRow());
+	if (owner != NULL)
+		intensity = (uint)std::max((sint32)0, std::max(owner->getBestChildSkillValue(SKILLS::SF), owner->getBestChildSkillValue(SKILLS::SM)));
+}
+
 ////////////
 // STATIC //
 ////////////
@@ -1005,6 +1017,7 @@ void  CMagicPhrase::execute()
 					intensity = form->getAttackLevel();
 			}
 		}
+		companionSpellIntensity(caster, intensity);
 		if( intensity >= 250)
 			intensity = 249;
 		
@@ -1519,6 +1532,7 @@ bool CMagicPhrase::launch()
 					intensity = form->getAttackLevel();
 			}
 		}
+		companionSpellIntensity(entity, intensity);
 		if( intensity >= 250)
 			intensity = 249;
 		
