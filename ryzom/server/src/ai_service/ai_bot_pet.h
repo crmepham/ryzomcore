@@ -69,6 +69,9 @@ public:
 	// Classic+: a companion with no energy left rests (see CPetRestMsg): set by the EGS, honoured by the pet profiles
 	bool isResting() const { return _Resting; }
 	void setResting(bool resting) { _Resting = resting; }
+	// Classic+ Predators: the rest was ordered by the owner (see CPetRestMsg::Command): the pet lies down wherever its owner goes
+	bool isRestCommanded() const { return _RestCommanded; }
+	void setRestCommanded(bool commanded) { _RestCommanded = commanded; }
 	// lies down (REST mode) or gets up (NORMAL mode), unless it is mounted or in another mode (a mode that is not its rest is left alone)
 	void setRestMode(bool lying);
 	
@@ -82,6 +85,7 @@ private:
 
 	CPathPosition	_PathPos;
 	bool			_Resting;
+	bool			_RestCommanded;
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -141,6 +145,7 @@ CSpawnBotPet::CSpawnBotPet(TDataSetRow const& row, CBot& owner, NLMISC::CEntityI
 , _DeathTime(0)
 , _PathPos(CAngle())
 , _Resting(false)
+, _RestCommanded(false)
 {
 }
 

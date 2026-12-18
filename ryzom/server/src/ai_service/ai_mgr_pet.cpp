@@ -536,6 +536,8 @@ void CPetRestMsgImp::callback(std::string const& name, NLNET::TServiceId id)
 		return;
 	
 	pet->setResting(Resting);
+	// Classic+ Predators: a rest the owner ordered goes on wherever it goes (see CAIPetProfileRest)
+	pet->setRestCommanded(Resting && Command);
 	IAIProfile* const profile = pet->getAIProfile();
 	if (Resting)
 	{

@@ -409,7 +409,7 @@ private:
 class CCallCompanionTimedAction : public CTimedAction
 {
 public:
-	CCallCompanionTimedAction() : _Roles(0), _NbRoles(0), _HealStats(0), _CareStats(0), _HealNeed(0), _CareNeed(0), _Modes(0), _FocusBad(false), _LastOption(LastNone), _BondRoles(0), _FocusCost(0), _MessageSent(false), _EmotePlayed(false) {}
+	CCallCompanionTimedAction() : _Roles(0), _NbRoles(0), _HealStats(0), _CareStats(0), _HealNeed(0), _CareNeed(0), _Modes(0), _FocusBad(false), _LastOption(LastNone), _BondRoles(0), _FocusCost(0), _MessageSent(false), _EmotePlayed(false), _Attack(false), _Rest(false) {}
 
 	virtual ~CCallCompanionTimedAction() NL_OVERRIDE {}
 
@@ -456,6 +456,9 @@ private:
 	bool	_MessageSent;
 	/// the beckoning emote is played at the first validation only (the phrase is validated again when the cast ends)
 	bool	_EmotePlayed;
+	/// Classic+ Predators: the orders of the stanza (bttka01, bttkr01), no role: they only command the companion that is out
+	bool	_Attack;
+	bool	_Rest;
 };
 
 #endif // RY_TIMED_ACTIONS_H

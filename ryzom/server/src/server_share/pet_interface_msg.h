@@ -207,6 +207,9 @@ public:
 	TDataSetRow	CharacterMirrorRow;
 	TDataSetRow PetMirrorRow;
 	bool		Resting = false;
+	/// Classic+ Predators: it rests on the order of its owner (Rest of the Command action), not for lack of energy: it lies where it is
+	/// whatever the distance of its owner (the EGS ends the rest) instead of getting up to follow
+	bool		Command = false;
 
 	virtual void description () NL_OVERRIDE
 	{
@@ -214,6 +217,7 @@ public:
 		property ("CharacterMirrorRow", PropDataSetRow, TDataSetRow(), CharacterMirrorRow);
 		property ("PetMirrorRow", PropDataSetRow, TDataSetRow(), PetMirrorRow);
 		property ("Resting", PropBool, false, Resting);
+		property ("Command", PropBool, false, Command);
 	}
 
 	virtual void callback (const std::string &/* name */, NLNET::TServiceId /* id */) NL_OVERRIDE {}

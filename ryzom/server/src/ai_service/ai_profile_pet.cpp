@@ -272,8 +272,9 @@ void CAIPetProfileRest::updateProfile(uint ticksSinceLastUpdate)
 	
 	if (_Lying)
 	{
-		// it lies there while the owner is near (the mode is set again if something changed it)
-		if (!owner || (owner->wpos().toAIVector() - _Bot->wpos().toAIVector()).quickNorm() <= std::max(1.f, CompanionRestFollowMeters.get()))
+		// it lies there while the owner is near (the mode is set again if something changed it). A rest the owner ordered goes on
+		// whatever the distance: the EGS ends it (it ends it when the owner is too far)
+		if (!owner || _Bot->isRestCommanded() || (owner->wpos().toAIVector() - _Bot->wpos().toAIVector()).quickNorm() <= std::max(1.f, CompanionRestFollowMeters.get()))
 		{
 			_Bot->setRestMode(true);
 			return;

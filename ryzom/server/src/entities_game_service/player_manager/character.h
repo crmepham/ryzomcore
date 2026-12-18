@@ -1203,6 +1203,21 @@ public:
 	// what every companion energy cost is multiplied by: CompanionPredatorEnergyFactor for a predator, times the Prime Roots fear factor
 	float getCompanionEnergyCostFactor();
 	bool isCompanionResting() const { return _CompanionResting; }
+	/// Classic+ Predators: true if the companion lies down, because it has no energy left (_CompanionResting) or on its owner's order
+	/// (_CompanionCommandRest): it does no Heal, Care, Guard, Loot, scuffle or bolt then
+	bool isCompanionLyingDown() const { return _CompanionResting || _CompanionCommandRest; }
+	/// Classic+ Predators: the Attack order of the Command action: the Guard companion fights the target of its owner. Returns the system
+	/// message that tells why not (NULL: it fights)
+	const char * commandCompanionAttack();
+	/// Classic+ Predators: the Rest order of the Command action: the companion lies down to recover energy and hp, while its owner does
+	/// not fight nor go far. Returns the system message that tells why not (NULL: it rests, or the exhausted rest already does)
+	const char * commandCompanionRest();
+	/// Classic+ Predators: the commanded rest ends (no effect on the rest of an exhausted companion); tellAis: the companion gets up
+	void stopCompanionCommandRest( bool tellAis );
+	/// Classic+ Predators: the commanded rest, called from updateCompanionFastActions: its end, its hp regeneration, the order again to the AIS
+	void updateCompanionCommandRest();
+	/// Classic+ Predators: true while the owner or its companion fights (see commandCompanionRest)
+	bool isCompanionOwnerInFight();
 	/// Classic+: the Prime Roots Taming level of this character (the best level any skill of the Prime Roots branch reached)
 	sint32 getPrimeRootsTamingLevel() const;
 	/// Classic+: true if the character is in the Prime Roots (the continents BAGNE, ROUTE_GOUFFRE, SOURCES and TERRE)
@@ -3996,6 +4011,12 @@ private:
 	bool						_CompanionEnergyTiredSent;	// the "too tired" message was sent and the energy is not back above 50 yet
 	uint8						_CompanionEnergyDb;			// the value last written to the database
 	bool						_CompanionResting;			// no energy left: the companion lies down (not saved)
+	// Classic+ Predators: the companion lies down on the order of its owner (Rest of the Command action, not saved); kept apart from
+	// _CompanionResting, which has the priority (see startCompanionRest)
+	bool						_CompanionCommandRest;
+	NLMISC::TGameCycle			_CompanionCommandRestOrderCycle;	// when the AIS is told again that it rests
+	NLMISC::TGameCycle			_CompanionCommandRestRegenCycle;	// last cycle of its hp regeneration
+	float						_CompanionCommandRestHpRemainder;	// the hp of its regeneration not given yet (less than 1)
 	NLMISC::TGameCycle			_CompanionRestStartCycle;	// when the rest began
 	NLMISC::TGameCycle			_CompanionRestOrderCycle;	// when the AIS is told again that it rests (0: not told yet)
 	// Classic+ Prime Roots: the companion bolted until this cycle (0: it did not), may bolt again from this cycle, and the owner was told

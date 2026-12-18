@@ -574,6 +574,10 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_CompanionEnergyBusyCycle = 0;
 	_CompanionEnergyTiredSent = false;
 	_CompanionResting = false;
+	_CompanionCommandRest = false;
+	_CompanionCommandRestOrderCycle = 0;
+	_CompanionCommandRestRegenCycle = 0;
+	_CompanionCommandRestHpRemainder = 0.f;
 	_CompanionRestStartCycle = 0;
 	_CompanionRestOrderCycle = 0;
 	_CompanionBoltEndCycle = 0;
@@ -960,6 +964,10 @@ void CCharacter::clear()
 	_CompanionEnergyBusyCycle = 0;
 	_CompanionEnergyTiredSent = false;
 	_CompanionResting = false;
+	_CompanionCommandRest = false;
+	_CompanionCommandRestOrderCycle = 0;
+	_CompanionCommandRestRegenCycle = 0;
+	_CompanionCommandRestHpRemainder = 0.f;
 	_CompanionRestStartCycle = 0;
 	_CompanionRestOrderCycle = 0;
 	_CompanionBoltEndCycle = 0;
@@ -7516,6 +7524,10 @@ bool CCharacter::callCompanion( uint8 roles, uint8 focus, uint8 twin, uint8 mode
 	_CompanionEnergyBusyCycle = 0;
 	_CompanionEnergyTiredSent = false;
 	_CompanionResting = false;
+	_CompanionCommandRest = false;
+	_CompanionCommandRestOrderCycle = 0;
+	_CompanionCommandRestRegenCycle = 0;
+	_CompanionCommandRestHpRemainder = 0.f;
 	_CompanionRestStartCycle = 0;
 	_CompanionRestOrderCycle = 0;
 	_CompanionBoltEndCycle = 0;
@@ -7636,6 +7648,10 @@ void CCharacter::clearCompanionPet()
 	_CompanionEnergyBusyCycle = 0;
 	_CompanionEnergyTiredSent = false;
 	_CompanionResting = false;
+	_CompanionCommandRest = false;
+	_CompanionCommandRestOrderCycle = 0;
+	_CompanionCommandRestRegenCycle = 0;
+	_CompanionCommandRestHpRemainder = 0.f;
 	_CompanionRestStartCycle = 0;
 	_CompanionRestOrderCycle = 0;
 	_CompanionBoltEndCycle = 0;
@@ -8640,7 +8656,7 @@ CVariable<float> CompanionGuardDamageFactor( "egs", "CompanionGuardDamageFactor"
 CVariable<float> CompanionGuardMinFraction( "egs", "CompanionGuardMinFraction", "Share (0 to 1) of that damage a Guard companion of level 0 does: the Guard level raises it up to 1 at the cap of its beast (so it earns its first xp)", 0.1f, 0, true );
 CVariable<uint32> CompanionKnockoutSeconds( "egs", "CompanionKnockoutSeconds", "Seconds a companion that was knocked out (0 hp) cannot be called again (not saved: a relog clears it)", 180, 0, true );
 CVariable<float> CompanionGuardHpFactor( "egs", "CompanionGuardHpFactor", "Max hp of a predator companion at the cap of its Guard level, as a multiple of the hp of a typical wild creature of its owner's level (24 * level - 600, at least 150); a Guard of level 0 has half of it", 1.0f, 0, true );
-CVariable<float> CompanionGuardRegenPercent( "egs", "CompanionGuardRegenPercent", "Percent of its max hp a Guard companion regains each second out of a fight, when its creature sheet has no hp regeneration", 2.0f, 0, true );
+CVariable<float> CompanionGuardRegenPercent( "egs", "CompanionGuardRegenPercent", "Percent of its max hp a Guard companion regains each second out of a fight (its creature sheet regeneration is not used)", 2.0f, 0, true );
 
 //-----------------------------------------------
 bool CCharacter::isCompanionBeastPredator( const CSheetId& beast )
@@ -8712,15 +8728,26 @@ void CCharacter::updateCompanionGuardStats( CCreature& creature, const CPetAnima
 	const sint32 maxHp = std::max( (sint32)1, (sint32)( refHp * share * getCompanionBeastBonusOf( pet ) * std::max( 0.f, CompanionGuardHpFactor.get() ) ) );
 	creature.setCompanionMaxHp( maxHp );
 	creature.setCompanionDefenseLevel( ownerLevel );
+	// Classic+ Predators: its hp regenerate by the formula of regenCompanionOutOfFight only, never by the regeneration of its creature
+	// sheet (set at the spawn of the creature, CurrentRegenerate is computed from these two and the modifier, see CEntityBase)
+	SCharacteristicsAndScores& hp = creature.getPhysScores()._PhysicalScores[ SCORES::hit_points ];
+	hp.BaseRegenerateRepos = 0.f;
+	hp.BaseRegenerateAction = 0.f;
+	hp.RegenerateModifier = 0;
+	hp.CurrentRegenerate = 0.f;
 }
 
 //-----------------------------------------------
-// the creature a Guard companion may fight: a living creature of the wild (not a player, an npc, a pet, a beast being tamed), that
-// does not yield (a hit would end its yield)
+// the creature a Guard companion may fight: a living creature of the wild (not a player, a pet, a beast being tamed), that
+// does not yield (a hit would end its yield). Classic+: an npc bot too (the Attack order of the Command action takes the npcs its
+// owner may attack, e.g. the tribes; the owner is the one who checks that), and an npc that hurts the owner is fought like a creature
 //-----------------------------------------------
 static CCreature * getCompanionGuardTarget( const TDataSetRow& row )
 {
-	if( !TheDataset.isAccessible( row ) || TheDataset.getEntityId( row ).getType() != RYZOMID::creature )
+	if( !TheDataset.isAccessible( row ) )
+		return NULL;
+	const RYZOMID::TTypeId targetType = (RYZOMID::TTypeId)TheDataset.getEntityId( row ).getType();
+	if( targetType != RYZOMID::creature && targetType != RYZOMID::npc )
 		return NULL;
 	CCreature * creature = CreatureManager.getCreature( TheDataset.getEntityId( row ) );
 	if( creature == NULL || creature->isDead() || creature->isSubdued() || creature->isTamed() || creature->getIsAPet() )
@@ -8753,12 +8780,14 @@ static void sendCompanionGuardMsg( const TDataSetRow& ownerRow, const TDataSetRo
 }
 
 // tell the AI service that the companion lies down (resting) or gets up
-static void sendCompanionRestMsg( const TDataSetRow& ownerRow, const TDataSetRow& petRow, bool resting )
+// (command: it lies on the order of its owner, and stays where it lies whatever the distance of its owner: the EGS ends the rest)
+static void sendCompanionRestMsg( const TDataSetRow& ownerRow, const TDataSetRow& petRow, bool resting, bool command = false )
 {
 	CPetRestMsg msg;
 	msg.CharacterMirrorRow = ownerRow;
 	msg.PetMirrorRow = petRow;
 	msg.Resting = resting;
+	msg.Command = resting && command;
 	CMirrorPropValueRO<uint32> instanceNumber( TheDataset, petRow, DSPropertyAI_INSTANCE );
 	CWorldInstances::instance().msgToAIInstance( instanceNumber, msg );
 }
@@ -8771,7 +8800,9 @@ void CCharacter::noteCompanionGuardHit( const TDataSetRow& attackerRow )
 	// Classic+ Prime Roots: a companion that bolted fights nothing until it has calmed down
 	if( isCompanionBolting() )
 		return;
-	if( ( _CompanionRoles & ( 1 << CompanionGuard ) ) == 0 || !isCompanionGuardActive() || _CompanionResting )
+	// Classic+ Predators: the owner is attacked: the rest it ordered is over (and the companion defends it, below)
+	stopCompanionCommandRest( true );
+	if( ( _CompanionRoles & ( 1 << CompanionGuard ) ) == 0 || !isCompanionGuardActive() || isCompanionLyingDown() )
 		return;
 	if( getCompanionGuardTarget( attackerRow ) == NULL )
 		return;
@@ -8878,13 +8909,13 @@ void CCharacter::updateCompanionVulnerability()
 }
 
 //-----------------------------------------------
-// the slow regeneration of a predator companion out of a fight, when the sheet of its creature has none (CompanionGuardRegenPercent)
+// the regeneration of a predator companion out of a fight (CompanionGuardRegenPercent of its max hp per second; the regeneration of its
+// creature sheet is zeroed, see updateCompanionGuardStats)
 //-----------------------------------------------
 static void regenCompanionOutOfFight( CCreature& pet )
 {
 	const sint32 maxHp = pet.maxHp();
-	if( maxHp > 0 && pet.currentHp() < maxHp && !pet.isDead() && !TheDataset.isAccessible( CPhraseManager::getInstance().getEntityEngagedMeleeBy( pet.getEntityRowId() ) )
-		&& pet.getPhysScores()._PhysicalScores[ SCORES::hit_points ].CurrentRegenerate <= 0 )
+	if( maxHp > 0 && pet.currentHp() < maxHp && !pet.isDead() && !TheDataset.isAccessible( CPhraseManager::getInstance().getEntityEngagedMeleeBy( pet.getEntityRowId() ) ) )
 	{
 		const sint32 amount = std::max( (sint32)1, (sint32)( (float)maxHp * std::max( 0.f, CompanionGuardRegenPercent.get() ) / 100.f ) );
 		pet.changeCurrentHp( std::min( amount, maxHp - pet.currentHp() ), TDataSetRow() );
@@ -8932,7 +8963,7 @@ void CCharacter::updateCompanionGuard()
 
 	// too tired to fight (no energy for a hit, see hasCompanionEnergy): the companion rests, the fight ends and new attackers are
 	// ignored until it has its breath back (see updateCompanionRest)
-	if( !_CompanionGuardTarget.isNull() || pendingCreature != NULL || _CompanionResting )
+	if( !_CompanionGuardTarget.isNull() || pendingCreature != NULL || isCompanionLyingDown() )
 	{
 		if( !hasCompanionEnergy( CompanionEnergyPerGuardHit.get() ) )
 		{
@@ -9085,7 +9116,7 @@ bool CCharacter::tryCompanionBolt( const TDataSetRow& attackerRow )
 	if( fear <= 0.f || fullFear <= 0.f )
 		return false;
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
-	if( _CompanionResting || isCompanionScuffling() || isCompanionBolting() || now < _CompanionBoltCooldownCycle )
+	if( isCompanionLyingDown() || isCompanionScuffling() || isCompanionBolting() || now < _CompanionBoltCooldownCycle )
 		return false;
 	uint petIndex;
 	CPetAnimal * companion = NULL;
@@ -9243,7 +9274,7 @@ void CCharacter::updateCompanionTaunt()
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
 	if( now < _CompanionTauntCycle )
 		return;
-	if( !isCompanionGuardActive() || _CompanionResting || isCompanionBolting() || isCompanionScuffling() || getCompanionKnockoutSecondsLeft() > 0 )
+	if( !isCompanionGuardActive() || isCompanionLyingDown() || isCompanionBolting() || isCompanionScuffling() || getCompanionKnockoutSecondsLeft() > 0 )
 		return;
 	if( isDead() || currentHp() <= 0 || !getEnterFlag() || isTeleporting() || teleportInProgress() )
 		return;
@@ -9300,7 +9331,7 @@ bool CCharacter::canCompanionScuffle( std::string* why )
 		NO_SCUFFLE( "the owner is not in the game, dead or teleporting" );
 	if( isCompanionScuffling() )
 		NO_SCUFFLE( "already in a scuffle" );
-	if( _CompanionResting )
+	if( isCompanionLyingDown() )
 		NO_SCUFFLE( "the companion has no energy left and rests" );
 	if( isCompanionBolting() )
 		NO_SCUFFLE( "the companion bolted (Prime Roots)" );
@@ -9335,7 +9366,7 @@ bool CCharacter::checkCompanionScuffleSide( CCreature *& creature )
 	CPetAnimal * companion = NULL;
 	if( !getActiveCompanion( petIndex, companion, &creature ) || companion == NULL || creature == NULL || companion->SpawnedPets != _CompanionScuffleMyPet )
 		return false;
-	if( getCompanionKnockoutSecondsLeft() > 0 || !_CompanionGuardTarget.isNull() || !_CompanionGuardPending.isNull() || _CompanionResting )
+	if( getCompanionKnockoutSecondsLeft() > 0 || !_CompanionGuardTarget.isNull() || !_CompanionGuardPending.isNull() || isCompanionLyingDown() )
 		return false;
 	return !creature->scuffleFloorReached() && creature->currentHp() > creature->getScuffleFloorHp();
 }
@@ -9735,7 +9766,7 @@ void CCharacter::updateCompanionLoot()
 		return;
 	}
 	// Classic+: a companion with no energy left rests (it picks up the loot once it has its breath back)
-	if( _CompanionResting )
+	if( isCompanionLyingDown() )
 	{
 		stopCompanionFetch( true, 0 );
 		return;
@@ -10100,6 +10131,7 @@ void CCharacter::updateCompanionFastActions()
 	updateCompanionCare();
 	updateCompanionHealHold();
 	updateCompanionEnergy();
+	updateCompanionCommandRest();
 	updateCompanionFear();
 	updateSubduableTarget();
 }
@@ -10115,7 +10147,7 @@ bool CCharacter::hasCompanionEnergy( float cost )
 	// getCompanionRestEnergy)
 	cost = std::max( 0.f, cost ) * getCompanionEnergyCostFactor();
 	// a companion that rests works again once it has enough for one of its actions (see updateCompanionRest)
-	if( _CompanionResting )
+	if( isCompanionLyingDown() )
 		return false;
 	if( _CompanionEnergy >= cost )
 		return true;
@@ -10138,6 +10170,8 @@ void CCharacter::startCompanionRest()
 {
 	if( _CompanionResting )
 		return;
+	// Classic+ Predators: the exhausted rest has the priority over the one that was ordered (the order to the AIS follows at once)
+	_CompanionCommandRest = false;
 	_CompanionResting = true;
 	_CompanionRestStartCycle = std::max( (NLMISC::TGameCycle)1, CTickEventHandler::getGameCycle() );
 	_CompanionRestOrderCycle = 0;
@@ -10207,6 +10241,191 @@ void CCharacter::updateCompanionRest()
 		sendCompanionRestMsg( _EntityRowId, _PlayerPets[ CompanionPetIndex ].SpawnedPets, true );
 }
 
+//-----------------------------------------------
+// Classic+ Predators: the Attack and Rest orders of the Command action (bttka01, bttkr01)
+//-----------------------------------------------
+CVariable<float> CompanionCommandRestMeters( "egs", "CompanionCommandRestMeters", "Meters from its owner beyond which a companion that lies down on the order Rest gets up (the rest is over)", 20.0f, 0, true );
+// a companion hurt, or its owner hurt, less than this many game cycles ago (10 s) fights
+static const NLMISC::TGameCycle CompanionFightRecentCycles = 100;
+
+//-----------------------------------------------
+// true while the owner or its companion fights: a creature has the owner in its aggro list, the owner is engaged in melee or range
+// combat (it attacks or is attacked), it was hurt by another entity less than 10 s ago, or its companion is in a Guard fight or a
+// scuffle, or engaged in combat
+//-----------------------------------------------
+bool CCharacter::isCompanionOwnerInFight()
+{
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( getAggroCount() > 0 )
+		return true;
+	if( _CompanionHitCycle != 0 && now >= _CompanionHitCycle && now - _CompanionHitCycle < CompanionFightRecentCycles )
+		return true;
+	if( !_CompanionGuardTarget.isNull() || !_CompanionGuardPending.isNull() || isCompanionScuffling() )
+		return true;
+	CPhraseManager& phraseManager = CPhraseManager::getInstance();
+	TDataSetRow rows[ 2 ] = { _EntityRowId, TDataSetRow() };
+	if( CompanionPetIndex < _PlayerPets.size() && TheDataset.isAccessible( _PlayerPets[ CompanionPetIndex ].SpawnedPets ) )
+		rows[ 1 ] = _PlayerPets[ CompanionPetIndex ].SpawnedPets;
+	for( uint i = 0; i < 2; ++i )
+	{
+		if( !TheDataset.isAccessible( rows[ i ] ) )
+			continue;
+		if( TheDataset.isAccessible( phraseManager.getEntityEngagedMeleeBy( rows[ i ] ) ) || TheDataset.isAccessible( phraseManager.getEntityEngagedRangeBy( rows[ i ] ) )
+			|| !phraseManager.getMeleeAggressors( rows[ i ] ).empty() || !phraseManager.getRangeAggressors( rows[ i ] ).empty() )
+			return true;
+	}
+	return false;
+}
+
+//-----------------------------------------------
+// Attack: the Guard companion that is out fights the target of its owner, a creature or an npc that the owner may attack (never a
+// player). It goes through the Guard fight (pending target, see updateCompanionGuard): same damage, energy, xp and end. It replaces
+// the fight in progress and ends a commanded rest
+//-----------------------------------------------
+const char * CCharacter::commandCompanionAttack()
+{
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * pet = NULL;
+	if( !getActiveCompanion( petIndex, companion, &pet ) || companion == NULL || pet == NULL )
+		return "COMPANION_ORDER_NOT_OUT";
+	// (the Guard role as it is after this cast)
+	if( !isCompanionGuardActive() )
+		return "COMPANION_ATTACK_NO_GUARD";
+	if( isCompanionBolting() || isCompanionScuffling() )
+		return "COMPANION_ATTACK_BUSY";
+	// no energy for a hit (the exhausted rest goes on)
+	if( _CompanionResting || _CompanionEnergy < std::max( 0.f, CompanionEnergyPerGuardHit.get() ) * getCompanionEnergyCostFactor() )
+		return "EGS_COMPANION_TIRED";
+
+	const TDataSetRow targetRow = getTargetDataSetRow();
+	if( !TheDataset.isAccessible( targetRow ) || targetRow == _EntityRowId )
+		return "COMPANION_ATTACK_NO_TARGET";
+	CCreature * target = getCompanionGuardTarget( targetRow );
+	std::string errorCode;
+	if( target == NULL || !PHRASE_UTILITIES::testOffensiveActionAllowed( _EntityRowId, targetRow, errorCode ) )
+		return "COMPANION_ATTACK_BAD_TARGET";
+	if( target->getInstanceNumber() != getInstanceNumber() || !isCreatureNear( *this, *target, (double)CompanionGuardChaseMeters.get() ) )
+		return "COMPANION_ATTACK_TOO_FAR";
+
+	// the fight in progress gives way (the order to the AIS replaces it), updateCompanionGuard starts this one
+	_CompanionGuardTarget = TDataSetRow();
+	_CompanionGuardPending = targetRow;
+	_CompanionGuardCheckCycle = 0;
+	return NULL;
+}
+
+//-----------------------------------------------
+// Rest: the companion that is out lies down (the AIS rest profile of the exhausted rest) to recover its energy and its hp (faster, see
+// updateCompanionCommandRest), while its owner is out of a fight and near it
+//-----------------------------------------------
+const char * CCharacter::commandCompanionRest()
+{
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * pet = NULL;
+	if( !getActiveCompanion( petIndex, companion, &pet ) || companion == NULL || pet == NULL )
+		return "COMPANION_ORDER_NOT_OUT";
+	// the exhausted rest has the priority, and it is a rest already
+	if( _CompanionResting )
+		return NULL;
+	if( isCompanionOwnerInFight() )
+		return "COMPANION_REST_IN_FIGHT";
+	if( _CompanionEnergy >= 100.f )
+		return "COMPANION_REST_FULL";
+	if( pet->getInstanceNumber() != getInstanceNumber() || !isCreatureNear( *this, *pet, (double)CompanionCommandRestMeters.get() ) )
+		return "COMPANION_ORDER_TOO_FAR";
+
+	// the work in progress ends (the companion follows its owner, where it lies down)
+	stopCompanionGuard( true );
+	stopCompanionFetch( true, 0 );
+
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	_CompanionCommandRest = true;
+	_CompanionCommandRestOrderCycle = now + 30;
+	_CompanionCommandRestRegenCycle = now;
+	_CompanionCommandRestHpRemainder = 0.f;
+	sendCompanionRestMsg( _EntityRowId, companion->SpawnedPets, true, true );
+	return NULL;
+}
+
+//-----------------------------------------------
+// the commanded rest is over: the companion gets up (unless it is exhausted: its rest goes on, and the AIS is told that it is not a
+// commanded one any more)
+//-----------------------------------------------
+void CCharacter::stopCompanionCommandRest( bool tellAis )
+{
+	if( !_CompanionCommandRest )
+		return;
+	_CompanionCommandRest = false;
+	_CompanionCommandRestOrderCycle = 0;
+	_CompanionCommandRestRegenCycle = 0;
+	_CompanionCommandRestHpRemainder = 0.f;
+	if( tellAis && CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::landscape
+		&& TheDataset.isAccessible( _PlayerPets[ CompanionPetIndex ].SpawnedPets ) )
+		sendCompanionRestMsg( _EntityRowId, _PlayerPets[ CompanionPetIndex ].SpawnedPets, _CompanionResting );
+}
+
+//-----------------------------------------------
+// the commanded rest, every 2 game cycles. It ends when the energy is full, the owner goes farther than CompanionCommandRestMeters,
+// a fight begins (see isCompanionOwnerInFight), the owner or the companion is gone. The energy refills like the exhausted rest does
+// (updateCompanionEnergy); the hp regenerate faster, each second: (RegenReposFactor * RegenSitFactor - 1) times what the companion
+// normally regains in a second (CompanionGuardRegenPercent of its max hp, see regenCompanionOutOfFight), added to it. The AIS is told again every 3 s
+//-----------------------------------------------
+void CCharacter::updateCompanionCommandRest()
+{
+	if( !_CompanionCommandRest )
+		return;
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * pet = NULL;
+	if( !getActiveCompanion( petIndex, companion, &pet ) || companion == NULL || pet == NULL )
+	{
+		// gone (dismissed, hidden by PvP, told to stop...)
+		stopCompanionCommandRest( false );
+		return;
+	}
+	if( _CompanionEnergy >= 100.f || isDead() || currentHp() <= 0 || !getEnterFlag() || isTeleporting() || teleportInProgress()
+		|| pet->getInstanceNumber() != getInstanceNumber() || !isCreatureNear( *this, *pet, (double)CompanionCommandRestMeters.get() )
+		|| isCompanionOwnerInFight() )
+	{
+		stopCompanionCommandRest( true );
+		return;
+	}
+
+	// the hp
+	if( now >= _CompanionCommandRestRegenCycle + 10 )
+	{
+		const float elapsed = (float)( now - _CompanionCommandRestRegenCycle ) * CTickEventHandler::getGameTimeStep();
+		_CompanionCommandRestRegenCycle = now;
+		const sint32 maxHp = pet->maxHp();
+		if( maxHp > 0 && pet->currentHp() < maxHp && !pet->isDead() )
+		{
+			// the formula regeneration of a predator (the other companions are invulnerable and do not regenerate)
+			float perSecond = 0.f;
+			if( isCompanionPredator() )
+				perSecond = (float)std::max( (sint32)1, (sint32)( (float)maxHp * std::max( 0.f, CompanionGuardRegenPercent.get() ) / 100.f ) );
+			const float extraFactor = std::max( 0.f, RegenReposFactor.get() * RegenSitFactor.get() - 1.f );
+			_CompanionCommandRestHpRemainder += perSecond * extraFactor * elapsed;
+			const sint32 whole = (sint32)_CompanionCommandRestHpRemainder;
+			if( whole > 0 )
+			{
+				_CompanionCommandRestHpRemainder -= (float)whole;
+				pet->changeCurrentHp( std::min( whole, maxHp - pet->currentHp() ), TDataSetRow() );
+			}
+		}
+	}
+
+	// the order to the AIS again (a companion respawned or sent elsewhere meanwhile lies down again)
+	if( now >= _CompanionCommandRestOrderCycle )
+	{
+		_CompanionCommandRestOrderCycle = now + 30;
+		sendCompanionRestMsg( _EntityRowId, companion->SpawnedPets, true, true );
+	}
+}
+
 void CCharacter::updateCompanionEnergy()
 {
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
@@ -10227,6 +10446,7 @@ void CCharacter::updateCompanionEnergy()
 		_CompanionEnergyBusyCycle = 0;
 		_CompanionEnergyTiredSent = false;
 		_CompanionResting = false;
+		_CompanionCommandRest = false;
 		_CompanionRestStartCycle = 0;
 		_CompanionRestOrderCycle = 0;
 		if( _CompanionEnergyDb != 0 )
@@ -10248,7 +10468,7 @@ void CCharacter::updateCompanionEnergy()
 		else
 		{
 			const NLMISC::TGameCycle delayCycles = (NLMISC::TGameCycle)( std::max( 0.f, CompanionEnergyIdleDelaySeconds.get() ) / step );
-			const bool idle = _CompanionResting || _CompanionEnergyBusyCycle == 0 || now < _CompanionEnergyBusyCycle || now - _CompanionEnergyBusyCycle >= delayCycles;
+			const bool idle = isCompanionLyingDown() || _CompanionEnergyBusyCycle == 0 || now < _CompanionEnergyBusyCycle || now - _CompanionEnergyBusyCycle >= delayCycles;
 			const float speed = 100.f / idleRefill * ( idle ? 1.f : std::max( 0.f, CompanionEnergyBusyRefillFactor.get() ) );
 			_CompanionEnergy = std::min( 100.f, _CompanionEnergy + speed * elapsed );
 		}
@@ -10412,7 +10632,7 @@ void CCharacter::updateCompanionCare()
 	if( companionCreature->getInstanceNumber() != getInstanceNumber() )
 		return;
 	// a companion with no energy left rests where it is (the care goes on once it has its breath back)
-	if( _CompanionResting )
+	if( isCompanionLyingDown() )
 		return;
 
 	// go next to the source

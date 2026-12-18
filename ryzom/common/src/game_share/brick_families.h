@@ -747,7 +747,9 @@ namespace BRICK_FAMILIES
 			BeginTamingCallOption2,
 				BTTKG = BeginTamingCallOption2,	// Companion Guard (predators)
 					BTTKT,							// Taunt, Command Companion option next to Guard
-			EndTamingCallOption2 = BTTKT,
+					BTTKA,							// Attack, Command Companion order: the Guard companion attacks the target of its owner
+					BTTKR,							// Rest, Command Companion order: the companion lies down to recover
+			EndTamingCallOption2 = BTTKR,
 
 		EndTaming = EndTamingCallOption2,
 

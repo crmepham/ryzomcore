@@ -1381,6 +1381,17 @@ void CCallCompanionTimedAction::addBrickParam(const TBrickParam::IId *param)
 				_Modes |= CCharacter::CompanionModeTaunt;
 				break;
 			}
+			// Classic+ Predators: Attack (bttka01) and Rest (bttkr01) are orders, not roles: the companion that is out keeps its roles
+			if (role == "attack")
+			{
+				_Attack = true;
+				break;
+			}
+			if (role == "rest")
+			{
+				_Rest = true;
+				break;
+			}
 			uint bit = 3;
 			uint need = 1;
 			if (role == "loot")
@@ -1509,12 +1520,13 @@ bool CCallCompanionTimedAction::check(CCharacter *player, bool tell)
 		return false;
 	}
 
-	// not while fighting
-	if (TheDataset.isAccessible(CPhraseManager::getInstance().getEntityEngagedMeleeBy(playerRow)))
+	// not while fighting (the Attack order alone is for a fight: it only sends the companion at the target)
+	if (TheDataset.isAccessible(CPhraseManager::getInstance().getEntityEngagedMeleeBy(playerRow)) && !(_NbRoles == 0 && _Attack))
 		CALL_REFUSE("CALL_COMPANION_IN_COMBAT");
 
-	// a Call needs a Bond and at least one role
-	if (_NbRoles == 0 || _BondRoles == 0)
+	// a Call needs a Bond and at least one role, or an order (Attack, Rest) for the companion that is out
+	const bool orderOnly = _NbRoles == 0 && (_Attack || _Rest);
+	if ((_NbRoles == 0 && !orderOnly) || _BondRoles == 0)
 		CALL_REFUSE("CALL_COMPANION_NO_ROLE");
 
 	// Heal and Care work on the stats of the stat bricks to their right: a Heal or Care role takes exactly one stat of its kind, an Alternate or Shared role
@@ -1557,6 +1569,10 @@ bool CCallCompanionTimedAction::check(CCharacter *player, bool tell)
 		}
 		return false;
 	}
+
+	// an order alone needs the companion out already (the call that brought it is the one that sets its roles)
+	if (orderOnly && !player->isCompanionCalled(item))
+		CALL_REFUSE("COMPANION_ORDER_NOT_OUT");
 
 	// the roles by class of beast: a predator (carnivore) has the Loot and Guard roles only, a herbivore the Loot, Heal and Care roles only
 	const bool predator = CCharacter::isCompanionBeastPredator(item->getCompanionBeast() != CSheetId::Unknown ? item->getCompanionBeast() : CCharacter::getDefaultCompanionBeast(item->getSheetId()));
@@ -1625,10 +1641,27 @@ void CCallCompanionTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityB
 	uint8 modes = _Modes;
 	if ((_Roles & (1 << CCharacter::CompanionGuard)) == 0)
 		modes &= (uint8)~(CCharacter::CompanionModeKillingBlow | CCharacter::CompanionModeTaunt);
-	if (!player->callCompanion(_Roles, focus, twin, modes))
+	// Classic+ Predators: any Command ends the rest the companion was ordered to
+	player->stopCompanionCommandRest(true);
+	if (_NbRoles > 0)
 	{
-		PHRASE_UTILITIES::sendDynamicSystemMessage(player->getEntityRowId(), "CALL_COMPANION_NO_ITEM");
-		return;
+		if (!player->callCompanion(_Roles, focus, twin, modes))
+		{
+			PHRASE_UTILITIES::sendDynamicSystemMessage(player->getEntityRowId(), "CALL_COMPANION_NO_ITEM");
+			return;
+		}
+	}
+	// the order (Attack and Rest together: Attack only), once the roles are set
+	if (_Attack || _Rest)
+	{
+		const char *refusal = _Attack ? player->commandCompanionAttack() : player->commandCompanionRest();
+		if (refusal != NULL)
+		{
+			PHRASE_UTILITIES::sendDynamicSystemMessage(player->getEntityRowId(), refusal);
+			// an order alone that was refused costs no focus
+			if (_NbRoles == 0)
+				return;
+		}
 	}
 	// the action costs focus once the beast is called
 	SCharacteristicsAndScores &focusScore = player->getScores()._PhysicalScores[SCORES::focus];
