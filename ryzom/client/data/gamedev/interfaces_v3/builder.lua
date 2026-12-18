@@ -593,6 +593,11 @@ function game:builderSelectTarget()
 	adminCmd("builderTarget")
 end
 
+-- select the NPC or prop under the cursor (builderToolDrag): the server gets its dataset index and place, no target is needed
+function game:builderSelectEntity(row, x, y, z)
+	adminCmd("builderTarget", string.format("%d", row), string.format("%.3f", x), string.format("%.3f", y), string.format("%.3f", z))
+end
+
 function game:builderInfo()
 	if not requireBot() then return end
 	adminCmd("builderInfo", game.Builder.Bot.alias)

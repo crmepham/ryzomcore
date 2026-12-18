@@ -1705,10 +1705,10 @@ NLMISC_COMMAND(builderInfo, "Show a builder NPC and its chat parameters, and sel
 	return true;
 }
 
-NLMISC_COMMAND(builderTarget, "Select the builder NPC that the player targets in the Builder window (dev builder tool)",
-	"<player eid>")
+NLMISC_COMMAND(builderTarget, "Select the builder NPC that the player targets, or the one with that dataset index (checked against its place) in the Builder window (dev builder tool)",
+	"<player eid> [<dataset index> <x> <y> <z>]")
 {
-	if (args.size() != 1)
+	if (args.size() != 1 && args.size() != 5)
 		return false;
 
 	CBuilderReply reply(log, args);
@@ -1718,7 +1718,28 @@ NLMISC_COMMAND(builderTarget, "Select the builder NPC that the player targets in
 	CCharacter *c = session.character();
 	if (!c)
 		return true;
-	CEntityBase *target = c->getTarget() == CEntityId::Unknown ? NULL : CEntityBaseManager::getEntityBasePtr(c->getTarget());
+	// the entity: the one the client names (a prop cannot be the target of the player), else the target of the player
+	CEntityId targetId = c->getTarget();
+	if (args.size() == 5)
+	{
+		uint32 index = 0;
+		float cx, cy, cz;
+		if (!fromString(args[1], index) || !parseFloat(args[2], cx) || !parseFloat(args[3], cy) || !parseFloat(args[4], cz))
+		{
+			log.displayNL("Builder: bad entity");
+			return true;
+		}
+		const TDataSetRow row = TDataSetRow::createFromRawIndex(index);
+		targetId = TheDataset.isAccessible(row) ? TheDataset.getEntityId(row) : CEntityId::Unknown;
+		CEntityBase *named = targetId == CEntityId::Unknown ? NULL : CEntityBaseManager::getEntityBasePtr(targetId);
+		// it must stand where the client says (the index is the client's, the place proves it is the same entity)
+		if (!named || fabs(named->getX() / 1000.f - cx) > 3.f || fabs(named->getY() / 1000.f - cy) > 3.f)
+		{
+			log.displayNL("Builder: that entity is not known to the server (or has moved)");
+			return true;
+		}
+	}
+	CEntityBase *target = targetId == CEntityId::Unknown ? NULL : CEntityBaseManager::getEntityBasePtr(targetId);
 	if (!target)
 	{
 		log.displayNL("Builder: no target, click an NPC first");
@@ -1729,7 +1750,7 @@ NLMISC_COMMAND(builderTarget, "Select the builder NPC that the player targets in
 	const float tx = target->getX() / 1000.f;
 	const float ty = target->getY() / 1000.f;
 	const float tz = target->getZ() / 1000.f;
-	const TAIAlias targetAlias = CAIAliasTranslator::getInstance()->getAIAlias(c->getTarget());
+	const TAIAlias targetAlias = CAIAliasTranslator::getInstance()->getAIAlias(targetId);
 	if (targetAlias != CAIAliasTranslator::Invalid)
 	{
 		CPrimPoint *inFile = session.findBotByAlias(targetAlias);
