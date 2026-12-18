@@ -6295,8 +6295,11 @@ bool builderToolClick(bool rightClick)
 	return true;
 }
 
+namespace { void builderMarkerUpdate(); }
+
 void builderToolUpdate()
 {
+	builderMarkerUpdate();
 	if (BuilderClick.Armed && Driver && Driver->AsyncListener.isKeyPushed(NLMISC::KeyESCAPE))
 		builderDisarm("Builder click cancelled");
 }
@@ -6398,6 +6401,83 @@ bool builderDragModeMove()
 {
 	CCDBNodeLeaf *node = NLGUI::CDBManager::getInstance()->getDbProp("UI:TEMP:BUILDER:DRAG_MOVE", false);
 	return node && node->getValue32() != 0;
+}
+} // anonymous namespace
+
+namespace
+{
+// The marker of the selected bot of the Builder: the selection FX of the game (the brackets of the target), in another colour
+// than the target ones, around the entity that stands where the selected bot is (found each frame, so it follows a respawn after
+// a move or a duplicate) or, during a drag, around the entity being dragged. Works for the unselectable props too, as it does not
+// use the target of the player. Hidden when the window is closed or nothing is selected.
+NL3D::UParticleSystemInstance BuilderMarker;
+NL3D::UScene *BuilderMarkerScene = nullptr;
+
+void builderMarkerHide()
+{
+	if (!BuilderMarker.empty())
+	{
+		// the scene may be gone (relog): then the instance went with it
+		if (Scene && Scene == BuilderMarkerScene)
+			Scene->deleteInstance(BuilderMarker);
+		BuilderMarker = nullptr;
+	}
+}
+
+void builderMarkerUpdate()
+{
+	const CBuilderDragState &d = BuilderDrag;
+	CEntityCL *sel = nullptr;
+	if (UserEntity && Scene && builderWindowActive() && d.HasBot)
+	{
+		if (d.Phase != CBuilderDragState::Idle)
+		{
+			sel = EntitiesMngr.entity(d.Slot);
+		}
+		else
+		{
+			for (uint i = 0; i < EntitiesMngr.entities().size() && !sel; ++i)
+			{
+				CEntityCL *e = EntitiesMngr.entity(i);
+				if (e && e != UserEntity && !e->isPlayer() && builderIsSelectedBot(e))
+					sel = e;
+			}
+		}
+	}
+	if (!sel)
+	{
+		builderMarkerHide();
+		return;
+	}
+	if (!BuilderMarker.empty() && Scene != BuilderMarkerScene)
+		BuilderMarker = nullptr;
+	if (BuilderMarker.empty())
+	{
+		NL3D::UInstance instance = Scene->createInstance(ClientCfg.SelectionFX);
+		if (instance.empty())
+			return;
+		BuilderMarker.cast(instance);
+		if (BuilderMarker.empty())
+		{
+			Scene->deleteInstance(instance);
+			return;
+		}
+		BuilderMarkerScene = Scene;
+	}
+	// the matrix of the selection FX of the entities (entity_cl.cpp)
+	const NLMISC::CVector &boxes = sel->selectBox().getHalfSize();
+	float halfwidth = std::max(boxes.x, boxes.y);
+	halfwidth = (halfwidth + boxes.z) / 2;
+	NLMISC::CMatrix mat;
+	mat.identity();
+	mat.setScale(halfwidth * 2 * ClientCfg.SelectionFXSize);
+	NLMISC::CVector position = sel->pos().asVector();
+	position.z = sel->selectBox().getCenter().z;
+	mat.setPos(position);
+	BuilderMarker.setTransformMode(NL3D::UTransformable::DirectMatrix);
+	BuilderMarker.setMatrix(mat);
+	// a colour of the gradient that the target brackets do not use (they go from 0.1 to 1 with the level of the target)
+	BuilderMarker.setUserParam(0, 0.35f);
 }
 } // anonymous namespace
 

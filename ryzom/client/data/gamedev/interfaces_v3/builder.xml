@@ -45,6 +45,7 @@
 <action id="rotate" name="uiBuilderDragRotate" handler="lua" params="game:builderDragMode(0)" />
 <action id="move" name="uiBuilderDragMove" handler="lua" params="game:builderDragMode(1)" />
 <action id="duplicate" name="Duplicate" handler="lua" params="game:builderDuplicate()" />
+<action id="delete" name="Delete" handler="lua" params="game:builderDelete()" />
 </group>
 <group type="container" id="builder" title="uiBuilderTitle" global_color="false" line_at_bottom="false" movable="true" active="false" opened="true" openable="false" resizer="true" header_color="UI:SAVE:WIN:COLORS:OPT" posref="TL TL" x="20" y="-20" w="900" h="560" pop_min_w="320" pop_min_h="160" pop_max_w="1800" pop_max_h="1200">
 <group id="content" x="0" y="0" sizeref="wh" w="0" h="0" posref="TL TL">

@@ -31,6 +31,7 @@
 #include <string>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 namespace BuilderPrimEdit
 {
@@ -167,6 +168,161 @@ inline bool moveBotInText(std::string &text, unsigned int dynamicAlias, double x
 		text.insert(ptEnd, eol + indent + newAngle);
 	}
 	text.replace(pt, ptEnd - pt, newPt);
+	return true;
+}
+
+
+/// One <CHILD ...>...</CHILD> element of the text: where it starts, where it ends (after the closing tag), the index of its parent (-1 for none)
+struct CElement
+{
+	size_t Start, End;
+	int Parent;
+};
+
+/// All the CHILD elements of the text, false if their tags do not nest
+inline bool listElements(const std::string &text, std::vector<CElement> &elements)
+{
+	std::vector<int> stack;
+	size_t pos = 0;
+	while (true)
+	{
+		const size_t open = text.find("<CHILD ", pos);
+		const size_t close = text.find("</CHILD>", pos);
+		if (open == std::string::npos && close == std::string::npos)
+			break;
+		if (open != std::string::npos && (close == std::string::npos || open < close))
+		{
+			CElement e;
+			e.Start = open;
+			e.End = std::string::npos;
+			e.Parent = stack.empty() ? -1 : stack.back();
+			const size_t tagEnd = text.find('>', open);
+			if (tagEnd == std::string::npos)
+				return false;
+			elements.push_back(e);
+			if (text[tagEnd - 1] == '/')
+				elements.back().End = tagEnd + 1; // <CHILD .../>
+			else
+				stack.push_back((int)elements.size() - 1);
+			pos = tagEnd + 1;
+		}
+		else
+		{
+			if (stack.empty())
+				return false;
+			elements[stack.back()].End = close + 8;
+			stack.pop_back();
+			pos = close + 8;
+		}
+	}
+	return stack.empty();
+}
+
+/// The class of an element: its first <NAME>class</NAME><STRING>x</STRING> before its first child, empty if none
+inline std::string elementClass(const std::string &text, const std::vector<CElement> &elements, size_t index)
+{
+	size_t limit = elements[index].End;
+	for (size_t i = index + 1; i < elements.size() && elements[i].Start < elements[index].End; ++i)
+	{
+		if (elements[i].Parent == (int)index)
+		{
+			limit = elements[i].Start;
+			break;
+		}
+	}
+	static const char tag[] = "<NAME>class</NAME>";
+	const size_t n = text.find(tag, elements[index].Start);
+	if (n == std::string::npos || n >= limit)
+		return std::string();
+	size_t p = n + sizeof(tag) - 1;
+	while (p < text.size() && strchr(" \t\r\n", text[p]) && text[p] != 0)
+		++p;
+	if (text.compare(p, 8, "<STRING>") != 0)
+		return std::string();
+	const size_t end = text.find("</STRING>", p);
+	return end == std::string::npos ? std::string() : text.substr(p + 8, end - p - 8);
+}
+
+/**
+ * Remove the npc_bot whose alias child has VALUE dynamicAlias: its element, and the npc_group around it when it is the only
+ * bot of that group. The lines of the removed element (with their indentation) go, every other byte stays.
+ * \return false, with the reason in error and the text unchanged, if the bot is not found exactly once as an npc_bot point
+ */
+inline bool removeBotInText(std::string &text, unsigned int dynamicAlias, std::string &error)
+{
+	char needleBuffer[64];
+	snprintf(needleBuffer, sizeof(needleBuffer), "<ALIAS VALUE=\"%u\"", dynamicAlias);
+	const std::string needle = needleBuffer;
+	size_t found = std::string::npos;
+	unsigned int count = 0;
+	for (size_t pos = text.find(needle); pos != std::string::npos; pos = text.find(needle, pos + 1))
+	{
+		found = pos;
+		++count;
+	}
+	if (count != 1)
+	{
+		error = count == 0 ? "alias not found in the file" : "alias found more than once in the file";
+		return false;
+	}
+
+	std::vector<CElement> elements;
+	if (!listElements(text, elements))
+	{
+		error = "the CHILD tags of the file do not nest";
+		return false;
+	}
+	// the innermost element around the alias is the alias child, its parent the point
+	int alias = -1;
+	for (size_t i = 0; i < elements.size(); ++i)
+	{
+		if (elements[i].Start < found && found < elements[i].End)
+			alias = (int)i; // elements are in file order, the last one that contains it is the innermost
+	}
+	if (alias < 0 || text.compare(elements[alias].Start, 25, "<CHILD TYPE=\"CPrimAlias\">") != 0 || elements[alias].Parent < 0)
+	{
+		error = "the alias does not belong to a point";
+		return false;
+	}
+	const int bot = elements[alias].Parent;
+	if (text.compare(elements[bot].Start, 25, "<CHILD TYPE=\"CPrimPoint\">") != 0 || elementClass(text, elements, bot) != "npc_bot")
+	{
+		error = "the alias does not belong to an npc_bot point";
+		return false;
+	}
+
+	// the group around it goes too when this is its only bot
+	int target = bot;
+	const int group = elements[bot].Parent;
+	if (group >= 0 && elementClass(text, elements, group) == "npc_group")
+	{
+		unsigned int nbPoints = 0;
+		for (size_t i = group + 1; i < elements.size() && elements[i].Start < elements[group].End; ++i)
+		{
+			if (elements[i].Parent == group && text.compare(elements[i].Start, 25, "<CHILD TYPE=\"CPrimPoint\">") == 0)
+				++nbPoints;
+		}
+		if (nbPoints == 1)
+			target = group;
+	}
+
+	size_t from = elements[target].Start;
+	size_t to = elements[target].End;
+	// whole lines when the element is alone on them
+	size_t lineStart = from;
+	while (lineStart > 0 && (text[lineStart - 1] == ' ' || text[lineStart - 1] == '\t'))
+		--lineStart;
+	size_t lineEnd = to;
+	if (text.compare(lineEnd, 2, "\r\n") == 0)
+		lineEnd += 2;
+	else if (lineEnd < text.size() && text[lineEnd] == '\n')
+		lineEnd += 1;
+	if ((lineStart == 0 || text[lineStart - 1] == '\n') && lineEnd != to)
+	{
+		from = lineStart;
+		to = lineEnd;
+	}
+	text.erase(from, to - from);
 	return true;
 }
 

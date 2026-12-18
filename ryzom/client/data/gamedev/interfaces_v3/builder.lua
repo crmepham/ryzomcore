@@ -445,6 +445,12 @@ function game:builderDragMenu()
 	root:addLine(rot, "lua", "game:builderDragMode(0)", "rotate")
 	root:addLine(mov, "lua", "game:builderDragMode(1)", "move")
 	root:addLine("Duplicate", "lua", "game:builderDuplicate()", "duplicate")
+	-- the first click asks, the second one (the menu is opened again) deletes; the selection clears when the server says it is gone
+	if game.Builder.PendingDelete then
+		root:addLine("Delete? click again to confirm", "lua", "game:builderConfirmDelete()", "delete")
+	else
+		root:addLine("Delete", "lua", "game:builderDelete()", "delete")
+	end
 	runAH(nil, "active_menu", "menu=ui:interface:builder_drag_menu")
 end
 

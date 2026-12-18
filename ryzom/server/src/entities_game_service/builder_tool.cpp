@@ -902,6 +902,53 @@ bool moveForeignBot(CForeignBot &foreign, float x, float y, float z, float headi
 	return true;
 }
 
+/**
+ * Delete a bot of an original file, in place: its element (and its group when it is the only bot of it) is cut out of the
+ * text of the file, which is written like in moveForeignBot. Then the AIS that has the bot despawns it and drops it from its
+ * group (BUILDER_DELETE_BOT). A bot that has a warning (missions, outpost, event, script, guard) is refused.
+ */
+bool deleteForeignBot(CForeignBot &foreign, CLog &log)
+{
+	if (!foreign.Warning.empty())
+	{
+		const size_t dash = foreign.Warning.find(" - ");
+		log.displayNL("Builder: %s: not deleted (missions, scripts or guard posts may use it)",
+			(dash == string::npos ? foreign.Warning : foreign.Warning.substr(0, dash)).c_str());
+		return false;
+	}
+	const string text = readWholeFile(foreign.Path);
+	if (text.empty())
+	{
+		log.displayNL("Builder: cannot read '%s'", foreign.Path.c_str());
+		return false;
+	}
+	string edited = text;
+	string error;
+	if (!BuilderPrimEdit::removeBotInText(edited, CPrimitivesParser::aliasGetDynamicPart(foreign.Alias), error))
+	{
+		log.displayNL("Builder: not deleted, %s in %s", error.c_str(), foreign.FileName.c_str());
+		return false;
+	}
+	backupOnce(foreign.Path, log);
+	const string temp = foreign.Path + ".builder_tmp";
+	if (!writeWholeFile(temp, edited) || !CFile::replaceFile(foreign.Path, temp))
+	{
+		CFile::deleteFile(temp);
+		log.displayNL("Builder: cannot write '%s'", foreign.Path.c_str());
+		return false;
+	}
+
+	CMessage msgout("BUILDER_DELETE_BOT");
+	uint32 alias = foreign.Alias;
+	msgout.serial(alias);
+	const uint nbAis = CUnifiedNetwork::getInstance()->send("AIS", msgout);
+	if (nbAis == 0)
+		log.displayNL("Builder: %s saved, but no AIS is connected to remove the bot", foreign.FileName.c_str());
+	else
+		log.displayNL("Builder: %s saved, %u AIS asked to remove the bot", foreign.FileName.c_str(), nbAis);
+	return true;
+}
+
 /// The creature sheet name (without extension, lower case) if it exists, empty otherwise
 string checkedSheetName(const string &arg, CLog &log)
 {
@@ -1611,11 +1658,34 @@ NLMISC_COMMAND(builderDelete, "Delete a builder NPC (dev builder tool)", "<playe
 
 	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
-	if (!session.begin(args))
+	if (!session.begin(args, true))
 		return true;
-	CPrimPoint *bot = session.findBot(args[1]);
+	CPrimPoint *bot = session.findBot(args[1], false);
 	if (!bot)
+	{
+		// a bot of another primitive file: cut out of that file
+		const uint32 alias = CPrimitivesParser::aliasFromString(args[1]);
+		if (alias == 0)
+		{
+			session.findBot(args[1]); // says why there is none
+			return true;
+		}
+		CForeignBot foreign;
+		string error;
+		if (!foreign.load(alias, error))
+		{
+			log.displayNL("Builder: %s", error.c_str());
+			return true;
+		}
+		const string what = botRef(foreign.Bot) + " '" + primName(foreign.Bot) + "' of " + foreign.FileName;
+		const string aliasText = botRef(foreign.Bot);
+		if (deleteForeignBot(foreign, log))
+		{
+			log.displayNL("Builder: deleted %s", what.c_str());
+			reply.addGone(aliasText);
+		}
 		return true;
+	}
 
 	const string what = botRef(bot) + " '" + primName(bot) + "'";
 	const string alias = botRef(bot);
