@@ -397,6 +397,9 @@ void CPetCommandMsgImp::callback(std::string const& name, NLNET::TServiceId id)
 	{
 	case STAND:
 		petSpawnPtr->setAIProfile(new CAIPetProfileStand(petSpawnPtr));
+		// Classic+: a pet told to stand faces its owner (a companion stands to heal its owner)
+		if (CAIEntityPhysical const* owner = CAIS::instance().getEntityPhysical(CharacterMirrorRow))
+			petSpawnPtr->setTheta(CAIVector(petSpawnPtr->pos()).angleTo(CAIVector(owner->pos())));
 		break;
 		
 	case FOLLOW:
