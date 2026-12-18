@@ -6377,7 +6377,9 @@ CEntityCL *builderEntityUnderCursor(sint32 &x, sint32 &y)
 	if (!builderPointer(x, y) || x < 0 || y < 0 || x >= (sint32)w || y >= (sint32)h)
 		return nullptr;
 	bool isPlayerUnderCursor = false;
-	CEntityCL *e = EntitiesMngr.getEntityUnderPos((float)x / (float)w, (float)y / (float)h, ClientCfg.SelectionDist, isPlayerUnderCursor);
+	// the props of a market are not selectable in the game: the Builder picks them too (but no player)
+	CEntityCL *e = EntitiesMngr.getEntityUnderPos((float)x / (float)w, (float)y / (float)h, ClientCfg.SelectionDist, isPlayerUnderCursor,
+		CEntityFilterFlag::IncludeUnselectable | CEntityFilterFlag::NonPlayer);
 	if (!e || e == UserEntity || isPlayerUnderCursor)
 		return nullptr;
 	return e;
@@ -6439,8 +6441,9 @@ bool builderToolDrag(bool pushed, bool down, bool released)
 		if (!builderIsSelectedBot(e))
 		{
 			// another NPC: it becomes the selected bot of the Builder (if the server finds it in a primitive file); the normal click goes on
-			UserEntity->selection(e->slot());
-			builderDragLua("game:builderSelectTarget()");
+			// the server gets the entity itself (its dataset index and place), not the game target: a prop cannot be targeted
+			const NLMISC::CVectorD p = e->pos();
+			builderDragLua(NLMISC::toString("game:builderSelectEntity(%u, %.3f, %.3f, %.3f)", (uint)e->dataSetId(), p.x, p.y, p.z));
 			return false;
 		}
 		d.Slot = (uint)e->slot();

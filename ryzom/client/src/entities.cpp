@@ -1447,7 +1447,7 @@ void	CEntityManager::getEntityListForSelection(std::vector<CEntityCL*> &entities
 		if(_Entities[i] == nullptr || i==UserEntity->mount())
 			continue;
 		// If entity unselectable, skip
-		if(!_Entities[i]->properties().selectable())
+		if(!(flags&CEntityFilterFlag::IncludeUnselectable) && !_Entities[i]->properties().selectable())
 			continue;
 
 		// Apply each filter
@@ -1483,7 +1483,7 @@ struct CSortEntity
 		return Depth<o.Depth;
 	}
 };
-CEntityCL *CEntityManager::getEntityUnderPos(float x, float y, float distSelection, bool &isPlayerUnderCursor)
+CEntityCL *CEntityManager::getEntityUnderPos(float x, float y, float distSelection, bool &isPlayerUnderCursor, uint extraFilterFlags)
 {
 	H_AUTO (RZ_Client_getEntityUnderPos )
 	uint	i;
@@ -1503,7 +1503,7 @@ CEntityCL *CEntityManager::getEntityUnderPos(float x, float y, float distSelecti
 
 	// **** list of valid entities to test
 	static	vector<CEntityCL*>		validEntities;
-	uint	filterFlags= CEntityFilterFlag::NoFilter;
+	uint	filterFlags= CEntityFilterFlag::NoFilter | extraFilterFlags;
 	getEntityListForSelection(validEntities, filterFlags);
 
 	// build the ray

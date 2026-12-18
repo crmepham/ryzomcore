@@ -71,6 +71,7 @@ public:
 		Dead		= 1 << 4,
 		Player		= 1 << 5,	// ok if entity is a Player (not user)
 		NonPlayer	= 1 << 6,	// ok if entity is a non-player (ie a bot, whaterver Npc fauna etc...)
+		IncludeUnselectable	= 1 << 7,	// also the entities that are not selectable (dev builder tool: market props...)
 
 		NoFilter	= 0			// no filter
 	};
@@ -291,7 +292,7 @@ public:
 	 *	NB: somewhat slow. should be called ONLY ONCE per frame.
 	 *	NB: unselectable entities are not returned
 	 */
-	CEntityCL *getEntityUnderPos(float x, float y, float distSelection, bool &isPlayerUnderCursor);
+	CEntityCL *getEntityUnderPos(float x, float y, float distSelection, bool &isPlayerUnderCursor, uint filterFlags = 0);
 
 	/**
 	 * Get the entity (not user) in the camera. Return NULL if not entity under this position.
