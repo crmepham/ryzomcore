@@ -2656,7 +2656,8 @@ int CLuaIHMRyzom::getCompleteIslands(CLuaState &ls)
 
 // ***************************************************************************
 // Classic+ achievements: { categories = { {id, name, icon, done, total}, ... }, entries = { {id, name, description,
-// category, icon, progress, target, done, doneDate, doneDateText, doneBy, title, titleName}, ... }, done, total }
+// category, icon, progress, target, done, doneDate, doneDateText, doneBy, title, titleName, share}, ... }, done, total }
+// (share: tenths of a percent of the players that completed it, -1 if the server did not say)
 int CLuaIHMRyzom::getAchievements(CLuaState &ls)
 {
 	//H_AUTO(Lua_CLuaIHM_getAchievements)
@@ -2713,6 +2714,7 @@ int CLuaIHMRyzom::getAchievements(CLuaState &ls)
 		t.setValue("doneDate", (double)e.State.DoneDate);
 		t.setValue("doneDateText", CAchievements::dateText(e.State.DoneDate));
 		t.setValue("doneBy", e.State.DoneByName);
+		t.setValue("share", e.State.Permille == CAchievementMsg::SProgress::NoShare ? -1.0 : (double)e.State.Permille);
 		t.setValue("title", (double)e.Title);
 		t.setValue("titleName", CAchievements::titleName(e.Title));
 		ls.push((double)(i + 1));

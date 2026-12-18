@@ -824,8 +824,12 @@ public:
 		uint32 DoneDate;
 		/// name (utf8) of the character of the account that completed it; empty while not done (or unknown)
 		std::string DoneByName;
+		/// share of the players (accounts) that completed it, in tenths of a percent (0..1000); NoShare if the server has no figure yet
+		uint16 Permille;
 
-		SProgress() : Progress(0), DoneDate(0) {}
+		static const uint16 NoShare = 0xffff;
+
+		SProgress() : Progress(0), DoneDate(0), Permille(NoShare) {}
 
 		void serial(NLMISC::IStream &f)
 		{
@@ -833,6 +837,7 @@ public:
 			f.serial(Progress);
 			f.serial(DoneDate);
 			f.serial(DoneByName);
+			f.serial(Permille);
 		}
 	};
 

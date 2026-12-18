@@ -20,6 +20,9 @@ const char *AchCounterExcellentHarvest = "harvest_excellent";
 const char *AchCounterBestCraftQuality = "craft_best_quality";
 const char *AchCounterSupreme250Prefix = "supreme250_";
 const char *AchCounterRitePrefix = "rite_";
+const char *AchCounterTamedPrefix = "tamed_";
+const char *AchCounterMaxedPrefix = "maxed_";
+const char *AchCounterCompanionMaster = "companion_master";
 const char *AchCounterDeathsGoo = "deaths_goo";
 const char *AchCounterDeathsForage = "deaths_forage";
 const char *AchCounterDeathsQuick = "deaths_quick";
@@ -109,6 +112,16 @@ static bool validCounter(const string &name)
 		return true;
 	const string kill = AchCounterKillPrefix;
 	if (name.size() > kill.size() && name.compare(0, kill.size(), kill) == 0)
+		return true;
+	// Taming: tamed_<race> (a beast of that race was kept), maxed_<race> (a companion of that race has all its roles at its cap),
+	// companion_master (a role at level 100); the race is the lower case name of the EGSPD::CPeople race
+	if (name == AchCounterCompanionMaster)
+		return true;
+	const string tamed = AchCounterTamedPrefix;
+	if (name.size() > tamed.size() && name.compare(0, tamed.size(), tamed) == 0)
+		return true;
+	const string maxed = AchCounterMaxedPrefix;
+	if (name.size() > maxed.size() && name.compare(0, maxed.size(), maxed) == 0)
 		return true;
 	const string rite = AchCounterRitePrefix;
 	if (name.size() > rite.size() && name.compare(0, rite.size(), rite) == 0)
@@ -306,7 +319,7 @@ uint CAchievementDefs::parse(const string &text, TFameResolver fameResolver)
 			{
 				// the target is the number of final skills of the tree (ALL: of the four trees): the manager sets it from the skills tree
 				def.Kind = AchSkillMax;
-				if (args.size() != 1 || (args[0] != "SF" && args[0] != "SM" && args[0] != "SC" && args[0] != "SH" && args[0] != "ALL"))
+				if (args.size() != 1 || (args[0] != "SF" && args[0] != "SM" && args[0] != "SC" && args[0] != "SH" && args[0] != "ST" && args[0] != "ALL"))
 					bad = true;
 				else
 					def.Arg = args[0];
@@ -348,7 +361,7 @@ uint CAchievementDefs::parse(const string &text, TFameResolver fameResolver)
 			{
 				// the target is the number of bricks of the tree that a trainer teaches: the manager sets it from the sheets
 				def.Kind = AchScholar;
-				if (args.size() != 1 || (args[0] != "SF" && args[0] != "SM" && args[0] != "SC" && args[0] != "SH"))
+				if (args.size() != 1 || (args[0] != "SF" && args[0] != "SM" && args[0] != "SC" && args[0] != "SH" && args[0] != "ST"))
 					bad = true;
 				else
 					def.Arg = args[0];
@@ -443,7 +456,9 @@ uint CAchievementDefs::parse(const string &text, TFameResolver fameResolver)
 			else if (kind == "meta")
 			{
 				def.Kind = AchMeta;
-				bad = args.size() != 1;
+				// meta <ids> [n]: done when n of the members are done (all of them by default)
+				def.Param = 0;
+				bad = args.empty() || args.size() > 2 || (args.size() == 2 && (!toTarget(args[1], def.Param) || def.Param == 0));
 				if (!bad)
 					pendingMetas.push_back(make_pair((uint32)Achievements.size(), args[0]));
 			}
@@ -500,7 +515,7 @@ uint CAchievementDefs::parse(const string &text, TFameResolver fameResolver)
 			++skipped;
 		}
 		else
-			meta.Target = (uint32)meta.Members.size();
+			meta.Target = (meta.Param != 0 && meta.Param < meta.Members.size()) ? meta.Param : (uint32)meta.Members.size();
 	}
 
 	skipped += dropMetasOfDropped(*this, dropped);

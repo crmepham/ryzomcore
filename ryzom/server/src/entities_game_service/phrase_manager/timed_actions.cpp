@@ -21,6 +21,7 @@
 #include "player_manager/character.h"
 #include "mission_manager/mission_manager.h"
 #include "player_manager/player_manager.h"
+#include "player_manager/achievement_manager.h"
 #include "entity_manager/entity_manager.h"
 #include "phrase_utilities_functions.h"
 #include "timed_action_phrase.h"
@@ -714,6 +715,8 @@ namespace TAMING
 		{
 		case Granted:
 			sendBeastMessage(player, "TAME_KEPT", beastSheet);
+			// the Keep answer gave the companion item: this kind of beast counts for the Taming achievements
+			CAchievementManager::getInstance().onTamedKept(player, beastSheet);
 			break;
 		case BagFull:
 			sendBeastMessage(player, "TAME_KEEP_BAG_FULL", beastSheet);

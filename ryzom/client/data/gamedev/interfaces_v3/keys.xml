@@ -271,6 +271,7 @@
   <key name="KeyG" action="show_hide" params="guild" /> 
   <key name="KeyF" shift="1" action="show_hide" params="fame" />
   <key name="KeyE" shift="1" action="show_hide" params="encyclopedia" />
+  <key name="KeyA" shift="1" action="show_hide" params="achievements" />
   
  <!--  Inventory 
   --> 

@@ -8621,6 +8621,8 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 		SM_STATIC_PARAMS_1( params, STRING_MANAGER::integer );
 		params[0].Int = level;
 		sendDynamicSystemMessage( _Id, levelMsg, params );
+		// the Taming achievements: a role at level 100, all the roles of a beast at its cap (the second skill is Guard for a predator)
+		CAchievementManager::getInstance().onCompanionLevels( *this, getCompanionBeastOf( pet ), pet.getLootLevel(), pet.getHealLevel(), pet.getCareLevel() );
 	}
 }
 
