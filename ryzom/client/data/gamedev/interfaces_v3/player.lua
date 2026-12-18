@@ -102,10 +102,11 @@ function game:updatePlayerBars()
 	-- 20 + 15 per displayed bar is the y of the row under the gauges (-65 with the 3 bars).
 	local nextY = -20 - 15 * totalBarDisp;
 	local showSkill = (getDbProp('UI:SAVE:SHOW_SKILL_XP') ~= 0);
-	ui.skill.y = nextY;
+	-- 2 px of space between the last gauge and the skill name
+	ui.skill.y = nextY - 2;
 	ui.skill.active = showSkill;
 	if (showSkill) then
-		ui.current_action.y = nextY - 32;
+		ui.current_action.y = nextY - 34;
 	else
 		ui.current_action.y = nextY;
 	end
