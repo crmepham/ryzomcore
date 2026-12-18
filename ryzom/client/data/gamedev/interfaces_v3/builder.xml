@@ -44,6 +44,7 @@
 <group type="menu" id="builder_drag_menu" extends="base_menu" options="context_menu_back" color="255 255 255 255" fontsize="12" shadow="false" color_over="0 0 0 255" highlight_over="255 255 255 128" formatted="true" case_mode="%case_normal">
 <action id="rotate" name="uiBuilderDragRotate" handler="lua" params="game:builderDragMode(0)" />
 <action id="move" name="uiBuilderDragMove" handler="lua" params="game:builderDragMode(1)" />
+<action id="duplicate" name="Duplicate" handler="lua" params="game:builderDuplicate()" />
 </group>
 <group type="container" id="builder" title="uiBuilderTitle" global_color="false" line_at_bottom="false" movable="true" active="false" opened="true" openable="false" resizer="true" header_color="UI:SAVE:WIN:COLORS:OPT" posref="TL TL" x="20" y="-20" w="900" h="560" pop_min_w="320" pop_min_h="160" pop_max_w="1800" pop_max_h="1200">
 <group id="content" x="0" y="0" sizeref="wh" w="0" h="0" posref="TL TL">
@@ -121,6 +122,7 @@
 <ctrl style="button_ok" id="delete" posref="TL TL" x="524" y="-106" text_y="0" onclick_l="lua" params_l="game:builderDelete()" hardtext="uiBuilderDelete" fontsize="10" />
 <ctrl style="button_ok" id="confirm_delete" posref="TL TL" x="594" y="-106" text_y="0" onclick_l="lua" params_l="game:builderConfirmDelete()" hardtext="uiBuilderConfirmDelete" fontsize="10" active="false" />
 <ctrl style="button_ok" id="info" posref="TL TL" x="734" y="-106" text_y="0" onclick_l="lua" params_l="game:builderInfo()" hardtext="uiBuilderInfo" fontsize="10" />
+<ctrl style="button_ok" id="duplicate" posref="TL TL" x="796" y="-106" text_y="0" onclick_l="lua" params_l="game:builderDuplicate()" hardtext="Duplicate" fontsize="10" />
 <view type="text" id="t_place" posref="TL TL" x="460" y="-146" color="255 220 120 255" global_color="false" fontsize="10" shadow="true" hardtext="uiBuilderPlaceNew" />
 <view type="text" id="l_psheet" posref="TL TL" x="460" y="-170" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="uiBuilderSheet" />
 <instance template="bld_edit" id="e_psheet" x="504" y="-167" w="130" />

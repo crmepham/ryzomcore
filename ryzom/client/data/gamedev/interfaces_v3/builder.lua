@@ -444,6 +444,7 @@ function game:builderDragMenu()
 	if cur == 0 then rot = "> " .. rot else mov = "> " .. mov end
 	root:addLine(rot, "lua", "game:builderDragMode(0)", "rotate")
 	root:addLine(mov, "lua", "game:builderDragMode(1)", "move")
+	root:addLine("Duplicate", "lua", "game:builderDuplicate()", "duplicate")
 	runAH(nil, "active_menu", "menu=ui:interface:builder_drag_menu")
 end
 
@@ -596,6 +597,12 @@ end
 -- select the NPC or prop under the cursor (builderToolDrag): the server gets its dataset index and place, no target is needed
 function game:builderSelectEntity(row, x, y, z)
 	adminCmd("builderTarget", string.format("%d", row), string.format("%.3f", x), string.format("%.3f", y), string.format("%.3f", z))
+end
+
+-- copy the selected NPC (a builder one or one of an original file) as a new builder NPC next to it; the copy becomes the selection
+function game:builderDuplicate()
+	if not requireBot() then return end
+	adminCmd("builderDuplicate", game.Builder.Bot.alias)
 end
 
 function game:builderInfo()

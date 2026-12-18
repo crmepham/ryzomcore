@@ -1480,6 +1480,130 @@ NLMISC_COMMAND(builderMove, "Move a builder NPC, to the position and heading of 
 	return true;
 }
 
+/// What a duplicate takes from a bot: its look and sheet, its place, and the chat parameters of a builder bot
+struct CBotCopy
+{
+	CBotCopy() : X(0.f), Y(0.f), Z(0.f), Angle(0.f), HasChat(false) {}
+	string Name, Sheet;
+	float X, Y, Z, Angle;
+	vector<string> Look; // the entries of the equipment array that describe the look (not loot...)
+	vector<string> Chat;
+	bool HasChat;
+
+	void take(CPrimPoint *bot, bool withChat)
+	{
+		Name = primName(bot);
+		bot->getPropertyByName("sheet_client", Sheet);
+		X = bot->Point.x;
+		Y = bot->Point.y;
+		Z = bot->Point.z;
+		Angle = bot->Angle;
+		vector<string> *equip = NULL;
+		if (bot->getPropertyByName("equipment", equip) && equip)
+		{
+			for (uint i = 0; i < equip->size(); ++i)
+			{
+				string key, tail;
+				if (!splitEquip((*equip)[i], key, tail))
+					continue;
+				for (uint j = 0; j < sizeof(LookEquipKeys) / sizeof(LookEquipKeys[0]); ++j)
+				{
+					if (nlstricmp(key, LookEquipKeys[j]) == 0)
+					{
+						Look.push_back((*equip)[i]);
+						break;
+					}
+				}
+			}
+		}
+		if (withChat)
+		{
+			HasChat = true;
+			Chat = botChat(bot);
+		}
+	}
+};
+
+NLMISC_COMMAND(builderDuplicate, "Copy a NPC (of the builder file or of any original file) as a new builder NPC about 2 m to its right, and select the copy (dev builder tool)",
+	"<player eid> [<bot alias or name>]")
+{
+	if (args.size() != 1 && args.size() != 2)
+		return false;
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	if (!session.begin(args))
+		return true;
+
+	// the source: the given bot, or the bot of the target of the player
+	string ref;
+	if (args.size() == 2)
+	{
+		ref = args[1];
+	}
+	else if (session.character() && session.character()->getTarget() != CEntityId::Unknown)
+	{
+		const TAIAlias alias = CAIAliasTranslator::getInstance()->getAIAlias(session.character()->getTarget());
+		if (alias != CAIAliasTranslator::Invalid)
+			ref = CPrimitivesParser::aliasToString(alias);
+	}
+	if (ref.empty())
+	{
+		log.displayNL("Builder: select an NPC first");
+		return true;
+	}
+
+	CBotCopy copy;
+	CPrimPoint *inFile = session.findBot(ref, false);
+	if (inFile)
+	{
+		copy.take(inFile, true);
+	}
+	else
+	{
+		// a bot of an original file: read, copied, and released before the new bot is made (its aliases come from the builder file)
+		const uint32 alias = CPrimitivesParser::aliasFromString(ref);
+		if (alias == 0)
+		{
+			session.findBot(ref); // says why there is none
+			return true;
+		}
+		CForeignBot foreign;
+		string error;
+		if (!foreign.load(alias, error))
+		{
+			log.displayNL("Builder: %s", error.c_str());
+			return true;
+		}
+		copy.take(foreign.Bot, false);
+	}
+	string error;
+	if (copy.Sheet.empty() || !validText(copy.Name, error))
+	{
+		log.displayNL("Builder: that bot has no creature sheet or name to copy");
+		return true;
+	}
+
+	// 2 m to the right of the original (the front is (cos, sin)), same heading
+	const float x = copy.X + sinf(copy.Angle) * 2.f;
+	const float y = copy.Y - cosf(copy.Angle) * 2.f;
+	CPrimPoint *bot = session.addBot(copy.Sheet, copy.Name, x, y, copy.Z, copy.Angle);
+	if (!copy.Look.empty())
+	{
+		vector<string> &equip = stringArrayProperty(bot, "equipment");
+		equip.insert(equip.end(), copy.Look.begin(), copy.Look.end());
+	}
+	if (copy.HasChat && !copy.Chat.empty())
+		botChat(bot) = copy.Chat;
+	if (session.save())
+	{
+		describeBot(log, session, bot, "Builder: duplicated as ");
+		reply.addBot(bot, session.fileName());
+		reply.addNear(session);
+	}
+	return true;
+}
+
 NLMISC_COMMAND(builderDelete, "Delete a builder NPC (dev builder tool)", "<player eid> <bot alias or name>")
 {
 	if (args.size() != 2)
