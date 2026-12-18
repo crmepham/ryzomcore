@@ -272,6 +272,8 @@ protected:
 	sint						_NewSpellNumber;
 	// Classic+: the name the composer gave a new action itself, replaced by the root name (Tame, Subdue) while the player has not changed it
 	std::string					_AutoName;
+	// Classic+: the automatic name a Command action had before an order (Attack, Rest) renamed it
+	std::string					_AutoNameBeforeOrder;
 	// The spell icon builded.
 	CDBCtrlSheet				*_SpellView;
 

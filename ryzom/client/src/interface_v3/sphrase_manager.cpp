@@ -1813,6 +1813,17 @@ void				CSPhraseManager::getPhraseCastTime(const CSPhraseCom &phrase, uint32 tot
 	if(!rootBrick)
 		return;
 
+	// Classic+: the Command Companion orders (Attack, Rest) are instant, as on the server
+	if(rootBrick->BrickFamily == BRICK_FAMILIES::BTTK)
+	{
+		for(uint j=1;j<phrase.Bricks.size();j++)
+		{
+			const CSBrickSheet	*b= pBM->getBrick(phrase.Bricks[j]);
+			if(b && (b->BrickFamily == BRICK_FAMILIES::BTTKA || b->BrickFamily == BRICK_FAMILIES::BTTKR))
+				return;
+		}
+	}
+
 	// for all bricks get the max "min and Max" cast time, and get the sum of time credit
 	uint	sumCastTimeCredit= 0;
 	uint	sabrinaCost= 0;
@@ -3063,9 +3074,12 @@ CTickRange CSPhraseManager::getRegenTickRange(const CSPhraseCom &phrase) const
 		CSBrickSheet	*brick= pBM->getBrick(phrase.Bricks[0]);
 		if(brick)
 		{
-			if (brick->isSpecialPower())
+			// Classic+: a non power phrase also shows the cooldown of the power range flags (32-63) it requires (Command Companion while knocked out)
+			const bool isPower = brick->isSpecialPower();
 			{
-				uint64 phraseFlags = getPhraseRequiredFlags(phrase);				
+				uint64 phraseFlags = getPhraseRequiredFlags(phrase);
+				if (!isPower)
+					phraseFlags &= ~((uint64(1) << 32) - 1);
 				for(uint b = 0; b < 64; ++b)
 				{
 					if (phraseFlags & (uint64(1) << b))
@@ -3294,6 +3308,14 @@ void	CSPhraseManager::updateMemoryCtrlState(uint memorySlot, CDBCtrlSheet	*ctrl,
 					for (uint powerIndex = 0; powerIndex < 32; ++powerIndex)
 					{
 						if (!getRegenTickRange(powerIndex).isEmpty())
+						{
+							currentFlags |= uint64(1) << powerIndex;
+						}
+					}
+					// Classic+: power range flags (32-63) required by a non power phrase are present only while no cooldown is set
+					for (uint powerIndex = 32; powerIndex < 64; ++powerIndex)
+					{
+						if (getRegenTickRange(powerIndex).isEmpty())
 						{
 							currentFlags |= uint64(1) << powerIndex;
 						}

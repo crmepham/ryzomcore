@@ -1228,6 +1228,7 @@
     <leaf name="PREDATOR" type="I1" />
     <leaf name="FEAR" type="I7" />
     <leaf name="TARGET_SUBDUABLE" type="I1" />
+    <leaf name="KILLS" type="I32" />
     <branch name="SKILL" count="3">
       <leaf name="LEVEL" type="I8" />
       <leaf name="XP" type="I7" />

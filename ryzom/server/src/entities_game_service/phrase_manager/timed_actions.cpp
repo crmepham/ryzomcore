@@ -1502,6 +1502,9 @@ void CCallCompanionTimedAction::endBuild(CCharacter *player)
 //-----------------------------------------------
 float CCallCompanionTimedAction::castSeconds() const
 {
+	// the orders (Attack, Rest: actions of their own, no role) are instant (one tick, the minimum of a timed action phrase)
+	if (_NbRoles == 0 && (_Attack || _Rest))
+		return 0.f;
 	return CallCompanionCastSeconds.get();
 }
 
@@ -1519,6 +1522,10 @@ bool CCallCompanionTimedAction::check(CCharacter *player, bool tell)
 		_MessageSent = true;
 		return false;
 	}
+
+	// Attack and Rest are actions of their own (Command, a Bond and one order): never with a role or with each other
+	if ((_Attack || _Rest) && (_NbRoles > 0 || (_Attack && _Rest)))
+		CALL_REFUSE("COMPANION_ORDER_ALONE");
 
 	// not while fighting (the Attack order alone is for a fight: it only sends the companion at the target)
 	if (TheDataset.isAccessible(CPhraseManager::getInstance().getEntityEngagedMeleeBy(playerRow)) && !(_NbRoles == 0 && _Attack))
@@ -1594,7 +1601,8 @@ bool CCallCompanionTimedAction::validate(CTimedActionPhrase *phrase, CEntityBase
 
 	// the caller beckons the companion (the "follow" emote) while it is called, once: the phrase manager validates the
 	// phrase again when the cast ends
-	if (_EmotePlayed)
+	// (the orders play their own emote instead, once the order is given: see applyAction)
+	if (_EmotePlayed || _Attack || _Rest)
 		return true;
 	_EmotePlayed = true;
 	static uint32 followEmote = ~0u;
@@ -1661,6 +1669,17 @@ void CCallCompanionTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityB
 			// an order alone that was refused costs no focus
 			if (_NbRoles == 0)
 				return;
+		}
+		else
+		{
+			// the owner points at the target (the "point" emote) for Attack, calms the companion down (the "calm" emote of
+			// /calmdown) for Rest, once
+			static uint32 pointEmote = ~0u, calmEmote = ~0u;
+			uint32 &emote = _Attack ? pointEmote : calmEmote;
+			if (emote == ~0u && !CMissionManager::getEmoteId(_Attack ? "point" : "calm", emote))
+				emote = ~0u - 1;
+			if (emote < ~0u - 1)
+				player->setEmote((MBEHAV::EBehaviour)(MBEHAV::EMOTE_BEGIN + emote));
 		}
 	}
 	// the action costs focus once the beast is called

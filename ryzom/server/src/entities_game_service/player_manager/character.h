@@ -1139,6 +1139,8 @@ public:
 	void updateCompanionHealHold();
 	/// this character damaged a creature: the companion heal xp only counts while the owner fights back
 	void noteCompanionOwnerStrike();
+	/// Classic+ Predators: the Guard companion killed a creature: counted on its item and sent to the database
+	void noteCompanionKill();
 	/// Classic+ Predators (Guard role): true if this species is a predator (a carnivore): it can have the Loot and Guard roles only,
 	/// a herbivore the Loot, Heal and Care roles only. A predator keeps its Guard level and xp in the skill slot of Heal (slot 1)
 	static bool isCompanionBeastPredator( const NLMISC::CSheetId& beast );
@@ -3975,6 +3977,8 @@ private:
 	NLMISC::TGameCycle			_CompanionKnockoutEndCycle;
 	TDataSetRow					_CompanionGuardTarget;
 	TDataSetRow					_CompanionGuardPending;
+	// Classic+ Attack order: the creature that fights the companion back once the companion's first hit lands on it
+	TDataSetRow					_CompanionAttackTauntTarget;
 	NLMISC::TGameCycle			_CompanionGuardCheckCycle;
 	NLMISC::TGameCycle			_CompanionGuardRegenCycle;
 	NLMISC::TGameCycle			_CompanionTauntCycle;	// game cycle of the next taunt of the Guard companion (Taunt option), not saved

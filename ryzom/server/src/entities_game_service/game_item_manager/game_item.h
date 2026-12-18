@@ -722,6 +722,9 @@ public :
 	uint8 getCompanionLevel(uint skill) const { return skill < NbCompanionSkills ? _CompanionLevel[skill] : 0; }
 	uint32 getCompanionXp(uint skill) const { return skill < NbCompanionSkills ? _CompanionXp[skill] : 0; }
 	void setCompanionSkill(uint skill, uint8 level, uint32 xp) { if (skill < NbCompanionSkills) { _CompanionLevel[skill] = level; _CompanionXp[skill] = xp; } }
+	// Classic+: creatures this companion killed (Guard hit or Killing Blow)
+	uint32 getCompanionKills() const { return _CompanionKills; }
+	void setCompanionKills(uint32 kills) { _CompanionKills = kills; }
 	/// the roles the companion performs (a bit per skill, 1 << TCompanionSkill): only the active roles run
 	/// true if the item carries companion data (set when a beast is kept)
 	bool hasCompanionData() const { return _CompanionBeast != NLMISC::CSheetId::Unknown; }
@@ -930,6 +933,7 @@ private:
 	NLMISC::CSheetId	_CompanionBeast;
 	uint8				_CompanionLevel[NbCompanionSkills];
 	uint32				_CompanionXp[NbCompanionSkills];
+	uint32				_CompanionKills;
 
 	/// true if the object is destroyable
 	bool				_Destroyable;

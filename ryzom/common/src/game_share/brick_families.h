@@ -707,7 +707,7 @@ namespace BRICK_FAMILIES
 			EndTamingMandatory = BTTL,
 
 			BeginTamingOption,
-				BTTOP = BeginTamingOption,		// Patience 1-3 (longer cast, credit)
+				BTTOP = BeginTamingOption,		// Patience 1-3 (longer cast): a credit, not an option (see isCreditFamily); kept here so no family number changes
 				BTTOR,							// Reach 1-5 (longer range)
 				BTTOQ,							// Quick Hands 1-2 (shorter cast)
 				BTTOS,							// Steady Hand 1-3 (better success)
@@ -839,7 +839,7 @@ namespace BRICK_FAMILIES
 			(family >= BeginHarvestOption && family <=EndHarvestOption) ||
 			(family >= BeginForageProspectionOption && family <=EndForageProspectionOption) ||
 			(family >= BeginForageExtractionOption && family <=EndForageExtractionOption) ||
-			(family >= BeginTamingOption && family <=EndTamingOption) ||
+			(family >= BeginTamingOption && family <=EndTamingOption && family != BTTOP) ||
 			(family >= BeginTamingCallOption && family <=EndTamingCallOption) ||
 			(family >= BeginTamingCallOption2 && family <=EndTamingCallOption2)
 			);
@@ -857,7 +857,8 @@ namespace BRICK_FAMILIES
 			(family >= BeginForageProspectionCredit && family <=EndForageProspectionCredit) ||
 			(family >= BeginForageExtractionCredit && family <=EndForageExtractionCredit) ||
 			(family >= BeginMagicPowerCredit && family <=EndMagicPowerCredit) ||
-			(family >= BeginTamingCredit && family <=EndTamingCredit)
+			(family >= BeginTamingCredit && family <=EndTamingCredit) ||
+			family == BTTOP					// Classic+: Patience gives credit (a longer cast)
 			);
 	}
 

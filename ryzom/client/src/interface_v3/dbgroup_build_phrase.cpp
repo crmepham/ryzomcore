@@ -310,11 +310,13 @@ void			CDBGroupBuildPhrase::startComposition(const CSPhraseCom &phrase)
 		_NewSpellNumber++;
 		name+= " " + toString(_NewSpellNumber);
 		_AutoName= name;
+		_AutoNameBeforeOrder.clear();
 	}
 	else
 	{
 		// an action that already exists keeps its name
 		_AutoName.clear();
+		_AutoNameBeforeOrder.clear();
 		// copy name
 		name= phrase.Name.toUtf8();
 
@@ -1434,6 +1436,39 @@ void			CDBGroupBuildPhrase::updateAllDisplay()
 	// build the current phrase
 	CSPhraseCom		newPhrase;
 	buildCurrentPhrase(newPhrase);
+
+	// Classic+: a new Command action with an order (Attack, Rest) is named after it, as long as the player has
+	// not typed a name of their own; without the order it gets its earlier automatic name back
+	if(_UserSentenceName && !_AutoName.empty() && _UserSentenceName->getInputString() == _AutoName)
+	{
+		CSBrickManager	*pBM= CSBrickManager::getInstance();
+		const CSBrickSheet	*root= newPhrase.Bricks.empty() ? NULL : pBM->getBrick(newPhrase.Bricks[0]);
+		string	orderName;
+		if(root && root->BrickFamily == BRICK_FAMILIES::BTTK)
+		{
+			for(uint i=1;i<newPhrase.Bricks.size();i++)
+			{
+				const CSBrickSheet	*b= pBM->getBrick(newPhrase.Bricks[i]);
+				if(b && (b->BrickFamily == BRICK_FAMILIES::BTTKA || (b->BrickFamily == BRICK_FAMILIES::BTTKR && orderName.empty())))
+				{
+					const char *n= STRING_MANAGER::CStringManagerClient::getSBrickLocalizedName(b->Id);
+					if(n && n[0])
+						orderName= n;
+				}
+			}
+		}
+		if(!orderName.empty() && _AutoNameBeforeOrder.empty())
+			_AutoNameBeforeOrder= _AutoName;
+		string	wanted= !orderName.empty() ? orderName : _AutoNameBeforeOrder;
+		if(orderName.empty())
+			_AutoNameBeforeOrder.clear();
+		if(!wanted.empty() && wanted != _AutoName)
+		{
+			_AutoName= wanted;
+			_UserSentenceName->setInputString(_AutoName);
+		}
+	}
+
 	updateAllDisplay(newPhrase);
 }
 
@@ -2237,6 +2272,7 @@ void			CDBGroupBuildPhrase::fillNewOptionalBricks(std::vector<NLMISC::CSheetId> 
 		}
 		uint	nbRoles= 0;
 		bool	hasGuard= false;
+		bool	hasOrder= false;
 		for(uint j=1+_NumMandatories;j<getNumMainBricks();j++)
 		{
 			const CSBrickSheet	*brick= _MainWords[j].Slot.Brick->asSBrickSheet();
@@ -2244,6 +2280,7 @@ void			CDBGroupBuildPhrase::fillNewOptionalBricks(std::vector<NLMISC::CSheetId> 
 			const sint	bf= brick->BrickFamily;
 			if(bf == BRICK_FAMILIES::BTTKL || bf == BRICK_FAMILIES::BTTKH || bf == BRICK_FAMILIES::BTTKC || bf == BRICK_FAMILIES::BTTKG)	nbRoles++;
 			if(bf == BRICK_FAMILIES::BTTKG)	hasGuard= true;
+			if(bf == BRICK_FAMILIES::BTTKA || bf == BRICK_FAMILIES::BTTKR)	hasOrder= true;
 		}
 		vector<uint16>	shown;
 		for(uint i=0;i<optionalFamilies.size();i++)
@@ -2253,6 +2290,10 @@ void			CDBGroupBuildPhrase::fillNewOptionalBricks(std::vector<NLMISC::CSheetId> 
 			// (the same for Taunt, BTTKT, its own family so that both can be in one action)
 			if( (f == BRICK_FAMILIES::BTTOL || f == BRICK_FAMILIES::BTTKT) && !hasGuard )	continue;
 			if( (f == BRICK_FAMILIES::BTTKL || f == BRICK_FAMILIES::BTTKH || f == BRICK_FAMILIES::BTTKC || f == BRICK_FAMILIES::BTTKG) && nbRoles >= bondLevel )	continue;
+			// Classic+: Attack and Rest are actions of their own (Command, a Bond and one order): no order once there is a role
+			// or an order, and nothing else once there is an order
+			if( (f == BRICK_FAMILIES::BTTKA || f == BRICK_FAMILIES::BTTKR) && (nbRoles > 0 || hasOrder) )	continue;
+			if( hasOrder )	continue;
 			shown.push_back(f);
 		}
 		optionalFamilies= shown;

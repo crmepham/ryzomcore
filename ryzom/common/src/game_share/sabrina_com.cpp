@@ -295,7 +295,8 @@ NLMISC::CSheetId	CSabrinaCom::getPhraseBestDisplayBrick(const std::vector<NLMISC
 	}
 
 	// Classic+ taming: Tame shows its last option (Patience, Reach, Ecosystem Lore...), else its beast level brick;
-	// Call Companion shows its last role. The credits (Focus Credit, Companion Bond) are never shown.
+	// Call Companion shows its order (Attack, Rest), else its last role. Patience (a credit) comes after the options; the other credits (Focus Credit,
+	// Companion Bond) are shown only for the phrases that teach them.
 	{
 		uint indexInFamily;
 		const BRICK_FAMILIES::TBrickFamily rootFamily = _BC->getBrickFamily(phraseBricks[0], indexInFamily);
@@ -304,11 +305,17 @@ NLMISC::CSheetId	CSabrinaCom::getPhraseBestDisplayBrick(const std::vector<NLMISC
 			sint bestOption = -1;
 			sint levelBrick = -1;
 			sint creditBrick = -1;
+			sint patienceBrick = -1;
+			sint orderBrick = -1;
 			uint levelIndex = 0;
 			for (uint i = 1; i < phraseBricks.size(); ++i)
 			{
 				const BRICK_FAMILIES::TBrickFamily bf = _BC->getBrickFamily(phraseBricks[i], indexInFamily);
-				if ((bf >= BRICK_FAMILIES::BeginTamingOption && bf <= BRICK_FAMILIES::EndTamingOption)
+				if (bf == BRICK_FAMILIES::BTTOP)
+					patienceBrick = (sint)i;
+				else if (bf == BRICK_FAMILIES::BTTKA || (bf == BRICK_FAMILIES::BTTKR && orderBrick < 0))
+					orderBrick = (sint)i;	// a Command order (Attack wins over Rest, as on the server)
+				else if ((bf >= BRICK_FAMILIES::BeginTamingOption && bf <= BRICK_FAMILIES::EndTamingOption)
 					|| (bf >= BRICK_FAMILIES::BeginTamingCallOption && bf <= BRICK_FAMILIES::EndTamingCallOption))
 					bestOption = (sint)i;
 				else if (bf == BRICK_FAMILIES::BTTL)
@@ -321,8 +328,12 @@ NLMISC::CSheetId	CSabrinaCom::getPhraseBestDisplayBrick(const std::vector<NLMISC
 			}
 			// an option first; then a beast level above the first; then a Focus Credit (the phrases that teach a credit
 			// are built on the first beast level); then the first beast level
+			if (orderBrick >= 0)
+				return phraseBricks[orderBrick];
 			if (bestOption >= 0)
 				return phraseBricks[bestOption];
+			if (patienceBrick >= 0)
+				return phraseBricks[patienceBrick];
 			if (levelBrick >= 0 && levelIndex > 1)
 				return phraseBricks[levelBrick];
 			if (creditBrick >= 0)

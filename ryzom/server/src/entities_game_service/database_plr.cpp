@@ -4320,6 +4320,10 @@ void CBankAccessor_PLR::TCOMPANION::init(ICDBStructNode *parent)
 	nlassert(node != NULL);
 	_TARGET_SUBDUABLE = node;
 
+	node  = parent->getNode( ICDBStructNode::CTextId("KILLS"), false );
+	nlassert(node != NULL);
+	_KILLS = node;
+
 
 	// branch init
 	

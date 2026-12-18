@@ -805,6 +805,7 @@ bool CEntityBase::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEnti
 
 	// Classic+: a player damaged a creature: its companion's Heal role earns xp while it fights back
 	TDataSetRow killerRow = responsibleEntity;
+	CCharacter * companionKillOwner = NULL; // Classic+: owner of the Guard companion whose hit this is (its kill is counted below)
 	if (deltaValue < 0 && _Id.getType() != RYZOMID::player && TheDataset.isAccessible(responsibleEntity))
 	{
 		CCharacter * striker = PlayerManager.getChar(responsibleEntity);
@@ -824,6 +825,7 @@ bool CEntityBase::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEnti
 				{
 					owner->noteCompanionGuardDamage(_EntityRowId, -deltaValue);
 					killerRow = guard->getCompanionOwnerRow();
+					companionKillOwner = owner;
 					// Classic+ Predators: Killing Blow, a creature that is nearly beaten may be finished off outright (through the
 					// normal kill path below: the kill, the xp and the loot are the owner's)
 					if (_PhysScores._PhysicalScores[SCORES::hit_points].Current > 0 && owner->tryCompanionKillingBlow(*hurtCreature, *guard))
@@ -863,6 +865,11 @@ bool CEntityBase::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEnti
 			CCreature *companion = dynamic_cast<CCreature *>(this);
 			if (companion != NULL && companion->knockOutCompanion())
 				return false;
+
+			// Classic+ Predators: the death is decided here (a dead creature returns at the top, a spared one never gets here): the
+			// kill of a Guard companion hit (normal or Killing Blow) is counted once on its companion item
+			if (companionKillOwner != NULL)
+				companionKillOwner->noteCompanionKill();
 
 			kill(killerRow);
 			

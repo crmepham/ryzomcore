@@ -1388,6 +1388,7 @@ void CGameItem::clear()
 		_CompanionLevel[i] = 0;
 		_CompanionXp[i] = 0;
 	}
+	_CompanionKills = 0;
 }
 
 void CGameItem::setStackSize(uint32 size)

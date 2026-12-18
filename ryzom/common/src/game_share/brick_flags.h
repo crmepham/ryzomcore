@@ -91,6 +91,8 @@ namespace BRICK_FLAGS
 			HealSta,
 			HealFocus,
 		EndPowerFlags = HealFocus,
+		// Classic+: the companion is knocked out (Command Companion actions on cooldown), not a power type
+		CompanionKnockout = 60,
 
 		NbPowerFlags = EndPowerFlags - 31,
 

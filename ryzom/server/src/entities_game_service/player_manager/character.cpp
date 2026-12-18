@@ -240,6 +240,7 @@ CVariable<float>			CompanionPredatorEnergyFactor("egs", "CompanionPredatorEnergy
 CVariable<float>			CompanionEnergyPerCare("egs", "CompanionEnergyPerCare", "Companion energy (of 100) spent by each Care application", 2.1f, 0, true );
 CVariable<float>			CompanionEnergyIdleRefillSeconds("egs", "CompanionEnergyIdleRefillSeconds", "Seconds to refill an empty companion energy bar while the companion is idle (0: at once)", 90.0f, 0, true );
 CVariable<float>			CompanionEnergyIdleDelaySeconds("egs", "CompanionEnergyIdleDelaySeconds", "Seconds without a Heal cast or Care application before the companion counts as idle", 5.0f, 0, true );
+CVariable<float>			CompanionEnergyStandRefillFactor("egs", "CompanionEnergyStandRefillFactor", "Companion energy refill speed while it is idle but standing, as a fraction of the idle speed (lying down: the full speed)", 0.75f, 0, true );
 CVariable<float>			CompanionEnergyBusyRefillFactor("egs", "CompanionEnergyBusyRefillFactor", "Companion energy refill speed while it is not idle, as a fraction of the idle speed", 0.25f, 0, true );
 #ifdef RYZOM_FORGE
 CVariable<uint32>			FreeTrialSkillLimit("egs", "FreeTrialSkillLimit", "Level limit for characters belonging to free trial accounts", 125,0,true);
@@ -7709,6 +7710,7 @@ void CCharacter::updateCompanionDatabase( bool noCompanion )
 			db.getSKILL( sk ).setBEST( _PropertyDatabase, 0 );
 		}
 		db.setCATCHUP( _PropertyDatabase, 0 );
+		db.setKILLS( _PropertyDatabase, 0 );
 		return;
 	}
 
@@ -7734,6 +7736,8 @@ void CCharacter::updateCompanionDatabase( bool noCompanion )
 	}
 
 	db.setCAP( _PropertyDatabase, cap );
+	// Classic+: kills of the companion (kept on its item)
+	db.setKILLS( _PropertyDatabase, item->getCompanionKills() );
 	// same rule as the item info: the roles are those of the beast that is out
 	// (the leaf has 3 bits: the Guard role of a predator, whose skill is the one of slot 1, is the bit of slot 1)
 	db.setROLES( _PropertyDatabase, isCompanionCalled( item ) ? (uint8)( ( _CompanionRoles & 7 ) | ( ( _CompanionRoles & ( 1 << CompanionGuard ) ) ? 2 : 0 ) ) : 0 );
@@ -7753,6 +7757,23 @@ void CCharacter::updateCompanionDatabase( bool noCompanion )
 		db.getSKILL( sk ).setLEVEL( _PropertyDatabase, lvl );
 		db.getSKILL( sk ).setXP( _PropertyDatabase, (uint8)pct );
 	}
+}
+
+
+//-----------------------------------------------
+// Classic+ Predators: a creature died from a hit of the Guard companion: one more kill on its item (written at once, as the item
+// is what is saved and traded) and in the database
+//-----------------------------------------------
+void CCharacter::noteCompanionKill()
+{
+	if( CompanionPetIndex >= _PlayerPets.size() )
+		return;
+	CGameItemPtr item = _PlayerPets[ CompanionPetIndex ].ItemPtr;
+	if( item == 0 )
+		return;
+	if( item->getCompanionKills() < 0x7FFFFFFF )
+		item->setCompanionKills( item->getCompanionKills() + 1 );
+	CBankAccessor_PLR::getCOMPANION().setKILLS( _PropertyDatabase, item->getCompanionKills() );
 }
 
 
@@ -8656,7 +8677,7 @@ CVariable<float> CompanionGuardDamageFactor( "egs", "CompanionGuardDamageFactor"
 CVariable<float> CompanionGuardMinFraction( "egs", "CompanionGuardMinFraction", "Share (0 to 1) of that damage a Guard companion of level 0 does: the Guard level raises it up to 1 at the cap of its beast (so it earns its first xp)", 0.1f, 0, true );
 CVariable<uint32> CompanionKnockoutSeconds( "egs", "CompanionKnockoutSeconds", "Seconds a companion that was knocked out (0 hp) cannot be called again (not saved: a relog clears it)", 180, 0, true );
 CVariable<float> CompanionGuardHpFactor( "egs", "CompanionGuardHpFactor", "Max hp of a predator companion at the cap of its Guard level, as a multiple of the hp of a typical wild creature of its owner's level (24 * level - 600, at least 150); a Guard of level 0 has half of it", 1.0f, 0, true );
-CVariable<float> CompanionGuardRegenPercent( "egs", "CompanionGuardRegenPercent", "Percent of its max hp a Guard companion regains each second out of a fight (its creature sheet regeneration is not used)", 2.0f, 0, true );
+CVariable<float> CompanionGuardRegenPercent( "egs", "CompanionGuardRegenPercent", "Percent of its max hp a Guard companion regains each second out of a fight (its creature sheet regeneration is not used)", 0.5f, 0, true );
 
 //-----------------------------------------------
 bool CCharacter::isCompanionBeastPredator( const CSheetId& beast )
@@ -8821,6 +8842,20 @@ void CCharacter::noteCompanionGuardDamage( const TDataSetRow& targetRow, sint32 
 {
 	if( damage <= 0 || !isCompanionGuardActive() )
 		return;
+	// Attack order: the first hit on its target makes it fight the companion back (the top aggro for it: a sure taunt, the
+	// CAITauntMsg of Taunt)
+	if( !_CompanionAttackTauntTarget.isNull() && targetRow == _CompanionAttackTauntTarget )
+	{
+		_CompanionAttackTauntTarget = TDataSetRow();
+		CCreature * attacked = CreatureManager.getCreature( targetRow );
+		if( attacked != NULL && CompanionPetIndex < _PlayerPets.size() && TheDataset.isAccessible( _PlayerPets[ CompanionPetIndex ].SpawnedPets ) )
+		{
+			CAITauntMsg tauntMessage;
+			tauntMessage.PlayerRowId = _PlayerPets[ CompanionPetIndex ].SpawnedPets;
+			tauntMessage.TargetRowId = targetRow;
+			CWorldInstances::instance().msgToAIInstance( attacked->getInstanceNumber(), tauntMessage );
+		}
+	}
 	// each hit that lands tires the companion (see updateCompanionGuard)
 	useCompanionEnergy( CompanionEnergyPerGuardHit.get() );
 	const CCreature * target = CreatureManager.getCreature( targetRow );
@@ -8882,6 +8917,7 @@ void CCharacter::stopCompanionGuard( bool tellAis )
 	const bool wasFighting = !_CompanionGuardTarget.isNull();
 	_CompanionGuardTarget = TDataSetRow();
 	_CompanionGuardPending = TDataSetRow();
+	_CompanionAttackTauntTarget = TDataSetRow();
 	if( tellAis && wasFighting && CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::landscape
 		&& TheDataset.isAccessible( _PlayerPets[ CompanionPetIndex ].SpawnedPets ) )
 		sendCompanionGuardMsg( _EntityRowId, _PlayerPets[ CompanionPetIndex ].SpawnedPets, TDataSetRow(), true );
@@ -8946,16 +8982,18 @@ void CCharacter::updateCompanionGuard()
 		return;
 	}
 
-	// the owner dead, teleporting or away: the fight ends (the AIS ends it too)
-	if( isDead() || currentHp() <= 0 || !getEnterFlag() || isTeleporting() || teleportInProgress() || !isCreatureNear( *this, *pet, 80.0 )
+	// the owner teleporting or away: the fight ends (the AIS ends it too). A dead owner does not end it: the companion fights on until
+	// its target or itself falls, or the owner respawns (which dismisses the companion, see respawn)
+	if( !getEnterFlag() || isTeleporting() || teleportInProgress() || !isCreatureNear( *this, *pet, 80.0 )
 		|| pet->getInstanceNumber() != getInstanceNumber() )
 	{
 		stopCompanionGuard( true );
 		return;
 	}
+	const bool ownerDead = isDead() || currentHp() <= 0;
 
-	// the target still to fight, the next one
-	TDataSetRow pending = _CompanionGuardPending;
+	// the target still to fight, the next one (none for a dead owner: it only finishes its fight)
+	TDataSetRow pending = ownerDead ? TDataSetRow() : _CompanionGuardPending;
 	_CompanionGuardPending = TDataSetRow();
 	CCreature * pendingCreature = ( !pending.isNull() && pending != _CompanionGuardTarget ) ? getCompanionGuardTarget( pending ) : NULL;
 	if( pendingCreature != NULL && !isCreatureNear( *this, *pendingCreature, (double)CompanionGuardChaseMeters.get() ) )
@@ -9006,7 +9044,8 @@ void CCharacter::updateCompanionGuard()
 	}
 
 	// out of a fight: a slow regeneration when the sheet of the creature has none (the creature regenerates by itself otherwise)
-	if( _CompanionGuardTarget.isNull() && !isCompanionScuffling() && now >= _CompanionGuardRegenCycle )
+	// (a commanded rest has its own, single regeneration: see updateCompanionCommandRest)
+	if( _CompanionGuardTarget.isNull() && !isCompanionScuffling() && !_CompanionCommandRest && now >= _CompanionGuardRegenCycle )
 	{
 		_CompanionGuardRegenCycle = now + 10;
 		updateCompanionGuardStats( *pet, *companion );
@@ -9024,6 +9063,9 @@ void CCharacter::onCompanionKnockedOut()
 	const uint32 seconds = CompanionKnockoutSeconds.get();
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
 	_CompanionKnockoutEndCycle = std::max( (NLMISC::TGameCycle)1, (NLMISC::TGameCycle)( now + (NLMISC::TGameCycle)( (float)seconds / CTickEventHandler::getGameTimeStep() ) ) );
+	// Classic+: cooldown display of the Command Companion actions (sent by updatePowerAndAuraFlags)
+	_PowerFlagTicks[BRICK_FLAGS::CompanionKnockout - BRICK_FLAGS::BeginPowerFlags].StartTick = now;
+	_PowerFlagTicks[BRICK_FLAGS::CompanionKnockout - BRICK_FLAGS::BeginPowerFlags].EndTick = _CompanionKnockoutEndCycle;
 
 	stopCompanionGuard( false );
 	stopCompanionScuffle( false );
@@ -9593,7 +9635,7 @@ void CCharacter::updateCompanionScuffle()
 	}
 
 	// a predator without the Guard role does not regain its hp after a scuffle on its own when its sheet has no regeneration
-	if( ( _CompanionRoles & ( 1 << CompanionGuard ) ) == 0 && now >= _CompanionGuardRegenCycle )
+	if( ( _CompanionRoles & ( 1 << CompanionGuard ) ) == 0 && !_CompanionCommandRest && now >= _CompanionGuardRegenCycle )
 	{
 		_CompanionGuardRegenCycle = now + 10;
 		uint petIndex;
@@ -10250,7 +10292,7 @@ static const NLMISC::TGameCycle CompanionFightRecentCycles = 100;
 
 //-----------------------------------------------
 // true while the owner or its companion fights: a creature has the owner in its aggro list, the owner is engaged in melee or range
-// combat (it attacks or is attacked), it was hurt by another entity less than 10 s ago, or its companion is in a Guard fight or a
+// combat (it attacks or is attacked), it was hurt less than 10 s ago by an entity still alive, or its companion is in a Guard fight or a
 // scuffle, or engaged in combat
 //-----------------------------------------------
 bool CCharacter::isCompanionOwnerInFight()
@@ -10258,8 +10300,13 @@ bool CCharacter::isCompanionOwnerInFight()
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
 	if( getAggroCount() > 0 )
 		return true;
+	// a recent hit counts only while the one who hit is still alive (killed, it fights no more: the companion may rest at once)
 	if( _CompanionHitCycle != 0 && now >= _CompanionHitCycle && now - _CompanionHitCycle < CompanionFightRecentCycles )
-		return true;
+	{
+		const CEntityBase * hitter = TheDataset.isAccessible( _CompanionHitBy ) ? CEntityBaseManager::getEntityBasePtr( _CompanionHitBy ) : NULL;
+		if( hitter != NULL && !hitter->isDead() && hitter->currentHp() > 0 )
+			return true;
+	}
 	if( !_CompanionGuardTarget.isNull() || !_CompanionGuardPending.isNull() || isCompanionScuffling() )
 		return true;
 	CPhraseManager& phraseManager = CPhraseManager::getInstance();
@@ -10280,7 +10327,7 @@ bool CCharacter::isCompanionOwnerInFight()
 //-----------------------------------------------
 // Attack: the Guard companion that is out fights the target of its owner, a creature or an npc that the owner may attack (never a
 // player). It goes through the Guard fight (pending target, see updateCompanionGuard): same damage, energy, xp and end. It replaces
-// the fight in progress and ends a commanded rest
+// the fight in progress and ends a commanded rest. The attacked one fights the companion back (Guard draws no aggro)
 //-----------------------------------------------
 const char * CCharacter::commandCompanionAttack()
 {
@@ -10312,6 +10359,9 @@ const char * CCharacter::commandCompanionAttack()
 	_CompanionGuardTarget = TDataSetRow();
 	_CompanionGuardPending = targetRow;
 	_CompanionGuardCheckCycle = 0;
+
+	// unlike Guard, the attacked one fights back, once the first hit of the companion lands (see noteCompanionGuardDamage)
+	_CompanionAttackTauntTarget = targetRow;
 	return NULL;
 }
 
@@ -10407,8 +10457,9 @@ void CCharacter::updateCompanionCommandRest()
 			float perSecond = 0.f;
 			if( isCompanionPredator() )
 				perSecond = (float)std::max( (sint32)1, (sint32)( (float)maxHp * std::max( 0.f, CompanionGuardRegenPercent.get() ) / 100.f ) );
-			const float extraFactor = std::max( 0.f, RegenReposFactor.get() * RegenSitFactor.get() - 1.f );
-			_CompanionCommandRestHpRemainder += perSecond * extraFactor * elapsed;
+			// the only regeneration while it rests (regenCompanionOutOfFight stops meanwhile): one tick, like a sitting player
+			const float restFactor = std::max( 1.f, RegenReposFactor.get() * RegenSitFactor.get() );
+			_CompanionCommandRestHpRemainder += perSecond * restFactor * elapsed;
 			const sint32 whole = (sint32)_CompanionCommandRestHpRemainder;
 			if( whole > 0 )
 			{
@@ -10469,7 +10520,9 @@ void CCharacter::updateCompanionEnergy()
 		{
 			const NLMISC::TGameCycle delayCycles = (NLMISC::TGameCycle)( std::max( 0.f, CompanionEnergyIdleDelaySeconds.get() ) / step );
 			const bool idle = isCompanionLyingDown() || _CompanionEnergyBusyCycle == 0 || now < _CompanionEnergyBusyCycle || now - _CompanionEnergyBusyCycle >= delayCycles;
-			const float speed = 100.f / idleRefill * ( idle ? 1.f : std::max( 0.f, CompanionEnergyBusyRefillFactor.get() ) );
+			// lying down (resting): the full speed; idle but standing: a bit slower; busy: much slower
+			const float factor = isCompanionLyingDown() ? 1.f : ( idle ? std::max( 0.f, CompanionEnergyStandRefillFactor.get() ) : std::max( 0.f, CompanionEnergyBusyRefillFactor.get() ) );
+			const float speed = 100.f / idleRefill * factor;
 			_CompanionEnergy = std::min( 100.f, _CompanionEnergy + speed * elapsed );
 		}
 	}
@@ -20504,6 +20557,27 @@ void CCharacter::updatePowerAndAuraFlags()
 
 	// set aura flag
 	setAuraFlagDates();
+
+	// Classic+: companion knocked out, the Command Companion actions show a cooldown until the knockout delay is over
+	{
+		CFlagTickRange &knockoutTicks = _PowerFlagTicks[BRICK_FLAGS::CompanionKnockout - BRICK_FLAGS::BeginPowerFlags];
+		const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+		if( _CompanionKnockoutEndCycle != 0 && now < _CompanionKnockoutEndCycle )
+		{
+			// the start is kept from onCompanionKnockedOut (set again if the flags were reset meanwhile)
+			if( knockoutTicks.EndTick != _CompanionKnockoutEndCycle )
+			{
+				if( knockoutTicks.StartTick == 0 || knockoutTicks.StartTick > now )
+					knockoutTicks.StartTick = now;
+				knockoutTicks.EndTick = _CompanionKnockoutEndCycle;
+			}
+		}
+		else
+		{
+			knockoutTicks.StartTick = 0;
+			knockoutTicks.EndTick = 0;
+		}
+	}
 
 	// update database if flags have changed
 	bool updateDB = false;

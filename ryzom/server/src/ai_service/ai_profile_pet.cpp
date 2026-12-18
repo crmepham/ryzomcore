@@ -431,11 +431,11 @@ void CAIPetProfileGuard::updateProfile(uint ticksSinceLastUpdate)
 {
 	H_AUTO(PetGuardProfile);
 	
-	// the end of the fight: the owner is gone or dead, the target is gone or dead or too far from the owner
+	// the end of the fight: the owner is gone, the target is gone or dead or too far from the owner. Classic+: a dead owner does not
+	// end it (the companion fights on until its target or itself falls; the respawn of the owner dismisses it, see the EGS)
 	CAIEntityPhysical const* const owner = CAIS::instance().getEntityPhysical(_OwnerRow);
 	CAIEntityPhysical const* const target = _Ennemy;
 	if (	owner==NULL
-		||	!owner->isAlive()
 		||	target==NULL
 		||	!target->isAlive()
 		||	(CAIVector(target->aipos())-CAIVector(owner->aipos())).quickNorm()>_MaxChaseMeters)

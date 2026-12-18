@@ -12440,6 +12440,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		ICDBStructNode	*_PREDATOR;
 		ICDBStructNode	*_FEAR;
 		ICDBStructNode	*_TARGET_SUBDUABLE;
+		ICDBStructNode	*_KILLS;
 		TSKILL _SKILL[3];
 		
 
@@ -12625,6 +12626,25 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		ICDBStructNode *getTARGET_SUBDUABLECDBNode()
 		{
 			return _TARGET_SUBDUABLE;
+		}
+
+		void setKILLS(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+
+			_setProp(dbGroup, _KILLS, value, forceSending);
+		}
+
+		uint32 getKILLS(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _KILLS, value);
+
+			return value;
+		}
+
+		ICDBStructNode *getKILLSCDBNode()
+		{
+			return _KILLS;
 		}
 
 
