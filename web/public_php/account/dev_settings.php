@@ -72,6 +72,16 @@ $allSettings = array(
 		'help' => 'Optional. The title of the Linux card on the Clients page. Leave empty for Linux.',
 		'default' => '',
 	),
+	'client_macos_file' => array(
+		'label' => 'macOS Client File',
+		'help' => 'Optional. The absolute server path of the macOS app archive (.zip) that the Clients page offers to signed-in accounts, e.g. /srv/classicplus-dl/download/Ryzom_ClassicPlus-macOS.zip. The web server user must be able to read it. Leave empty to offer no macOS download.',
+		'default' => '',
+	),
+	'client_macos_label' => array(
+		'label' => 'macOS Client Name',
+		'help' => 'Optional. The title of the macOS card on the Clients page. Leave empty for macOS.',
+		'default' => '',
+	),
 );
 
 try {
@@ -130,6 +140,13 @@ try {
 					// an absolute path to an AppImage, no way up the tree
 					if ($val !== '' && (strlen($val) > 255 || strpos($val, '..') !== false || strpos($val, "\0") !== false
 						|| !preg_match('~^/~', $val) || !preg_match('/\.AppImage$/i', $val))) {
+						$rejected[] = $key;
+						continue;
+					}
+				} elseif ($key === 'client_macos_file') {
+					// an absolute path to a zip, no way up the tree
+					if ($val !== '' && (strlen($val) > 255 || strpos($val, '..') !== false || strpos($val, "\0") !== false
+						|| !preg_match('~^/~', $val) || !preg_match('/\.zip$/i', $val))) {
 						$rejected[] = $key;
 						continue;
 					}

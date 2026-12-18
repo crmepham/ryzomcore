@@ -68,6 +68,11 @@
 #include "steam_client.h"
 #endif
 
+#ifdef NL_OS_MAC
+#include "macos_launcher.h"
+#include "app_bundle_utils.h"
+#endif
+
 ///////////
 // USING //
 ///////////
@@ -167,6 +172,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /* hPrevInstance */, LPSTR /* 
 int main(int argc, char **argv)
 #endif
 {
+#ifdef NL_OS_MAC
+	// Before anything is opened or locked: a program the patcher unpacked into the profile replaces this one
+	macLaunchPatchedProgram(argc, argv);
+#endif
+
 #if defined(_MSC_VER) && defined(_DEBUG)
 	_CrtSetDbgFlag (_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
 #endif
@@ -314,6 +324,11 @@ int main(int argc, char **argv)
 		}
 	}
 
+#ifdef NL_OS_MAC
+	// The patcher keeps its files in the directory of client_default.cfg: the profile, and never the .app
+	if (profileDirectoryReason) macSyncProfileConfig();
+#endif
+
 	// Several clients may run from this directory. Each holds the lock of an instance file while it runs, the first
 	// one that no other client holds, and names the files of its process after it: client.lock and client.log, then
 	// clientb.lock and clientb.log, up to clientz (a log that grows too big goes to client000.log, clientb000.log ...).
@@ -427,6 +442,13 @@ int main(int argc, char **argv)
 	// initialize patch manager and set the ryzom full path, before it's used
 	CPatchManager *pPM = CPatchManager::getInstance();
 	pPM->setRyzomFilename(Args.getProgramPath() + Args.getProgramName());
+
+#ifdef NL_OS_MAC
+	// The patched program runs from a copy of the bundle in the profile: a restart after a patch must start the .app,
+	// which picks the newest program (same executable name, so the update script waits for this process by it)
+	if (macIsPatchedCopy())
+		pPM->setRyzomFilename(getAppBundlePath() + "/Contents/MacOS/" + Args.getProgramName());
+#endif
 
 #if defined(NL_OS_UNIX) && !defined(NL_OS_MAC)
 	// Run from an AppImage, the executable is in a mount that goes away when the client quits: a restart

@@ -9,10 +9,13 @@
 #include "zone_manager.h"
 #include "creature_manager/creature.h"
 #include "game_item_manager/game_item.h"
+#include "phrase_manager/timed_actions.h"
 #include "egs_variables.h"
 #include "egs_sheets/egs_sheets.h"
 #include "egs_globals.h"
 #include "game_share/msg_client_server.h"
+#include "game_share/backup_service_interface.h"
+#include "game_share/file_description_container.h"
 #include "game_share/fame.h"
 #include "game_share/people.h"
 #include "game_share/rm_family.h"
@@ -72,19 +75,23 @@ static bool resolveFameFaction(const string &faction, sint32 &index)
 }
 
 //-----------------------------------------------------------------------------
-// the skill trees by the first letters of their skill codes: SF fight, SM magic, SC craft, SH harvest
+// the skill trees by the first letters of their skill codes: SF fight, SM magic, SC craft, SH harvest, ST taming
+// (ALL, for the skill_max achievements, stands for the first four only)
+static const uint NbSkillTrees = 5;
 static sint skillTreeIndex(const string &prefix)
 {
 	if (prefix == "SF") return 0;
 	if (prefix == "SM") return 1;
 	if (prefix == "SC") return 2;
 	if (prefix == "SH") return 3;
+	if (prefix == "ST") return 4;
 	return -1;
 }
 
 //-----------------------------------------------------------------------------
-// the bricks that the trainers (rolemasters) teach in each tree, in the order SF, SM, SC, SH: the bricks of the rolemaster
-// phrases that no mission alone gives. The phrase sheet names are a, b (brick), then the tree: f fight, m magic, c craft, h harvest.
+// the bricks that the trainers (rolemasters) teach in each tree, in the order SF, SM, SC, SH, ST: the bricks of the rolemaster
+// phrases that no mission alone gives. The phrase sheet names are a, b (brick), then the tree: f fight, m magic, c craft, h harvest;
+// the taming ones are abtt... (the abt... training phrases are no skill tree).
 static const set<CSheetId> *scholarBricks(sint tree)
 {
 	static vector<set<CSheetId> > sets;
@@ -93,15 +100,23 @@ static const set<CSheetId> *scholarBricks(sint tree)
 		const CAllRolemasterPhrasesLinear &phrases = CSheets::getSRolemasterPhrasesVector();
 		if (phrases.empty())
 			return NULL; // the sheets are not loaded yet
-		sets.resize(4);
+		sets.resize(NbSkillTrees);
 		static const char trees[] = "fmch";
 		for (CAllRolemasterPhrasesLinear::const_iterator it = phrases.begin(); it != phrases.end(); ++it)
 		{
 			const string &name = it->second.second;
 			if (name.size() < 3 || name[1] != 'b' || it->first == NULL || it->first->ShowInAPOnlyIfLearnt)
 				continue;
-			const char *t = strchr(trees, name[2]);
-			if (t == NULL || *t == 0)
+			sint tree = -1;
+			if (name[2] == 't')
+				tree = (name.size() > 3 && name[3] == 't') ? 4 : -1;
+			else
+			{
+				const char *t = strchr(trees, name[2]);
+				if (t != NULL && *t != 0)
+					tree = (sint)(t - trees);
+			}
+			if (tree < 0)
 				continue;
 			// Classic+: a phrase with a brick that has no sheet cannot be taught (forage stealth and private source
 			// phrases, whose bhfeme / bhfpmm bricks do not exist): none of its bricks count, nobody can learn them
@@ -112,10 +127,10 @@ static const set<CSheetId> *scholarBricks(sint tree)
 			if (!complete)
 				continue;
 			for (uint i = 0; i < bricks.size(); ++i)
-				sets[t - trees].insert(bricks[i]);
+				sets[tree].insert(bricks[i]);
 		}
 	}
-	return (tree >= 0 && tree < 4) ? &sets[tree] : NULL;
+	return (tree >= 0 && tree < (sint)NbSkillTrees) ? &sets[tree] : NULL;
 }
 
 //-----------------------------------------------------------------------------
@@ -153,7 +168,7 @@ bool CAchievementManager::load()
 
 	// skill_max: the target is the number of final skills (no child) of the tree
 	{
-		uint32 finals[4] = { 0, 0, 0, 0 };
+		uint32 finals[NbSkillTrees] = { 0, 0, 0, 0, 0 };
 		const CStaticSkillsTree *tree = CSheets::getSkillsTreeForm(CSheetId("skills.skill_tree"));
 		for (uint s = 0; tree != NULL && s < (uint)SKILLS::NUM_SKILLS && s < tree->SkillsTree.size(); ++s)
 		{
@@ -224,21 +239,21 @@ struct CAchievementManager::CGaugeValues
 {
 	CGaugeValues(CCharacter &c) : Character(c), SkillsDone(false), MaxedDone(false), MoneyDone(false), ApartmentsDone(false)
 	{
-		for (uint i = 0; i < 4; ++i)
+		for (uint i = 0; i < NbSkillTrees; ++i)
 			BestSkill[i] = Maxed[i] = 0;
 	}
 
 	CCharacter	&Character;
 	bool		SkillsDone;
-	sint32		BestSkill[4];	// SF, SM, SC, SH
+	sint32		BestSkill[NbSkillTrees];	// SF, SM, SC, SH, ST
 	bool		MaxedDone;
-	uint32		Maxed[4];		// final skills at their max value, SF, SM, SC, SH
+	uint32		Maxed[NbSkillTrees];		// final skills at their max value, SF, SM, SC, SH, ST
 	bool		MoneyDone;
 	uint64		Money;
 	bool		ApartmentsDone;
 	uint32		Apartments;
 
-	/// the known bricks that a trainer teaches in the tree (SF, SM, SC, SH); kept in the character until its bricks change
+	/// the known bricks that a trainer teaches in the tree (SF, SM, SC, SH, ST); kept in the character until its bricks change
 	uint32 scholar(const string &prefix)
 	{
 		const sint p = prefixIndex(prefix);
@@ -249,7 +264,7 @@ struct CAchievementManager::CGaugeValues
 		if (ach.ScholarKnownBricks != (uint32)known.size())
 		{
 			ach.ScholarKnownBricks = (uint32)known.size();
-			for (sint t = 0; t < 4; ++t)
+			for (sint t = 0; t < (sint)NbSkillTrees; ++t)
 			{
 				uint32 n = 0;
 				const set<CSheetId> *bricks = scholarBricks(t);
@@ -621,6 +636,7 @@ bool CAchievementManager::setProgress(CCharacter &character, uint32 index, uint3
 		it->second.DoneDate = CTime::getSecondsSince1970();
 		it->second.DoneByCharId = character.getId();
 		it->second.DoneByName = nameWithoutShard(character.getName().toUtf8());
+		countDone(PlayerManager.getPlayerId(character.getId()), def.Id);
 	}
 	acc->Dirty = true;
 
@@ -682,6 +698,157 @@ void CAchievementManager::evaluate(CCharacter &character, bool announce, bool ga
 }
 
 //-----------------------------------------------------------------------------
+// Share of the players (accounts) that completed each achievement. The accounts are the ones that have an achievements
+// file: the files of the shard are read once, asynchronously through the backup service, the first time a player enters
+// the game (one characters/NNN directory, then one file, at a time). Until it is over no share is sent. Online accounts
+// are counted at login and when they complete something; an account is never counted twice.
+static const uint StatsDirCount = 1000;
+
+class CAchStatsListCallback : public IBackupFileClassReceiveCallback
+{
+public:
+	void callback(const CFileDescriptionContainer &fileList) NL_OVERRIDE
+	{
+		CAchievementManager::getInstance().onStatsFileList(fileList);
+	}
+};
+
+class CAchStatsFileCallback : public IBackupFileReceiveCallback
+{
+public:
+	void callback(const CFileDescription &fileDescription, NLMISC::IStream &dataStream) NL_OVERRIDE
+	{
+		CAchievementManager::getInstance().onStatsFile(fileDescription, dataStream);
+	}
+};
+
+// the user id of an account_<uid>_achievements_pdr.<ext> file name (false if it is not one)
+static bool statsUserIdOf(const string &fileName, uint32 &userId)
+{
+	const string name = CFile::getFilename(fileName);
+	unsigned int id = 0;
+	char tail[64];
+	tail[0] = 0;
+	if (sscanf(name.c_str(), "account_%u_achievements_pdr.%63s", &id, tail) != 2)
+		return false;
+	userId = id;
+	return true;
+}
+
+void CAchievementManager::startStatsScan()
+{
+	if (_StatsStarted)
+		return;
+	_StatsStarted = true;
+	_StatsDir = 0;
+	_StatsFiles.clear();
+	statsRequestDir();
+}
+
+void CAchievementManager::statsRequestDir()
+{
+	if (_StatsDir >= StatsDirCount)
+	{
+		_StatsReady = true;
+		nlinfo("<CAchievementManager> Achievement shares ready: %u accounts", (uint)_StatsAccounts.size());
+		return;
+	}
+	// both formats are one class: the newest of an account comes first
+	vector<CBackupFileClass> classes(1);
+	classes[0].Patterns.push_back("account_*_achievements_pdr.bin");
+	classes[0].Patterns.push_back("account_*_achievements_pdr.xml");
+	BsiGlobal.requestFileClass(PlayerManager.getCharacterPath(_StatsDir, true), classes, new CAchStatsListCallback());
+}
+
+void CAchievementManager::onStatsFileList(const CFileDescriptionContainer &fileList)
+{
+	// one file per account (the newest), the first of the list read first
+	set<uint32> seen;
+	vector<string> files;
+	for (uint i = 0; i < fileList.size(); ++i)
+	{
+		uint32 userId = 0;
+		if (!statsUserIdOf(fileList[i].FileName, userId) || !seen.insert(userId).second)
+			continue;
+		if (_StatsAccounts.find(userId) != _StatsAccounts.end())
+			continue; // an account that is online (or was): already counted
+		files.push_back(fileList[i].FileName);
+	}
+	_StatsFiles.assign(files.rbegin(), files.rend());
+	statsNextFile();
+}
+
+void CAchievementManager::statsNextFile()
+{
+	if (_StatsFiles.empty())
+	{
+		++_StatsDir;
+		statsRequestDir();
+		return;
+	}
+	const string file = _StatsFiles.back();
+	_StatsFiles.pop_back();
+	BsiGlobal.requestFile(file, new CAchStatsFileCallback());
+}
+
+void CAchievementManager::onStatsFile(const CFileDescription &fileDescription, NLMISC::IStream &dataStream)
+{
+	uint32 userId = 0;
+	if (!fileDescription.FileName.empty() && statsUserIdOf(fileDescription.FileName, userId)
+		&& _StatsAccounts.find(userId) == _StatsAccounts.end())
+	{
+		try
+		{
+			NLMISC::CMemStream &memStream = dynamic_cast<NLMISC::CMemStream &>(dataStream);
+			CPersistentDataRecord pdr;
+			if (pdr.fromBuffer(memStream))
+			{
+				CAccountAchievements acc;
+				acc.apply(pdr);
+				countAccount(userId, acc);
+			}
+			else
+				nlwarning("<CAchievementManager> Cannot read '%s' for the shares", fileDescription.FileName.c_str());
+		}
+		catch (...)
+		{
+			nlwarning("<CAchievementManager> Cannot read '%s' for the shares", fileDescription.FileName.c_str());
+		}
+	}
+	statsNextFile();
+}
+
+void CAchievementManager::countAccount(uint32 userId, const CAccountAchievements &acc)
+{
+	set<string> &done = _StatsAccounts[userId];
+	for (uint i = 0; i < _Defs.Achievements.size(); ++i)
+	{
+		const string &id = _Defs.Achievements[i].Id;
+		if (accountState(_Defs, acc, i).DoneDate != 0 && done.insert(id).second)
+			++_StatsDone[id];
+	}
+}
+
+void CAchievementManager::countDone(uint32 userId, const string &id)
+{
+	if (_StatsAccounts[userId].insert(id).second)
+		++_StatsDone[id];
+}
+
+uint16 CAchievementManager::shareOf(const string &id) const
+{
+	if (!_StatsReady || _StatsAccounts.empty())
+		return CAchievementMsg::SProgress::NoShare;
+	map<string, uint32>::const_iterator it = _StatsDone.find(id);
+	const uint64 done = it == _StatsDone.end() ? 0 : it->second;
+	const uint64 total = _StatsAccounts.size();
+	uint64 permille = (done * 1000 + total / 2) / total;
+	if (done != 0 && permille == 0)
+		permille = 1; // somebody did it: never shown as none
+	return (uint16)min<uint64>(permille, 1000);
+}
+
+//-----------------------------------------------------------------------------
 void CAchievementManager::sendList(CCharacter &character) const
 {
 	if (!AchievementsEnabled)
@@ -708,6 +875,7 @@ void CAchievementManager::sendList(CCharacter &character) const
 		const CAccountState state = accountState(_Defs, *acc, i);
 		entry.State.Progress = state.Progress;
 		entry.State.DoneDate = state.DoneDate;
+		entry.State.Permille = shareOf(def.Id);
 			if (state.DoneDate != 0 && state.Saved != NULL)
 				entry.State.DoneByName = nameWithoutShard(state.Saved->DoneByName);
 		entry.Category = _Defs.Categories[def.Category].Id;
@@ -754,6 +922,7 @@ void CAchievementManager::sendUpdate(CCharacter &character, const set<string> &i
 		const CAccountState state = accountState(_Defs, *acc, index->second);
 		progress.Progress = state.Progress;
 		progress.DoneDate = state.DoneDate;
+		progress.Permille = shareOf(*it);
 			if (state.DoneDate != 0 && state.Saved != NULL)
 				progress.DoneByName = nameWithoutShard(state.Saved->DoneByName);
 		msg.Changed.push_back(progress);
@@ -812,6 +981,8 @@ void CAchievementManager::sendTitles(CCharacter &character) const
 		character.sendReservedTitlesStatus(titles, true);
 }
 
+static void companionCounters(const multimap<string, uint32> &followed, const CSheetId &beast, uint8 loot, uint8 second, uint8 care, bool tamed, vector<string> &names);
+
 //-----------------------------------------------------------------------------
 void CAchievementManager::onLogin(CCharacter &character)
 {
@@ -838,6 +1009,10 @@ void CAchievementManager::onLogin(CCharacter &character)
 	CAccountAchievements *acc = accountOf(character);
 	if (_Defs.Achievements.empty() || acc == NULL)
 		return;
+
+	// the shares of the players: this account counts, and the account files of the shard are read once
+	startStatsScan();
+	countAccount(PlayerManager.getPlayerId(character.getId()), *acc);
 
 	// the client gets the list as the save has it, then what the character did already is caught up quietly
 	// (the client counts those completions in one line)
@@ -867,6 +1042,29 @@ void CAchievementManager::onLogin(CCharacter &character)
 		{
 			acc->Counters[it->first] = 1;
 			acc->Dirty = true;
+		}
+	}
+
+	// the companions the character holds (bag, pack animals, apartment): the beasts it kept and how far their roles went, for the
+	// Taming achievements (quiet, like the rites above)
+	{
+		vector<pair<INVENTORIES::TInventory, CGameItemPtr> > companions;
+		character.getCompanionItems(companions);
+		for (uint i = 0; i < companions.size(); ++i)
+		{
+			const CGameItemPtr &item = companions[i].second;
+			const CSheetId beast = item->getCompanionBeast() != CSheetId::Unknown ? item->getCompanionBeast() : CCharacter::getDefaultCompanionBeast(item->getSheetId());
+			vector<string> names;
+			companionCounters(_ByCounter, beast, item->getCompanionLevel(CGameItem::CompanionLoot), item->getCompanionLevel(CGameItem::CompanionHeal),
+				item->getCompanionLevel(CGameItem::CompanionCare), true, names);
+			for (uint j = 0; j < names.size(); ++j)
+			{
+				if (counterValue(*acc, names[j]) == 0)
+				{
+					acc->Counters[names[j]] = 1;
+					acc->Dirty = true;
+				}
+			}
 		}
 	}
 
@@ -1411,6 +1609,72 @@ void CAchievementManager::onRiteDone(CCharacter &character, uint32 album, uint32
 	if (_ByCounter.find(name) == _ByCounter.end())
 		return;
 	flag(character, name);
+}
+
+
+//-----------------------------------------------------------------------------
+// Taming: the race of a companion beast as the achievements name it (the lower case EGSPD::CPeople name, tamed_<race> and
+// maxed_<race>); false if the beast is no tameable kind. predator: a carnivore (its roles are Loot and Guard, the Guard level is
+// the one of the second skill)
+static bool tamingRaceOf(const CSheetId &beast, string &race, bool &predator)
+{
+	const CStaticCreatures *form = beast != CSheetId::Unknown ? CSheets::getCreaturesForm(beast) : NULL;
+	if (form == NULL)
+		return false;
+	const TAMING::TBeastClass cls = TAMING::beastClass(form->getRace());
+	if (cls == TAMING::NotTameable)
+		return false;
+	race = toLower(EGSPD::CPeople::toString(form->getRace()));
+	predator = cls == TAMING::Carnivore;
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// the counters that a companion of this beast with these role levels gives: companion_master (a role at level 100) and
+// maxed_<race> (every role it has at the cap of its beast); tamed also gives tamed_<race>. Only the ones the definitions follow.
+static void companionCounters(const multimap<string, uint32> &followed, const CSheetId &beast, uint8 loot, uint8 second, uint8 care, bool tamed, vector<string> &names)
+{
+	if (followed.find(AchCounterCompanionMaster) != followed.end()
+		&& (loot >= CompanionSkillMaxLevel || second >= CompanionSkillMaxLevel || care >= CompanionSkillMaxLevel))
+		names.push_back(AchCounterCompanionMaster);
+
+	string race;
+	bool predator = false;
+	if (!tamingRaceOf(beast, race, predator))
+		return;
+	const string tamedName = AchCounterTamedPrefix + race;
+	if (tamed && followed.find(tamedName) != followed.end())
+		names.push_back(tamedName);
+	const string maxedName = AchCounterMaxedPrefix + race;
+	if (followed.find(maxedName) != followed.end())
+	{
+		// the roles of the beast: Loot, Heal and Care for a herbivore, Loot and Guard (the second skill) for a predator
+		const uint8 cap = CCharacter::getCompanionRoleCap(beast);
+		if (loot >= cap && second >= cap && (predator || care >= cap))
+			names.push_back(maxedName);
+	}
+}
+
+//-----------------------------------------------------------------------------
+void CAchievementManager::onTamedKept(CCharacter &character, const CSheetId &beast)
+{
+	if (!AchievementsEnabled)
+		return;
+	vector<string> names;
+	companionCounters(_ByCounter, beast, 0, 0, 0, true, names);
+	for (uint i = 0; i < names.size(); ++i)
+		flag(character, names[i]);
+}
+
+//-----------------------------------------------------------------------------
+void CAchievementManager::onCompanionLevels(CCharacter &character, const CSheetId &beast, uint8 loot, uint8 second, uint8 care)
+{
+	if (!AchievementsEnabled)
+		return;
+	vector<string> names;
+	companionCounters(_ByCounter, beast, loot, second, care, false, names);
+	for (uint i = 0; i < names.size(); ++i)
+		flag(character, names[i]);
 }
 
 //-----------------------------------------------------------------------------

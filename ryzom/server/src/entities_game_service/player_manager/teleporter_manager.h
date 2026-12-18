@@ -59,6 +59,8 @@ public:
 	/// with the last one it stays and its price is charged.
 	/// Return false (with a message when the money is short) if the character cannot pay: no ticket in the bag, or the last one and too few dappers.
 	bool canPayUse(CCharacter & character, const CStaticItem & form) const;
+	/// Classic+: the dappers a use of the last ticket costs the character (the sheet price lowered by its fame with the faction of the ticket)
+	uint32 usePrice(CCharacter & character, const CStaticItem & form) const;
 	/// pay a use of the ticket as canPayUse() decided just now (the count is looked at again: it can change while casting)
 	void payUse(CCharacter & character, const CStaticItem & form) const;
 

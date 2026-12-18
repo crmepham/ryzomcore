@@ -389,6 +389,8 @@ extern NLMISC::CVariable<sint32>				MinFameToTrade;
 extern NLMISC::CVariable<NLMISC::TGameCycle>	MaxGameCycleSaleStore;
 
 extern NLMISC::CVariable<sint32>				MaxLevelNpcItemInStore;
+extern NLMISC::CVariable<sint32>				ForageToolPriceQ50; // Classic+
+extern NLMISC::CVariable<sint32>				CraftingToolPriceQ50; // Classic+
 extern NLMISC::CVariable<sint32>				MaxLevelNpcJewelInStore; // Classic+
 extern NLMISC::CVariable<sint32>				MaxLevelNpcTamingStickInStore; // Classic+
 extern NLMISC::CVariable<bool>				BonusMalusShowLinks; // Classic+

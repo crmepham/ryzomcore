@@ -81,6 +81,11 @@ $clientKinds = array(
 		'file' => 'client_linux_file', 'label' => 'client_linux_label', 'default' => 'Linux',
 		'ext' => '/\.AppImage$/i', 'intro' => 'clients.intro_linux', 'updated' => 'clients.updated_app', 'note' => 'clients.linux_requirements', 'sizes' => false,
 	),
+	'macos' => array(
+		'file' => 'client_macos_file', 'label' => 'client_macos_label', 'default' => 'macOS',
+		'ext' => '/\.zip$/i', 'intro' => 'clients.intro_macos', 'updated' => 'clients.updated_app', 'note' => 'clients.macos_requirements', 'sizes' => false,
+		'approval' => 'clients.macos_approval', 'approval_img' => 'img/macos_open_anyway.png', 'approval_alt' => 'clients.macos_approval_alt',
+	),
 );
 
 $clients = array();
@@ -110,6 +115,9 @@ foreach ($clientKinds as $kind => $def) {
 		'intro' => $def['intro'],
 		'updated' => $def['updated'],
 		'note' => $def['note'],
+		'approval' => isset($def['approval']) ? $def['approval'] : '',
+		'approval_img' => isset($def['approval_img']) ? $def['approval_img'] : '',
+		'approval_alt' => isset($def['approval_alt']) ? $def['approval_alt'] : '',
 	) + ($def['sizes'] ? clientsInstallSizes($path) : array());
 }
 
@@ -177,6 +185,12 @@ ob_start();
 		<div class="card client-card client-<?php echo h($key); ?>">
 			<h2><?php echo h($client['name']); ?></h2>
 			<p><?php echo th($client['intro'], array('size' => clientsFormatSize($client['size']))); ?></p>
+			<?php if ($client['approval'] !== ''): ?>
+				<p><?php echo th($client['approval']); ?></p>
+				<?php if ($client['approval_img'] !== ''): ?>
+					<p><img src="<?php echo h($client['approval_img']); ?>" alt="<?php echo th($client['approval_alt']); ?>" style="width:484px; max-width:100%; height:auto; border-radius:8px;"></p>
+				<?php endif; ?>
+			<?php endif; ?>
 			<?php if ($client['note'] !== ''): ?>
 				<p><?php echo th($client['note']); ?></p>
 			<?php endif; ?>

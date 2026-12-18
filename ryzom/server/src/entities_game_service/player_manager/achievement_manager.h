@@ -19,7 +19,9 @@ class CCharacter;
 class CCreature;
 class CEntityBase;
 class CGameItem;
-namespace NLMISC { class CLog; }
+namespace NLMISC { class CLog; class IStream; }
+class CFileDescription;
+class CFileDescriptionContainer;
 
 /// what the character save keeps of one achievement (the ones that are not in the definitions are kept as they are)
 struct CAchievementState
@@ -78,7 +80,7 @@ public:
 	CCharacterAchievements() : NextGauge(0), NextFlush(0), Started(false), LastReviveMs(0), GooKillMs(0), NextSlow(0), LastSlow(0),
 		LastSeason(-1), ScholarKnownBricks(0xffffffffu), NextPos(0), HasLastPos(false), LastX(0), LastY(0)
 	{
-		for (uint i = 0; i < 4; ++i)
+		for (uint i = 0; i < 5; ++i)
 			Scholar[i] = 0;
 	}
 
@@ -97,7 +99,7 @@ public:
 	NLMISC::TTime			LastSlow;		///< up to when the AFK time was counted (ms)
 	sint8					LastSeason;		///< the season that was last recorded, -1 if none
 	uint32					ScholarKnownBricks;	///< the number of known bricks the scholar counts below were made for
-	uint32					Scholar[4];		///< known bricks of the trainer set of SF, SM, SC, SH
+	uint32					Scholar[5];		///< known bricks of the trainer set of SF, SM, SC, SH, ST
 	NLMISC::TTime			NextPos;		///< when the position checks (points, stays, rides, visits) are made next (ms)
 	bool					HasLastPos;		///< LastX, LastY are the position at the previous position check
 	sint32					LastX;			///< position (mm) at the previous position check, to see a teleport as a jump
@@ -120,6 +122,12 @@ public:
 	void onLogin(CCharacter &character);
 	/// a text emote of the character (the EmoteId of list.text_emotes): the points done by an emote
 	void onEmote(CCharacter &character, const std::string &emoteId);
+
+	/// @name share of the players that completed each achievement (callbacks of the startup scan of the account files)
+	//@{
+	void onStatsFileList(const CFileDescriptionContainer &fileList);
+	void onStatsFile(const CFileDescription &fileDescription, NLMISC::IStream &dataStream);
+	//@}
 
 	/// send ACHIEVEMENTS:LIST (login, and the client asked for it)
 	void sendList(CCharacter &character) const;
@@ -174,6 +182,10 @@ public:
 	void onEquipmentChanged(CCharacter &character);
 	/// the rite of a thema of the encyclopedia was completed (album from 0, thema from 1, as in the sheets)
 	void onRiteDone(CCharacter &character, uint32 album, uint32 thema);
+	/// the character kept a tamed beast (the Keep answer gave it the companion item of this beast sheet)
+	void onTamedKept(CCharacter &character, const NLMISC::CSheetId &beast);
+	/// the role levels of a companion of this beast changed (second: Heal, or Guard for a predator)
+	void onCompanionLevels(CCharacter &character, const NLMISC::CSheetId &beast, uint8 loot, uint8 second, uint8 care);
 	//@}
 
 	/// true if the character unlocked this title (CHARACTER_TITLE::ECharacterTitle) with a done achievement
@@ -193,7 +205,7 @@ public:
 	/// returns false if the id is unknown
 	bool grant(CCharacter &character, const std::string &id);
 	bool revoke(CCharacter &character, const std::string &id);
-	/// the bricks of a tree (SF, SM, SC, SH) that a trainer teaches and the character does not know, for the scholars
+	/// the bricks of a tree (SF, SM, SC, SH, ST) that a trainer teaches and the character does not know, for the scholars
 	std::vector<NLMISC::CSheetId> scholarMissing(const CCharacter &character, const std::string &prefix) const;
 	void setCounter(CCharacter &character, const std::string &counter, uint32 value);
 	//@}
@@ -202,7 +214,18 @@ public:
 	struct CGaugeValues;
 
 private:
-	CAchievementManager() {}
+	CAchievementManager() : _StatsStarted(false), _StatsReady(false), _StatsDir(0) {}
+
+	/// begin reading every account file of the shard to count the completions (once; asynchronous, one request at a time)
+	void startStatsScan();
+	void statsRequestDir();
+	void statsNextFile();
+	/// count what the account has done (the accounts and the completions already counted are not counted twice)
+	void countAccount(uint32 userId, const CAccountAchievements &acc);
+	/// the account completed this achievement now
+	void countDone(uint32 userId, const std::string &id);
+	/// tenths of a percent of the accounts that completed it, or SProgress::NoShare while the counts are not complete
+	uint16 shareOf(const std::string &id) const;
 
 	/// evaluate the achievements that read the state of the character (only the gauges when gaugesOnly)
 	void evaluate(CCharacter &character, bool announce, bool gaugesOnly);
@@ -233,6 +256,14 @@ private:
 	/// the achievements that the position checks look at (point, stay, ride, low_visit) and the equipment sets
 	std::vector<uint32>					_Positional;
 	std::vector<uint32>					_EquipSets;
+
+	/// share statistics: the accounts counted (user id -> ids of the achievements they completed) and the completions per id
+	std::map<uint32, std::set<std::string> >	_StatsAccounts;
+	std::map<std::string, uint32>				_StatsDone;
+	bool								_StatsStarted;	///< the scan of the account files began
+	bool								_StatsReady;	///< the scan is over: the shares are sent
+	uint32								_StatsDir;		///< the characters/NNN directory being read
+	std::vector<std::string>			_StatsFiles;	///< account files of that directory still to read (the next one last)
 };
 
 #endif // RY_ACHIEVEMENT_MANAGER_H

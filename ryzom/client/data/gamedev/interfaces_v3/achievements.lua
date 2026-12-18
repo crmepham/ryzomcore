@@ -1,7 +1,7 @@
 -- Classic+ achievements window (achievements.xml). The data comes from the server (ACHIEVEMENTS:LIST / UPDATE);
 -- getAchievements() returns it as { categories = { {id,name,icon,done,total}, ... },
--- entries = { {id,name,description,category,icon,progress,target,done,doneDate,doneDateText,doneBy,title,titleName}, ... },
--- done, total }. C++ calls game:achRefresh() when new data arrives while the window is open.
+-- entries = { {id,name,description,category,icon,progress,target,done,doneDate,doneDateText,doneBy,title,titleName,share}, ... },
+-- done, total }. share is in tenths of a percent (-1 if the server did not say). C++ calls game:achRefresh() when new data arrives while the window is open.
 -- The tabs of the window are the categories, in the order the server sends them.
 
 local ACH_ROOT = "ui:interface:achievements"
@@ -35,6 +35,18 @@ local function achFormat(key, a, b)
 	return s
 end
 
+-- the share of the players that unlocked it (permille from the server): "0.5%" below 10%, a whole number above
+local function achShareText(permille)
+	if permille == nil or permille < 0 then return "" end
+	local text
+	if permille < 100 then
+		text = string.format("%.1f%%", permille / 10)
+	else
+		text = math.floor(permille / 10 + 0.5) .. "%"
+	end
+	return achFormat("uiAchPercentPlayers", text)
+end
+
 -- a bar of the ach_bar template (104 wide): the width of its gauge
 local function achBar(bar, done, total, text)
 	if bar == nil then return end
@@ -66,6 +78,7 @@ local function achBuildEntries(data, cat)
 			local g = createGroupInstance("ach_entry", ACH_CONTENT .. ":entries", { id = "e" .. n, w = tostring(w), maxw = tostring(w - 162) })
 			if g ~= nil then
 				g.icon.texture = e.icon
+				g.share.hardtext = achShareText(e.share)
 				-- a completed one: its icon and description go grey, its title stays gold
 				g.icon.color = e.done and ACH_DIM or ACH_WHITE
 				g.desc.hardtext = e.description

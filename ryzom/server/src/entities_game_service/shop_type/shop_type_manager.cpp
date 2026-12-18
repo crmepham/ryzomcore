@@ -1370,8 +1370,19 @@ uint32 CShopTypeManager::computeBasePrice( const CSheetId& sheet, uint16 level, 
 	if( itemForm->Family == ITEMFAMILY::PET_ANIMAL_TICKET || itemForm->Family == ITEMFAMILY::TELEPORT )
 		return itemForm->ItemPrice;
 
+	// Classic+: picks and crafting tools cost the q50 price, doubled for every 50 quality above it
+	// (q50 1x, q100 2x, q150 4x, q200 8x, q250 16x); tools with no price in their sheet (the Kami and Karavan event picks) still have none
+	if( itemForm->Family == ITEMFAMILY::HARVEST_TOOL || itemForm->Family == ITEMFAMILY::CRAFTING_TOOL )
+	{
+		if( itemForm->ItemPrice == 0 )
+			return 0;
+		const uint32 steps = max( (uint32)1, (uint32)level / 50 );
+		const sint32 basePrice = ( itemForm->Family == ITEMFAMILY::HARVEST_TOOL ) ? ForageToolPriceQ50.get() : CraftingToolPriceQ50.get();
+		return (uint32)max( (sint32)0, basePrice ) << ( min( steps, (uint32)6 ) - 1 );
+	}
+
 	// tool price are in sheet (Classic+: the Taming Stick too, priced like a forage pick)
-	if(itemForm->Family == ITEMFAMILY::CRAFTING_TOOL  || itemForm->Family == ITEMFAMILY::HARVEST_TOOL || itemForm->Family == ITEMFAMILY::TAMING_TOOL) 
+	if( itemForm->Family == ITEMFAMILY::TAMING_TOOL )
 		return itemForm->ItemPrice;
 
 	if( itemForm->Family == ITEMFAMILY::COSMETIC || itemForm->Family == ITEMFAMILY::FOOD || itemForm->Family == ITEMFAMILY::SERVICE || itemForm->Family == ITEMFAMILY::HANDLED_ITEM || itemForm->Family == ITEMFAMILY::GENERIC_ITEM ) 

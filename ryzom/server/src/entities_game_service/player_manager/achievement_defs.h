@@ -15,13 +15,13 @@ namespace NLMISC { class CLog; }
 enum TAchievementKind
 {
 	AchSkill,			///< best skill level among the skills whose code starts with a prefix (gauge)
-	AchSkillMax,		///< final skills (no child) of a tree (or ALL the trees) at their max value; the target is their number (gauge)
+	AchSkillMax,		///< final skills (no child) of a tree (ST: Taming; ALL: the four classic trees) at their max value; the target is their number (gauge)
 	AchFame,			///< fame with a faction, display units (gauge)
 	AchMoney,			///< money held (gauge)
 	AchPlayedHours,		///< hours played (gauge)
 	AchGuild,			///< member of a guild (gauge)
 	AchApartments,		///< apartments owned (gauge)
-	AchScholar,			///< bricks of a tree (SF fight, SM magic, SC craft, SH harvest) that a trainer teaches and the character knows; the target is their number (gauge)
+	AchScholar,			///< bricks of a tree (SF fight, SM magic, SC craft, SH harvest, ST taming) that a trainer teaches and the character knows; the target is their number (gauge)
 	AchRegion,			///< entered a region (event)
 	AchCounter,			///< a counter of the character reached a target (event)
 	AchHarvestExcellent,///< harvested an excellent material (event)
@@ -52,6 +52,12 @@ extern const char *AchCounterBestCraftQuality;
 extern const char *AchCounterSupreme250Prefix;
 /// rite_<album>_<thema>: 1 once the rite of that thema of the encyclopedia was completed (two digits each, e.g. rite_01_19)
 extern const char *AchCounterRitePrefix;
+/// tamed_<race>: 1 once a beast of that race (lower case EGSPD::CPeople name, e.g. tamed_arma) was kept as a companion
+extern const char *AchCounterTamedPrefix;
+/// maxed_<race>: 1 once a companion of that race had all its roles at the cap of its beast
+extern const char *AchCounterMaxedPrefix;
+/// 1 once a role of a companion reached level 100
+extern const char *AchCounterCompanionMaster;
 
 /// the other counters that the hooks keep (the definitions file names them in `counter`)
 extern const char *AchCounterDeathsGoo;			///< deaths by the goo

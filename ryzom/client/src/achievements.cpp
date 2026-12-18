@@ -248,6 +248,7 @@ NLMISC_COMMAND(achievementsFake, "fill the achievements window with test data (n
 			e.State.DoneDate = (e.State.Progress >= e.Target) ? (uint32)time(NULL) - 86400 * (i + 1) : 0;
 			if (e.State.DoneDate != 0)
 				e.State.DoneByName = (i % 2 == 0) ? "Xymoros" : "Final";
+			e.State.Permille = (uint16)((i * 137 + c * 29) % 1000);
 			e.Title = (i == 4) ? (uint16)CHARACTER_TITLE::Title00001 : (uint16)CHARACTER_TITLE::NB_CHARACTER_TITLE;
 			msg.Entries.push_back(e);
 		}

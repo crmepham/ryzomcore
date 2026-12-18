@@ -2,7 +2,8 @@
 # Grammar: category <categoryId> <icon.tga>
 #          achievement <id> <categoryId> <icon.tga> <kind> [args...] [title=<TitleEnumString>]
 #          [hidden] (last, after any title): tracked and saved, not shown in the window: the region steps of the continents
-#          kinds: ... scholar <SF|SM|SC|SH> (bricks that a trainer teaches in a tree, the target comes from the sheets)
+#          kinds: ... meta <ids> [n] (done when n of them are done, all by default); scholar <SF|SM|SC|SH|ST> (bricks that a trainer teaches in a tree, the target comes from the sheets); skill_max <SF|SM|SC|SH|ST|ALL> (ALL: the four classic trees)
+#          counter tamed_<race> / maxed_<race> / companion_master: the Taming achievements (set by the companion hooks)
 # Order in this file is the order in the window. Texts (uiAchCat_<id>, uiAch_<id>, uiAchDesc_<id>) are in the uxt files.
 # Region args are the region names exactly as written in the region_*.primitive files (the CPlace name of the region zone);
 # the trailing comment is the English place name. Titles are Reserved Title000xx placeholders in unblock.titles.
@@ -12,6 +13,7 @@ category general ico_task_generic.tga
 category exploration LM_continent.tga
 category skills ico_cataliseur_xp.tga
 category occupations ico_hammer.tga
+category taming ico_tame_root.tga
 category fame tb_faction.tga
 category hunting r2ed_feature_bandit_camp.tga
 category death mp_skull.tga
@@ -592,6 +594,107 @@ achievement forge_scholar skills ico_task_craft.tga scholar SC title=Title00175
 achievement root_scholar skills ico_task_forage.tga scholar SH title=Title00176
 achievement sage_of_atys skills ico_atys.tga meta battle_scholar,sap_scholar,forge_scholar,root_scholar title=Title00177
 
+# ================ taming ================
+# Taming: the kinds are the creature races (the lower case EGSPD::CPeople name) that a player can really tame: herbivores and carnivores whose
+# ordinary fauna sheets (ch.., cc.., cb.., no named, boss or event level code) spawn in the world. tamed_<race> is set when a beast of that race is KEPT
+# (the Keep answer, or a companion item of it held at login); maxed_<race> when a companion of that race has every role at the cap of its beast
+# (herbivore: Loot, Heal, Care; carnivore: Loot, Guard). The races that are left out cannot be tamed or never spawn: cute, gibbai, frahar (cd.. sheets only), kitin, goo, flora.
+achievement companion_master taming ico_tame_bond.tga counter companion_master 1 title=Title00183
+achievement taming_scholar taming ach_taming_scholar.tga scholar ST title=Title00184
+achievement master_tamer taming ach_master_tamer.tga skill_max ST title=Title00185
+
+# Taming: herbivore kinds kept (hidden steps)
+achievement tamed_arma taming ico_tame_role_care.tga counter tamed_arma 1 hidden
+achievement tamed_bul taming ico_tame_role_care.tga counter tamed_bul 1 hidden
+achievement tamed_capryni taming ico_tame_role_care.tga counter tamed_capryni 1 hidden
+achievement tamed_dag taming ico_tame_role_care.tga counter tamed_dag 1 hidden
+achievement tamed_kakty taming ico_tame_role_care.tga counter tamed_kakty 1 hidden
+achievement tamed_mektoub taming ico_tame_role_care.tga counter tamed_mektoub 1 hidden
+achievement tamed_ryzoholo taming ico_tame_role_care.tga counter tamed_ryzoholo 1 hidden
+achievement tamed_vampignon taming ico_tame_role_care.tga counter tamed_vampignon 1 hidden
+achievement tamed_estrasson taming ico_tame_role_care.tga counter tamed_estrasson 1 hidden
+achievement tamed_filin taming ico_tame_role_care.tga counter tamed_filin 1 hidden
+achievement tamed_kazoar taming ico_tame_role_care.tga counter tamed_kazoar 1 hidden
+achievement tamed_lightbird taming ico_tame_role_care.tga counter tamed_lightbird 1 hidden
+achievement tamed_race_h1 taming ico_tame_role_care.tga counter tamed_race_h1 1 hidden
+achievement tamed_race_h2 taming ico_tame_role_care.tga counter tamed_race_h2 1 hidden
+achievement tamed_race_h3 taming ico_tame_role_care.tga counter tamed_race_h3 1 hidden
+achievement tamed_race_h4 taming ico_tame_role_care.tga counter tamed_race_h4 1 hidden
+achievement tamed_race_h5 taming ico_tame_role_care.tga counter tamed_race_h5 1 hidden
+achievement tamed_race_h6 taming ico_tame_role_care.tga counter tamed_race_h6 1 hidden
+achievement tamed_race_h7 taming ico_tame_role_care.tga counter tamed_race_h7 1 hidden
+achievement tamed_race_h8 taming ico_tame_role_care.tga counter tamed_race_h8 1 hidden
+achievement tamed_race_h9 taming ico_tame_role_care.tga counter tamed_race_h9 1 hidden
+achievement tamed_race_h10 taming ico_tame_role_care.tga counter tamed_race_h10 1 hidden
+achievement tamed_race_h11 taming ico_tame_role_care.tga counter tamed_race_h11 1 hidden
+achievement tamed_race_h12 taming ico_tame_role_care.tga counter tamed_race_h12 1 hidden
+# Taming: carnivore kinds kept (hidden steps)
+achievement tamed_chonari taming ico_tame_role_guard.tga counter tamed_chonari 1 hidden
+achievement tamed_cococlaw taming ico_tame_role_guard.tga counter tamed_cococlaw 1 hidden
+achievement tamed_hachtaha taming ico_tame_role_guard.tga counter tamed_hachtaha 1 hidden
+achievement tamed_varinx taming ico_tame_role_guard.tga counter tamed_varinx 1 hidden
+achievement tamed_zerx taming ico_tame_role_guard.tga counter tamed_zerx 1 hidden
+achievement tamed_jungler taming ico_tame_role_guard.tga counter tamed_jungler 1 hidden
+achievement tamed_regus taming ico_tame_role_guard.tga counter tamed_regus 1 hidden
+achievement tamed_diranak taming ico_tame_role_guard.tga counter tamed_diranak 1 hidden
+achievement tamed_ryzerb taming ico_tame_role_guard.tga counter tamed_ryzerb 1 hidden
+achievement tamed_ryzoholok taming ico_tame_role_guard.tga counter tamed_ryzoholok 1 hidden
+achievement tamed_yber taming ico_tame_role_guard.tga counter tamed_yber 1 hidden
+achievement tamed_race_c1 taming ico_tame_role_guard.tga counter tamed_race_c1 1 hidden
+achievement tamed_race_c2 taming ico_tame_role_guard.tga counter tamed_race_c2 1 hidden
+achievement tamed_race_c3 taming ico_tame_role_guard.tga counter tamed_race_c3 1 hidden
+achievement tamed_race_c4 taming ico_tame_role_guard.tga counter tamed_race_c4 1 hidden
+achievement tamed_race_c6 taming ico_tame_role_guard.tga counter tamed_race_c6 1 hidden
+achievement tamed_race_c7 taming ico_tame_role_guard.tga counter tamed_race_c7 1 hidden
+# Taming: a companion of each kind with every role at the cap of its beast (hidden steps)
+achievement maxed_arma taming ico_tame_bond.tga counter maxed_arma 1 hidden
+achievement maxed_bul taming ico_tame_bond.tga counter maxed_bul 1 hidden
+achievement maxed_capryni taming ico_tame_bond.tga counter maxed_capryni 1 hidden
+achievement maxed_dag taming ico_tame_bond.tga counter maxed_dag 1 hidden
+achievement maxed_kakty taming ico_tame_bond.tga counter maxed_kakty 1 hidden
+achievement maxed_mektoub taming ico_tame_bond.tga counter maxed_mektoub 1 hidden
+achievement maxed_ryzoholo taming ico_tame_bond.tga counter maxed_ryzoholo 1 hidden
+achievement maxed_vampignon taming ico_tame_bond.tga counter maxed_vampignon 1 hidden
+achievement maxed_estrasson taming ico_tame_bond.tga counter maxed_estrasson 1 hidden
+achievement maxed_filin taming ico_tame_bond.tga counter maxed_filin 1 hidden
+achievement maxed_kazoar taming ico_tame_bond.tga counter maxed_kazoar 1 hidden
+achievement maxed_lightbird taming ico_tame_bond.tga counter maxed_lightbird 1 hidden
+achievement maxed_race_h1 taming ico_tame_bond.tga counter maxed_race_h1 1 hidden
+achievement maxed_race_h2 taming ico_tame_bond.tga counter maxed_race_h2 1 hidden
+achievement maxed_race_h3 taming ico_tame_bond.tga counter maxed_race_h3 1 hidden
+achievement maxed_race_h4 taming ico_tame_bond.tga counter maxed_race_h4 1 hidden
+achievement maxed_race_h5 taming ico_tame_bond.tga counter maxed_race_h5 1 hidden
+achievement maxed_race_h6 taming ico_tame_bond.tga counter maxed_race_h6 1 hidden
+achievement maxed_race_h7 taming ico_tame_bond.tga counter maxed_race_h7 1 hidden
+achievement maxed_race_h8 taming ico_tame_bond.tga counter maxed_race_h8 1 hidden
+achievement maxed_race_h9 taming ico_tame_bond.tga counter maxed_race_h9 1 hidden
+achievement maxed_race_h10 taming ico_tame_bond.tga counter maxed_race_h10 1 hidden
+achievement maxed_race_h11 taming ico_tame_bond.tga counter maxed_race_h11 1 hidden
+achievement maxed_race_h12 taming ico_tame_bond.tga counter maxed_race_h12 1 hidden
+achievement maxed_chonari taming ico_tame_bond.tga counter maxed_chonari 1 hidden
+achievement maxed_cococlaw taming ico_tame_bond.tga counter maxed_cococlaw 1 hidden
+achievement maxed_hachtaha taming ico_tame_bond.tga counter maxed_hachtaha 1 hidden
+achievement maxed_varinx taming ico_tame_bond.tga counter maxed_varinx 1 hidden
+achievement maxed_zerx taming ico_tame_bond.tga counter maxed_zerx 1 hidden
+achievement maxed_jungler taming ico_tame_bond.tga counter maxed_jungler 1 hidden
+achievement maxed_regus taming ico_tame_bond.tga counter maxed_regus 1 hidden
+achievement maxed_diranak taming ico_tame_bond.tga counter maxed_diranak 1 hidden
+achievement maxed_ryzerb taming ico_tame_bond.tga counter maxed_ryzerb 1 hidden
+achievement maxed_ryzoholok taming ico_tame_bond.tga counter maxed_ryzoholok 1 hidden
+achievement maxed_yber taming ico_tame_bond.tga counter maxed_yber 1 hidden
+achievement maxed_race_c1 taming ico_tame_bond.tga counter maxed_race_c1 1 hidden
+achievement maxed_race_c2 taming ico_tame_bond.tga counter maxed_race_c2 1 hidden
+achievement maxed_race_c3 taming ico_tame_bond.tga counter maxed_race_c3 1 hidden
+achievement maxed_race_c4 taming ico_tame_bond.tga counter maxed_race_c4 1 hidden
+achievement maxed_race_c6 taming ico_tame_bond.tga counter maxed_race_c6 1 hidden
+achievement maxed_race_c7 taming ico_tame_bond.tga counter maxed_race_c7 1 hidden
+
+# Taming: the metas (the window shows kinds kept / kinds)
+achievement herder taming ico_tame_role_care.tga meta tamed_arma,tamed_bul,tamed_capryni,tamed_dag,tamed_kakty,tamed_mektoub,tamed_ryzoholo,tamed_vampignon,tamed_estrasson,tamed_filin,tamed_kazoar,tamed_lightbird,tamed_race_h1,tamed_race_h2,tamed_race_h3,tamed_race_h4,tamed_race_h5,tamed_race_h6,tamed_race_h7,tamed_race_h8,tamed_race_h9,tamed_race_h10,tamed_race_h11,tamed_race_h12 title=Title00186
+achievement hunter taming ico_tame_role_guard.tga meta tamed_chonari,tamed_cococlaw,tamed_hachtaha,tamed_varinx,tamed_zerx,tamed_jungler,tamed_regus,tamed_diranak,tamed_ryzerb,tamed_ryzoholok,tamed_yber,tamed_race_c1,tamed_race_c2,tamed_race_c3,tamed_race_c4,tamed_race_c6,tamed_race_c7 title=Title00187
+achievement tamer_of_atys taming ach_tamer_of_atys.tga meta tamed_arma,tamed_bul,tamed_capryni,tamed_dag,tamed_kakty,tamed_mektoub,tamed_ryzoholo,tamed_vampignon,tamed_estrasson,tamed_filin,tamed_kazoar,tamed_lightbird,tamed_race_h1,tamed_race_h2,tamed_race_h3,tamed_race_h4,tamed_race_h5,tamed_race_h6,tamed_race_h7,tamed_race_h8,tamed_race_h9,tamed_race_h10,tamed_race_h11,tamed_race_h12,tamed_chonari,tamed_cococlaw,tamed_hachtaha,tamed_varinx,tamed_zerx,tamed_jungler,tamed_regus,tamed_diranak,tamed_ryzerb,tamed_ryzoholok,tamed_yber,tamed_race_c1,tamed_race_c2,tamed_race_c3,tamed_race_c4,tamed_race_c6,tamed_race_c7 title=Title00188
+achievement beastmaster taming ach_beastmaster.tga meta tamed_arma,tamed_bul,tamed_capryni,tamed_dag,tamed_kakty,tamed_mektoub,tamed_ryzoholo,tamed_vampignon,tamed_estrasson,tamed_filin,tamed_kazoar,tamed_lightbird,tamed_race_h1,tamed_race_h2,tamed_race_h3,tamed_race_h4,tamed_race_h5,tamed_race_h6,tamed_race_h7,tamed_race_h8,tamed_race_h9,tamed_race_h10,tamed_race_h11,tamed_race_h12,tamed_chonari,tamed_cococlaw,tamed_hachtaha,tamed_varinx,tamed_zerx,tamed_jungler,tamed_regus,tamed_diranak,tamed_ryzerb,tamed_ryzoholok,tamed_yber,tamed_race_c1,tamed_race_c2,tamed_race_c3,tamed_race_c4,tamed_race_c6,tamed_race_c7,maxed_arma,maxed_bul,maxed_capryni,maxed_dag,maxed_kakty,maxed_mektoub,maxed_ryzoholo,maxed_vampignon,maxed_estrasson,maxed_filin,maxed_kazoar,maxed_lightbird,maxed_race_h1,maxed_race_h2,maxed_race_h3,maxed_race_h4,maxed_race_h5,maxed_race_h6,maxed_race_h7,maxed_race_h8,maxed_race_h9,maxed_race_h10,maxed_race_h11,maxed_race_h12,maxed_chonari,maxed_cococlaw,maxed_hachtaha,maxed_varinx,maxed_zerx,maxed_jungler,maxed_regus,maxed_diranak,maxed_ryzerb,maxed_ryzoholok,maxed_yber,maxed_race_c1,maxed_race_c2,maxed_race_c3,maxed_race_c4,maxed_race_c6,maxed_race_c7 title=Title00189
+
 # ================ phase 2, second pass ================
 # Equipment sets: every piece (heavy armour 6, medium and light 5, jewels 10) of quality 250, supreme class (item class from the stat energy), from the high quality plan for armour (the craft plan "_3", jewel plans are not checked)
 achievement ironclad occupations ico_armor_heavy.tga equip_set heavy 250 supreme plan_high title=Title00152
@@ -611,8 +714,14 @@ achievement rite_02_02 general tb_encyclopedia.tga counter rite_02_02 1 hidden #
 achievement rite_02_03 general tb_encyclopedia.tga counter rite_02_03 1 hidden # rite R_02_03
 achievement rite_02_04 general tb_encyclopedia.tga counter rite_02_04 1 hidden # rite R_02_04
 achievement rite_05_12 general tb_encyclopedia.tga counter rite_05_12 1 hidden # rite R_05_12
+achievement rite_05_13 general tb_encyclopedia.tga counter rite_05_13 1 hidden # rite R_11_21 (Fyros Beastlore)
+achievement rite_05_14 general tb_encyclopedia.tga counter rite_05_14 1 hidden # rite R_11_22 (Matis Beastlore)
+achievement rite_05_16 general tb_encyclopedia.tga counter rite_05_16 1 hidden # rite R_11_23 (Tryker Beastlore)
+achievement rite_05_17 general tb_encyclopedia.tga counter rite_05_17 1 hidden # rite R_11_24 (Zorai Beastlore)
+# the four Beastlore rites exclude each other (req_mission_neg): any one of them counts
+achievement rite_beastlore general tb_encyclopedia.tga meta rite_05_13,rite_05_14,rite_05_16,rite_05_17 1 hidden
 achievement rite_11_17 general tb_encyclopedia.tga counter rite_11_17 1 hidden # rite R_11_17
-achievement ritualist_of_atys general tb_encyclopedia.tga meta rite_01_06,rite_01_13,rite_01_28,rite_02_01,rite_02_02,rite_02_03,rite_02_04,rite_05_12,rite_11_17 title=Title00166
+achievement ritualist_of_atys general tb_encyclopedia.tga meta rite_01_06,rite_01_13,rite_01_28,rite_02_01,rite_02_02,rite_02_03,rite_02_04,rite_05_12,rite_beastlore,rite_11_17 title=Title00166
 
 # Exploration: the highest walkable point of each continent, cheering there (point <x> <y> <z> <radius> emote Cheer; metres, 3D distance; from the AI walk maps), then Peaker
 achievement peak_fyros exploration ico_landmark_bonus.tga point 19545 -26443 37 20 emote Cheer hidden # highest point of Burning Desert

@@ -155,6 +155,7 @@ CItemSheet::CItemSheet()
 	Pet.Slot = 0;
 
 	Teleport.Type = TELEPORT_TYPES::NONE;
+	Teleport.Price = 0;
 }// CItemSheet //
 
 
@@ -584,6 +585,8 @@ void CItemSheet::build(const NLGEORGES::UFormElm &item)
 		{
 		// Type of teleport
 		TRANSLATE_ENUM( Teleport.Type, TELEPORT_TYPES::NONE, TELEPORT_TYPES::getTpTypeFromString, "teleport.Type" );
+		// Classic+: price of a use of the last ticket
+		TRANSLATE_VAL( Teleport.Price, "teleport.Tp Price" );
 		}
 		break;
 	case ITEMFAMILY::SCROLL:

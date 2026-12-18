@@ -33,9 +33,11 @@
 		<view type="text" id="title" posparent="desc" posref="BL TL" x="0" y="-3" fontsize="9" fontweight="bold" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
 		<!-- right side: unlocked and its date, or the progress and its bar -->
 		<view type="text" id="status" posref="TR TR" x="-8" y="-5" fontsize="10" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
-		<view type="text" id="date" posref="TR TR" x="-8" y="-19" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
+		<view type="text" id="date" posref="TR TR" x="-8" y="-17" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
 		<!-- who unlocked it, under the date -->
-		<view type="text" id="doneby" posref="TR TR" x="-8" y="-32" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
+		<view type="text" id="doneby" posref="TR TR" x="-8" y="-28" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
+		<!-- the share of the players that unlocked it, small and dim, at the bottom -->
+		<view type="text" id="share" posref="TR TR" x="-8" y="-39" fontsize="8" shadow="true" color="150 150 150 255" global_color="false" hardtext="" />
 		<instance template="ach_bar" id="bar" posref="TR TR" x="-8" y="-21" />
 	</group>
 </template>

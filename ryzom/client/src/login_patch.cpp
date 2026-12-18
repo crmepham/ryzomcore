@@ -457,6 +457,21 @@ void CPatchManager::readClientVersionAndDescFile()
 					nVersion = nNewVersion;
 			}
 		}
+		// Only the newest description file is ever read: the older ones are left over from earlier patches
+		for (uint32 i = 0; i < vFiles.size() && nVersion != 0xFFFFFFFF; ++i)
+		{
+			string sName = NLMISC::CFile::getFilename(vFiles[i]);
+			if (NLMISC::CFile::getExtension(sName) != "idx" || sName.substr(0, sName.rfind('_')) != "ryzom")
+				continue;
+			if (fromString(sName.substr(sName.rfind('_')+1, 5), nNewVersion) && nNewVersion < nVersion)
+			{
+				if (CFile::deleteFile(vFiles[i]))
+					nlinfo("PATCH: removed the old description file '%s'", sName.c_str());
+				else
+					nlwarning("PATCH: can't remove the old description file '%s'", vFiles[i].c_str());
+			}
+		}
+
 		if (nVersion != 0xFFFFFFFF)
 			readDescFile(nVersion);
 		else
@@ -1056,7 +1071,7 @@ void CPatchManager::createBatchFile(CProductDescriptionForClient &descFile, bool
 		contentPrefix += "export UNPACKPATH=\"$2\"\n";
 		contentPrefix += "export ROOTPATH=\"$3\"\n";
 		contentPrefix += "export STARTUPPATH=\"$4\"\n";
-		contentPrefix += toString("export UPGRADE_FILE=$ROOTPATH/%s\n", UpgradeBatchFilename.c_str());
+		contentPrefix += toString("export UPGRADE_FILE=\"$ROOTPATH/%s\"\n", UpgradeBatchFilename.c_str());
 		contentPrefix += "\n";
 		contentPrefix += "LOGIN=\"$5\"\n";
 		contentPrefix += "PASSWORD=\"$6\"\n";
@@ -1124,7 +1139,20 @@ void CPatchManager::createBatchFile(CProductDescriptionForClient &descFile, bool
 		{
 			// wait until client not in memory anymore
 			std::string processName = RyzomProcessName.empty() ? CFile::getFilename(RyzomFilename) : RyzomProcessName;
-			contentSuffix += toString("until ! pgrep -x \"%s\" > /dev/null; do sleep 1; done\n", processName.c_str());
+			// pgrep takes a regular expression ("Ryzom Classic+" would not match itself), in a script word in double quotes
+			std::string pattern;
+			for (std::string::size_type i = 0; i < processName.size(); ++i)
+			{
+				if (strchr(".[]{}()*+?^$|\\", processName[i])) pattern += '\\';
+				pattern += processName[i];
+			}
+			std::string quoted;
+			for (std::string::size_type i = 0; i < pattern.size(); ++i)
+			{
+				if (strchr("\\\"$`", pattern[i])) quoted += '\\';
+				quoted += pattern[i];
+			}
+			contentSuffix += toString("until ! pgrep -x \"%s\" > /dev/null; do sleep 1; done\n", quoted.c_str());
 		}
 
 		// launch upgrade script if present (it'll execute additional steps like moving or deleting files)
@@ -1484,7 +1512,7 @@ void CPatchManager::readDescFile(sint32 nVersion)
 #ifndef NL_OS_WINDOWS
 	// A patch that only carries Windows binaries (main_exedll, main_exedll_win32/64) has nothing for this
 	// platform: drop those categories too, or the client downloads .exe and .dll files it can't use.
-	// (Linux and macOS clients are updated by downloading a new app, not by the patcher.)
+	// (Linux clients are updated by the patcher, category main_exedll_linux64; macOS clients by downloading a new app.)
 	if (!foundPlatformPatchCategory) foundPlatformPatchCategory = true;
 #endif
 

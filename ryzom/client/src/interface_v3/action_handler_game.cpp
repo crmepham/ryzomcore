@@ -4729,12 +4729,25 @@ void getMissionRewardDisplay(const string &rewardsPath, CMissionRewardDisplay &o
 	sint32 money = getMissionDbValue(rw + "MONEY");
 	if (money > 0)
 		parts += NLMISC::formatThousands(toString(money)) + " " + CI18N::get("uiMoney");
+	// the top bit set (a negative value) = only the most the mission gives: kills not made yet, guessed at the
+	// player's level (weaker targets give less)
 	sint32 xp = getMissionDbValue(rw + "XP");
+	const bool xpUpTo = xp < 0;
+	xp &= 0x7fffffff;
 	if (xp > 0)
 	{
 		if (!parts.empty()) parts += ", ";
 		// the server sends raw skill XP; the "you gain N experience points" messages and the XP bar tooltip show it x100
-		parts += NLMISC::formatThousands(toString((sint64)xp * 100)) + " " + CI18N::get("uiMissionRewardXp");
+		const string amount = NLMISC::formatThousands(toString((sint64)xp * 100));
+		if (xpUpTo)
+		{
+			// "up to 4,000 XP (less for weaker targets)"
+			string text = CI18N::get("uiMissionRewardXpUpTo");
+			strFindReplace(text, "%xp", amount);
+			parts += text;
+		}
+		else
+			parts += amount + " " + CI18N::get("uiMissionRewardXp");
 	}
 	for (uint j = 0; j < nbFames; ++j)
 	{

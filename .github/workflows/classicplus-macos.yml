@@ -1,0 +1,425 @@
+name: "Classic+ macOS client app"
+
+on:
+  push:
+    branches: [ "classicplus/macos-selfupdate", "shard/merge-core4" ]
+  workflow_dispatch:
+
+env:
+  VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg,readwrite"
+  MACOSX_DEPLOYMENT_TARGET: 10.13
+  APP_NAME: "Ryzom Classic+"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          # the arm64 slice is cross-built on the Intel runner: macOS arm64 runners are never available to this repository
+          - runner: macos-15-intel
+            cache: macos-15-intel-arm64
+            arch: arm64
+            cmake_extra: "-DCMAKE_OSX_ARCHITECTURES=arm64 -DVCPKG_TARGET_TRIPLET=arm64-osx -DVCPKG_HOST_TRIPLET=x64-osx"
+          - runner: macos-15-intel
+            cache: macos-15-intel
+            arch: x86_64
+            cmake_extra: ""
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+    - uses: actions/checkout@v7
+    - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
+      with:
+        cmakeVersion: 3.31.11
+
+    - uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11.6
+
+    - uses: actions/cache/restore@v6
+      with:
+        path: ${{ github.workspace }}/.vcpkg
+        key: vcpkg-${{ matrix.cache }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-ports/**') }}
+        restore-keys: vcpkg-${{ matrix.cache }}-
+
+    - name: Dependencies macOS
+      # the brew mirror drops downloads now and then
+      run: for i in 1 2 3; do brew install autoconf autoconf-archive automake libtool && break; [ $i -lt 3 ] && sleep 30; done; command -v autoconf automake libtool
+
+    - name: Configure CMake
+      run: |
+        cmake --preset ci-macos-ryzom-client-vcpkg \
+          ${{ matrix.cmake_extra }} \
+          -DFINAL_VERSION=ON \
+          -DWITH_RYZOM_PATCH=ON \
+          -DWITH_STATIC=ON \
+          -DWITH_STATIC_DRIVERS=ON \
+          -DWITH_MSQUIC=ON \
+          -DWITH_LUA51=OFF \
+          -DWITH_LUA55=ON \
+          -DWITH_DRIVER_OPENGL=ON \
+          -DWITH_DRIVER_OPENGL3=OFF \
+          -DWITH_DRIVER_OPENAL=ON \
+          -DWITH_RYZOM_CLIENT=ON \
+          "-DRYZOM_CLIENT_CREATE_ACCOUNT_URL=https://ryzom.mepham.uk/account/?page=register" \
+          "-DRYZOM_CLIENT_EDIT_ACCOUNT_URL=https://ryzom.mepham.uk/account/?page=settings" \
+          "-DRYZOM_CLIENT_FORGET_PASSWORD_URL=https://ryzom.mepham.uk/account/" \
+          "-DRYZOM_CLIENT_PATCH_URL=https://ryzom.mepham.uk/patch/" \
+          "-DRYZOM_CLIENT_RELEASENOTES_URL=https://ryzom.mepham.uk/releasenotes/index.php" \
+          "-DRYZOM_CLIENT_RELEASENOTES_RING_URL=https://ryzom.mepham.uk/releasenotes_ring/index.php" \
+          "-DRYZOM_CLIENT_APP_NAME=prod" \
+          "-DRYZOM_CLIENT_APP_DIRECTORY=Ryzom Classic+" \
+          "-DRYZOM_CLIENT_BUNDLE_NAME=Ryzom Classic+" \
+          "-DRYZOM_CLIENT_BUNDLE_ID=uk.mepham.ryzom.classicplus"
+
+    - uses: actions/cache/save@v6
+      if: ${{ !cancelled() }}
+      with:
+        path: ${{ github.workspace }}/.vcpkg
+        key: vcpkg-${{ matrix.cache }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-ports/**') }}
+
+    - name: Build
+      # Xcode's own signing is off: it failed on the x86_64 libmsquic (code object is not signed at all). The bundle is
+      # ad-hoc signed by the steps below, and in the universal job.
+      run: cmake --build --preset ci-ryzom-client -- CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY=
+
+    - name: Install bundle
+      run: |
+        cmake --install build/ryzom-client --config Release --component client --prefix "$PWD/stage"
+        find stage -maxdepth 3 | sort
+
+    # Same changes as patchman terminal_classicplus/client/make_client_cfg.ps1 (the Windows client's cfg),
+    # made before signing so the bundle's signature covers the Classic+ cfg.
+    - name: Classic+ client_default.cfg
+      run: |
+        # what the launcher and the patcher compare: "<commit epoch> <short sha>"
+        git log -1 --format='%ct %h' > "stage/$APP_NAME.app/Contents/Resources/ryzom_client.version"
+        cat "stage/$APP_NAME.app/Contents/Resources/ryzom_client.version"
+        cfg="stage/$APP_NAME.app/Contents/Resources/client_default.cfg"
+        python3 - "$cfg" <<'PY'
+        import re, sys
+        p = sys.argv[1]
+        t = open(p, encoding="utf-8", newline="").read()
+        nl = "\r\n" if "\r\n" in t else "\n"
+        eol = r"[^\r\n]*"
+        t = t.replace("core.ryzom.dev", "ryzom.mepham.uk")
+        t = t.replace('Application = { "core4",', 'Application = { "prod",')
+        t = re.sub(r"(?m)^InstallStatsUrl\s*=" + eol, "// InstallStatsUrl: none on Classic+", t)
+        t = re.sub(r"(?m)^StreamedPackageHosts\s*=" + eol, "StreamedPackageHosts = { };", t)
+        t = re.sub(r"(?m)^DriverSound\s*=" + eol, 'DriverSound = "OpenAL";', t)
+        t = t.replace('PreDataPath = { "user", "patch", "data", "examples" };', 'PreDataPath = { "user", "patch", "sound_live", "data", "examples" };')
+        t = re.sub(r"(?m)^CameraDistMax\s*=" + eol, "CameraDistMax\t\t= 15.0;", t)
+        if not re.search(r"(?m)^PatchWanted\s*=", t):
+            t = re.sub(r"(?m)^(StartupVerify\s*=" + eol + ")", lambda m: m.group(1) + nl + "PatchWanted = 1; // the login answer carries the patch urls", t)
+        assert "sound_live" in t, "PreDataPath not changed"
+        assert "CameraDistMax\t\t= 15.0;" in t, "CameraDistMax not set"
+        assert 'DriverSound = "OpenAL"' in t, "DriverSound not set"
+        assert "ryzom.dev" not in t, "ryzom.dev left in cfg"
+        assert not re.search(r'://[^/\s"]*:[^/\s"]*@', t), "credentials in cfg"
+        open(p, "w", encoding="utf-8", newline="").write(t)
+        PY
+        grep -nE "^(StartupHost|Application|PreDataPath|DriverSound|PatchWanted|CameraDistMax)" "$cfg"
+        codesign --force --deep --sign - "stage/$APP_NAME.app"
+        codesign --verify --deep --strict --verbose=2 "stage/$APP_NAME.app"
+
+    - name: Package
+      run: |
+        ls -la stage
+        tar -C stage -czf classicplus-macos-app.tar.gz "$APP_NAME.app"
+
+    - name: Verify bundle
+      run: |
+        set -u
+        fail=0
+        err() { echo "VERIFY FAIL: $*"; fail=1; }
+        mkdir verify
+        tar -C verify -xzf classicplus-macos-app.tar.gz
+        ls -A verify
+        app="$PWD/verify/$APP_NAME.app"
+        [ -d "$app" ] || { echo "no app bundle"; exit 1; }
+        echo "== bundle tree"
+        (cd verify && find . | sort)
+        exe="$app/Contents/MacOS/$APP_NAME"
+        [ -f "$exe" ] || { echo "no main executable"; exit 1; }
+
+        echo "== main executable"
+        file "$exe"
+        lipo -info "$exe"
+        file "$exe" | grep -q "Mach-O 64-bit executable ${{ matrix.arch }}" || err "main executable is not ${{ matrix.arch }} Mach-O"
+        lipo -info "$exe" | grep -q "${{ matrix.arch }}" || err "lipo: no ${{ matrix.arch }}"
+
+        echo "== otool -L main executable"
+        otool -L "$exe"
+
+        echo "== minimum macOS version (LC_BUILD_VERSION)"
+        otool -l "$exe" | grep -E -A5 "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX"
+        lipo -archs "$exe"
+
+        # every Mach-O in the bundle
+        while IFS= read -r -d '' f; do
+          if file "$f" | grep -q "Mach-O"; then
+            echo "== otool -L $f"
+            otool -L "$f"
+            while IFS= read -r dep; do
+              case "$dep" in
+                /usr/lib/*|/System/*) ;;
+                @executable_path/*|@loader_path/*|@rpath/*)
+                  rel="${dep#@executable_path/}"
+                  if [ "$rel" != "$dep" ]; then
+                    t="$app/Contents/MacOS/$rel"
+                  else
+                    rel="${dep#@loader_path/}"
+                    if [ "$rel" != "$dep" ]; then
+                      t="$(dirname "$f")/$rel"
+                    else
+                      rel="${dep#@rpath/}"
+                      t=""
+                      for rp in $(otool -l "$f" | awk '/LC_RPATH/{r=1} r&&/path /{print $2; r=0}'); do
+                        rp="${rp/@executable_path/$app/Contents/MacOS}"
+                        rp="${rp/@loader_path/$(dirname "$f")}"
+                        [ -e "$rp/$rel" ] && t="$rp/$rel" && break
+                      done
+                    fi
+                  fi
+                  [ -n "$t" ] && [ -e "$t" ] || err "$f: unresolved in bundle: $dep"
+                  ;;
+                *) err "$f: external dependency $dep" ;;
+              esac
+            done < <(otool -L "$f" | tail -n +2 | awk '{print $1}')
+          fi
+        done < <(find "$app" -type f -print0)
+
+        echo "== Info.plist"
+        plist="$app/Contents/Info.plist"
+        cat "$plist"
+        [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")" = "$APP_NAME" ] || err "CFBundleExecutable"
+        [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$plist")" = "$APP_NAME" ] || err "CFBundleName"
+        [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "uk.mepham.ryzom.classicplus" ] || err "CFBundleIdentifier"
+
+        [ -f "$app/Contents/Resources/client_default.cfg" ] || err "client_default.cfg missing"
+        [ -f "$app/Contents/Resources/ryzom.icns" ] || err "ryzom.icns missing"
+        grep -Eq '^[0-9]+ [0-9a-f]+$' "$app/Contents/Resources/ryzom_client.version" || err "ryzom_client.version is not '<epoch> <sha>'"
+        grep -q 'StartupHost = "https://ryzom.mepham.uk"' "$app/Contents/Resources/client_default.cfg" || err "cfg is not the Classic+ one"
+        grep -q 'sound_live' "$app/Contents/Resources/client_default.cfg" || err "cfg has no sound_live"
+        codesign --verify --deep --strict "$app" || err "signature does not verify"
+
+        # into a file: grep -q closing the pipe early makes strings fail under pipefail
+        strings -a "$exe" > "$RUNNER_TEMP/exe-strings.txt"
+        grep -q "ryzom.mepham.uk" "$RUNNER_TEMP/exe-strings.txt" || err "no ryzom.mepham.uk in executable"
+        # the per-user directory name is a compile-time string; show what the executable holds (not fatal: the bundle
+        # name above is checked in Info.plist, and the universal job smoke-tests the profile path)
+        grep -n "Classic" "$RUNNER_TEMP/exe-strings.txt" | head -5 || echo "WARNING: no 'Classic' string in the executable"
+
+        exit $fail
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: classicplus-macos-app-${{ matrix.arch }}-partial
+        path: classicplus-macos-app.tar.gz
+        if-no-files-found: error
+
+    - uses: actions/upload-artifact@v7
+      if: ${{ failure() }}
+      with:
+        name: classicplus-macos-build-logs-${{ matrix.arch }}
+        path: build/**/*.log
+
+  universal:
+    name: universal app
+    needs: build
+    runs-on: macos-15-intel
+
+    steps:
+    - uses: actions/download-artifact@v7
+      with:
+        pattern: classicplus-macos-app-*-partial
+        path: parts
+
+    - name: Merge the two builds into one universal app
+      run: |
+        set -eu
+        ls -R parts | head -20
+        mkdir arm64 x86_64 universal
+        tar -C arm64 -xzf parts/classicplus-macos-app-arm64-partial/classicplus-macos-app.tar.gz
+        tar -C x86_64 -xzf parts/classicplus-macos-app-x86_64-partial/classicplus-macos-app.tar.gz
+        # the arm64 bundle is the base: its files are the ones of the .app
+        cp -R "arm64/$APP_NAME.app" universal/
+        base="$PWD/universal/$APP_NAME.app"
+        other="$PWD/x86_64/$APP_NAME.app"
+
+        [ "$(cat "$base/Contents/Resources/ryzom_client.version")" = "$(cat "$other/Contents/Resources/ryzom_client.version")" ] \
+          || { echo "the two builds are not of the same commit"; exit 1; }
+
+        # every Mach-O of the bundle becomes a universal file with the one of the other build
+        while IFS= read -r -d '' f; do
+          if file "$f" | grep -q "Mach-O"; then
+            rel="${f#$base/}"
+            [ -f "$other/$rel" ] || { echo "$rel is not in the x86_64 build"; exit 1; }
+            lipo -create "$f" "$other/$rel" -output "$f.universal"
+            mv "$f.universal" "$f"
+            chmod 755 "$f"
+            echo "universal: $rel"
+          fi
+        done < <(find "$base" -type f -print0)
+
+        exe="$base/Contents/MacOS/$APP_NAME"
+        strip -S -x "$exe"
+
+        # sign the libraries, then the bundle, ad hoc (no Developer ID yet)
+        while IFS= read -r -d '' f; do
+          if file "$f" | grep -q "Mach-O"; then
+            [ "$f" = "$exe" ] || codesign --force --sign - --timestamp=none "$f"
+          fi
+        done < <(find "$base/Contents" -type f -not -path "$base/Contents/MacOS/*" -print0)
+        codesign --force --sign - --timestamp=none "$base"
+
+        # the program the patcher ships: no bundle around it, so nothing in its signature is bound to an Info.plist
+        mkdir -p out/exedll_osx
+        cp "$exe" out/exedll_osx/ryzom_client
+        chmod 755 out/exedll_osx/ryzom_client
+        codesign --force --sign - --timestamp=none out/exedll_osx/ryzom_client
+        cp "$base/Contents/Resources/ryzom_client.version" out/exedll_osx/ryzom_client.version
+
+        # tar keeps the exec bits and the links that the artifact zip would lose
+        tar -C universal -czf out/classicplus-macos-app.tar.gz "$APP_NAME.app"
+        ls -laR out
+
+    - name: Verify
+      run: |
+        set +e
+        set -u
+        fail=0
+        err() { echo "VERIFY FAIL: $*"; fail=1; }
+        app="$PWD/universal/$APP_NAME.app"
+        exe="$app/Contents/MacOS/$APP_NAME"
+        std="$PWD/out/exedll_osx/ryzom_client"
+
+        echo "== lipo -info"
+        lipo -info "$exe"
+        lipo -info "$std"
+        for f in "$exe" "$std" "$app/Contents/Frameworks/"*.dylib; do
+          a="$(lipo -archs "$f")"
+          case "$a" in *arm64*) ;; *) err "no arm64: $f" ;; esac
+          case "$a" in *x86_64*) ;; *) err "no x86_64: $f" ;; esac
+        done
+
+        echo "== file / minimum macOS version of each slice"
+        file "$exe"
+        for arch in arm64 x86_64; do
+          echo "-- $arch"
+          otool -arch $arch -l "$exe" | grep -E -A5 "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX"
+        done
+
+        echo "== codesign"
+        codesign --verify --deep --strict --verbose=2 "$app" || err "bundle signature"
+        codesign --verify --strict --verbose=2 "$std" || err "standalone signature"
+        codesign -dv "$app" 2>&1 | grep -E "Identifier|Signature|Info.plist|Sealed"
+        codesign -dv "$std" 2>&1 | grep -E "Identifier|Signature|Info.plist|Sealed"
+        codesign -dv "$std" 2>&1 | grep -q "Info.plist=not bound" || err "standalone program is bound to an Info.plist"
+
+        echo "== otool -L (both architectures)"
+        for f in "$exe" "$std" "$app/Contents/Frameworks/"*.dylib; do
+          for arch in arm64 x86_64; do
+            echo "-- $f ($arch)"
+            otool -arch $arch -L "$f"
+            while IFS= read -r dep; do
+              case "$dep" in
+                /usr/lib/*|/System/*|@executable_path/../Frameworks/*|@rpath/*|@loader_path/*) ;;
+                *) err "$f ($arch): dependency $dep" ;;
+              esac
+            done < <(otool -arch $arch -L "$f" | tail -n +2 | awk '{print $1}')
+          done
+        done
+
+        [ -f "$app/Contents/Info.plist" ] && [ -f "$app/Contents/Resources/ryzom.icns" ] && [ -f "$app/Contents/Resources/client_default.cfg" ] || err "bundle files missing"
+        grep -Eq '^[0-9]+ [0-9a-f]+$' out/exedll_osx/ryzom_client.version || err "version file"
+        exit $fail
+
+    - name: Launcher smoke test
+      run: |
+        set +e
+        set -u
+        fail=0
+        err() { echo "SMOKE FAIL: $*"; fail=1; }
+        app="$PWD/universal/$APP_NAME.app"
+        exe="$app/Contents/MacOS/$APP_NAME"
+        std="$PWD/out/exedll_osx/ryzom_client"
+        epoch="$(cut -d' ' -f1 "$app/Contents/Resources/ryzom_client.version")"
+        export RYZOM_CLASSICPLUS_LAUNCH_TEST=1
+
+        T="$(mktemp -d)"
+        export HOME="$T/home"
+        mkdir -p "$HOME" "$T/cwd"
+        cd "$T/cwd"
+        prof="$HOME/Library/Application Support/Ryzom Classic+"
+        osx="$prof/osx"
+        copy="$osx/$APP_NAME.app"
+
+        # run the launcher, show its decision, keep it in $out
+        run() { echo "\$ $*"; out="$("$@" 2>&1)"; rc=$?; echo "$out"; echo "(exit $rc)"; [ $rc -eq 0 ] || err "exit $rc"; }
+        expect() { echo "$out" | grep -qF -- "$1" || err "expected: $1"; }
+
+        echo "=== 1. no osx/"
+        run "$exe"; expect "original (no patched program)"
+        [ ! -e "$osx" ] || err "osx/ was created"
+
+        echo "=== 2. older patched program"
+        mkdir -p "$osx"
+        cp "$std" "$osx/ryzom_client"
+        echo "$((epoch - 100)) aaaaaaa" > "$osx/ryzom_client.version"
+        run "$exe"; expect "original (patched program is older)"
+        [ ! -e "$copy" ] || err "a copy was built for an older program"
+
+        echo "=== 3. equal patched program"
+        echo "$epoch aaaaaaa" > "$osx/ryzom_client.version"
+        mkdir -p "$osx/.app-tmp.99999/Contents" "$osx/.app-old.99998"
+        run "$exe"; expect "patched binary=$copy/Contents/MacOS/$APP_NAME"; expect "rebuilt=yes"
+        [ -x "$copy/Contents/MacOS/$APP_NAME" ] || err "copy has no executable"
+        [ -f "$copy/Contents/Info.plist" ] || err "copy has no Info.plist"
+        [ -f "$copy/Contents/Resources/ryzom.icns" ] || err "copy has no icon"
+        cmp "$copy/Contents/MacOS/$APP_NAME" "$osx/ryzom_client" || err "copy is not the patched program"
+        if [ -e "$osx/.app-tmp.99999" ] || [ -e "$osx/.app-old.99998" ]; then err "stale temp dirs left"; fi
+        ls -laR "$copy" | head -30
+
+        echo "=== 3b. again: nothing to rebuild"
+        run "$exe"; expect "rebuilt=no"
+
+        echo "=== 3c. the copy loads and does not launch again"
+        RYZOM_CLASSICPLUS_APP="$app" run "$copy/Contents/MacOS/$APP_NAME"; expect "already the patched copy"
+
+        echo "=== 3d. a variable left by an earlier run does not stop the .app"
+        RYZOM_CLASSICPLUS_APP="$app" run "$exe"; expect "patched binary="; expect "rebuilt=no"
+
+        echo "=== 4. newer patched program: the copy is rebuilt"
+        echo "$((epoch + 100)) bbbbbbb" > "$osx/ryzom_client.version"
+        printf 'x' >> "$osx/ryzom_client"
+        run "$exe"; expect "rebuilt=yes"; expect "patched_epoch=$((epoch + 100))"
+        cmp "$copy/Contents/MacOS/$APP_NAME" "$osx/ryzom_client" || err "copy was not refreshed"
+        ls -A "$osx"
+
+        echo "=== 5. garbage version"
+        echo "garbage in here" > "$osx/ryzom_client.version"
+        run "$exe"; expect "original (patched program is older)"; expect "patched_epoch=0"
+        printf '' > "$osx/ryzom_client.version"
+        run "$exe"; expect "original (patched program is older)"
+        rm "$osx/ryzom_client.version"
+        run "$exe"; expect "original (patched program is older)"
+
+        echo "=== 6. profile option"
+        mkdir -p "$prof/p2/osx"
+        cp "$std" "$prof/p2/osx/ryzom_client"
+        echo "$epoch ccccccc" > "$prof/p2/osx/ryzom_client.version"
+        run "$exe" --profile p2; expect "$prof/p2/osx/$APP_NAME.app"
+        run "$exe" -p nothere; expect "original (no patched program)"
+
+        exit $fail
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: classicplus-macos-universal
+        path: out
+        if-no-files-found: error

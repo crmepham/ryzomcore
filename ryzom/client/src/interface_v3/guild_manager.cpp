@@ -409,7 +409,6 @@ void CGuildManager::update()
 				// See if we need to show any online/offline messages
 				static map<string, SGuildMember> CachedGuildMembers;
 				const string &onlineMessage = CI18N::get("uiPlayerOnline");
-				const string &offlineMessage = CI18N::get("uiPlayerOffline");
 
 				for (uint i = 0; i < _GuildMembers.size(); ++i)
 				{
@@ -422,13 +421,13 @@ void CGuildManager::update()
 							continue;
 						}
 
-						if ( (*it).second.Online != ccs_offline && _GuildMembers[i].Online != ccs_offline)
+						// Classic+: only when the member comes online (from offline), not when he goes offline
+						if ( (*it).second.Online != ccs_offline || _GuildMembers[i].Online == ccs_offline)
 						{
-							// Not from offline, or to offline, so don't show anything
 							continue;
 						}
 
-						string msg = (_GuildMembers[i].Online != ccs_offline) ? onlineMessage : offlineMessage;
+						string msg = onlineMessage;
 						strFindReplace(msg, "%s", _GuildMembers[i].Name);
 						string cat = getStringCategory(msg, msg);
 						map<string, CClientConfig::SSysInfoParam>::const_iterator it;

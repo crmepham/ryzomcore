@@ -249,10 +249,13 @@ public:
 	struct CTeleport
 	{
 		TELEPORT_TYPES::TTeleportType Type;
+		// Classic+: the dappers a use of the last ticket of the bag costs (teleport.Tp Price)
+		uint32 Price;
 
 		void	serial(NLMISC::IStream &f)
 		{
 			f.serialEnum(Type);
+			f.serial(Price);
 		}
 	};
 

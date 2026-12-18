@@ -30,9 +30,21 @@
  * cannot send it): the continent is given instead of a player, so the commands that take the position of the
  * player need explicit coordinates there.
  *
+ * Bots of the other primitive files (market props, merchants, mission and guard NPCs...) can be selected (builderTarget,
+ * builderInfo) and moved or turned (builderMove) too, nothing else is done to them. The bot is found by its alias: the EGS
+ * knows the alias of every creature (CAIAliasTranslator), its static part gives the primitive file (file_index.cfg, found
+ * with CPath like the services do), and the bot is read from that file. The move is written in place: only the PT and
+ * ANGLE tags of that bot are replaced in the text of the file (builder_prim_edit.h), through a temporary file that replaces
+ * the original; the first change of a file in a run of the service keeps a copy of it in <WriteFilesDirectory>/builder_backup/.
+ * The AIS is not asked to read the file again (that would respawn every bot and manager of it): message BUILDER_MOVE_BOT
+ * gives the new place of that one bot (see ai_service/commands.cpp). Files of a build output directory ("pipeline") are
+ * never written. The Builder window shows a warning (reply line "warn") for the bots that missions, guards or scripts may
+ * depend on (see botWarning).
+ *
  * The player that sends a command also gets the state for its Builder window (message BUILDER:STATE: one UTF-8 string,
  * given to game:builderState() of the client). Lines end with LF, fields are separated by TAB:
  *   bot <alias> <name> <sheet> <x> <y> <z> <heading> <file>   the selected bot (meters, radians); starts a new selection
+ *   warn <text>                                                the selected bot is one that missions or scripts may depend on
  *   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode>            the look of that bot: creature sheet, visual properties A B C
  *                                                              (decimal), right and left hand item sheets, posture (SIT or REST);
  *                                                              empty when unset (mode: standing)
@@ -68,6 +80,11 @@
 #include "building_manager/building_manager.h"
 #include "building_manager/building_physical.h"
 #include "building_manager/room_instance.h"
+#include "mission_manager/ai_alias_translator.h"
+#include "builder_prim_edit.h"
+
+#include <fstream>
+#include <set>
 
 using namespace std;
 using namespace NLMISC;
@@ -337,17 +354,37 @@ public:
 		delete _Prims;
 	}
 
-	/// Check the config, find the player and the builder file, read it. Writes the reason to the log if it fails.
-	bool begin(const vector<string> &args)
+	/**
+	 * Check the config, find the player and the builder file, read it. Writes the reason to the log if it fails.
+	 * With optionalFile a place without builder file (or a file that cannot be read) is no failure: the session has no
+	 * file then (hasFile() is false), which is enough for the commands that work on the bots of the other files.
+	 */
+	bool begin(const vector<string> &args, bool optionalFile = false)
 	{
 		string error;
-		if (!checkConfig(error) || !findRegion(args, error) || !loadFile(error))
+		if (!checkConfig(error) || !findPlayer(args, error))
 		{
 			_Log.displayNL("Builder: %s", error.c_str());
 			return false;
 		}
+		if (!findRegion(args, error) || !loadFile(error))
+		{
+			if (!optionalFile)
+			{
+				_Log.displayNL("Builder: %s", error.c_str());
+				return false;
+			}
+			CPrimitiveContext::instance().CurrentPrimitive = NULL;
+			delete _Prims;
+			_Prims = NULL;
+			_Zone = NULL;
+			_Region.clear();
+		}
 		return true;
 	}
+
+	/// false when the place of the player has no builder file (see begin)
+	bool hasFile() const { return _Prims != NULL; }
 
 	CCharacter *character() { return _Character; }
 	const string &region() const { return _Region; }
@@ -357,13 +394,37 @@ public:
 	vector<CPrimPoint *> bots()
 	{
 		vector<CPrimPoint *> result;
-		collectBots(_Prims->RootNode, result);
+		if (_Prims)
+			collectBots(_Prims->RootNode, result);
 		return result;
 	}
 
-	/// Find a bot of the file by its alias "(A:s:d)" or by its exact name (case insensitive, must be unique)
-	CPrimPoint *findBot(const string &ref)
+	/// The bot of the file with that full alias, NULL if none
+	CPrimPoint *findBotByAlias(uint32 alias)
 	{
+		vector<CPrimPoint *> all = bots();
+		for (uint i = 0; i < all.size(); ++i)
+		{
+			uint32 botAlias = 0;
+			CPrimitivesParser::getAlias(all[i], botAlias);
+			if (alias != 0 && botAlias == alias)
+				return all[i];
+		}
+		return NULL;
+	}
+
+	/**
+	 * Find a bot of the file by its alias "(A:s:d)" or by its exact name (case insensitive, must be unique).
+	 * With report false nothing is written to the log when there is none.
+	 */
+	CPrimPoint *findBot(const string &ref, bool report = true)
+	{
+		if (!_Prims)
+		{
+			if (report)
+				_Log.displayNL("Builder: there is no builder file for this place");
+			return NULL;
+		}
 		vector<CPrimPoint *> all = bots();
 		const uint32 alias = _Ligo->aliasFromString(ref);
 		CPrimPoint *found = NULL;
@@ -380,10 +441,10 @@ public:
 				++nbFound;
 			}
 		}
-		if (nbFound > 1)
+		if (nbFound > 1 && report)
 			_Log.displayNL("Builder: %u bots are named '%s', use the alias (see builderList)", nbFound, ref.c_str());
-		else if (nbFound == 0)
-			_Log.displayNL("Builder: no builder bot '%s' in the builder file of %s (see builderList)", ref.c_str(), _Region.c_str());
+		else if (nbFound == 0 && report)
+			_Log.displayNL("Builder: no builder bot '%s' in the builder file of %s (see builderList); bots of other files can only be selected, moved and turned", ref.c_str(), _Region.c_str());
 		return nbFound == 1 ? found : NULL;
 	}
 
@@ -491,24 +552,16 @@ private:
 		return true;
 	}
 
-	bool findRegion(const vector<string> &args, string &error)
+	/// The player of the command (none from the service console, "@<region>"), that must be a :DEV: one
+	bool findPlayer(const vector<string> &args, string &error)
 	{
-		if (args.empty())
+		if (args.empty() || args[0].empty())
 		{
 			error = "missing player";
 			return false;
 		}
 		if (args[0][0] == '@')
-		{
-			// service console: the continent instead of a player
-			_Region = builderRegionByName(args[0].substr(1));
-			if (_Region.empty())
-			{
-				error = "unknown builder region " + args[0];
-				return false;
-			}
 			return true;
-		}
 
 		CEntityId eid(args[0]);
 		_Character = eid == CEntityId::Unknown ? NULL : PlayerManager.getChar(eid);
@@ -522,6 +575,23 @@ private:
 			error = "the builder tool is for :DEV: accounts";
 			return false;
 		}
+		return true;
+	}
+
+	bool findRegion(const vector<string> &args, string &error)
+	{
+		if (args[0][0] == '@')
+		{
+			// service console: the continent instead of a player
+			_Region = builderRegionByName(args[0].substr(1));
+			if (_Region.empty())
+			{
+				error = "unknown builder region " + args[0];
+				return false;
+			}
+			return true;
+		}
+
 		if (_Character->getCurrentContinent() == CONTINENT::INDOORS)
 		{
 			_Region = builderRegionOfInterior(_Character, error);
@@ -611,6 +681,227 @@ private:
 	string _Path;
 };
 
+//-----------------------------------------------------------------------------
+// the bots of the other primitive files
+//-----------------------------------------------------------------------------
+
+/// Why the Builder window warns about a bot of an original file (missions, guards, scripts may depend on its place), empty if not
+string botWarning(CPrimPoint *bot, const string &fileName, const string &path)
+{
+	// a mission or a mission tree of the bot: it gives missions
+	for (uint i = 0; i < bot->getNumChildren(); ++i)
+	{
+		IPrimitive *child = NULL;
+		if (bot->getChild(child, i) && child)
+		{
+			const string cls = primClass(child);
+			if (cls == "mission" || cls == "mission_tree")
+				return "Mission NPC - missions may point to its old spot";
+		}
+	}
+	const string file = toLower(fileName);
+	const string dirs = toLower(path);
+	if (file.find("mission") != string::npos || file.compare(0, 5, "task_") == 0)
+		return "Mission NPC - missions may point to its old spot";
+	if (file.find("outpost") != string::npos)
+		return "Outpost NPC - the outpost may expect it at its old spot";
+	if (file.compare(0, 5, "boss_") == 0 || dirs.find("/events/") != string::npos || dirs.find("/storyline/") != string::npos)
+		return "Event NPC - its script or story may expect it at its old spot";
+	// a group with event handlers is run by scripts
+	IPrimitive *group = bot->getParent();
+	if (group && findChildOfClass(group, "npc_group_event_handler"))
+		return "Scripted NPC - the event handlers of its group may expect it at its old spot";
+	string sheet;
+	bot->getPropertyByName("sheet_client", sheet);
+	const string name = toLower(primName(bot)) + " " + toLower(sheet);
+	if (name.find("guard") != string::npos || name.find("garde") != string::npos)
+		return "Guard NPC - its guard post may expect it at its old spot";
+	return string();
+}
+
+/**
+ * A bot of an original primitive file, found by its alias: read from the file that the static part of the alias names
+ * (file_index.cfg), the one that the services find with CPath. The bot is only read here (see moveForeignBot for the change).
+ * While it exists the primitive context points to the file it read, which the aliases of its bots need; the previous
+ * one is restored when it is destroyed.
+ */
+class CForeignBot
+{
+public:
+	CForeignBot() : Bot(NULL), Alias(0), _Prims(NULL), _Previous(NULL), _Saved(false) {}
+
+	~CForeignBot()
+	{
+		if (_Saved)
+			CPrimitiveContext::instance().CurrentPrimitive = _Previous;
+		delete _Prims;
+	}
+
+	/// Read the file of the alias and find the bot in it. Writes the reason to error if it fails.
+	bool load(uint32 alias, string &error)
+	{
+		Alias = alias;
+		CLigoConfig &ligo = CPrimitivesParser::getLigoConfig();
+		FileName = ligo.getFileNameForStaticAlias(CPrimitivesParser::aliasGetStaticPart(alias));
+		if (FileName.empty())
+		{
+			error = "no primitive file for the alias " + CPrimitivesParser::aliasToString(alias);
+			return false;
+		}
+		if (FileName.compare(0, 8, "builder_") == 0)
+		{
+			error = "that bot is in " + FileName + ", the builder file of another place";
+			return false;
+		}
+		Path = CPath::lookup(FileName, false, false, false);
+		if (Path.empty())
+		{
+			error = "cannot find " + FileName;
+			return false;
+		}
+		// the build output is not a source: what is written there is lost with the next build
+		if (toLower(CPath::standardizePath(Path, false)).find("/pipeline/") != string::npos)
+		{
+			error = Path + " is in a build output directory (pipeline), not the leveldesign source";
+			return false;
+		}
+
+		CPrimitiveContext &context = CPrimitiveContext::instance();
+		_Previous = context.CurrentPrimitive;
+		_Saved = true;
+		context.CurrentLigoConfig = &ligo;
+		_Prims = new CPrimitives;
+		context.CurrentPrimitive = _Prims;
+		try
+		{
+			CIFile file;
+			if (!file.open(Path))
+			{
+				error = "cannot open " + Path;
+				return false;
+			}
+			CIXml xml;
+			xml.init(file);
+			if (!_Prims->read(xml.getRootNode(), Path, ligo))
+			{
+				error = "cannot read " + Path;
+				return false;
+			}
+		}
+		catch (const Exception &e)
+		{
+			error = "error reading " + Path + ": " + e.what();
+			return false;
+		}
+
+		vector<CPrimPoint *> all;
+		collectBots(_Prims->RootNode, all);
+		for (uint i = 0; i < all.size(); ++i)
+		{
+			uint32 botAlias = 0;
+			CPrimitivesParser::getAlias(all[i], botAlias);
+			if (botAlias == alias)
+			{
+				Bot = all[i];
+				break;
+			}
+		}
+		if (!Bot)
+		{
+			error = "no npc_bot " + CPrimitivesParser::aliasToString(alias) + " in " + FileName;
+			return false;
+		}
+		Warning = botWarning(Bot, FileName, Path);
+		return true;
+	}
+
+	CPrimPoint *Bot;
+	uint32 Alias;
+	string FileName;
+	string Path;
+	string Warning;
+
+private:
+	CPrimitives *_Prims;
+	CPrimitives *_Previous;
+	bool _Saved;
+};
+
+string readWholeFile(const string &path)
+{
+	ifstream file(path.c_str(), ios::in | ios::binary);
+	if (!file)
+		return string();
+	return string((istreambuf_iterator<char>(file)), istreambuf_iterator<char>());
+}
+
+bool writeWholeFile(const string &path, const string &text)
+{
+	ofstream file(path.c_str(), ios::out | ios::binary | ios::trunc);
+	if (!file)
+		return false;
+	file.write(text.data(), (streamsize)text.size());
+	file.close();
+	return !file.fail();
+}
+
+/// A copy of the file in <WriteFilesDirectory>/builder_backup/, the first time the file is changed in a run of the service
+void backupOnce(const string &path, CLog &log)
+{
+	static set<string> done;
+	if (!done.insert(path).second)
+		return;
+	const string dir = IService::getInstance()->WriteFilesDirectory.toString() + "builder_backup/";
+	CFile::createDirectoryTree(dir);
+	const string backup = dir + CFile::getFilename(path) + NLMISC::toString(".%u.bak", (uint)CTime::getSecondsSince1970());
+	if (CFile::copyFile(backup, path))
+		log.displayNL("Builder: copy of the original %s in %s", CFile::getFilename(path).c_str(), backup.c_str());
+	else
+		log.displayNL("Builder: warning, could not keep a copy of %s in %s", path.c_str(), backup.c_str());
+}
+
+/**
+ * Move a bot of an original file, in place: only its PT and ANGLE change in the text of the file, which is written
+ * through a temporary file that replaces it. Then the AIS that has the bot moves it (BUILDER_MOVE_BOT).
+ */
+bool moveForeignBot(CForeignBot &foreign, float x, float y, float z, float heading, CLog &log)
+{
+	const string text = readWholeFile(foreign.Path);
+	if (text.empty())
+	{
+		log.displayNL("Builder: cannot read '%s'", foreign.Path.c_str());
+		return false;
+	}
+	string edited = text;
+	string error;
+	if (!BuilderPrimEdit::moveBotInText(edited, CPrimitivesParser::aliasGetDynamicPart(foreign.Alias), x, y, z, heading, error))
+	{
+		log.displayNL("Builder: not moved, %s in %s", error.c_str(), foreign.FileName.c_str());
+		return false;
+	}
+	backupOnce(foreign.Path, log);
+	const string temp = foreign.Path + ".builder_tmp";
+	if (!writeWholeFile(temp, edited) || !CFile::replaceFile(foreign.Path, temp))
+	{
+		CFile::deleteFile(temp);
+		log.displayNL("Builder: cannot write '%s'", foreign.Path.c_str());
+		return false;
+	}
+
+	CMessage msgout("BUILDER_MOVE_BOT");
+	uint32 alias = foreign.Alias;
+	msgout.serial(alias);
+	msgout.serial(x);
+	msgout.serial(y);
+	msgout.serial(heading);
+	const uint nbAis = CUnifiedNetwork::getInstance()->send("AIS", msgout);
+	if (nbAis == 0)
+		log.displayNL("Builder: %s saved, but no AIS is connected to move the bot", foreign.FileName.c_str());
+	else
+		log.displayNL("Builder: %s saved, %u AIS asked to move the bot", foreign.FileName.c_str(), nbAis);
+	return true;
+}
+
 /// The creature sheet name (without extension, lower case) if it exists, empty otherwise
 string checkedSheetName(const string &arg, CLog &log)
 {
@@ -631,6 +922,15 @@ void describeBot(CLog &log, CBuilderSession &session, CPrimPoint *bot, const cha
 	bot->getPropertyByName("sheet_client", sheet);
 	log.displayNL("%s%s '%s' %s at %.1f %.1f %.1f heading %.2f", prefix, botRef(bot).c_str(), primName(bot).c_str(), sheet.c_str(),
 		bot->Point.x, bot->Point.y, bot->Point.z, bot->Angle);
+}
+
+/// The same for a bot of an original file that has just been moved to x y z heading
+void describeBotPlace(CLog &log, CPrimPoint *bot, const string &file, float x, float y, float z, float heading)
+{
+	string sheet;
+	bot->getPropertyByName("sheet_client", sheet);
+	log.displayNL("Builder: moved %s '%s' %s in %s (not a builder file) to %.1f %.1f %.1f heading %.2f", botRef(bot).c_str(),
+		primName(bot).c_str(), sheet.c_str(), file.c_str(), x, y, z, heading);
 }
 
 //-----------------------------------------------------------------------------
@@ -898,10 +1198,21 @@ public:
 	/// The bot becomes the selection of the window, with its chat parameters
 	void addBot(CPrimPoint *bot, const string &file)
 	{
+		addBotAt(bot, file, string(), bot->Point.x, bot->Point.y, bot->Point.z, bot->Angle);
+	}
+
+	/**
+	 * The same for a bot of an original file, at the place where it is (the creature, or the move just made: the window finds
+	 * the bot in the world by it) and with the warning that missions or scripts may depend on it, if there is one
+	 */
+	void addBotAt(CPrimPoint *bot, const string &file, const string &warning, float x, float y, float z, float angle)
+	{
 		string sheet;
 		bot->getPropertyByName("sheet_client", sheet);
 		_Text += NLMISC::toString("bot\t%s\t%s\t%s\t%.3f\t%.3f\t%.3f\t%.4f\t%s\n", botRef(bot).c_str(), primName(bot).c_str(),
-			sheet.c_str(), bot->Point.x, bot->Point.y, bot->Point.z, bot->Angle, file.c_str());
+			sheet.c_str(), x, y, z, angle, file.c_str());
+		if (!warning.empty())
+			_Text += "warn\t" + warning + "\n";
 		_Text += "look\t" + describeLook(bot) + "\n";
 		const vector<string> &chat = botChat(bot);
 		for (uint i = 0; i < chat.size(); ++i)
@@ -988,6 +1299,31 @@ bool playerPosition(CBuilderSession &session, CLog &log, float &x, float &y, flo
 	y = c->getY() / 1000.f;
 	z = c->getZ() / 1000.f;
 	heading = c->getHeading();
+	return true;
+}
+
+/**
+ * Select a bot of an original file in the Builder window (builderInfo, builderTarget). pos is the place of the creature
+ * (meters) if known, the window finds the bot in the world by it. False if there is no such bot (the reason is logged).
+ */
+bool selectForeignBot(uint32 alias, const float *pos, CLog &log, CBuilderReply &reply)
+{
+	CForeignBot foreign;
+	string error;
+	if (!foreign.load(alias, error))
+	{
+		log.displayNL("Builder: %s", error.c_str());
+		return false;
+	}
+	CPrimPoint *bot = foreign.Bot;
+	string sheet;
+	bot->getPropertyByName("sheet_client", sheet);
+	log.displayNL("Builder: %s '%s' %s in %s (not a builder file) at %.1f %.1f %.1f heading %.2f", botRef(bot).c_str(), primName(bot).c_str(),
+		sheet.c_str(), foreign.FileName.c_str(), bot->Point.x, bot->Point.y, bot->Point.z, bot->Angle);
+	reply.addBotAt(bot, foreign.FileName, foreign.Warning, pos ? pos[0] : bot->Point.x, pos ? pos[1] : bot->Point.y,
+		pos ? pos[2] : bot->Point.z, bot->Angle);
+	if (!foreign.Warning.empty())
+		log.displayNL("Builder: %s", foreign.Warning.c_str());
 	return true;
 }
 
@@ -1087,10 +1423,7 @@ NLMISC_COMMAND(builderMove, "Move a builder NPC, to the position and heading of 
 
 	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
-	if (!session.begin(args))
-		return true;
-	CPrimPoint *bot = session.findBot(args[1]);
-	if (!bot)
+	if (!session.begin(args, true))
 		return true;
 
 	float x, y, z, heading;
@@ -1104,6 +1437,33 @@ NLMISC_COMMAND(builderMove, "Move a builder NPC, to the position and heading of 
 	}
 	else if (!playerPosition(session, log, x, y, z, heading))
 	{
+		return true;
+	}
+
+	CPrimPoint *bot = session.findBot(args[1], false);
+	if (!bot)
+	{
+		// a bot of another primitive file, given by its alias: moved in place in that file
+		const uint32 alias = CPrimitivesParser::aliasFromString(args[1]);
+		if (alias == 0)
+		{
+			session.findBot(args[1]); // says why there is none
+			return true;
+		}
+		CForeignBot foreign;
+		string error;
+		if (!foreign.load(alias, error))
+		{
+			log.displayNL("Builder: %s", error.c_str());
+			return true;
+		}
+		if (moveForeignBot(foreign, x, y, z, heading, log))
+		{
+			describeBotPlace(log, foreign.Bot, foreign.FileName, x, y, z, heading);
+			reply.addBotAt(foreign.Bot, foreign.FileName, foreign.Warning, x, y, z, heading);
+			if (!foreign.Warning.empty())
+				log.displayNL("Builder: %s", foreign.Warning.c_str());
+		}
 		return true;
 	}
 
@@ -1323,11 +1683,19 @@ NLMISC_COMMAND(builderInfo, "Show a builder NPC and its chat parameters, and sel
 
 	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
-	if (!session.begin(args))
+	if (!session.begin(args, true))
 		return true;
-	CPrimPoint *bot = session.findBot(args[1]);
+	CPrimPoint *bot = session.findBot(args[1], false);
 	if (!bot)
+	{
+		// a bot of another primitive file
+		const uint32 alias = CPrimitivesParser::aliasFromString(args[1]);
+		if (alias != 0)
+			selectForeignBot(alias, NULL, log, reply);
+		else
+			session.findBot(args[1]); // says why there is none
 		return true;
+	}
 
 	describeBot(log, session, bot, "Builder: ");
 	const vector<string> &chat = botChat(bot);
@@ -1345,7 +1713,7 @@ NLMISC_COMMAND(builderTarget, "Select the builder NPC that the player targets in
 
 	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
-	if (!session.begin(args))
+	if (!session.begin(args, true))
 		return true;
 	CCharacter *c = session.character();
 	if (!c)
@@ -1357,9 +1725,32 @@ NLMISC_COMMAND(builderTarget, "Select the builder NPC that the player targets in
 		return true;
 	}
 
-	// the bot of the builder file that stands where the target stands
+	// the bot of the target is known by its alias: in the builder file, or in any other primitive file
 	const float tx = target->getX() / 1000.f;
 	const float ty = target->getY() / 1000.f;
+	const float tz = target->getZ() / 1000.f;
+	const TAIAlias targetAlias = CAIAliasTranslator::getInstance()->getAIAlias(c->getTarget());
+	if (targetAlias != CAIAliasTranslator::Invalid)
+	{
+		CPrimPoint *inFile = session.findBotByAlias(targetAlias);
+		if (inFile)
+		{
+			describeBot(log, session, inFile, "Builder: ");
+			reply.addBot(inFile, session.fileName());
+			return true;
+		}
+		const float pos[3] = { tx, ty, tz };
+		if (selectForeignBot(targetAlias, pos, log, reply))
+			return true;
+		// not a bot of a primitive file that can be read: nothing else to try, unless a builder bot stands there (below)
+	}
+	if (!session.hasFile())
+	{
+		log.displayNL("Builder: the target is not an NPC of a primitive file");
+		return true;
+	}
+
+	// the bot of the builder file that stands where the target stands
 	vector<CPrimPoint *> all = session.bots();
 	CPrimPoint *best = NULL;
 	float bestDist = 4.f; // meters

@@ -8621,6 +8621,8 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 		SM_STATIC_PARAMS_1( params, STRING_MANAGER::integer );
 		params[0].Int = level;
 		sendDynamicSystemMessage( _Id, levelMsg, params );
+		// the Taming achievements: a role at level 100, all the roles of a beast at its cap (the second skill is Guard for a predator)
+		CAchievementManager::getInstance().onCompanionLevels( *this, getCompanionBeastOf( pet ), pet.getLootLevel(), pet.getHealLevel(), pet.getCareLevel() );
 	}
 }
 
@@ -16951,7 +16953,12 @@ void CCharacter::fillMissionPage(uint16 sessionId)
 				slot.setTYPE(_PropertyDatabase, const_cast<CMissionTemplate *>(templ)->getOfferType());
 				slot.getREWARDS().setMONEY(_PropertyDatabase, rewards.Money);
 				// a generic task also gives skill XP: the estimate for this character, at his current skill level
-				slot.getREWARDS().setXP(_PropertyDatabase, rewards.Xp + CMissionTaskXp::estimate( *this, *const_cast<CMissionTemplate *>(templ), _CurrentInterlocutor, NULL, 1 ));
+				bool xpGuessed = false;
+				uint32 xpReward = rewards.Xp + CMissionTaskXp::estimate( *this, *const_cast<CMissionTemplate *>(templ), _CurrentInterlocutor, NULL, 1, &xpGuessed );
+				// kills guessed at the character's level: the client shows "up to"
+				if ( xpGuessed && xpReward > 0 )
+					xpReward = min( xpReward, ~CMissionTaskXp::XpUpToFlag ) | CMissionTaskXp::XpUpToFlag;
+				slot.getREWARDS().setXP(_PropertyDatabase, xpReward);
 				for ( uint f = 0; f < NB_MISSION_REWARD_FAME; f++ )
 				{
 					slot.getREWARDS().getFAME().getArray(f).setFACTION(_PropertyDatabase, f < rewards.Fame.size() ? (uint8)rewards.Fame[f].Faction : 0);

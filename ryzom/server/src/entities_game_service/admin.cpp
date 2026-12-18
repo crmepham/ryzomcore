@@ -3098,7 +3098,7 @@ NLMISC_COMMAND(achievementRevoke, "Classic+ achievements: take back an achieveme
 	return true;
 }
 
-NLMISC_COMMAND(achievementScholarMissing, "Classic+ achievements: the bricks that a trainer teaches in a tree and the player does not know (the scholars)", "<eid> <SF|SM|SC|SH>")
+NLMISC_COMMAND(achievementScholarMissing, "Classic+ achievements: the bricks that a trainer teaches in a tree and the player does not know (the scholars)", "<eid> <SF|SM|SC|SH|ST>")
 {
 	if (args.size () != 2) return false;
 	GET_CHARACTER

@@ -276,6 +276,27 @@ bool CFgExtractionPhrase::build( const TDataSetRow & actorRowId, const std::vect
 					_Props.Extraction.ObtainedProps[CHarvestSource::S] = _RequestedProps[CHarvestSource::S]; // if it varies, it looks like a bug to the player
 					_Props.Extraction.ObtainedProps[CHarvestSource::A] = _Source->aperture();
 					_Props.Extraction.ObtainedProps[CHarvestSource::Q] = _Source->quality();
+
+					// Classic+: the pick caps the quality that can be extracted at its own quality + 49
+					if ( _RequestedProps[CHarvestSource::A] != 0 )
+					{
+						CGameItemPtr tool = player->getItem( INVENTORIES::handling, INVENTORIES::right );
+						if ( (tool != NULL) && tool->getStaticForm() && (tool->getStaticForm()->Family == ITEMFAMILY::HARVEST_TOOL) )
+						{
+							const uint32 qualityCap = tool->recommended() + 49;
+							if ( _RequestedProps[CHarvestSource::Q] > (float)qualityCap )
+							{
+								_RequestedProps[CHarvestSource::Q] = (float)qualityCap;
+								// tell it once per source, not at every extraction
+								if ( find( _Source->foragers().begin(), _Source->foragers().end(), player->getEntityRowId() ) == _Source->foragers().end() )
+								{
+									SM_STATIC_PARAMS_1( params, STRING_MANAGER::integer );
+									params[0].Int = (sint32)qualityCap;
+									PHRASE_UTILITIES::sendDynamicSystemMessage( _ActorRowId, "FORAGE_TOOL_QUALITY_CAP", params );
+								}
+							}
+						}
+					}
 				}
 			}
 			// else the phrase will be rejected in validate()
