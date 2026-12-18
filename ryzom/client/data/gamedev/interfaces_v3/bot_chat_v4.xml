@@ -1085,6 +1085,8 @@
 					<ctrl style="tab_button_new" id="tab2" posparent="tab1" hardtext="uitabPacker1" group="sell:beast1_sell" />
 					<ctrl style="tab_button_new" id="tab3" posparent="tab2" hardtext="uitabPacker2" group="sell:beast2_sell" />
 					<ctrl style="tab_button_new" id="tab4" posparent="tab3" hardtext="uitabPacker3" group="sell:beast3_sell" />
+					<!-- the companion bag -->
+					<ctrl style="tab_button_new" id="tab5" posparent="tab4" hardtext="uitabInvPADemon4" group="sell:beast4_sell" />
 
 					<!-- Hide the buttons if we don't own the associated animal -->
 					<!-- MAX_INVENTORY_ANIMAL -->
@@ -1092,6 +1094,7 @@
 					<link expr="isAnimalStatusPresent(@%pa_beast1:STATUS)" target="tab2:active" />
 					<link expr="isAnimalStatusPresent(@%pa_beast2:STATUS)" target="tab3:active" />
 					<link expr="isAnimalStatusPresent(@%pa_beast3:STATUS)" target="tab4:active" />
+					<link expr="and(isAnimalStatusPresent(@%pa_beast4:STATUS), ne(@%pa_beast4:BULK_MAX, 0))" target="tab5:active" />
 
 					<!-- MAX_INVENTORY_ANIMAL -->
 					<link expr="switch(@%pa_beast0:TYPE, 'uitabPacker0', 'uitabInvPAMount0', 'uitabInvPAPacker0', 'uitabInvPADemon0')" target="tab1:hardtext" />
@@ -1111,6 +1114,7 @@
 				<instance template="temp_list_sell" id="beast1_sell" dbentry="%pa_bag1" db_animal_status="%pa_beast1:STATUS" />
 				<instance template="temp_list_sell" id="beast2_sell" dbentry="%pa_bag2" db_animal_status="%pa_beast2:STATUS" />
 				<instance template="temp_list_sell" id="beast3_sell" dbentry="%pa_bag3" db_animal_status="%pa_beast3:STATUS" />
+				<instance template="temp_list_sell" id="beast4_sell" dbentry="%pa_bag4" db_animal_status="%pa_beast4:STATUS" />
 			</group>
 
 
