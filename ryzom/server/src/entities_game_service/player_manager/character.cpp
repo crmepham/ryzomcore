@@ -14610,18 +14610,22 @@ void CCharacter::sellItem( INVENTORIES::TInventory inv, uint32 slot, uint32 quan
 		return;
 	}
 
-	// The trade window sells from the bag and the pack animals only. The hands and the equipment refer to bag items, and
-	// removing an item from them only unlinks it: the item would be listed for sale while it stays in the bag.
-	if (inv != INVENTORIES::bag && (inv < INVENTORIES::pet_animal1 || inv > INVENTORIES::pet_animal4))
+	// The trade window sells from the bag, the pack animals and the companion bag only. The hands and the equipment refer to bag
+	// items, and removing an item from them only unlinks it: the item would be listed for sale while it stays in the bag.
+	const INVENTORIES::TInventory companionBag = (INVENTORIES::TInventory)( INVENTORIES::pet_animal1 + CompanionPetIndex );
+	if (inv != INVENTORIES::bag && (inv < INVENTORIES::pet_animal1 || inv > companionBag))
 	{
 		nlwarning("HACK: %s sent BOTCHAT:SELL from inventory %u, refused", _Id.toString().c_str(), (uint)inv);
 		reportRefusedClientMessage(_Id);
 		return;
 	}
 
-	if( inv >= INVENTORIES::pet_animal1 && inv <= INVENTORIES::pet_animal4 )
+	if( inv >= INVENTORIES::pet_animal1 && inv <= companionBag )
 	{
-		if( (_PlayerPets[ inv - INVENTORIES::pet_animal1 ].AnimalStatus & ANIMAL_STATUS::InventoryAvailableFlag) == false )
+		// Classic+: the companion bag is reached as for a move, its companion out and within 30 m (petInventoryDistance)
+		const bool reachable = ( inv == companionBag ) ? petInventoryDistance( CompanionPetIndex )
+			: ( _PlayerPets[ inv - INVENTORIES::pet_animal1 ].AnimalStatus & ANIMAL_STATUS::InventoryAvailableFlag ) != 0;
+		if( !reachable )
 		{
 			SM_STATIC_PARAMS_1(params, STRING_MANAGER::integer);
 			params[0].Int = inv - INVENTORIES::pet_animal1 + 1; // the interface numbers the animals from 1
