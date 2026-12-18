@@ -2129,8 +2129,7 @@ void impulseMissionGiversResult(NLMISC::CBitMemStream &impulse)
 			mark.Count = counts[i];
 			mark.X = xs[i];
 			mark.Y = ys[i];
-			mark.Rite = rites[i] != 0;
-			mark.Locked = rites[i] == 2;
+			mark.Rite = rites[i] != 0; // 2: a rite the player cannot take yet, shown like the others
 			mark.TitleId = riteTitles[i];
 			marks.push_back(mark);
 		}
@@ -2141,7 +2140,7 @@ void impulseMissionGiversResult(NLMISC::CBitMemStream &impulse)
 	for (size_t i = 0; same && i < marks.size(); ++i)
 	{
 		same = marks[i].NameId == MapGiverMarks[i].NameId && marks[i].Count == MapGiverMarks[i].Count
-			&& marks[i].X == MapGiverMarks[i].X && marks[i].Y == MapGiverMarks[i].Y && marks[i].Rite == MapGiverMarks[i].Rite && marks[i].Locked == MapGiverMarks[i].Locked;
+			&& marks[i].X == MapGiverMarks[i].X && marks[i].Y == MapGiverMarks[i].Y && marks[i].Rite == MapGiverMarks[i].Rite;
 		// (the title of a rite is a new string at each answer: it is not compared, the first one is kept)
 	}
 	if (same)

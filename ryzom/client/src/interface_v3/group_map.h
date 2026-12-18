@@ -104,7 +104,6 @@ struct CMapGiverMark
 	sint32		X, Y;		// world position in millimeters
 	bool		Rite;		// the mark is for the rites (encyclopedia) of the bot: Count of them, the first one is named by TitleId
 	uint32		TitleId;	// string id of the title of the rite (0: none), Rite marks only
-	bool		Locked;		// Rite marks only: rites the player cannot take yet (shown dimmed)
 };
 extern std::vector<CMapGiverMark> MapGiverMarks;
 extern uint32 MapGiverMarksGeneration; // changes each time MapGiverMarks does
@@ -652,9 +651,9 @@ private:
 		bool				_GiverPosDirty;			// the marks must be placed again (new list, new name, other map)
 		NLMISC::CVector2f	_GiverMapMin, _GiverMapMax; // corners of the map they were placed on
 		NLMISC::CCDBNodeLeaf *_GiverToggleDB;		// UI:SAVE:MAP_GIVERS (the toggle button of the toolbar)
+		bool				_GiverToggleShown;		// the mission givers were shown when the marks were last placed (rites always are)
 		CLandMarkOptions	_GiverLMOptions;
 		CLandMarkOptions	_RiteLMOptions;			// the amber cube of the rites the player could take
-		CLandMarkOptions	_RiteLockedLMOptions;	// the same cube, dimmed: rites the player cannot take yet
 		CLandMarkOptions	_ApartmentLMOptions;
 		CLandMarkOptions	_GuildHallLMOptions;
 
