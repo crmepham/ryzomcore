@@ -250,6 +250,9 @@ public:
 	
 	// Write accessors for NPC base parameters --------------------------
 	void setStartPos(double x, double y, float theta, AITYPES::TVerticalPos verticalPos);
+	/// Dev builder tool: the bot starts from (x, y, theta) from now on, and if it is spawned it spawns again there at once
+	/// (a new entity, like a bot that comes back after a despawn; its group, chat and missions are kept)
+	void moveStartPos(double x, double y, float theta);
 	/// The height in millimetres of the start position: the bot spawns on the layer nearest to it, not on the one
 	/// its vertical pos rule takes (a bot of a Ring scenario). setStartPos forgets it.
 	void setStartHeight(sint32 height);

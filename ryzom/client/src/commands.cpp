@@ -6308,7 +6308,8 @@ void builderToolUpdate()
 // shown at its new place at once (client side only) and the server gets one builderMove when the button is released. Escape
 // puts it back. builderToolDrag() is called by the user controls every frame and says whether it consumed the left button
 // (the camera does not turn, the click does not target).
-// The selected bot comes from builder.lua (builderDragBot); a click on another NPC selects it (builderTarget) first.
+// The selected bot comes from builder.lua (builderDragBot); a click on another NPC selects it (builderTarget) first. Any NPC or
+// object bot can be selected, also the ones of the original primitive files (the server finds it by its alias, see builder_tool.cpp).
 //
 
 namespace
@@ -6437,7 +6438,7 @@ bool builderToolDrag(bool pushed, bool down, bool released)
 			return false;
 		if (!builderIsSelectedBot(e))
 		{
-			// another NPC: it becomes the selected bot of the Builder (if it is one); the normal click goes on
+			// another NPC: it becomes the selected bot of the Builder (if the server finds it in a primitive file); the normal click goes on
 			UserEntity->selection(e->slot());
 			builderDragLua("game:builderSelectTarget()");
 			return false;

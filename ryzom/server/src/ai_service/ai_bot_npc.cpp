@@ -1195,6 +1195,16 @@ void CBotNpc::setStartPos(double x, double y, float theta, AITYPES::TVerticalPos
 	m_HasStartHeight = false;
 }
 
+void CBotNpc::moveStartPos(double x, double y, float theta)
+{
+	const bool wasSpawned = isSpawned();
+	setStartPos(x, y, theta, _VerticalPos);
+	if (!wasSpawned)
+		return;
+	despawnBot();
+	reSpawn();
+}
+
 void CBotNpc::setStartHeight(sint32 height)
 {
 	m_HasStartHeight = true;

@@ -6,6 +6,7 @@
 -- builder_tool.cpp of the EGS), and the server answers with the new state of what was touched (BUILDER:STATE), that the
 -- client gives to game:builderState(). The format of that text is described in builder_tool.cpp:
 --   bot <alias> <name> <sheet> <x> <y> <z> <heading> <file>   the selected bot, starts a new selection
+--   warn <text>                                                that bot is one that missions or scripts may depend on (a bot of an original file)
 --   chat <index> <text>                                        a chat parameter of that bot (index from 0)
 --   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode>            the look of that bot (decimal visual properties, "" if unset; mode SIT, REST or "")
 --   gone <alias>                                               the bot was deleted
@@ -16,7 +17,7 @@
 
 game.Builder =
 {
-	Bot = nil,            -- the selected bot: { alias, name, sheet, x, y, z, heading, file }
+	Bot = nil,            -- the selected bot: { alias, name, sheet, x, y, z, heading, file, warn }
 	Chat = {},            -- its chat parameters as sent by the server (1 based here, the server index is i - 1)
 	Near = {},            -- the nearby bots: { alias, name, sheet, dist }
 	Lists = { items = {}, shops = {}, ops = {}, others = {}, what = {} },  -- the chat parameters by kind (what = all but the items): { idx = server index, text, ... }
@@ -137,7 +138,10 @@ function game:builderRefreshSelected()
 		bsetInput("p_npc:e_sheet", "")
 	else
 		local bot = b.Bot
-		bsetText("p_npc:sel_info", string.format("%s  %s  %s  (%.1f, %.1f, %.1f)  %s", bot.alias, bot.name, bot.sheet, bot.x, bot.y, bot.z, bot.file))
+		local info = string.format("%s  %s  %s  (%.1f, %.1f, %.1f)  %s", bot.alias, bot.name, bot.sheet, bot.x, bot.y, bot.z, bot.file)
+		-- a bot of an original primitive file (not builder_*.primitive) that missions or scripts may depend on
+		if bot.warn ~= nil and bot.warn ~= "" then info = info .. "  !! " .. bot.warn end
+		bsetText("p_npc:sel_info", info)
 		bsetInput("p_npc:e_name", bot.name)
 		bsetInput("p_npc:e_sheet", bot.sheet)
 	end
@@ -530,6 +534,8 @@ function game:builderState(text)
 				b.BotLook = nil
 				botChanged = true
 				chatChanged = true
+			elseif kind == "warn" then
+				if b.Bot ~= nil then b.Bot.warn = f[2] or "" end
 			elseif kind == "look" then
 				b.BotLook = { sheet = f[2] or "", vpa = f[3] or "", vpb = f[4] or "", vpc = f[5] or "", ri = f[6] or "", li = f[7] or "", mode = f[8] or "" }
 			elseif kind == "chat" then

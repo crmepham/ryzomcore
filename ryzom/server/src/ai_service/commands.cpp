@@ -2981,6 +2981,37 @@ void cbBuilderReloadFile(NLNET::CMessage &msgin, const std::string &serviceName,
 	}
 }
 
+/* Dev builder tool: the EGS changed the place of one bot of an original primitive file (see entities_game_service/
+ * builder_tool.cpp, it wrote the file in place) and gives the new place so that the bot shows there without the file
+ * being loaded again (that would respawn every bot and manager of it). The AIS that has no bot with that alias ignore it.
+ * Only on a shard whose config has BuilderEnabled = 1 (the dev one).
+ */
+void cbBuilderMoveBot(NLNET::CMessage &msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
+{
+	uint32 alias;
+	float x, y, theta;
+	msgin.serial(alias);
+	msgin.serial(x);
+	msgin.serial(y);
+	msgin.serial(theta);
+
+	NLMISC::CConfigFile::CVar *enabled = NLNET::IService::getInstance()->ConfigFile.getVarPtr("BuilderEnabled");
+	if (!enabled || enabled->asInt() == 0)
+	{
+		nlwarning("BUILDER: move of bot %s refused, BuilderEnabled is not set", LigoConfig.aliasToString(alias).c_str());
+		return;
+	}
+
+	CBotNpc *bot = dynamic_cast<CBotNpc *>(CAliasTreeOwnerLocator::getInstance()->getEntity(alias));
+	if (!bot)
+	{
+		nldebug("BUILDER: no npc bot %s in this AIS", LigoConfig.aliasToString(alias).c_str());
+		return;
+	}
+	nlinfo("BUILDER: moving bot '%s' %s to %.1f %.1f heading %.2f", bot->getAliasFullName().c_str(), bot->getAliasString().c_str(), x, y, theta);
+	bot->moveStartPos(x, y, theta);
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // Bug simulation                                                           //
 //////////////////////////////////////////////////////////////////////////////
