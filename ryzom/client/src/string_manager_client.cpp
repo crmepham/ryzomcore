@@ -1446,6 +1446,39 @@ void CStringManagerClient::initI18NSpecialWords(const string &languageCode)
 }
 
 // ***************************************************************************
+// Classic+ dev builder: the ids of title_words_<language>.txt (read once, same sources as initI18NSpecialWords)
+void CStringManagerClient::getTitleIds(const std::string &languageCode, std::vector<std::string> &ids)
+{
+	static std::vector<std::string> titleIds;
+	static std::string titleLanguage;
+	if (titleLanguage != languageCode)
+	{
+		titleLanguage = languageCode;
+		titleIds.clear();
+
+		ucstring ucs; // TODO: UTF-8 (serial)
+		CReadWorkSheetFile	rwsf;
+		rwsf.readWorkSheetFile("title_words_" + languageCode + ".txt", ucs);
+		if (!ucs.empty())
+		{
+			TWorksheet	ws;
+			STRING_MANAGER::readExcelSheet(ucs, ws);
+			uint keyColIndex = 0;
+			if (ws.findCol(ucstring("title_id"), keyColIndex))
+			{
+				for (uint j = 1; j < ws.size(); j++)
+				{
+					const std::string key = ws.getData(j, keyColIndex).toUtf8();
+					if (!key.empty())
+						titleIds.push_back(key);
+				}
+			}
+		}
+	}
+	ids = titleIds;
+}
+
+// ***************************************************************************
 void CStringManagerClient::specialWordsMemoryCompress()
 {
 	// Convert map to the light structure

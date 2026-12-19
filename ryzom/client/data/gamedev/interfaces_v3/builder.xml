@@ -27,6 +27,12 @@
 <view type="text" id="edit_text" x="4" y="-3" posref="TL TL" fontsize="10" shadow="true" hardtext="" global_color="false" color="255 255 255 255" />
 </group>
 </template>
+<template name="bld_edit_title" keep="true" id="" x="0" y="0" w="100" h="18">
+<group type="edit_box" id="#id" posref="TL TL" x="#x" y="#y" w="#w" h="#h" max_num_chars="200" prompt="" enter_loose_focus="true" entry_type="text" reset_focus_on_hide="true" menu_r="" onchange="lua" onchange_params="game:builderTitleFilterChanged()">
+<instance template="box_widget" id="back" posref="TL TL" sizeref="w" h="#h" />
+<view type="text" id="edit_text" x="4" y="-3" posref="TL TL" fontsize="10" shadow="true" hardtext="" global_color="false" color="255 255 255 255" />
+</group>
+</template>
 <template name="bld_edit_obj" keep="true" id="" x="0" y="0" w="100" h="18">
 <group type="edit_box" id="#id" posref="TL TL" x="#x" y="#y" w="#w" h="#h" max_num_chars="200" prompt="" enter_loose_focus="true" entry_type="text" reset_focus_on_hide="true" menu_r="" onchange="lua" onchange_params="game:builderObjectFilterChanged()">
 <instance template="box_widget" id="back" posref="TL TL" sizeref="w" h="#h" />
@@ -172,6 +178,31 @@
 <ctrl style="button_ok" id="near_next" posref="TL TL" x="146" y="-262" text_y="0" onclick_l="lua" params_l="game:builderNearPage(1)" hardtext="Next" fontsize="10" />
 <view type="text" id="page" posref="TL TL" x="216" y="-266" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <view type="text" id="near_hint" posref="TL TL" x="6" y="-290" w="440" multi_line="true" line_maxw="440" color="150 185 235 255" global_color="false" fontsize="9" shadow="true" hardtext="Blue rows (orig) are bots and objects of the original primitive files; hover a row for its file. Select one to move, turn, duplicate or delete it. [lock]: locked, every change is refused until unlocked." />
+<view type="text" id="t_title" posref="TL TL" x="6" y="-340" color="255 220 120 255" global_color="false" fontsize="10" shadow="true" hardtext="Title (the line under the name)" />
+<view type="text" id="l_title" posref="TL TL" x="6" y="-364" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Id" />
+<instance template="bld_edit" id="e_title" x="30" y="-361" w="190" />
+<ctrl style="button_ok" id="b_title_set" posref="TL TL" x="226" y="-360" text_y="0" onclick_l="lua" params_l="game:builderTitleSet()" hardtext="Set title" fontsize="10" />
+<ctrl style="button_ok" id="b_title_none" posref="TL TL" x="296" y="-360" text_y="0" onclick_l="lua" params_l="game:builderTitleNone()" hardtext="No title" fontsize="10" />
+<view type="text" id="l_tfind" posref="TL TL" x="6" y="-392" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Find" />
+<instance template="bld_edit_title" id="e_tfind" x="40" y="-389" w="140" />
+<ctrl style="button_ok" id="b_tprev" posref="TL TL" x="186" y="-388" text_y="0" onclick_l="lua" params_l="game:builderTitlePage(-1)" hardtext="Prev" fontsize="10" />
+<ctrl style="button_ok" id="b_tnext" posref="TL TL" x="236" y="-388" text_y="0" onclick_l="lua" params_l="game:builderTitlePage(1)" hardtext="Next" fontsize="10" />
+<view type="text" id="t_tcount" posref="TL TL" x="290" y="-392" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<group id="tr0" posref="TL TL" x="0" y="-412" w="450" h="20" active="false">
+<view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tid" posref="TL TL" x="230" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderTitlePick(0)" />
+</group>
+<group id="tr1" posref="TL TL" x="0" y="-432" w="450" h="20" active="false">
+<view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tid" posref="TL TL" x="230" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderTitlePick(1)" />
+</group>
+<group id="tr2" posref="TL TL" x="0" y="-452" w="450" h="20" active="false">
+<view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tid" posref="TL TL" x="230" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderTitlePick(2)" />
+</group>
 <view type="text" id="t_sel" posref="TL TL" x="460" y="0" color="255 220 120 255" global_color="false" fontsize="10" shadow="true" hardtext="uiBuilderSelected" />
 <view type="text" id="sel_info" posref="TL TL" x="460" y="-16" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" multi_line="true" line_maxw="420" />
 <view type="text" id="l_name" posref="TL TL" x="460" y="-52" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="uiBuilderName" />

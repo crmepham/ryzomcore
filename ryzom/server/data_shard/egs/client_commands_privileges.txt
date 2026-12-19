@@ -12,6 +12,7 @@ builderPlaceAt			:DEV:					// Dev builder tool: place a merchant NPC: <creature 
 builderMove			:DEV:					// Dev builder tool: move a builder NPC: <bot alias or name> [<x> <y> <z> <heading>]
 builderDelete			:DEV:					// Dev builder tool: delete a builder NPC: <bot alias or name>
 builderName			:DEV:					// Dev builder tool: rename a builder NPC: <bot alias or name> <name>
+builderTitle			:DEV:					// Dev builder tool: change or remove the title of a builder or original NPC: <bot alias or name> <title id|none>
 builderSheet			:DEV:					// Dev builder tool: change the creature sheet of a builder NPC: <bot alias or name> <creature sheet>
 builderLook			:DEV:					// Dev builder tool: change the look of a builder NPC: <bot alias or name> sheet=.. vpa=.. vpb=.. vpc=.. ri=.. li=.. clear
 builderChat			:DEV:					// Dev builder tool: edit the chat parameters of a builder NPC: <bot> list|set <i> <text>|add <text>|del <i>|clear

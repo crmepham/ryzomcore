@@ -67,7 +67,7 @@
  * decoration from being changed by mistake. They are stored in <BuilderPrimitivePath>/builder_locks.txt (builder_locks_file.h),
  * written like the decoration files; the original primitive files are never touched for a lock. A locked object is refused by
  * builderMove (also the drag of the client, and the BUILDER_MOVE_BOT / BUILDER_DELETE_BOT messages to the AIS, which only
- * these commands send), builderDelete, builderName, builderSheet, builderLook, builderChat (but "list"), builderDecorMove and
+ * these commands send), builderDelete, builderName, builderTitle, builderSheet, builderLook, builderChat (but "list"), builderDecorMove and
  * builderDecorDelete, with the message "locked". builderDuplicate still copies it, and the copy is not locked.
  *
  * Decorations (item models placed in the world, shown to every player) have their commands at the end of this file
@@ -1899,14 +1899,14 @@ bool trainForeignBot(CForeignBot &foreign, float x, float y, const CLookChange &
  * $title$ part of the old one (a name with $..$ replaces it). The equipment entry FAUNA_BOT_USE_BOTNAME is added so that a
  * creature sheet that forces its own name on the client does not hide the new one. Then the AIS shows it at once (BUILDER_RENAME_BOT).
  */
-bool renameForeignBot(CForeignBot &foreign, const string &requested, CLog &log)
+bool renameForeignBot(CForeignBot &foreign, const string &requested, CLog &log, bool keepTitle = true)
 {
 	if (botLocked(foreign.Bot, log))
 		return false;
 	string name = requested;
 	const string old = primName(foreign.Bot);
 	const size_t titleStart = old.find('$');
-	if (name.find('$') == string::npos && titleStart != string::npos && old[old.size() - 1] == '$')
+	if (keepTitle && name.find('$') == string::npos && titleStart != string::npos && old[old.size() - 1] == '$')
 		name += old.substr(titleStart);
 	const string text = readWholeFile(foreign.Path);
 	if (text.empty())
@@ -2639,6 +2639,96 @@ NLMISC_COMMAND(builderName, "Rename a builder NPC (dev builder tool)", "<player 
 	if (session.save())
 	{
 		describeBot(log, session, bot, "Builder: renamed ");
+		reply.addBot(bot, session.fileName());
+		reply.addNear(session);
+	}
+	return true;
+}
+
+/// The name with its $title$ part replaced by $title$ (no title part at all when title is empty); the base name is what is before the first '$'
+string nameWithTitle(const string &old, const string &title)
+{
+	string base = old.substr(0, old.find('$'));
+	while (!base.empty() && base[base.size() - 1] == ' ')
+		base.erase(base.size() - 1);
+	return title.empty() ? base : base + "$" + title + "$";
+}
+
+/**
+ * The title of a bot is the $id$ part of its name. The EGS cannot see the title words of the client (title_words_*.txt), so any id
+ * of letters, digits and '_' is accepted here (the client shows an unknown id as <NotExist:id>; its Builder window only offers the
+ * known ids). "none" removes the title part: the name has no '$' any more.
+ */
+NLMISC_COMMAND(builderTitle, "Change or remove the title of a builder or original NPC (dev builder tool)", "<player eid> <bot alias or name> <title id | none>")
+{
+	if (args.size() != 3)
+		return false;
+
+	string title = args[2];
+	if (NLMISC::toLowerAscii(title) == "none")
+		title.clear();
+	else
+	{
+		bool ok = title.size() <= 100;
+		for (uint i = 0; ok && i < title.size(); ++i)
+			ok = (title[i] >= 'a' && title[i] <= 'z') || (title[i] >= 'A' && title[i] <= 'Z') || (title[i] >= '0' && title[i] <= '9') || title[i] == '_';
+		if (!ok)
+		{
+			log.displayNL("Builder: bad title id '%s' (letters, digits and _ only, or none)", title.c_str());
+			return true;
+		}
+	}
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	if (!session.begin(args, true))
+		return true;
+	CPrimPoint *bot = session.findBot(args[1], false);
+	if (!bot)
+	{
+		// a bot of another primitive file: changed in place in that file
+		const uint32 alias = CPrimitivesParser::aliasFromString(args[1]);
+		if (alias == 0)
+		{
+			session.findBot(args[1]); // says why there is none
+			return true;
+		}
+		string error;
+		CForeignBot foreign;
+		if (!foreign.load(alias, error))
+		{
+			log.displayNL("Builder: %s", error.c_str());
+			return true;
+		}
+		const string name = nameWithTitle(primName(foreign.Bot), title);
+		if (name.empty())
+		{
+			log.displayNL("Builder: the bot has no name");
+			return true;
+		}
+		if (renameForeignBot(foreign, name, log, false))
+		{
+			log.displayNL("Builder: title of %s set to '%s' in %s (not a builder file)", botRef(foreign.Bot).c_str(), title.c_str(), foreign.FileName.c_str());
+			selectForeignBot(alias, NULL, log, reply);
+		}
+		return true;
+	}
+
+	if (botLocked(bot, log))
+		return true;
+	const string name = nameWithTitle(primName(bot), title);
+	if (name.empty())
+	{
+		log.displayNL("Builder: the bot has no name");
+		return true;
+	}
+	IPrimitive *group = session.soleGroup(bot);
+	if (group)
+		setStringProperty(group, "name", name);
+	setStringProperty(bot, "name", name);
+	if (session.save())
+	{
+		describeBot(log, session, bot, "Builder: title changed ");
 		reply.addBot(bot, session.fileName());
 		reply.addNear(session);
 	}

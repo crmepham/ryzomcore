@@ -41,7 +41,7 @@ game.Builder =
 
 local BLD_ROOT = "ui:interface:builder"
 local BLD_MIN_W = 900   -- the size the window is raised to when opened (it can be dragged down to 320x160 meanwhile), default 900x560
-local BLD_MIN_H = 490
+local BLD_MIN_H = 560
 local TAB = string.char(9)
 local NL = string.char(10)
 
@@ -82,6 +82,15 @@ end
 
 local function status(text)
 	bsetText("status", text)
+end
+
+-- the name of a bot is "Base name$title id$": the base name without the title part, and the title id ("" when there is none)
+local function nameBase(name)
+	return trim(string.match(name or "", "^([^$]*)") or "")
+end
+
+local function nameTitle(name)
+	return string.match(name or "", "%$([^$]*)%$") or ""
 end
 
 -- the fields of a line separated by TAB
@@ -183,6 +192,7 @@ function game:builderRefreshSelected()
 	if b.Bot == nil then
 		bsetText("p_npc:sel_info", i18n.get("uiBuilderNoSelection"))
 		bsetInput("p_npc:e_name", "")
+		bsetInput("p_npc:e_title", "")
 		bsetInput("p_npc:e_sheet", "")
 	else
 		local bot = b.Bot
@@ -192,7 +202,8 @@ function game:builderRefreshSelected()
 		if string.sub(bot.file, 1, 8) ~= "builder_" and bot.file ~= "" then info = info .. "  (original)" end
 		if bot.locked then info = info .. "  [LOCKED]" end
 		bsetText("p_npc:sel_info", info)
-		bsetInput("p_npc:e_name", bot.name)
+		bsetInput("p_npc:e_name", nameBase(bot.name))
+		bsetInput("p_npc:e_title", nameTitle(bot.name))
 		bsetInput("p_npc:e_sheet", bot.sheet)
 	end
 	if b.Bot == nil then
@@ -570,6 +581,7 @@ function game:builderOpen()
 	setTopWindow(ui)
 	game:builderRefreshNear()
 	game:builderRefreshSelected()
+	if not game.BuilderTitles.Ready then game:builderTitleSearch() end
 	game:builderRefresh()
 end
 
@@ -719,11 +731,119 @@ function game:builderInfo()
 	adminCmd("builderInfo", game.Builder.Bot.alias)
 end
 
+-- Rename: the name field has the base name only, the server keeps the title part of the old name
 function game:builderRename()
 	if not requireBot() then return end
 	local name = trim(bgetInput("p_npc:e_name"))
 	if name == "" then status(i18n.get("uiBuilderEmptyField")) return end
+	if string.find(name, "$", 1, true) ~= nil then status("The name cannot have a $: use the Title fields") return end
 	adminCmd("builderName", game.Builder.Bot.alias, name)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Title of the selected NPC (NPC tab): the $id$ part of its name, shown by the client as the line under the name.
+-- builderTitleList(filter, max) (C++, lua_ihm_ryzom.cpp) gives the title ids of the client with their localized text as
+-- "<id>TAB<text>" lines and the number of matches. The list shows TITLE_ROWS at a time, a click on a row puts its id in the Id
+-- field. Set title sends builderTitle <alias> <id>, No title sends builderTitle <alias> none. The id must be in the list of
+-- the client (an unknown id would show as <NotExist:id>), unless the client has no title list at all.
+
+local TITLE_ROWS = 3
+local TITLE_MAX = 1000
+
+game.BuilderTitles = { Filter = "", List = {}, Total = 0, Page = 0, Ready = false }
+
+function game:builderTitleFillList()
+	local T = game.BuilderTitles
+	local pages = math.max(1, math.ceil(#T.List / TITLE_ROWS))
+	if T.Page < 0 then T.Page = 0 end
+	if T.Page > pages - 1 then T.Page = pages - 1 end
+	for i = 0, TITLE_ROWS - 1 do
+		local path = "p_npc:tr" .. tostring(i)
+		local it = T.List[T.Page * TITLE_ROWS + i + 1]
+		if it ~= nil then
+			bshow(path, true)
+			bsetText(path .. ":name", it.name ~= "" and it.name or "-")
+			bsetText(path .. ":tid", it.id)
+		else
+			bshow(path, false)
+		end
+	end
+	local count
+	if T.Total > #T.List then
+		count = string.format("%d found, first %d shown", T.Total, #T.List)
+	else
+		count = string.format("%d found", T.Total)
+	end
+	bsetText("p_npc:t_tcount", string.format("%s  (page %d/%d)", count, T.Page + 1, pages))
+end
+
+function game:builderTitleSearch()
+	local T = game.BuilderTitles
+	local text, total = builderTitleList(T.Filter, TITLE_MAX)
+	T.List = {}
+	local pos = 1
+	while pos <= string.len(text) do
+		local e = string.find(text, NL, pos, true)
+		if e == nil then e = string.len(text) + 1 end
+		local line = string.sub(text, pos, e - 1)
+		pos = e + 1
+		if line ~= "" then
+			local f = splitTab(line)
+			table.insert(T.List, { id = f[1] or "", name = f[2] or "" })
+		end
+	end
+	T.Total = total
+	T.Page = 0
+	T.Ready = true
+	game:builderTitleFillList()
+end
+
+function game:builderTitleFilterChanged()
+	game.BuilderTitles.Filter = trim(bgetInput("p_npc:e_tfind"))
+	game:builderTitleSearch()
+end
+
+function game:builderTitlePage(delta)
+	local T = game.BuilderTitles
+	T.Page = T.Page + delta
+	game:builderTitleFillList()
+end
+
+function game:builderTitlePick(i)
+	local T = game.BuilderTitles
+	local it = T.List[T.Page * TITLE_ROWS + i + 1]
+	if it ~= nil then bsetInput("p_npc:e_title", it.id) end
+end
+
+-- true if the id is a title of the client (or the client has no title list to check with)
+local function titleKnown(id)
+	local text, total = builderTitleList("", 100000)
+	if total == 0 then return true end
+	local low = string.lower(id)
+	local pos = 1
+	while pos <= string.len(text) do
+		local e = string.find(text, NL, pos, true)
+		if e == nil then e = string.len(text) + 1 end
+		local line = string.sub(text, pos, e - 1)
+		pos = e + 1
+		local f = splitTab(line)
+		if string.lower(f[1] or "") == low then return true end
+	end
+	return false
+end
+
+function game:builderTitleSet()
+	if not requireBot() then return end
+	local id = trim(bgetInput("p_npc:e_title"))
+	if id == "" then status(i18n.get("uiBuilderEmptyField")) return end
+	if string.match(id, "^[%w_]+$") == nil then status("A title id has letters, digits and _ only") return end
+	if not titleKnown(id) then status("Unknown title id " .. id .. ": pick one from the list") return end
+	adminCmd("builderTitle", game.Builder.Bot.alias, id)
+end
+
+function game:builderTitleNone()
+	if not requireBot() then return end
+	adminCmd("builderTitle", game.Builder.Bot.alias, "none")
 end
 
 function game:builderChangeSheet()
