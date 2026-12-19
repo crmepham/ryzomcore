@@ -1213,47 +1213,48 @@
 </group>
 
 <!-- Window to create a set: type, the pieces dragged from the bag, the image, name, price -->
-<group type="container" id="resale_set_new" w="440" h="328" pop_min_w="440" pop_max_w="440" pop_min_h="328" pop_max_h="328"
+<group type="container" id="resale_set_new" w="440" h="288" pop_min_w="440" pop_max_w="440" pop_min_h="288" pop_max_h="288"
 	title="uiResaleSetNewTitle" global_color="false" line_at_bottom="false"
 	posref="TL TL" x="60" y="-70" movable="true" active="false" opened="true" openable="false" resizer="false" savable="false"
 	header_color="UI:SAVE:WIN:COLORS:BOT" escapable="true">
 	<group id="header_closed" x="0" y="0" w="440" h="24" posref="TL TL" />
 	<group id="header_opened" x="0" y="0" w="440" h="24" posref="TL TL" />
-	<group id="content" x="0" y="0" w="440" h="280" posref="TL TL">
-		<group type="combo_box" id="type" posref="TL TL" x="8" y="-6" w="200" h="20" linked_to_db="false" on_change="lua" on_change_params="game:rsTypeChanged()"><instance template="rs_combo_box" /></group>
+	<group id="content" x="0" y="0" w="440" h="240" posref="TL TL">
+		<group type="combo_box" id="type" posref="TR TR" x="-20" y="-6" w="140" h="20" linked_to_db="false" on_change="lua" on_change_params="game:rsTypeChanged()"><instance template="rs_combo_box" /></group>
 		<!-- the slots are laid out as the equipment window of the inventory (inventory.xml, tinv_equip): armour (a0..a5: boots, gloves, pants,
 		     sleeves, vest, helmet): helmet, vest, pants, boots in a column, sleeves and gloves beside the vest; jewels (j0..j9: anklet, bracelet,
 		     diadem, earring, pendant, ring, then the right hand: anklet, bracelet, earring, ring): earring, bracelet, ring, anklet in a column for each
 		     hand, diadem and pendant beside. One group is shown at a time;
 		     slot k of both is the DB node RESALE_SET_NEW:k. The name of the piece is the tooltip. -->
-		<instance template="rs_slot" id="a0" k="0" x="8" y="-184" tx="W_AR_botte.tga" tt="uiResaleSetPieceBoots" />
-		<instance template="rs_slot" id="a1" k="1" x="58" y="-123" tx="W_AR_hand.tga" tt="uiResaleSetPieceGloves" />
-		<instance template="rs_slot" id="a2" k="2" x="8" y="-134" tx="W_AR_pantabotte.tga" tt="uiResaleSetPiecePants" />
-		<instance template="rs_slot" id="a3" k="3" x="58" y="-73" tx="W_AR_armpad.tga" tt="uiResaleSetPieceSleeves" />
-		<instance template="rs_slot" id="a4" k="4" x="8" y="-84" tx="W_AR_gilet.tga" tt="uiResaleSetPieceVest" />
-		<instance template="rs_slot" id="a5" k="5" x="8" y="-34" tx="W_AR_helmet.tga" tt="uiResaleSetPieceHelmet" />
-		<instance template="rs_slot" id="j0" k="0" x="8" y="-184" tx="W_PA_anklet.tga" tt="uiResaleSetPieceAnklet" />
-		<instance template="rs_slot" id="j1" k="1" x="8" y="-84" tx="W_PA_bracelet.tga" tt="uiResaleSetPieceBracelet" />
-		<instance template="rs_slot" id="j2" k="2" x="108" y="-34" tx="W_PA_diadem.tga" tt="uiResaleSetPieceDiadem" />
-		<instance template="rs_slot" id="j3" k="3" x="8" y="-34" tx="W_PA_earring.tga" tt="uiResaleSetPieceEarring" />
-		<instance template="rs_slot" id="j4" k="4" x="108" y="-84" tx="W_PA_pendant.tga" tt="uiResaleSetPiecePendant" />
-		<instance template="rs_slot" id="j5" k="5" x="8" y="-134" tx="W_PA_ring.tga" tt="uiResaleSetPieceRing" />
-		<instance template="rs_slot" id="j6" k="6" x="58" y="-184" tx="W_PA_anklet.tga" tt="uiResaleSetPieceAnklet" />
-		<instance template="rs_slot" id="j7" k="7" x="58" y="-84" tx="W_PA_bracelet.tga" tt="uiResaleSetPieceBracelet" />
-		<instance template="rs_slot" id="j8" k="8" x="58" y="-34" tx="W_PA_earring.tga" tt="uiResaleSetPieceEarring" />
-		<instance template="rs_slot" id="j9" k="9" x="58" y="-134" tx="W_PA_ring.tga" tt="uiResaleSetPieceRing" />
-		<view type="text" id="l_name" posref="TL TL" x="170" y="-40" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewName" />
-		<instance template="rs_edit" id="name" x="170" y="-52" w="262" h="18" max_num_chars="60" entry_type="text" />
-		<view type="text" id="l_price" posref="TL TL" x="170" y="-82" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewPrice" />
-		<instance template="rs_edit" id="price" x="188" y="-94" w="140" h="18" max_num_chars="10" entry_type="positive_integer" color="135 243 28 255" />
-		<view type="bitmap" id="coin" posref="TL TL" x="170" y="-97" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
-		<view type="text" id="error" posref="TL TL" x="170" y="-152" fontsize="10" shadow="true" multi_line="true" multi_line_space="0" line_maxw="260" color="255 80 80 255" global_color="false" hardtext="" />
-		<ctrl style="text_button_16" id="sell" posref="TL TL" x="170" y="-122" hardtext="uiResaleSetNewSell" onclick_l="lua" params_l="game:rsSell()" />
+		<instance template="rs_slot" id="a0" k="0" x="8" y="-170" tx="W_AR_botte.tga" tt="uiResaleSetPieceBoots" />
+		<instance template="rs_slot" id="a1" k="1" x="58" y="-109" tx="W_AR_hand.tga" tt="uiResaleSetPieceGloves" />
+		<instance template="rs_slot" id="a2" k="2" x="8" y="-120" tx="W_AR_pantabotte.tga" tt="uiResaleSetPiecePants" />
+		<instance template="rs_slot" id="a3" k="3" x="58" y="-59" tx="W_AR_armpad.tga" tt="uiResaleSetPieceSleeves" />
+		<instance template="rs_slot" id="a4" k="4" x="8" y="-70" tx="W_AR_gilet.tga" tt="uiResaleSetPieceVest" />
+		<instance template="rs_slot" id="a5" k="5" x="8" y="-20" tx="W_AR_helmet.tga" tt="uiResaleSetPieceHelmet" />
+		<instance template="rs_slot" id="j0" k="0" x="8" y="-170" tx="W_PA_anklet.tga" tt="uiResaleSetPieceAnklet" />
+		<instance template="rs_slot" id="j1" k="1" x="8" y="-70" tx="W_PA_bracelet.tga" tt="uiResaleSetPieceBracelet" />
+		<instance template="rs_slot" id="j2" k="2" x="108" y="-20" tx="W_PA_diadem.tga" tt="uiResaleSetPieceDiadem" />
+		<instance template="rs_slot" id="j3" k="3" x="8" y="-20" tx="W_PA_earring.tga" tt="uiResaleSetPieceEarring" />
+		<instance template="rs_slot" id="j4" k="4" x="108" y="-70" tx="W_PA_pendant.tga" tt="uiResaleSetPiecePendant" />
+		<instance template="rs_slot" id="j5" k="5" x="8" y="-120" tx="W_PA_ring.tga" tt="uiResaleSetPieceRing" />
+		<instance template="rs_slot" id="j6" k="6" x="58" y="-170" tx="W_PA_anklet.tga" tt="uiResaleSetPieceAnklet" />
+		<instance template="rs_slot" id="j7" k="7" x="58" y="-70" tx="W_PA_bracelet.tga" tt="uiResaleSetPieceBracelet" />
+		<instance template="rs_slot" id="j8" k="8" x="58" y="-20" tx="W_PA_earring.tga" tt="uiResaleSetPieceEarring" />
+		<instance template="rs_slot" id="j9" k="9" x="58" y="-120" tx="W_PA_ring.tga" tt="uiResaleSetPieceRing" />
+		<view type="text" id="l_name" posref="TL TL" x="170" y="-26" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewName" />
+		<instance template="rs_edit" id="name" x="170" y="-38" w="250" h="18" max_num_chars="60" entry_type="text" />
+		<view type="text" id="l_price" posref="TL TL" x="170" y="-68" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewPrice" />
+		<instance template="rs_edit" id="price" x="188" y="-80" w="140" h="18" max_num_chars="10" entry_type="positive_integer" color="135 243 28 255" />
+		<view type="bitmap" id="coin" posref="TL TL" x="170" y="-83" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
+		<view type="text" id="error" posref="TL TL" x="170" y="-138" fontsize="10" shadow="true" multi_line="true" multi_line_space="0" line_maxw="260" color="255 80 80 255" global_color="false" hardtext="" />
+		<ctrl style="text_button_16" id="sell" posref="TL TL" x="170" y="-108" hardtext="uiResaleSetNewSell" onclick_l="lua" params_l="game:rsSell()" />
 	</group>
 </group>
 
 <!-- The Trade Page -->
 <group id="bot_chat_trade" style="bot_chat_window" posref="BL TL" min_w="708" max_w="708" w="708" x="302" y="200" pop_max_h="700" max_h="2000" active="false"
+	on_active="lua" on_active_params="game:rsTradeOpened()"
 	on_deactive="lua" on_deactive_params="game:rsCloseAll()"
 	title="uiBotChatTrade"
 	help_page="interf_bot_trade.html"
