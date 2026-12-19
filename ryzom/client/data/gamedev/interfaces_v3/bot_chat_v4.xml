@@ -1164,7 +1164,7 @@
      empty (tx_noitem). k: slot number. Click: the item window of the piece (game:rsViewClick) -->
 <template name="rs_vslot" keep="true" id="" k="0" x="8" y="-62" tx="">
 	<group id="#id" posref="TL TL" x="#x" y="#y" w="42" h="42">
-		<ctrl type="sheet" id="s" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:RESALE_SET_VIEW:#k" tx_noitem="#tx" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsViewClick(#k)" />
+		<ctrl type="sheet" id="s" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:RESALE_SET_VIEW:#k" tx_noitem="#tx" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsViewClick(#k)" onclick_r="lua" params_r="game:rsViewClick(#k)" />
 	</group>
 </template>
 
