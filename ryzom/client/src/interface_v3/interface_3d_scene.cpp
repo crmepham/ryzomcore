@@ -444,7 +444,10 @@ void CInterface3DScene::draw ()
 	newVP.init(vpX, vpY, vpW, vpH);
 	NL3D::CFrustum  oldFrustum = CViewRenderer::getInstance()->getDriver()->getFrustum();
 	NL3D::CFrustum  newFrustum;
-	newFrustum.initPerspective (pI3DCam->getFOV() * (float) (NLMISC::Pi / 180), (float) _WReal / iavoid0(_HReal), 0.1f, 100.f);
+	// Classic+: the far plane follows the distance of the camera (a big shape seen from far away, e.g. a building in the
+	// dev builder's object preview, was clipped at 100 m)
+	const float farPlane = std::max(100.f, (pI3DCam->getPos() - pI3DCam->getTarget()).norm() * 2.f);
+	newFrustum.initPerspective (pI3DCam->getFOV() * (float) (NLMISC::Pi / 180), (float) _WReal / iavoid0(_HReal), 0.1f, farPlane);
 
 	// Ajust frustum when there's clamping on border of screen
 	float xLeft		= 0.f;
