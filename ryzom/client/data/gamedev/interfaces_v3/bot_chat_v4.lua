@@ -110,6 +110,16 @@ local rs = {
 -- a number as a whole number ("3", never "3.0"); other values as they are
 RS_PIECE_DETAIL_ENABLED = false
 
+-- "Resale Time Left: 29 days, 23 hours." as the YOURS tab (uiBotChatResaleTimeLeft), from the seconds left of a set
+local function rsTimeLeft(seconds)
+	if seconds == nil then return "" end
+	local s = math.max(0, math.floor(seconds))
+	local txt = i18n.get("uiBotChatResaleTimeLeft")
+	txt = string.gsub(txt, "%%d", string.format("%d", math.floor(s / 86400)))
+	txt = string.gsub(txt, "%%h", string.format("%d", math.floor((s % 86400) / 3600)))
+	return txt
+end
+
 local function rsStr(v)
 	if type(v) == "number" then return string.format("%d", math.floor(v)) end
 	return tostring(v)
@@ -158,6 +168,7 @@ function game:rsRender()
 				g.name.hardtext = st.name
 				g.price.hardtext = rsPriceText(st.price)
 				if st.mine then g.mine.hardtext = i18n.get("uiResaleSetMine") else g.mine.hardtext = "" end
+				g.left.hardtext = rsTimeLeft(st.expiresIn)
 				local n = #(st.pieces or {})
 				for k = 0, 5 do g["p" .. k].active = (k < n) end
 				list:addChild(g)
