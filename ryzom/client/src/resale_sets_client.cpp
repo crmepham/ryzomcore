@@ -452,6 +452,8 @@ namespace CResaleSetsClient
 		const string branch = string(RingBranch) + ":" + toString(n);
 		setLeaf(branch + ":SHEET", (sint32)piece.Sheet);
 		setLeaf(branch + ":QUALITY", (sint32)piece.Quality);
+		// the armour preview of the item window reads this leaf without checking it exists
+		setLeaf(branch + ":USER_COLOR", 1);
 		if (!Ring[n])
 		{
 			CDBCtrlSheet *ctrl = new CDBCtrlSheet(CViewBase::TCtorParam());
