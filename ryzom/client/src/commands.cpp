@@ -6222,7 +6222,7 @@ void builderDisarm(const char *why)
 
 } // anonymous namespace
 
-NLMISC_COMMAND(builderclick, "Dev builder tool: arm the placement of a merchant NPC, the next click on the ground places it", "<creature sheet> [<name>] [<sheet|vpa|vpb|vpc|ri|li|mode>=<value>...] [heading=<degrees>]")
+NLMISC_COMMAND(builderclick, "Dev builder tool: arm the placement of a merchant NPC, the next click on the ground places it", "<creature sheet> [<name>] [<sheet|vpa|vpb|vpc|ri|li|mode|anims>=<value>...] [heading=<degrees>]")
 {
 	if (args.empty())
 		return false;
@@ -6239,7 +6239,7 @@ NLMISC_COMMAND(builderclick, "Dev builder tool: arm the placement of a merchant 
 			hasHeading = NLMISC::fromString(args[i].substr(eq + 1), heading);
 			heading *= (float)(NLMISC::Pi / 180.0);
 		}
-		else if (key == "sheet" || key == "vpa" || key == "vpb" || key == "vpc" || key == "ri" || key == "li" || key == "mode")
+		else if (key == "sheet" || key == "vpa" || key == "vpb" || key == "vpc" || key == "ri" || key == "li" || key == "mode" || key == "anims")
 			look += " " + args[i];
 		else
 			name += (name.empty() ? "" : " ") + args[i];

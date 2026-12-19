@@ -89,6 +89,9 @@ public:
 
 	void setFacing(CAngle theta);
 
+	/// Builder bot with animations (equipment entry 'ANIMS'): plays one of them at random now and then, see the .cpp
+	void updateAnims();
+
 	void setUserModelId(const std::string &id);
 
 	std::string getUserModelId();
@@ -109,6 +112,11 @@ private:
 	NLMISC::CSmartPtr<CPlayerControlNpc>	_PlayerController;
 	uint32 _FacingTick;
 	CAngle	_FacingTheta;
+
+	/// Tick of the next change between the posture of the bot and one of its animations (0: not decided yet)
+	uint32	_AnimNextTick;
+	/// An animation is playing (the mode of the bot is one of CBotNpc::_SpawnAnims)
+	bool	_AnimPlaying;
 
 	std::string	_UserModelId;
 	std::string _CustomLootTableId;
@@ -343,6 +351,8 @@ protected:
 	bool			_Hat;
 	/// Posture of the bot once spawned (equipment entry 'MODE : SIT'), NORMAL when none
 	MBEHAV::EMode	_SpawnMode;
+	/// Modes the bot plays at random now and then (equipment entry 'ANIMS : eat,rest'): the animation sets of its creature, none by default
+	std::vector<MBEHAV::EMode>	_SpawnAnims;
 	
 	bool			_useVisualProperties; // true => use VisualPropertyA, B, C instead of alternate VPA
 	uint64			_VisualPropertyA;

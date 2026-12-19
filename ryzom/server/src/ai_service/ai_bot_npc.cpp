@@ -54,6 +54,8 @@ CSpawnBotNpc::CSpawnBotNpc(TDataSetRow const& row, CBot& owner, NLMISC::CEntityI
 	_NbCurrentDynChats = 0;
 	_FacingTheta = 0;
 	_FacingTick = 0;
+	_AnimNextTick = 0;
+	_AnimPlaying = false;
 }
 
 bool CSpawnBotNpc::isBotAttackable() const
@@ -157,6 +159,8 @@ void CSpawnBotNpc::processEvent(CCombatInterface::CEvent const& event)
 		}
 	}
 	
+	updateAnims();
+
 	// Bot chat and dyn chat override AI profile unless fighting
 	// The directing adjustment is done client-slide (each player sees the NPC facing him)
 	if (!getActiveChats().empty())
@@ -227,6 +231,41 @@ void CSpawnBotNpc::processEvent(CCombatInterface::CEvent const& event)
 		}
 	}
 
+}
+
+/**
+ * A builder bot with animations (equipment entry 'ANIMS : eat,rest'): it stands (in its MODE posture) for 6 to 15 seconds, then is put
+ * in one of its modes at random for 5 to 10 seconds, and so on. The client plays the idle animation of the animation set of the
+ * mode ("<creature>_eat__"...) for every player, a mode is held as long as it is set. Other bots do nothing here.
+ */
+void CSpawnBotNpc::updateAnims()
+{
+	std::vector<MBEHAV::EMode> const& anims = getPersistent()._SpawnAnims;
+	if (anims.empty())
+		return;
+
+	uint32 const now = CTimeInterface::gameCycle();
+	if (_AnimNextTick == 0)
+	{
+		// first change after a spawn (not all the bots of a group at the same moment)
+		_AnimNextTick = now + 10 * (2 + CAIS::rand16(8));
+		return;
+	}
+	if ((sint32)(now - _AnimNextTick) < 0)
+		return;
+
+	if (_AnimPlaying)
+	{
+		setMode(getPersistent()._SpawnMode);
+		_AnimPlaying = false;
+		_AnimNextTick = now + 10 * (6 + CAIS::rand16(10));
+	}
+	else
+	{
+		setMode(anims[CAIS::rand16((uint32)anims.size())]);
+		_AnimPlaying = true;
+		_AnimNextTick = now + 10 * (5 + CAIS::rand16(6));
+	}
 }
 
 void CSpawnBotNpc::setFacing(CAngle theta)
@@ -788,6 +827,7 @@ void CBotNpc::equipmentInit()
 	_Sheet->reset();
 	_Hat = false;
 	_SpawnMode = MBEHAV::NORMAL;
+	_SpawnAnims.clear();
 	_useVisualProperties = false;	// default is to use alternate VPA
 	_VisualPropertyA = 0;
 	_VisualPropertyB = 0;
@@ -894,6 +934,21 @@ void CBotNpc::equipmentAdd(std::string const& input)
 			_SpawnMode = mode;
 		else
 			nlwarning("Bot '%s'%s: unsupported equipment mode '%s' (NORMAL, SIT or REST)", getAliasFullName().c_str(), getAliasString().c_str(), tail.c_str());
+	}
+	else if (NLMISC::nlstricmp(keyword,"ANIMS")==0)
+	{
+		// the modes of the bot at random now and then (builder tool): comma separated, the idle animation sets of its creature
+		_SpawnAnims.clear();
+		std::vector<std::string> names;
+		NLMISC::explode(tail, std::string(","), names, true);
+		for (size_t i = 0; i < names.size(); ++i)
+		{
+			MBEHAV::EMode const mode = MBEHAV::stringToMode(NLMISC::toUpperAscii(NLMISC::trim(names[i])));
+			if (mode == MBEHAV::EAT || mode == MBEHAV::REST || mode == MBEHAV::ALERT || mode == MBEHAV::HUNGRY || mode == MBEHAV::SIT)
+				_SpawnAnims.push_back(mode);
+			else
+				nlwarning("Bot '%s'%s: unsupported equipment animation '%s' (EAT, REST, ALERT, HUNGRY or SIT)", getAliasFullName().c_str(), getAliasString().c_str(), names[i].c_str());
+		}
 	}
 	else if (NLMISC::nlstricmp(keyword,"FAUNA_BOT_USE_BOTNAME")==0)
 	{

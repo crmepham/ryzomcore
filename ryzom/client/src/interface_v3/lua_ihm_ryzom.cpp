@@ -532,6 +532,7 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 	ls.registerFunc("builderItemList",  builderItemList);
 	ls.registerFunc("builderItemInfo",  builderItemInfo);
 	ls.registerFunc("builderObjectInfo",  builderObjectInfo);
+	ls.registerFunc("builderMobInfo",  builderMobInfo);
 	ls.registerFunc("getTargetSlot",  getTargetSlot);
 	ls.registerFunc("getSlotDataSetId",  getSlotDataSetId);
 	ls.registerFunc("addShape",  addShape);
@@ -2213,6 +2214,81 @@ int CLuaIHMRyzom::builderObjectInfo(CLuaState &ls)
 	ls.push(name);
 	ls.push(shape);
 	return 2;
+}
+
+// ***************************************************************************
+// builderMobInfo(sheet): Mobs tab of the dev builder. For a creature sheet (with or without ".creature"): the name in the language
+// of the client ("" if none), the shapes of the creature (the body parts of the sheet, separated by ",": body, legs, arms, hands,
+// feet, head, face; an item of the sheet gives its shape, "" when a part has none), and the animations the creature can play when
+// the server puts it in a mode (separated by ",": eat, rest, alert, hungry, sit): the ones whose animation set
+// "<animset base name>_<mode>__" exists on the client, like CCharacterCL::computeAnimSet looks for it.
+int CLuaIHMRyzom::builderMobInfo(CLuaState &ls)
+{
+	const char *funcName = "builderMobInfo";
+	CLuaIHM::checkArgCount(ls, funcName, 1);
+	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TSTRING);
+
+	std::string sheet = NLMISC::toLowerAscii(std::string(ls.toString(1)));
+	if (sheet.find('.') == std::string::npos)
+		sheet += ".creature";
+
+	std::string name, shapes, anims;
+	const CSheetId id(sheet);
+	if (id != CSheetId::Unknown)
+	{
+		const CCharacterSheet *ch = dynamic_cast<const CCharacterSheet *>(SheetMngr.get(id));
+		if (ch != nullptr)
+		{
+			const CCharacterSheet::CEquipment *parts[] = { &ch->Body, &ch->Legs, &ch->Arms, &ch->Hands, &ch->Feet, &ch->Head, &ch->Face };
+			for (uint i = 0; i < sizeof(parts) / sizeof(parts[0]); ++i)
+			{
+				std::string shape = parts[i]->getItem();
+				const std::string ext = NLMISC::CFile::getExtension(shape);
+				if (ext == "item" || ext == "sitem")
+				{
+					// an equipment item: the shape of that item
+					std::string itemShape;
+					const CSheetId itemId(shape);
+					if (itemId != CSheetId::Unknown)
+					{
+						const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(itemId));
+						if (item != nullptr)
+							itemShape = item->getShape();
+					}
+					shape = itemShape;
+				}
+				if (shape == "none.shape")
+					shape.clear();
+				if (i > 0)
+					shapes += ",";
+				shapes += shape;
+			}
+
+			const std::string base = ch->getAnimSetBaseName();
+			if (EAM != nullptr && !base.empty())
+			{
+				const MBEHAV::EMode modes[] = { MBEHAV::EAT, MBEHAV::REST, MBEHAV::ALERT, MBEHAV::HUNGRY, MBEHAV::SIT };
+				for (uint i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i)
+				{
+					std::string animName;
+					if (!mode2Anim(modes[i], animName))
+						continue;
+					if (EAM->getAnimSet(base + "_" + animName + "__") == nullptr)
+						continue;
+					if (!anims.empty())
+						anims += ",";
+					anims += NLMISC::toLowerAscii(MBEHAV::modeToString(modes[i]));
+				}
+			}
+		}
+		const char *n = STRING_MANAGER::CStringManagerClient::getCreatureLocalizedName(id);
+		if (n != nullptr && n[0] != 0 && strncmp(n, "<NotExist:", 10) != 0)
+			name = n;
+	}
+	ls.push(name);
+	ls.push(shapes);
+	ls.push(anims);
+	return 3;
 }
 
 // ***************************************************************************

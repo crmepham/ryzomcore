@@ -45,8 +45,9 @@
  * given to game:builderState() of the client). Lines end with LF, fields are separated by TAB:
  *   bot <alias> <name> <sheet> <x> <y> <z> <heading> <file>   the selected bot (meters, radians); starts a new selection
  *   warn <text>                                                the selected bot is one that missions or scripts may depend on
- *   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode>            the look of that bot: creature sheet, visual properties A B C
- *                                                              (decimal), right and left hand item sheets, posture (SIT or REST);
+ *   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode> <anims>    the look of that bot: creature sheet, visual properties A B C
+ *                                                              (decimal), right and left hand item sheets, posture (SIT or REST),
+ *                                                              animations (modes it plays now and then: eat,rest,alert,hungry,sit);
  *                                                              empty when unset (mode: standing)
  *   chat <index> <text>                                        one chat parameter of that bot, in order
  *   gone <alias>                                               the bot was deleted
@@ -1007,12 +1008,14 @@ void describeBotPlace(CLog &log, CPrimPoint *bot, const string &file, float x, f
 //                                           ignores ri, li, colours and hat: weapons, colours, hair... are in VPA
 //  ri : <item sheet>   li : <item sheet>    hand items, used only when there is no VPA/VPB/VPC
 //  MODE : SIT | REST                        the posture of the bot from its spawn (none: standing); the AIS reads it
+//  ANIMS : eat,rest,alert,hungry,sit        the modes (animations of the creature) the bot plays now and then, one of them at random
+//                                           every few seconds, standing (or in its MODE posture) in between; the AIS reads it
 // Other entries of the array (loot...) are never touched.
 //-----------------------------------------------------------------------------
 
 /// The keys of the equipment array that describe the look (lower case), what "clear" removes
 const char *LookEquipKeys[] = { "ri", "li", "vpa", "vpb", "vpc", "hat", "ih", "upper", "cu", "lower", "cl", "hair", "ch",
-	"chead", "carms", "chands", "cbody", "clegs", "cfeets", "mode" };
+	"chead", "carms", "chands", "cbody", "clegs", "cfeets", "mode", "anims" };
 
 /// The key of an equipment entry ("VPA : 1f" -> "VPA", "1f"), false if it has none
 bool splitEquip(const string &entry, string &key, string &tail)
@@ -1056,6 +1059,8 @@ void clearLookEquip(vector<string> &equip)
 		string k, v;
 		if (!splitEquip(equip[i], k, v))
 			continue;
+		if (nlstricmp(k, "anims") == 0)
+			continue; // the animations of a creature are not part of its look: a new look keeps them
 		for (uint j = 0; j < sizeof(LookEquipKeys) / sizeof(LookEquipKeys[0]); ++j)
 		{
 			if (nlstricmp(k, LookEquipKeys[j]) == 0)
@@ -1105,7 +1110,40 @@ struct CLookChange
 
 bool isLookKey(const string &key)
 {
-	return key == "sheet" || key == "vpa" || key == "vpb" || key == "vpc" || key == "ri" || key == "li" || key == "mode";
+	return key == "sheet" || key == "vpa" || key == "vpb" || key == "vpc" || key == "ri" || key == "li" || key == "mode" || key == "anims";
+}
+
+/// The animation modes a bot can play (the idle sets of the creature animation sets), in the order they are stored
+const char *BotAnimModes[] = { "eat", "rest", "alert", "hungry", "sit" };
+
+/// "eat,rest" -> the valid modes of the list, each once, in the order of BotAnimModes ("" for none); false if a name is unknown
+bool normalizeAnims(const string &value, string &result, CLog &log)
+{
+	set<string> wanted;
+	vector<string> names;
+	explode(toLower(value), string(","), names, true);
+	for (uint i = 0; i < names.size(); ++i)
+	{
+		const string n = trim(names[i]);
+		if (n.empty())
+			continue;
+		bool known = false;
+		for (uint j = 0; j < sizeof(BotAnimModes) / sizeof(BotAnimModes[0]); ++j)
+			known = known || n == BotAnimModes[j];
+		if (!known)
+		{
+			log.displayNL("Builder: unknown animation '%s' (eat, rest, alert, hungry, sit)", n.c_str());
+			return false;
+		}
+		wanted.insert(n);
+	}
+	result.clear();
+	for (uint j = 0; j < sizeof(BotAnimModes) / sizeof(BotAnimModes[0]); ++j)
+	{
+		if (wanted.count(BotAnimModes[j]))
+			result += (result.empty() ? "" : ",") + string(BotAnimModes[j]);
+	}
+	return true;
 }
 
 /// "clear" or "<look key>=<value>"
@@ -1131,7 +1169,7 @@ bool parseLookArgs(const vector<string> &args, uint first, CLookChange &change, 
 		const string key = eq == string::npos ? string() : toLower(args[i].substr(0, eq));
 		if (!isLookKey(key))
 		{
-			log.displayNL("Builder: bad look argument '%s' (sheet= vpa= vpb= vpc= ri= li= mode= clear)", args[i].c_str());
+			log.displayNL("Builder: bad look argument '%s' (sheet= vpa= vpb= vpc= ri= li= mode= anims= clear)", args[i].c_str());
 			return false;
 		}
 		const string value = args[i].substr(eq + 1);
@@ -1152,6 +1190,13 @@ bool parseLookArgs(const vector<string> &args, uint first, CLookChange &change, 
 				return false;
 			}
 			change.Values.push_back(make_pair(key, mode == "SIT" || mode == "REST" ? mode : string()));
+		}
+		else if (key == "anims")
+		{
+			string stored;
+			if (!normalizeAnims(value, stored, log))
+				return false;
+			change.Values.push_back(make_pair(key, stored));
 		}
 		else if (key == "ri" || key == "li")
 		{
@@ -1195,7 +1240,7 @@ void applyLook(CPrimPoint *bot, const CLookChange &change)
 	for (uint i = 0; i < change.Values.size(); ++i)
 	{
 		const string &key = change.Values[i].first;
-		setEquip(equip, key == "vpa" ? "VPA" : key == "vpb" ? "VPB" : key == "vpc" ? "VPC" : key == "mode" ? "MODE" : key.c_str(), change.Values[i].second);
+		setEquip(equip, key == "vpa" ? "VPA" : key == "vpb" ? "VPB" : key == "vpc" ? "VPC" : key == "mode" ? "MODE" : key == "anims" ? "ANIMS" : key.c_str(), change.Values[i].second);
 	}
 	if (equip.empty())
 	{
@@ -1215,9 +1260,9 @@ string describeLook(CPrimPoint *bot)
 	bot->getPropertyByName("equipment", equip);
 	static const vector<string> none;
 	const vector<string> &e = equip ? *equip : none;
-	return NLMISC::toString("%s\t%s\t%s\t%s\t%s\t%s\t%s", sheet.c_str(), equipVisualProperty(e, "VPA").c_str(),
+	return NLMISC::toString("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s", sheet.c_str(), equipVisualProperty(e, "VPA").c_str(),
 		equipVisualProperty(e, "VPB").c_str(), equipVisualProperty(e, "VPC").c_str(), equipValue(e, "ri").c_str(),
-		equipValue(e, "li").c_str(), toUpper(equipValue(e, "MODE")).c_str());
+		equipValue(e, "li").c_str(), toUpper(equipValue(e, "MODE")).c_str(), toLower(equipValue(e, "ANIMS")).c_str());
 }
 
 /// Chat parameters of a bot (the property is created when missing)
@@ -1824,7 +1869,7 @@ NLMISC_COMMAND(builderSheet, "Change the creature sheet of a builder NPC (dev bu
 }
 
 NLMISC_COMMAND(builderLook, "Change the look of a builder NPC (dev builder tool): sheet=<creature sheet> vpa=<n> vpb=<n> vpc=<n> "
-	"(decimal visual properties) ri=<item sheet> li=<item sheet> mode=<sit|rest> (empty value removes, empty mode is standing) clear (removes the look entries first)",
+	"(decimal visual properties) ri=<item sheet> li=<item sheet> mode=<sit|rest> anims=<eat,rest,alert,hungry,sit> (empty value removes, empty mode is standing) clear (removes the look entries first)",
 	"<player eid> <bot alias or name> <key>=<value>...")
 {
 	if (args.size() < 3)

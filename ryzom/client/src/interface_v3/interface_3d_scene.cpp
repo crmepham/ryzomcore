@@ -1423,6 +1423,24 @@ float CInterface3DShape::getBBoxCenterZ () const
 	return getShapeBBox(_Instance, b) ? b.getCenter().z : 0.f;
 }
 
+float CInterface3DShape::getBBoxHalfX () const
+{
+	NLMISC::CAABBox b;
+	return getShapeBBox(_Instance, b) ? b.getHalfSize().x : 0.f;
+}
+
+float CInterface3DShape::getBBoxHalfY () const
+{
+	NLMISC::CAABBox b;
+	return getShapeBBox(_Instance, b) ? b.getHalfSize().y : 0.f;
+}
+
+float CInterface3DShape::getBBoxHalfZ () const
+{
+	NLMISC::CAABBox b;
+	return getShapeBBox(_Instance, b) ? b.getHalfSize().z : 0.f;
+}
+
 // ----------------------------------------------------------------------------
 // CInterface3DCamera
 // ----------------------------------------------------------------------------

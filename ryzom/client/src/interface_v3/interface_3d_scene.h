@@ -267,6 +267,9 @@ public:
 	float getBBoxCenterX() const;
 	float getBBoxCenterY() const;
 	float getBBoxCenterZ() const;
+	float getBBoxHalfX() const;
+	float getBBoxHalfY() const;
+	float getBBoxHalfZ() const;
 	void  setBBoxIgnored (float) {}
 
 	REFLECT_EXPORT_START(CInterface3DShape, CInterfaceElement)
@@ -281,6 +284,9 @@ public:
 		REFLECT_FLOAT ("bcx", getBBoxCenterX, setBBoxIgnored);
 		REFLECT_FLOAT ("bcy", getBBoxCenterY, setBBoxIgnored);
 		REFLECT_FLOAT ("bcz", getBBoxCenterZ, setBBoxIgnored);
+		REFLECT_FLOAT ("bhx", getBBoxHalfX, setBBoxIgnored);
+		REFLECT_FLOAT ("bhy", getBBoxHalfY, setBBoxIgnored);
+		REFLECT_FLOAT ("bhz", getBBoxHalfZ, setBBoxIgnored);
 	REFLECT_EXPORT_END
 
 protected:

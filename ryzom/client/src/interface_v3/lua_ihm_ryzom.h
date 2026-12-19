@@ -111,6 +111,7 @@ private:
 	static int  builderItemList(CLuaState &ls);
 	static int  builderItemInfo(CLuaState &ls);
 	static int  builderObjectInfo(CLuaState &ls);
+	static int  builderMobInfo(CLuaState &ls);
 	static int	getTargetSlot(CLuaState &ls);
 	static int  getSlotDataSetId(CLuaState &ls);
 
