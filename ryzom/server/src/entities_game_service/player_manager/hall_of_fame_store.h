@@ -2,7 +2,7 @@
 //  - skill milestones (a skill of a character reaching 100/150/200/250) and points milestones (a character reaching 500/1000/2000/3000
 //    achievement points, kept as records of the pseudo skill PointsKey): the first and the fastest
 //  - the achievement points of each character (the ranking)
-//  - the monthly totals of each character (kills, crafts, missions, digs, played time) of the current month, and the champions
+//  - the monthly totals of each character (skill levels gained, achievement points, missions, Kami fame, Karavan fame, all fame) of the current month, and the champions
 //    (top 3 of each list) of the months that ended
 // See hall_of_fame.h for what feeds it and how it is saved.
 
@@ -60,9 +60,9 @@ struct SHofPoints
 };
 
 /// The month lists: what is counted each month
-enum THofMonthList { HofMonthKills = 0, HofMonthCrafts, HofMonthMissions, HofMonthDigs, HofMonthPlayed, HofNbMonthLists };
+enum THofMonthList { HofMonthProgress = 0, HofMonthAchPoints, HofMonthMissions, HofMonthFameKami, HofMonthFameKaravan, HofMonthFameAll, HofNbMonthLists };
 
-/// The totals of a character in the current month (Value[HofMonthPlayed] in seconds)
+/// The totals of a character in the current month (the fame lists are raw sums: 6000 per displayed fame point)
 struct SHofMonthly
 {
 	SHofMonthly() : Race(0), Cult(0) { for (unsigned i = 0; i < HofNbMonthLists; ++i) Value[i] = 0; }
@@ -489,12 +489,12 @@ public:
 	/// a character id for a milestone (8 fields: eid name race cult skill level date played), or
 	///   @P eid name race cult points date               the points of a character
 	///   @MONTH yyyymm                                   the month of the monthly totals
-	///   @M eid name race cult kills crafts missions digs played    a monthly total
+	///   @M eid name race cult progress achpoints missions fameKami fameKaravan fameAll    a monthly total
 	///   @C yyyymm list rank name race cult value 0      a champion of a month that ended (the last field is reserved)
 	std::string serialize() const
 	{
 		std::ostringstream o;
-		o << "HALL_OF_FAME 2\n";
+		o << "HALL_OF_FAME 3\n";
 		for (TRecords::const_iterator it = _Records.begin(); it != _Records.end(); ++it)
 		{
 			for (size_t i = 0; i < it->second.size(); ++i)
@@ -539,6 +539,7 @@ public:
 		std::istringstream in(text);
 		std::string line;
 		bool header = false;
+		unsigned version = 0;	// (before 3 the monthly lists were other ones: their totals and champions are dropped)
 		while (std::getline(in, line))
 		{
 			if (!line.empty() && line[line.size() - 1] == '\r')
@@ -549,7 +550,10 @@ public:
 			{
 				header = true;
 				if (line.compare(0, 12, "HALL_OF_FAME") == 0)
+				{
+					version = num(line.substr(12));
 					continue;
+				}
 			}
 			std::vector<std::string> f;
 			size_t start = 0;
@@ -579,13 +583,13 @@ public:
 					++n;
 				}
 			}
-			else if (f[0] == "@MONTH" && f.size() == 2)
+			else if (f[0] == "@MONTH" && f.size() == 2 && version >= 3)
 			{
 				const unsigned m = num(f[1]);
 				if (validMonth(m))
 					fileMonth = m;
 			}
-			else if (f[0] == "@M" && f.size() == 5 + HofNbMonthLists)
+			else if (f[0] == "@M" && f.size() == 5 + HofNbMonthLists && version >= 3)
 			{
 				SHofMonthly m;
 				m.Eid = f[1];
@@ -602,7 +606,7 @@ public:
 					++n;
 				}
 			}
-			else if (f[0] == "@C" && f.size() == 9)
+			else if (f[0] == "@C" && f.size() == 9 && version >= 3)
 			{
 				SHofChampion c;
 				c.Month = num(f[1]);

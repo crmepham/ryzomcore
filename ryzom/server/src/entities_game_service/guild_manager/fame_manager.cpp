@@ -25,6 +25,7 @@
 #include "player_manager/character.h"
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
+#include "player_manager/hall_of_fame.h"
 #include "guild_manager/guild.h"
 #include "guild_manager/guild_manager.h"
 
@@ -866,6 +867,7 @@ void CFameManager::addFameIndexed(const CEntityId &entityId, uint32 faction, sin
 			realDeltaFame = ((FAME_GAIN_FACTOR - fame) / FameAbsoluteMax) * deltaFame;
 	}
 
+	const double fameBefore = fame;
 	fame += realDeltaFame;
 
 	// set fame tendance info
@@ -888,6 +890,13 @@ void CFameManager::addFameIndexed(const CEntityId &entityId, uint32 faction, sin
 			// Bound the fame based on current allegiance.
 			sint32 maxFame = getMaxFameByFactionIndex(c->getAllegiance(), faction);
 			clamp(fame,FameAbsoluteMin,maxFame);
+			// Classic+: Hall of Fame, the fame really gained this month (after the caps; losses do not count)
+			if (sint32(fame) > sint32(fameBefore))
+			{
+				const NLMISC::TStringId kamiId = NLMISC::CStringMapper::map("kami");
+				const NLMISC::TStringId karavanId = NLMISC::CStringMapper::map("karavan");
+				CHallOfFame::getInstance().onFameGained(*c, faction == sf.getFactionIndex(kamiId), faction == sf.getFactionIndex(karavanId), uint32(sint32(fame) - sint32(fameBefore)));
+			}
 			// Check to make sure player still qualifies to be in declared allegiances.
 			c->verifyClanAllegiance(PVP_CLAN::getClanFromIndex(faction), sint32(fame));
 			c->setFameValuePlayer(faction, sint32(fame), maxFame, fow.LastFameChangeTrends[faction]);

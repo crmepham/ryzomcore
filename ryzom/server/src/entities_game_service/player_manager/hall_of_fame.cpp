@@ -69,6 +69,9 @@ void CHallOfFame::onSkillRaised(CCharacter &c, SKILLS::ESkills skill, sint32 old
 	if (IsRingShard || (uint)skill >= SKILLS::NUM_SKILLS || newBase <= oldBase)
 		return;
 
+	// the levels gained this month, whatever the skill
+	onMonthly(c, HofMonthProgress, (uint32)(newBase - oldBase));
+
 	// only if a level that is recorded was crossed
 	const vector<unsigned> &levels = CHallOfFameStore::levels();
 	vector<unsigned> crossed;
@@ -217,6 +220,9 @@ void CHallOfFame::onPointsChanged(CCharacter &c, uint32 total, uint32 gained)
 	p.Cult = cult;
 	p.Points = total;
 	_Store.setPoints(p, now);
+	// the points of the achievement completed now count for this character this month
+	if (gained != 0)
+		onMonthly(c, HofMonthAchPoints, gained);
 
 	// the points milestones crossed by what it just gained (not by the points it had when it logged in)
 	if (gained == 0 || total == 0)
@@ -253,6 +259,18 @@ void CHallOfFame::onMonthly(CCharacter &c, unsigned list, uint32 amount)
 	m.Race = race;
 	m.Cult = cult;
 	_Store.addMonthly(m, list, amount, CHallOfFameStore::monthOf((unsigned)CTime::getSecondsSince1970()));
+}
+
+//-----------------------------------------------------------------------------
+void CHallOfFame::onFameGained(CCharacter &c, bool kami, bool karavan, uint32 gained)
+{
+	if (gained == 0)
+		return;
+	if (kami)
+		onMonthly(c, HofMonthFameKami, gained);
+	if (karavan)
+		onMonthly(c, HofMonthFameKaravan, gained);
+	onMonthly(c, HofMonthFameAll, gained);
 }
 
 //-----------------------------------------------------------------------------
@@ -460,7 +478,7 @@ NLMISC_COMMAND(hallOfFameFakePoints, "Classic+: give a made-up character achieve
 	return true;
 }
 
-NLMISC_COMMAND(hallOfFameFakeMonthly, "Classic+: add to the monthly total of a made-up character (remove it with hallOfFameRemove)", "<name> <list 0 kills, 1 crafts, 2 missions, 3 digs, 4 played seconds> <amount> <race 1-4> <cult 1-3>")
+NLMISC_COMMAND(hallOfFameFakeMonthly, "Classic+: add to the monthly total of a made-up character (remove it with hallOfFameRemove)", "<name> <list 0 progress, 1 achievement points, 2 missions, 3 Kami fame, 4 Karavan fame, 5 all fame (raw: 6000 per fame point)> <amount> <race 1-4> <cult 1-3>")
 {
 	if (args.size() != 5)
 		return false;
@@ -519,7 +537,7 @@ NLMISC_COMMAND(hallOfFameDump, "Classic+: show the Hall of Fame records of a ski
 	if (!args.empty() && args[0] == "monthly")
 	{
 		unsigned race = 0, cult = 0, ownRank, ownValue;
-		static const char *names[HofNbMonthLists] = { "kills", "crafts", "missions", "digs", "played s" };
+		static const char *names[HofNbMonthLists] = { "progress", "achpoints", "missions", "fame kami (raw)", "fame karavan (raw)", "fame all (raw)" };
 		log.displayNL("Hall of Fame: month %u, %u characters with totals", store.month(), store.monthlyCount());
 		if (args.size() >= 3) fromString(args[2], race);
 		if (args.size() >= 4) fromString(args[3], cult);
