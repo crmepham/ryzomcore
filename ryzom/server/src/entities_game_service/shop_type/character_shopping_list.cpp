@@ -94,7 +94,7 @@ struct TTradeItemCmp
 // Classic+: player resale is one market across the mainland. Silan (NEWBIELAND), indoors, test room,
 // ring and unknown continents keep a market of their own (the continent itself).
 // Returns a market id: the continent value itself, or NB_CONTINENTS + 1 for the mainland market.
-static uint resaleMarketOf(CONTINENT::TContinent c)
+uint resaleMarketOf(CONTINENT::TContinent c)
 {
 	if (!ResaleAcrossContinents)
 		return (uint)c;

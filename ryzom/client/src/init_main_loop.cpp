@@ -21,6 +21,7 @@
 
 
 #include "stdpch.h"
+#include "resale_sets_client.h"
 
 /////////////
 // INCLUDE //
@@ -567,6 +568,7 @@ void initMainLoop()
 		if( NLGUI::CDBManager::getInstance()->getDB()->getNode(textId, false) )
 			NLGUI::CDBManager::getInstance()->getDB()->removeNode(textId);
 		pIM->createLocalBranch(CPath::lookup("local_database.xml"), ProgressBar);
+		CResaleSetsClient::initDb();
 
 		initLast = initCurrent;
 		initCurrent = ryzomGetLocalTime();

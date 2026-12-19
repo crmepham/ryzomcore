@@ -108,6 +108,7 @@
 #include "shop_type/offline_character_command.h"
 #include "player_manager/gm_tp_pending_command.h"
 #include "shop_type/dynamic_items.h"
+#include "shop_type/resale_sets.h"
 #include "dyn_chat_egs.h"
 #include "shop_type/shop_type_manager.h"
 #include "creature_manager/creature_manager.h"
@@ -734,6 +735,10 @@ void CPlayerService::egsUpdate()
 	if (CDynamicItems::getInstance()->isInit() == false)
 		CDynamicItems::getInstance()->init();
 
+	// Classic+: resale sets (their shop units are known once the dynamic items are loaded)
+	if (CResaleSets::getInstance()->isInit() == false)
+		CResaleSets::getInstance()->init();
+
 	// Init game event manager
 	if (CGameEventManager::getInstance().isInit() == false)
 		CGameEventManager::getInstance().init();
@@ -853,6 +858,7 @@ void CPlayerService::egsUpdate()
 	STL_ALLOC_TEST
 
 	CDynamicItems::getInstance()->tickUpdate();
+	CResaleSets::getInstance()->tickUpdate();
 	STL_ALLOC_TEST
 	// check file changes every 5 sec.
 	// that can be a source of lag, disable until we can check that, anyway others service not use that
@@ -1934,6 +1940,7 @@ void CPlayerService::release()
 
 	if (!packingSheets) PlayerManager.saveAllPlayer(); // this can produce huge network messages and needs that the FlushSendingQueuesOnExit variable is on!
 	if (!packingSheets) CDynamicItems::getInstance()->saveAll(); // same
+	if (!packingSheets) CResaleSets::getInstance()->saveAll();
 	if (!packingSheets) CStatDB::getInstance()->saveAll();
 	if (!packingSheets) COutpostManager::getInstance().saveAll();
 

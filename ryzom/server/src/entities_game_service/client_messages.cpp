@@ -28,6 +28,7 @@
 #include "nel/misc/common.h"
 //game_share
 #include "game_share/generic_xml_msg_mngr.h"
+#include "game_share/resale_set_rules.h"
 #include "game_share/sphrase_com.h"
 #include "game_share/security_check.h"
 #include "server_share/log_item_gen.h"
@@ -2105,6 +2106,86 @@ void cbClientBotChatTradeSell( NLNET::CMessage& msgin, const std::string &servic
 	user->setAfkState(false);
 }
 
+// Classic+ resale sets: the character that sent the message, when it is ready (NULL otherwise)
+static CCharacter * getResaleSetUser( const CEntityId &userId, const char *msgName )
+{
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( !user )
+	{
+		nlwarning("<%s> Invalid char %s", msgName, userId.toString().c_str());
+		return NULL;
+	}
+	if (!user->getEnterFlag())
+	{
+		nlwarning("<%s> player Id %s not yet ready", msgName, userId.toString().c_str() );
+		return NULL;
+	}
+	return user;
+}
+
+// BOTCHAT:RESALE_SETS_LIST (u16 page)
+void cbClientBotChatResaleSetsList( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientBotChatResaleSetsList);
+	CEntityId userId;
+	uint16 page;
+	msgin.serial(userId, page);
+	CCharacter * user = getResaleSetUser(userId, "cbClientBotChatResaleSetsList");
+	if ( user )
+		user->sendResaleSets(page, 0);
+}
+
+// BOTCHAT:RESALE_SET_SELL (u8 type, uc name, u8 image, u32 price, 6 x u16 bag slot, 65535 for none)
+void cbClientBotChatResaleSetSell( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientBotChatResaleSetSell);
+	CEntityId userId;
+	uint8 type, image;
+	ucstring name;
+	uint32 price;
+	uint16 slots[RESALE_SET::MaxPieces];
+	msgin.serial(userId, type, name, image, price);
+	for (uint i = 0; i < RESALE_SET::MaxPieces; ++i)
+		msgin.serial(slots[i]);
+	CCharacter * user = getResaleSetUser(userId, "cbClientBotChatResaleSetSell");
+	if ( !user )
+		return;
+	std::vector<uint32> bagSlots;
+	for (uint i = 0; i < RESALE_SET::MaxPieces; ++i)
+		if (slots[i] != RESALE_SET::NoSlot)
+			bagSlots.push_back(slots[i]);
+	user->sellResaleSet(type, name, image, price, bagSlots);
+	user->setAfkState(false);
+}
+
+// BOTCHAT:RESALE_SET_BUY (u32 id)
+void cbClientBotChatResaleSetBuy( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientBotChatResaleSetBuy);
+	CEntityId userId;
+	uint32 id;
+	msgin.serial(userId, id);
+	CCharacter * user = getResaleSetUser(userId, "cbClientBotChatResaleSetBuy");
+	if ( !user )
+		return;
+	user->buyResaleSet(id);
+	user->setAfkState(false);
+}
+
+// BOTCHAT:RESALE_SET_PIECE_INFO (u32 set id, u8 piece index, u16 slot id)
+void cbClientBotChatResaleSetPieceInfo( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientBotChatResaleSetPieceInfo);
+	CEntityId userId;
+	uint32 id;
+	uint8 pieceIndex;
+	uint16 slotId;
+	msgin.serial(userId, id, pieceIndex, slotId);
+	CCharacter * user = getResaleSetUser(userId, "cbClientBotChatResaleSetPieceInfo");
+	if ( user && TheDataset.isAccessible( user->getEntityRowId() ) )
+		user->sendResaleSetPieceInfo(id, pieceIndex, slotId);
+}
+
 // start a guild creation session
 void cbClientBotChatStartGuildCreation( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
 {
@@ -4048,6 +4129,10 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:BOTCHAT:DESTROY_ITEM",			cbClientBotChatTradeDestroy },
 	{ "CLIENT:BOTCHAT:SELL",					cbClientBotChatTradeSell },
 	{ "CLIENT:BOTCHAT:REFRESH_TRADE_LIST",		cbRefreshTradeList },
+	{ "CLIENT:BOTCHAT:RESALE_SETS_LIST",		cbClientBotChatResaleSetsList },
+	{ "CLIENT:BOTCHAT:RESALE_SET_SELL",			cbClientBotChatResaleSetSell },
+	{ "CLIENT:BOTCHAT:RESALE_SET_BUY",			cbClientBotChatResaleSetBuy },
+	{ "CLIENT:BOTCHAT:RESALE_SET_PIECE_INFO",	cbClientBotChatResaleSetPieceInfo },
 
 	{ "CLIENT:BOTCHAT:START_CREATE_GUILD",		cbClientBotChatStartGuildCreation },
 

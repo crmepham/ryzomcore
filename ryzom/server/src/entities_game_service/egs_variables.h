@@ -387,6 +387,8 @@ extern NLMISC::CVariable<sint32>				MaxFameToTrade;
 extern NLMISC::CVariable<sint32>				MinFameToTrade;
 
 extern NLMISC::CVariable<NLMISC::TGameCycle>	MaxGameCycleSaleStore;
+extern NLMISC::CVariable<NLMISC::TGameCycle>	MaxGameCycleSaleSet;
+extern NLMISC::CVariable<uint32>				MaxResaleSetsPerPlayer;
 
 extern NLMISC::CVariable<sint32>				MaxLevelNpcItemInStore;
 extern NLMISC::CVariable<sint32>				ForageToolPriceQ50; // Classic+

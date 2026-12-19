@@ -2399,7 +2399,7 @@ void CCharacter::incSlotVersion(INVENTORIES::TInventory invId, uint32 slot)
 }
 
 // ****************************************************************************
-void CCharacter::sendItemInfos( uint16 slotId )
+void CCharacter::sendItemInfos( uint16 slotId, const CGameItemPtr &itemOverride )
 {
 	TLogNoContext_Item	noContext;
 	try
@@ -2416,7 +2416,13 @@ void CCharacter::sendItemInfos( uint16 slotId )
 		CItemInfos infos;
 
 		CGameItemPtr item = NULL;
-		if (inventory == INVENTORIES::exchange)
+		if (itemOverride != NULL)
+		{
+			// Classic+: a piece of a resale set, described under a trading slot the client waits on
+			item = itemOverride;
+			infos.versionInfo = 0;
+		}
+		else if (inventory == INVENTORIES::exchange)
 		{
 			if ( slot >= CExchangeView::NbExchangeSlots )
 			{

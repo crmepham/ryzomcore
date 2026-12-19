@@ -309,6 +309,8 @@ public:
 		bool				isItemInfoAvailable(uint slotId) const;
 		// Returns true if the item info version already matches
 		bool				isItemInfoUpToDate(uint slotId) const;
+		// Classic+: forget what is known of an item slot id (the pieces of resale sets reuse a few slots)
+		void				forgetItemInfo(uint slotId) { _ItemInfoMap.erase(slotId); }
 		// Add a Waiter on ItemInfo (ItemHelp opening). no-op if here, but reorder (returns true if the version already matches or if waiter is NULL)
 		void				addItemInfoWaiter(IItemInfoWaiter *waiter);
 		// remove a Waiter on ItemInfo (ItemHelp closing). no-op if not here. NB: no delete

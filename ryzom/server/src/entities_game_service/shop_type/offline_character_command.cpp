@@ -41,6 +41,8 @@ NL_INSTANCE_COUNTER_IMPL(COfflineCharacterCommand);
 COfflineCharacterCommand * COfflineCharacterCommand::_Instance = 0;
 const string CSoldItem::_Token = string("ItemSold");
 const string CMaximumShopStoreTimeReached::_Token = string("ItemMaxSaleStoreReached");
+const string CResaleSetSold::_Token = string("ResaleSetSold");
+const string CResaleSetReturn::_Token = string("ResaleSetReturn");
 const string CAdminOfflineCommand::_Token = string("AdminOfflineCommand");
 const string CModifyContactCommand::_Token = string("ModifyContactCommand");
 string DummyOfflineCommand = string("Dummy");
@@ -85,6 +87,14 @@ IOfflineCommand * COfflineCharacterCommand::factory( const std::string& command 
 		else if( commandToken == CMaximumShopStoreTimeReached::_Token )
 		{
 			commandInterface = new CMaximumShopStoreTimeReached( command );
+		}
+		else if( commandToken == CResaleSetSold::_Token )
+		{
+			commandInterface = new CResaleSetSold( command );
+		}
+		else if( commandToken == CResaleSetReturn::_Token )
+		{
+			commandInterface = new CResaleSetReturn( command );
 		}
 		else if( commandToken == CAdminOfflineCommand::_Token )
 		{
@@ -307,6 +317,80 @@ bool CMaximumShopStoreTimeReached::apply(bool offline)
 void CMaximumShopStoreTimeReached::makeStringCommande( std::string& command, const NLMISC::CEntityId& id, const NLMISC::CSheetId& item, uint32 quantity, uint32 identifier )
 {
 	command = _Token + string(",") + id.toString() + string(",") + item.toString() + string(",") + NLMISC::toString( quantity ) + string(",") + NLMISC::toString( identifier );
+}
+
+//-----------------------------------------------------------------------------
+CResaleSetSold::CResaleSetSold( const std::string& command )
+{
+	_Price = 0;
+	_SetId = 0;
+	if( command.size() > 0 )
+	{
+		CSString c = command;
+		string extract = c.strtok(",");
+		nlassert( extract == _Token );
+		extract = c.strtok(",");
+		_EntityId.fromString( extract.c_str() );
+		extract = c.strtok(",");
+		NLMISC::fromString(extract, _Price);
+		extract = c.strtok(",");
+		NLMISC::fromString(extract, _SetId);
+		extract = c.strtok(",");
+		_Buyer.fromString( extract.c_str() );
+		// the name is what is left (it may hold commas)
+		_Name = c;
+	}
+}
+
+//-----------------------------------------------------------------------------
+bool CResaleSetSold::apply(bool offlineCommand)
+{
+	CCharacter * c = PlayerManager.getActiveChar( PlayerManager.getPlayerId( _EntityId ) );
+	if( c != 0 && c->getId() == _EntityId )
+	{
+		c->resaleSetSold( _SetId, _Price, _Buyer, _Name );
+		return true;
+	}
+	return false;
+}
+
+//-----------------------------------------------------------------------------
+void CResaleSetSold::makeStringCommande( std::string& command, const NLMISC::CEntityId& id, uint32 price, uint32 setId, const NLMISC::CEntityId& buyer, const std::string& name )
+{
+	command = _Token + string(",") + id.toString() + string(",") + NLMISC::toString( price ) + string(",") + NLMISC::toString( setId ) + string(",") + buyer.toString() + string(",") + name;
+}
+
+//-----------------------------------------------------------------------------
+CResaleSetReturn::CResaleSetReturn( const std::string& command )
+{
+	_SetId = 0;
+	if( command.size() > 0 )
+	{
+		CSString c = command;
+		string extract = c.strtok(",");
+		nlassert( extract == _Token );
+		extract = c.strtok(",");
+		_EntityId.fromString( extract.c_str() );
+		NLMISC::fromString(c, _SetId);
+	}
+}
+
+//-----------------------------------------------------------------------------
+bool CResaleSetReturn::apply(bool offlineCommand)
+{
+	CCharacter * c = PlayerManager.getActiveChar( PlayerManager.getPlayerId( _EntityId ) );
+	if( c != 0 && c->getId() == _EntityId && c->getEnterFlag() )
+	{
+		c->resaleSetReturn( _SetId );
+		return true;
+	}
+	return false;
+}
+
+//-----------------------------------------------------------------------------
+void CResaleSetReturn::makeStringCommande( std::string& command, const NLMISC::CEntityId& id, uint32 setId )
+{
+	command = _Token + string(",") + id.toString() + string(",") + NLMISC::toString( setId );
 }
 
 //-----------------------------------------------------------------------------

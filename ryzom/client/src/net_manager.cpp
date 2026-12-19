@@ -52,6 +52,7 @@
 #include "teleporter_altars.h"
 #include "achievements.h"
 #include "hall_of_fame.h"
+#include "resale_sets_client.h"
 #include "decor_manager.h"
 #include "client_chat_manager.h"
 #include "world_database_manager.h"
@@ -4141,6 +4142,7 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("MAP_FOG:ADD",				impulseMapFogAdd);
 	GenericMsgHeaderMngr.setCallback("MAP_MARKS:SET",			impulseMapMarksSet);
 	GenericMsgHeaderMngr.setCallback("MISSION:ITEM_USED_IN_RESULT",	impulseItemUsedInResult);
+	GenericMsgHeaderMngr.setCallback("BOTCHAT:RESALE_SETS",	CResaleSetsClient::impulseResaleSets);
 	GenericMsgHeaderMngr.setCallback("MISSION:GIVERS_RESULT",	impulseMissionGiversResult);
 	GenericMsgHeaderMngr.setCallback("TARGET_WEAKNESS:SET",		impulseTargetWeaknessSet);
 	GenericMsgHeaderMngr.setCallback("BUILDER:STATE",			impulseBuilderState);

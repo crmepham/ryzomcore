@@ -105,6 +105,62 @@ private:
 };
 
 /**
+ * Classic+: a resale set of the character was bought, the seller gets the price
+ * Fields: token, seller, price, set id, buyer, set name (last: it may hold commas)
+ */
+class CResaleSetSold : public IOfflineCommand
+{
+public:
+	static const std::string	_Token;
+
+	// factory
+	CResaleSetSold( const std::string& command );
+
+	// apply
+	bool apply(bool offline) NL_OVERRIDE;
+
+	// return character id of concerned character
+	const NLMISC::CEntityId& getEntityId() NL_OVERRIDE { return _EntityId; }
+
+	// make string command
+	static void makeStringCommande( std::string& command, const NLMISC::CEntityId& id, uint32 price, uint32 setId, const NLMISC::CEntityId& buyer, const std::string& name );
+
+private:
+	NLMISC::CEntityId	_EntityId;
+	uint32				_Price;
+	uint32				_SetId;
+	NLMISC::CEntityId	_Buyer;
+	std::string			_Name;
+};
+
+
+/**
+ * Classic+: a resale set of the character reached its maximum time on sale, its pieces go back to the character
+ * Fields: token, seller, set id
+ */
+class CResaleSetReturn : public IOfflineCommand
+{
+public:
+	static const std::string	_Token;
+
+	// factory
+	CResaleSetReturn( const std::string& command );
+
+	// apply
+	bool apply(bool offline) NL_OVERRIDE;
+
+	// return character id of concerned character
+	const NLMISC::CEntityId& getEntityId() NL_OVERRIDE { return _EntityId; }
+
+	// make string command
+	static void makeStringCommande( std::string& command, const NLMISC::CEntityId& id, uint32 setId );
+
+private:
+	NLMISC::CEntityId	_EntityId;
+	uint32				_SetId;
+};
+
+/**
  * Admin command delayed execution due to character offline
  */
 class CAdminOfflineCommand : public IOfflineCommand

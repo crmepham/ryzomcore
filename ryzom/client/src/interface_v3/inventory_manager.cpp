@@ -26,6 +26,7 @@
 #include "nel/misc/cdb_leaf.h"
 #include "nel/misc/cdb_branch.h"
 #include "inventory_manager.h"
+#include "../resale_sets_client.h"
 #include "interface_manager.h"
 #include "bot_chat_page_trade.h"
 #include "bot_chat_page_all.h"
@@ -3445,6 +3446,13 @@ uint16				CInventoryManager::getItemSlotId(CDBCtrlSheet *ctrl)
 // ***************************************************************************
 uint16				CInventoryManager::getItemSlotId(const std::string &itemDb, uint slotIndex)
 {
+	// Classic+: a piece of a resale set has a trading slot of its own
+	{
+		const sint pieceSlot = CResaleSetsClient::pieceInfoSlot(itemDb);
+		if (pieceSlot >= 0)
+			return (INVENTORIES::trading << CItemInfos::SlotIdIndexBitSize) + pieceSlot;
+	}
+
 	// then compare to all possible inventories (ugly)
 	uint	inventoryIndex= 0;
 	for(uint i=0;i<NumInventories;i++)

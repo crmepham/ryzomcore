@@ -26,6 +26,9 @@
 
 class CCharacter;
 
+// Classic+: the resale market of a continent (the same value for the continents that share the resale of the mainland)
+uint resaleMarketOf(CONTINENT::TContinent c);
+
 /**
  * CCharacterShoppingList
  * Manage merchant item list consulted by character for trading

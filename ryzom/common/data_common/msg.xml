@@ -348,6 +348,12 @@
     <leaf name="DYNCHAT_OPEN" description="server wants to dynamically chat with the client (Bot UID, Bot Name, Vector of DynString)" />
     <leaf name="DYNCHAT_CLOSE" description="server wants to close dynamic chat (Bot UID)" />
     <leaf name="DYNCHAT_SEND" sendto="EGS" format="u32 u8" description="client answer to the server dynamic dialog (Bot UID, Answer Nb)" />
+    <!-- Classic+ resale sets: one resale entry for a set of jewels or of armour pieces -->
+    <leaf name="RESALE_SETS_LIST" sendto="EGS" format="u16" description="client asks the resale sets of the merchant it talks to: page from 0, 20 sets a page" />
+    <leaf name="RESALE_SET_SELL" sendto="EGS" format="u8 uc u8 u32 u16 u16 u16 u16 u16 u16" description="client puts a set on sale: 1/ set type (0 jewel, 1 light, 2 medium, 3 heavy) 2/ name 3/ index of the image piece among the pieces 4/ price 5-10/ bag slots of the pieces, 65535 for none" />
+    <leaf name="RESALE_SET_BUY" sendto="EGS" format="u32" description="client buys a resale set (its id), or takes back its own set for free" />
+    <leaf name="RESALE_SET_PIECE_INFO" sendto="EGS" format="u32 u8 u16" description="client asks the item info of a piece of a resale set: 1/ set id 2/ piece index 3/ slot id the info is to be sent for (trading inventory, PieceInfoSlotBase + page set * 6 + piece index)" />
+    <leaf name="RESALE_SETS" description="server sends a page of resale sets: u8 event (0 reply to a list request, 1 a set of the player was just put on sale), u32 total, u16 page, u8 count, then for each set: u32 id, string name, u32 price, string seller, u8 type, u8 mine, u8 image, u32 expiresIn (seconds), u8 nbPieces, then for each piece: u32 sheet, u16 quality" />
   </branch>
   <branch name="JOURNAL">
     <leaf name="INIT_COMPLETED_MISSIONS" description="a vector of text ids is sent to init the mission journal (vector(uint32) )" />

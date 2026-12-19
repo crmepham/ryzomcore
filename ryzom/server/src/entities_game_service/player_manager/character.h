@@ -1913,6 +1913,20 @@ public:
 	// item reach maximum time in sell store
 	void itemReachMaximumSellStoreTime( uint32 identifier, uint32 quantity, bool sellOffline );
 
+	// Classic+ resale sets (shop_type/resale_sets.cpp): a set of jewels or armour pieces sold as one resale entry
+	// the bag slots of the pieces, the cleaned name comes from the client as is and is checked here
+	void sellResaleSet( uint32 type, const ucstring &name, uint32 image, uint32 price, const std::vector<uint32> &bagSlots );
+	// buy a set, or take back an own one for free
+	void buyResaleSet( uint32 id );
+	// send a page of the resale sets of the merchant the character talks to (event: 0 reply to a list request, 1 a set was just put on sale)
+	void sendResaleSets( uint32 page, uint32 event );
+	// send the item info of a piece of a set (slotId: the trading slot the client waits the info on)
+	void sendResaleSetPieceInfo( uint32 setId, uint32 pieceIndex, uint32 slotId );
+	// a set of the character was bought (the seller gets the price)
+	void resaleSetSold( uint32 setId, uint32 price, const NLMISC::CEntityId& buyer, const std::string &name );
+	// a set of the character reached its maximum time on sale: its pieces come back to the bag
+	void resaleSetReturn( uint32 setId );
+
 	// check sell store coherency with character, assume character is a reference
 	void checkSellStore();
 
@@ -3242,7 +3256,8 @@ eturn the number of items taken back
 	void incSlotVersion(INVENTORIES::TInventory invId, uint32 slot);
 
 	/// send item infos. For slotId (combination of inventory and slot), see explanation in CItemInfos
-	void sendItemInfos( uint16 slotId );
+	/// Classic+: itemOverride is the item to describe when it is not in an inventory of the character (a piece of a resale set)
+	void sendItemInfos( uint16 slotId, const CGameItemPtr &itemOverride = CGameItemPtr() );
 
 	/// return true if the player wears an item with the specified sheetId
 	bool doesWear(const NLMISC::CSheetId & sheetId) const;
