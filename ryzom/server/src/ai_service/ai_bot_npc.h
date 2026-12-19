@@ -91,6 +91,8 @@ public:
 
 	/// Builder bot with animations (equipment entry 'ANIMS'): plays one of them at random now and then, see the .cpp
 	void updateAnims();
+	/// The animations of the bot changed (builder tool): back to its posture, the next one is decided again in a few seconds
+	void restartAnims();
 
 	void setUserModelId(const std::string &id);
 
@@ -323,6 +325,10 @@ public:
 	void setOutpostSide(OUTPOSTENUMS::TPVPSide side) { _OutpostSide = side; }
 	
 	virtual bool getFaunaBotUseBotName() const NL_OVERRIDE;
+	/// The name of the bot is shown even if its creature sheet forces the display of the sheet name (builder rename)
+	void setUseBotName(bool use) { _FaunaBotUseBotName = use; }
+	/// The modes of the 'ANIMS' equipment entry ("eat,rest"; empty: none), see updateAnims
+	void setAnimsFromText(const std::string &tail);
 	
 protected:
 	virtual void sheetChanged() NL_OVERRIDE;
@@ -353,6 +359,8 @@ protected:
 	MBEHAV::EMode	_SpawnMode;
 	/// Modes the bot plays at random now and then (equipment entry 'ANIMS : eat,rest'): the animation sets of its creature, none by default
 	std::vector<MBEHAV::EMode>	_SpawnAnims;
+	/// Seconds the bot stands between two animations (min, max) and seconds each animation lasts (min, max): 'ANIMS : eat | wait 20-40 | hold 5-10'
+	uint32			_AnimWaitMin, _AnimWaitMax, _AnimHoldMin, _AnimHoldMax;
 	
 	bool			_useVisualProperties; // true => use VisualPropertyA, B, C instead of alternate VPA
 	uint64			_VisualPropertyA;

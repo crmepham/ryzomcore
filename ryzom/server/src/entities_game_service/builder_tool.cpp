@@ -1264,7 +1264,7 @@ struct CLookChange
 
 bool isLookKey(const string &key)
 {
-	return key == "sheet" || key == "vpa" || key == "vpb" || key == "vpc" || key == "ri" || key == "li" || key == "mode" || key == "anims";
+	return key == "sheet" || key == "vpa" || key == "vpb" || key == "vpc" || key == "ri" || key == "li" || key == "mode" || key == "anims" || key == "animwait" || key == "animhold";
 }
 
 /// The animation modes a bot can play (the idle sets of the creature animation sets), in the order they are stored
@@ -1300,6 +1300,84 @@ bool normalizeAnims(const string &value, string &result, CLog &log)
 	return true;
 }
 
+/// The ANIMS equipment entry: "eat,rest | wait 20-40 | hold 5-10" (the timing parts are optional, the AIS has defaults)
+struct CAnimSpec
+{
+	string List, Wait, Hold; // List: "eat,rest" ; Wait, Hold: "min-max" in seconds, empty for the default
+};
+
+CAnimSpec parseAnimSpec(const string &value)
+{
+	CAnimSpec spec;
+	vector<string> parts;
+	explode(value, string("|"), parts, true);
+	for (uint i = 0; i < parts.size(); ++i)
+	{
+		const string part = trim(parts[i]);
+		if (i == 0)
+			spec.List = toLower(part);
+		else if (nlstricmp(part.substr(0, 4), "wait") == 0)
+			spec.Wait = trim(part.substr(4));
+		else if (nlstricmp(part.substr(0, 4), "hold") == 0)
+			spec.Hold = trim(part.substr(4));
+	}
+	return spec;
+}
+
+/// The value of the entry, empty (no entry) without animations
+string formatAnimSpec(const CAnimSpec &spec)
+{
+	if (spec.List.empty())
+		return string();
+	string r = spec.List;
+	if (!spec.Wait.empty())
+		r += " | wait " + spec.Wait;
+	if (!spec.Hold.empty())
+		r += " | hold " + spec.Hold;
+	return r;
+}
+
+/// "20-40" or "20" -> "20-40" / "20-20" if it is within 1..maxSeconds and min <= max ; "" (the default) stays ""
+bool normalizeAnimRange(const string &value, uint maxSeconds, const char *what, string &result, CLog &log)
+{
+	result.clear();
+	const string v = trim(value);
+	if (v.empty())
+		return true;
+	const size_t dash = v.find('-');
+	uint lo = 0, hi = 0;
+	const string a = dash == string::npos ? v : v.substr(0, dash);
+	const string b = dash == string::npos ? v : v.substr(dash + 1);
+	if (a.empty() || b.empty() || a.find_first_not_of("0123456789") != string::npos || b.find_first_not_of("0123456789") != string::npos
+		|| !fromString(a, lo) || !fromString(b, hi) || lo < 1 || hi > maxSeconds || lo > hi)
+	{
+		log.displayNL("Builder: bad %s '%s' (min-max in seconds, 1 to %u, min not above max)", what, value.c_str(), maxSeconds);
+		return false;
+	}
+	result = NLMISC::toString("%u-%u", lo, hi);
+	return true;
+}
+
+/// Apply the anims / animwait / animhold values of a look change to the entry
+void applyAnimChanges(CAnimSpec &spec, const CLookChange &change)
+{
+	for (uint i = 0; i < change.Values.size(); ++i)
+	{
+		const string &key = change.Values[i].first;
+		if (key == "anims")
+			spec.List = change.Values[i].second;
+		else if (key == "animwait")
+			spec.Wait = change.Values[i].second;
+		else if (key == "animhold")
+			spec.Hold = change.Values[i].second;
+	}
+}
+
+bool isAnimKey(const string &key)
+{
+	return key == "anims" || key == "animwait" || key == "animhold";
+}
+
 /// "clear" or "<look key>=<value>"
 bool isLookArg(const string &arg)
 {
@@ -1323,7 +1401,7 @@ bool parseLookArgs(const vector<string> &args, uint first, CLookChange &change, 
 		const string key = eq == string::npos ? string() : toLower(args[i].substr(0, eq));
 		if (!isLookKey(key))
 		{
-			log.displayNL("Builder: bad look argument '%s' (sheet= vpa= vpb= vpc= ri= li= mode= anims= clear)", args[i].c_str());
+			log.displayNL("Builder: bad look argument '%s' (sheet= vpa= vpb= vpc= ri= li= mode= anims= animwait= animhold= clear)", args[i].c_str());
 			return false;
 		}
 		const string value = args[i].substr(eq + 1);
@@ -1345,10 +1423,17 @@ bool parseLookArgs(const vector<string> &args, uint first, CLookChange &change, 
 			}
 			change.Values.push_back(make_pair(key, mode == "SIT" || mode == "REST" ? mode : string()));
 		}
-		else if (key == "anims")
+			else if (key == "anims")
 		{
 			string stored;
 			if (!normalizeAnims(value, stored, log))
+				return false;
+			change.Values.push_back(make_pair(key, stored));
+		}
+		else if (key == "animwait" || key == "animhold")
+		{
+			string stored;
+			if (!normalizeAnimRange(value, key == "animwait" ? 3600 : 600, key == "animwait" ? "wait" : "hold", stored, log))
 				return false;
 			change.Values.push_back(make_pair(key, stored));
 		}
@@ -1391,10 +1476,22 @@ void applyLook(CPrimPoint *bot, const CLookChange &change)
 	vector<string> &equip = stringArrayProperty(bot, "equipment");
 	if (change.Clear)
 		clearLookEquip(equip);
+	CAnimSpec anim = parseAnimSpec(equipValue(equip, "ANIMS"));
+	bool animChanged = false;
 	for (uint i = 0; i < change.Values.size(); ++i)
 	{
 		const string &key = change.Values[i].first;
-		setEquip(equip, key == "vpa" ? "VPA" : key == "vpb" ? "VPB" : key == "vpc" ? "VPC" : key == "mode" ? "MODE" : key == "anims" ? "ANIMS" : key.c_str(), change.Values[i].second);
+		if (isAnimKey(key))
+		{
+			animChanged = true;
+			continue;
+		}
+		setEquip(equip, key == "vpa" ? "VPA" : key == "vpb" ? "VPB" : key == "vpc" ? "VPC" : key == "mode" ? "MODE" : key.c_str(), change.Values[i].second);
+	}
+	if (animChanged)
+	{
+		applyAnimChanges(anim, change);
+		setEquip(equip, "ANIMS", formatAnimSpec(anim));
 	}
 	if (equip.empty())
 	{
@@ -1414,9 +1511,111 @@ string describeLook(CPrimPoint *bot)
 	bot->getPropertyByName("equipment", equip);
 	static const vector<string> none;
 	const vector<string> &e = equip ? *equip : none;
-	return NLMISC::toString("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s", sheet.c_str(), equipVisualProperty(e, "VPA").c_str(),
+	const CAnimSpec anim = parseAnimSpec(equipValue(e, "ANIMS"));
+	return NLMISC::toString("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s", sheet.c_str(), equipVisualProperty(e, "VPA").c_str(),
 		equipVisualProperty(e, "VPB").c_str(), equipVisualProperty(e, "VPC").c_str(), equipValue(e, "ri").c_str(),
-		equipValue(e, "li").c_str(), toUpper(equipValue(e, "MODE")).c_str(), toLower(equipValue(e, "ANIMS")).c_str());
+		equipValue(e, "li").c_str(), toUpper(equipValue(e, "MODE")).c_str(), anim.List.c_str(), anim.Wait.c_str(), anim.Hold.c_str());
+}
+
+/// Write the edited text of the file of a foreign bot (a copy of the original first, then a temporary file that replaces it)
+bool writeForeignText(CForeignBot &foreign, const string &edited, CLog &log)
+{
+	backupOnce(foreign.Path, log);
+	const string temp = foreign.Path + ".builder_tmp";
+	if (!writeWholeFile(temp, edited) || !CFile::replaceFile(foreign.Path, temp))
+	{
+		CFile::deleteFile(temp);
+		log.displayNL("Builder: cannot write '%s'", foreign.Path.c_str());
+		return false;
+	}
+	return true;
+}
+
+/// Tell the AIS(s) that have the bot (message name, alias, text), and say it in the log
+void sendForeignBotText(const char *message, CForeignBot &foreign, const string &text, const char *what, CLog &log)
+{
+	CMessage msgout(message);
+	uint32 alias = foreign.Alias;
+	string value = text;
+	msgout.serial(alias);
+	msgout.serial(value);
+	const uint nbAis = CUnifiedNetwork::getInstance()->send("AIS", msgout);
+	if (nbAis == 0)
+		log.displayNL("Builder: %s saved, but no AIS is connected to change the %s of the bot", foreign.FileName.c_str(), what);
+	else
+		log.displayNL("Builder: %s saved, %u AIS asked to change the %s of the bot", foreign.FileName.c_str(), nbAis, what);
+}
+
+/**
+ * Set the animations (normalized list, empty removes them) of a bot of an original file, in place: only its equipment entry
+ * 'ANIMS : a,b' changes in the text of the file. Then the AIS that has the bot takes them at once (BUILDER_SET_ANIMS).
+ */
+bool animsForeignBot(CForeignBot &foreign, const CLookChange &change, CLog &log)
+{
+	if (botLocked(foreign.Bot, log))
+		return false;
+	// the entry as it is in the file, with the changes
+	CAnimSpec spec;
+	{
+		vector<string> *equip = NULL;
+		foreign.Bot->getPropertyByName("equipment", equip);
+		if (equip)
+			spec = parseAnimSpec(equipValue(*equip, "ANIMS"));
+	}
+	applyAnimChanges(spec, change);
+	const string anims = formatAnimSpec(spec);
+	const string text = readWholeFile(foreign.Path);
+	if (text.empty())
+	{
+		log.displayNL("Builder: cannot read '%s'", foreign.Path.c_str());
+		return false;
+	}
+	string edited = text;
+	string error;
+	if (!BuilderPrimEdit::setBotEquipInText(edited, CPrimitivesParser::aliasGetDynamicPart(foreign.Alias), "ANIMS", anims, error))
+	{
+		log.displayNL("Builder: animations not changed, %s in %s", error.c_str(), foreign.FileName.c_str());
+		return false;
+	}
+	if (!writeForeignText(foreign, edited, log))
+		return false;
+	sendForeignBotText("BUILDER_SET_ANIMS", foreign, anims, "animations", log);
+	return true;
+}
+
+/**
+ * Rename a bot of an original file, in place: its 'name' property changes in the text of the file. A plain name keeps the
+ * $title$ part of the old one (a name with $..$ replaces it). The equipment entry FAUNA_BOT_USE_BOTNAME is added so that a
+ * creature sheet that forces its own name on the client does not hide the new one. Then the AIS shows it at once (BUILDER_RENAME_BOT).
+ */
+bool renameForeignBot(CForeignBot &foreign, const string &requested, CLog &log)
+{
+	if (botLocked(foreign.Bot, log))
+		return false;
+	string name = requested;
+	const string old = primName(foreign.Bot);
+	const size_t titleStart = old.find('$');
+	if (name.find('$') == string::npos && titleStart != string::npos && old[old.size() - 1] == '$')
+		name += old.substr(titleStart);
+	const string text = readWholeFile(foreign.Path);
+	if (text.empty())
+	{
+		log.displayNL("Builder: cannot read '%s'", foreign.Path.c_str());
+		return false;
+	}
+	string edited = text;
+	string error;
+	const unsigned int dynamicAlias = CPrimitivesParser::aliasGetDynamicPart(foreign.Alias);
+	if (!BuilderPrimEdit::setBotStringInText(edited, dynamicAlias, "name", name, error)
+		|| !BuilderPrimEdit::setBotEquipInText(edited, dynamicAlias, "FAUNA_BOT_USE_BOTNAME", "1", error, true))
+	{
+		log.displayNL("Builder: not renamed, %s in %s", error.c_str(), foreign.FileName.c_str());
+		return false;
+	}
+	if (!writeForeignText(foreign, edited, log))
+		return false;
+	sendForeignBotText("BUILDER_RENAME_BOT", foreign, name, "name", log);
+	return true;
 }
 
 /// Chat parameters of a bot (the property is created when missing)
@@ -2081,16 +2280,41 @@ NLMISC_COMMAND(builderName, "Rename a builder NPC (dev builder tool)", "<player 
 
 	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
-	if (!session.begin(args))
+	if (!session.begin(args, true))
 		return true;
-	CPrimPoint *bot = session.findBot(args[1]);
+	CPrimPoint *bot = session.findBot(args[1], false);
+	const string name = joinArgs(args, 2);
+	string error;
 	if (!bot)
+	{
+		// a bot of another primitive file: renamed in place in that file
+		const uint32 alias = CPrimitivesParser::aliasFromString(args[1]);
+		if (alias == 0)
+		{
+			session.findBot(args[1]); // says why there is none
+			return true;
+		}
+		if (!validText(name, error))
+		{
+			log.displayNL("Builder: bad name: %s", error.c_str());
+			return true;
+		}
+		CForeignBot foreign;
+		if (!foreign.load(alias, error))
+		{
+			log.displayNL("Builder: %s", error.c_str());
+			return true;
+		}
+		if (renameForeignBot(foreign, name, log))
+		{
+			log.displayNL("Builder: renamed %s '%s' in %s (not a builder file)", botRef(foreign.Bot).c_str(), primName(foreign.Bot).c_str(), foreign.FileName.c_str());
+			selectForeignBot(alias, NULL, log, reply); // reads the file again: the window shows the new name
+		}
 		return true;
+	}
 
 	if (botLocked(bot, log))
 		return true;
-	const string name = joinArgs(args, 2);
-	string error;
 	if (!validText(name, error))
 	{
 		log.displayNL("Builder: bad name: %s", error.c_str());
@@ -2148,11 +2372,44 @@ NLMISC_COMMAND(builderLook, "Change the look of a builder NPC (dev builder tool)
 
 	CBuilderReply reply(log, args);
 	CBuilderSession session(log);
-	if (!session.begin(args))
+	if (!session.begin(args, true))
 		return true;
-	CPrimPoint *bot = session.findBot(args[1]);
+	CPrimPoint *bot = session.findBot(args[1], false);
 	if (!bot)
+	{
+		// a bot of another primitive file: only its animations can be changed, in place in that file
+		const uint32 alias = CPrimitivesParser::aliasFromString(args[1]);
+		if (alias == 0)
+		{
+			session.findBot(args[1]); // says why there is none
+			return true;
+		}
+		CLookChange look;
+		if (!parseLookArgs(args, 2, look, log))
+			return true;
+		bool onlyAnims = !look.Clear && !look.HasSheet && !look.Values.empty();
+		for (uint i = 0; i < look.Values.size(); ++i)
+			onlyAnims = onlyAnims && isAnimKey(look.Values[i].first);
+		if (!onlyAnims)
+		{
+			log.displayNL("Builder: bots of other files can only have their animations changed (anims= animwait= animhold=), not the rest of their look");
+			return true;
+		}
+		CForeignBot foreign;
+		string error;
+		if (!foreign.load(alias, error))
+		{
+			log.displayNL("Builder: %s", error.c_str());
+			return true;
+		}
+		if (animsForeignBot(foreign, look, log))
+		{
+			log.displayNL("Builder: animations of %s '%s' in %s changed", botRef(foreign.Bot).c_str(), primName(foreign.Bot).c_str(),
+				foreign.FileName.c_str());
+			selectForeignBot(alias, NULL, log, reply); // reads the file again: the window shows the new look
+		}
 		return true;
+	}
 	if (botLocked(bot, log))
 		return true;
 	CLookChange look;

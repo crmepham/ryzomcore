@@ -3041,6 +3041,67 @@ void cbBuilderDeleteBot(NLNET::CMessage &msgin, const std::string &serviceName, 
 	bot->grp().bots().removeChildByIndex(bot->getChildIndex());
 }
 
+/* Dev builder tool: the EGS changed the animations (equipment entry 'ANIMS') of one bot of an original primitive file (see
+ * builder_tool.cpp, it wrote the file in place): the bot takes them at once, without the file being loaded again. An empty
+ * list takes them away (the bot is back in its normal posture). Only on a shard whose config has BuilderEnabled = 1.
+ */
+void cbBuilderSetAnims(NLNET::CMessage &msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
+{
+	uint32 alias;
+	std::string modes;
+	msgin.serial(alias);
+	msgin.serial(modes);
+
+	NLMISC::CConfigFile::CVar *enabled = NLNET::IService::getInstance()->ConfigFile.getVarPtr("BuilderEnabled");
+	if (!enabled || enabled->asInt() == 0)
+	{
+		nlwarning("BUILDER: animations of bot %s refused, BuilderEnabled is not set", LigoConfig.aliasToString(alias).c_str());
+		return;
+	}
+
+	CBotNpc *bot = dynamic_cast<CBotNpc *>(CAliasTreeOwnerLocator::getInstance()->getEntity(alias));
+	if (!bot)
+	{
+		nldebug("BUILDER: no npc bot %s in this AIS", LigoConfig.aliasToString(alias).c_str());
+		return;
+	}
+	nlinfo("BUILDER: animations of bot '%s' %s: '%s'", bot->getAliasFullName().c_str(), bot->getAliasString().c_str(), modes.c_str());
+	bot->setAnimsFromText(modes);
+	if (bot->isSpawned() && bot->getSpawn())
+		bot->getSpawn()->restartAnims();
+}
+
+/* Dev builder tool: the EGS renamed one bot of an original primitive file (see builder_tool.cpp): the bot shows the new
+ * name to every client at once. The name is the text of the file ("Name$title$"). The name of a bot whose creature sheet
+ * forces the display of the sheet name (a mektoub...) is shown too (the bot name takes precedence).
+ */
+void cbBuilderRenameBot(NLNET::CMessage &msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
+{
+	uint32 alias;
+	std::string name;
+	msgin.serial(alias);
+	msgin.serial(name);
+
+	NLMISC::CConfigFile::CVar *enabled = NLNET::IService::getInstance()->ConfigFile.getVarPtr("BuilderEnabled");
+	if (!enabled || enabled->asInt() == 0)
+	{
+		nlwarning("BUILDER: rename of bot %s refused, BuilderEnabled is not set", LigoConfig.aliasToString(alias).c_str());
+		return;
+	}
+
+	CBotNpc *bot = dynamic_cast<CBotNpc *>(CAliasTreeOwnerLocator::getInstance()->getEntity(alias));
+	if (!bot)
+	{
+		nldebug("BUILDER: no npc bot %s in this AIS", LigoConfig.aliasToString(alias).c_str());
+		return;
+	}
+	nlinfo("BUILDER: renaming bot '%s' %s to '%s'", bot->getAliasFullName().c_str(), bot->getAliasString().c_str(), name.c_str());
+	bot->setCustomName(ucstring(name));
+	bot->setUseBotName(true);
+	if (bot->isSpawned() && bot->getSpawn())
+		bot->getSpawn()->setVisualPropertiesName();
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // Bug simulation                                                           //
 //////////////////////////////////////////////////////////////////////////////

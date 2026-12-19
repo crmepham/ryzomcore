@@ -29,6 +29,7 @@
  */
 
 #include <string>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -323,6 +324,226 @@ inline bool removeBotInText(std::string &text, unsigned int dynamicAlias, std::s
 		to = lineEnd;
 	}
 	text.erase(from, to - from);
+	return true;
+}
+
+/// The text escaped for an XML element content
+inline std::string xmlEscape(const std::string &s)
+{
+	std::string r;
+	for (size_t i = 0; i < s.size(); ++i)
+	{
+		switch (s[i])
+		{
+		case '&': r += "&amp;"; break;
+		case '<': r += "&lt;"; break;
+		case '>': r += "&gt;"; break;
+		case '"': r += "&quot;"; break;
+		default: r += s[i];
+		}
+	}
+	return r;
+}
+
+/// The reverse of xmlEscape (the entities that it writes)
+inline std::string xmlUnescape(const std::string &s)
+{
+	static const char *const names[] = { "&amp;", "&lt;", "&gt;", "&quot;", "&apos;" };
+	static const char chars[] = { '&', '<', '>', '"', '\'' };
+	std::string r;
+	for (size_t i = 0; i < s.size();)
+	{
+		bool done = false;
+		if (s[i] == '&')
+		{
+			for (int k = 0; k < 5 && !done; ++k)
+			{
+				const size_t len = strlen(names[k]);
+				if (s.compare(i, len, names[k]) == 0)
+				{
+					r += chars[k];
+					i += len;
+					done = true;
+				}
+			}
+		}
+		if (!done)
+			r += s[i++];
+	}
+	return r;
+}
+
+/// The range of the text where the properties of the npc_bot (alias child VALUE dynamicAlias) are: from its element to its first child
+inline bool findBotProperties(const std::string &text, unsigned int dynamicAlias, size_t &from, size_t &to, std::string &error)
+{
+	char needleBuffer[64];
+	snprintf(needleBuffer, sizeof(needleBuffer), "<ALIAS VALUE=\"%u\"", dynamicAlias);
+	const std::string needle = needleBuffer;
+	size_t found = std::string::npos;
+	unsigned int count = 0;
+	for (size_t pos = text.find(needle); pos != std::string::npos; pos = text.find(needle, pos + 1))
+	{
+		found = pos;
+		++count;
+	}
+	if (count != 1)
+	{
+		error = count == 0 ? "alias not found in the file" : "alias found more than once in the file";
+		return false;
+	}
+	std::vector<CElement> elements;
+	if (!listElements(text, elements))
+	{
+		error = "the CHILD tags of the file do not nest";
+		return false;
+	}
+	int alias = -1;
+	for (size_t i = 0; i < elements.size(); ++i)
+	{
+		if (elements[i].Start < found && found < elements[i].End)
+			alias = (int)i;
+	}
+	if (alias < 0 || text.compare(elements[alias].Start, 25, "<CHILD TYPE=\"CPrimAlias\">") != 0 || elements[alias].Parent < 0)
+	{
+		error = "the alias does not belong to a point";
+		return false;
+	}
+	const int bot = elements[alias].Parent;
+	if (text.compare(elements[bot].Start, 25, "<CHILD TYPE=\"CPrimPoint\">") != 0 || elementClass(text, elements, bot) != "npc_bot")
+	{
+		error = "the alias does not belong to an npc_bot point";
+		return false;
+	}
+	from = elements[bot].Start;
+	to = elements[alias].Start;
+	for (size_t i = bot + 1; i < elements.size() && elements[i].Start < elements[bot].End; ++i)
+	{
+		if (elements[i].Parent == bot)
+		{
+			to = elements[i].Start;
+			break;
+		}
+	}
+	return true;
+}
+
+/// The property of that name in [from, to): where its tag starts and where it ends (after </PROPERTY>)
+inline bool findProperty(const std::string &text, size_t from, size_t to, const char *name, size_t &start, size_t &end)
+{
+	const std::string nameTag = std::string("<NAME>") + name + "</NAME>";
+	for (size_t p = text.find("<PROPERTY ", from); p != std::string::npos && p < to; p = text.find("<PROPERTY ", p + 1))
+	{
+		const size_t close = text.find("</PROPERTY>", p);
+		if (close == std::string::npos)
+			return false;
+		const size_t n = text.find("<NAME>", p);
+		if (n != std::string::npos && n < close && text.compare(n, nameTag.size(), nameTag) == 0)
+		{
+			start = p;
+			end = close + 11;
+			return true;
+		}
+	}
+	return false;
+}
+
+/// The raw (escaped) contents of the <STRING> entries of the property text
+inline std::vector<std::string> propertyStrings(const std::string &property)
+{
+	std::vector<std::string> values;
+	for (size_t p = property.find("<STRING>"); p != std::string::npos; p = property.find("<STRING>", p))
+	{
+		const size_t close = property.find("</STRING>", p);
+		if (close == std::string::npos)
+			break;
+		values.push_back(property.substr(p + 8, close - p - 8));
+		p = close;
+	}
+	return values;
+}
+
+/**
+ * Write the property of the bot with these values (raw, already escaped, one <STRING> each): the property is rewritten if it
+ * exists (and removed when values is empty and removeIfEmpty), added before the first child of the bot otherwise.
+ */
+inline void writeBotProperty(std::string &text, size_t from, size_t to, const char *type, const char *name,
+	const std::vector<std::string> &values, bool removeIfEmpty)
+{
+	const std::string eol = text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
+	size_t start = 0, end = 0;
+	const bool exists = findProperty(text, from, to, name, start, end);
+	size_t lineStart = exists ? start : to;
+	while (lineStart > 0 && (text[lineStart - 1] == ' ' || text[lineStart - 1] == '\t'))
+		--lineStart;
+	const std::string indent = text.substr(lineStart, (exists ? start : to) - lineStart);
+	if (exists && values.empty() && removeIfEmpty)
+	{
+		size_t e = end;
+		if (text.compare(e, 2, "\r\n") == 0)
+			e += 2;
+		else if (e < text.size() && text[e] == '\n')
+			e += 1;
+		text.erase(lineStart, e - lineStart);
+		return;
+	}
+	if (!exists && values.empty())
+		return;
+	std::string block = "<PROPERTY TYPE=\"" + std::string(type) + "\">" + eol + indent + "  <NAME>" + name + "</NAME>" + eol;
+	for (size_t i = 0; i < values.size(); ++i)
+		block += indent + "  <STRING>" + values[i] + "</STRING>" + eol;
+	block += indent + "</PROPERTY>";
+	if (exists)
+		text.replace(start, end - start, block);
+	else
+		text.insert(lineStart, indent + block + eol); // lineStart is the beginning of the line of the first child
+}
+
+/// Set the string property (the name...) of the npc_bot of that dynamic alias, in place
+inline bool setBotStringInText(std::string &text, unsigned int dynamicAlias, const char *name, const std::string &value, std::string &error)
+{
+	size_t from = 0, to = 0;
+	if (!findBotProperties(text, dynamicAlias, from, to, error))
+		return false;
+	std::vector<std::string> values;
+	values.push_back(xmlEscape(value));
+	writeBotProperty(text, from, to, "string", name, values, false);
+	return true;
+}
+
+/// Set (or remove when value is empty) the "key : value" entry (just "key" when flag) of the equipment array of the npc_bot of that dynamic alias, in place
+inline bool setBotEquipInText(std::string &text, unsigned int dynamicAlias, const char *key, const std::string &value, std::string &error, bool flag = false)
+{
+	size_t from = 0, to = 0;
+	if (!findBotProperties(text, dynamicAlias, from, to, error))
+		return false;
+	std::vector<std::string> values;
+	size_t start = 0, end = 0;
+	if (findProperty(text, from, to, "equipment", start, end))
+	{
+		const std::vector<std::string> all = propertyStrings(text.substr(start, end - start));
+		for (size_t i = 0; i < all.size(); ++i)
+		{
+			const std::string entry = xmlUnescape(all[i]);
+			const size_t colon = entry.find(':');
+			bool same = false;
+			{
+				size_t a = 0, b = colon == std::string::npos ? entry.size() : colon;
+				while (a < b && strchr(" \t", entry[a]))
+					++a;
+				while (b > a && strchr(" \t", entry[b - 1]))
+					--b;
+				const std::string k = entry.substr(a, b - a);
+				same = k.size() == strlen(key);
+				for (size_t j = 0; same && j < k.size(); ++j)
+					same = tolower((unsigned char)k[j]) == tolower((unsigned char)key[j]);
+			}
+			if (!same)
+				values.push_back(all[i]);
+		}
+	}
+	if (!value.empty())
+		values.push_back(xmlEscape(flag ? std::string(key) : std::string(key) + " : " + value));
+	writeBotProperty(text, from, to, "string_array", "equipment", values, true);
 	return true;
 }
 
