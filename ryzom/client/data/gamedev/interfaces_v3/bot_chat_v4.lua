@@ -69,7 +69,7 @@ end
 -- A set is several pieces (jewels or armour of one weight) sold together at one price. The client C++ provides
 --   game.requestResaleSets()      asks the merchant for all its sets (up to 100, no paging; the page argument is ignored, 0 is passed);
 --                                 the answer calls ResaleSets:onList() once
---   game.getResaleSetsInfo()      { count } (only count is used)
+--   game.getResaleSetsInfo()      { count, types } (types: 1-based array of the set types the merchant trades: 0 jewel, 1 light, 2 medium, 3 heavy)
 --   game.getResaleSet(i)          i from 0: { id, name, price, seller, type 0..3, mine, image, expiresIn, pieces = { {sheet, quality, name}, ... } }
 --   game.buyResaleSet(id)         buys the set, or takes it back when it is the player's own; the list refreshes itself
 --   game.sellResaleSet(type, name, imagePiece, price, { bagSlot, ... })  true, or false and a text id (the reason); then ResaleSets:onSold()
@@ -86,12 +86,14 @@ local RS_NEW = "ui:interface:resale_set_new"
 local RS_NEW_DB = "UI:TEMP:RESALE_SET_NEW"
 local RS_BAG = "SERVER:INVENTORY:BAG"
 local RS_CHOOSE = "ui:interface:rs_choose"
+-- the title of the window to create a set follows the type
+local RS_TITLE_KEYS = { [0] = "uiResaleSetNewTitleJewel", "uiResaleSetNewTitleLight", "uiResaleSetNewTitleMedium", "uiResaleSetNewTitleHeavy" }
 local RS_TYPE_KEYS = { [0] = "uiResaleSetTypeJewel", "uiResaleSetTypeLight", "uiResaleSetTypeMedium", "uiResaleSetTypeHeavy" }
 
 -- the pieces of each type (0 jewels, 1 light, 2 medium, 3 heavy armour), in the order of the slots of the window. The list
 -- passed to sellResaleSet holds the filled slots in this order.
 local RS_PIECES = {
-	[0] = { "Anklet", "Bracelet", "Diadem", "Earring", "Pendant", "Ring" },
+	[0] = { "Anklet", "Bracelet", "Diadem", "Earring", "Pendant", "Ring", "Anklet", "Bracelet", "Earring", "Ring" }, -- 6..9: the right hand
 	[1] = { "Boots", "Gloves", "Pants", "Sleeves", "Vest" },
 	[2] = { "Boots", "Gloves", "Pants", "Sleeves", "Vest" },
 	[3] = { "Boots", "Gloves", "Pants", "Sleeves", "Vest", "Helmet" },
@@ -102,7 +104,7 @@ local rs = {
 	sets = {},       -- the sets of the list, index 0..count-1
 	viewId = nil,    -- id of the set shown in the window resale_set
 	viewIndex = nil, -- its index in the page
-	new = { type = 0, bag = {}, image = nil }, -- the window to create a set: bag slot of each slot (1-based), the slot chosen as image
+	new = { type = 0, bag = {}, types = { 0, 1, 2, 3 } }, -- the window to create a set: bag slot of each slot (1-based), the types offered (those of the merchant)
 	setting = false, -- the drop-down of the window is being set by the script, not by the player
 	choosing = nil,  -- the slot the pop-up of items is open for
 }
@@ -123,6 +125,18 @@ end
 local function rsStr(v)
 	if type(v) == "number" then return string.format("%d", math.floor(v)) end
 	return tostring(v)
+end
+
+-- a name cut to max characters with "..." (UTF-8 aware: never cuts inside a character)
+local function rsTrunc(str, max)
+	str = tostring(str or "")
+	local starts = {}
+	for i = 1, #str do
+		local b = string.byte(str, i)
+		if b < 128 or b >= 194 then starts[#starts + 1] = i end
+	end
+	if #starts <= max then return str end
+	return string.sub(str, 1, starts[max - 3 + 1] - 1) .. "..."
 end
 
 local function rsFormat(key, a, b)
@@ -147,6 +161,21 @@ local function rsRequest()
 	if game.requestResaleSets then game.requestResaleSets(0) end
 end
 
+-- the set types the merchant trades (getResaleSetsInfo().types, 1-based: 0 jewel, 1 light, 2 medium, 3 heavy); all four when it says nothing
+local function rsTypesOffered()
+	local out = {}
+	local info = rs.info
+	if game.getResaleSetsInfo then info = game.getResaleSetsInfo() end
+	local types = nil
+	if info ~= nil then types = info.types end
+	if types == nil then return { 0, 1, 2, 3 } end
+	for i = 1, #types do
+		local t = math.floor(types[i])
+		if RS_PIECES[t] ~= nil then out[#out + 1] = t end
+	end
+	return out
+end
+
 -- ---------------------------------------------------------------- the list in the tab
 
 function game:rsRender()
@@ -163,19 +192,22 @@ function game:rsRender()
 		if st ~= nil then
 			rs.sets[i] = st
 			local bg = "255 255 255 0" -- as the RESALE list: no row background, only the hover and pushed highlight
-			local g = createGroupInstance("rs_row", RS_TAB .. ":list", { id = "r" .. i, idx = rsStr(i), bg = bg })
+			local g = createGroupInstance("rs_row", RS_TAB .. ":list", { id = "r" .. i, idx = rsStr(i), bg = bg, h = (#(st.pieces or {}) > 6) and "128" or "84" })
 			if g ~= nil then
-				g.name.hardtext = st.name
+				g.name.hardtext = rsTrunc(st.name, 40)
 				g.price.hardtext = rsPriceText(st.price)
 				if st.mine then g.mine.hardtext = i18n.get("uiResaleSetMine") else g.mine.hardtext = "" end
 				g.left.hardtext = rsTimeLeft(st.expiresIn)
 				local n = #(st.pieces or {})
-				for k = 0, 5 do g["p" .. k].active = (k < n) end
+				for k = 0, 9 do g["p" .. k].active = (k < n) end
 				list:addChild(g)
 			end
 		end
 	end
 	getUI(RS_TAB .. ":empty").active = (count == 0)
+	-- the kinds of set this merchant trades: no Sell a set button when it trades none (types missing: all four, an older client)
+	local sell = getUI(RS_TAB .. ":sell")
+	if sell ~= nil then sell.active = (#rsTypesOffered() > 0) end
 end
 
 -- the tab was shown (the tab was clicked, or the window opened on it): ask for the list
@@ -201,7 +233,7 @@ local function rsFillView()
 	local win = getUI(RS_VIEW)
 	if st == nil or win == nil then return end
 	local c = RS_VIEW .. ":content"
-	getUI(c .. ":name").hardtext = st.name
+	getUI(c .. ":name").hardtext = rsTrunc(st.name, 26)
 	-- the name without its home shard: "Xymoros(mainland)" -> "Xymoros"
 	local seller = string.gsub(st.seller or "", "%s*%(.-%)%s*$", "")
 	getUI(c .. ":seller").hardtext = rsFormat("uiResaleSetSeller", seller)
@@ -214,7 +246,7 @@ local function rsFillView()
 	local n = #RS_PIECES[t]
 	rs.viewMap = {}
 	local pieces = st.pieces or {}
-	for i = 0, 5 do
+	for i = 0, 9 do
 		setDbProp64("UI:TEMP:RESALE_SET_VIEW:" .. i .. ":SHEET", 0)
 		setDbProp64("UI:TEMP:RESALE_SET_VIEW:" .. i .. ":QUALITY", 0)
 	end
@@ -240,8 +272,8 @@ local function rsFillView()
 			if rs.viewMap[j + 1] == nil then put(idx, j); break end
 		end
 	end
-	for k = 0, 5 do
-		for _, jewel in ipairs({ true, false }) do
+	for _, jewel in ipairs({ true, false }) do
+		for k = 0, (jewel and 9 or 5) do -- 10 jewel slots, 6 armour slots
 			local ui = getUI(c .. ":" .. (jewel and "j" or "a") .. k)
 			if ui ~= nil then ui.active = (jewel == (t == 0)) and (k < n) end
 		end
@@ -324,37 +356,27 @@ local function rsSlotDb(k, leaf)
 	return RS_NEW_DB .. ":" .. k .. ":" .. leaf
 end
 
--- the image is the first filled slot when the one chosen is empty
-local function rsNewFixImage()
-	if rs.new.image ~= nil and rs.new.bag[rs.new.image] ~= nil then return end
-	rs.new.image = nil
-	for k = 1, rsNewSlotCount() do
-		if rs.new.bag[k] ~= nil then rs.new.image = k; break end
-	end
-end
-
 -- the slot k of the window: a row of armour slots (a0..a5) or of jewel slots (j0..j5) according to the type
 local function rsSlotUI(k, jewel)
 	if jewel == nil then jewel = (rs.new.type == 0) end
 	return getUI(RS_NEW .. ":content:" .. (jewel and "j" or "a") .. k)
 end
 
--- show the state: the slots of the type, their names, the item in each, the picture piece (gold frame)
+-- show the state: the slots of the type, and the Sell button only when every slot is filled (full sets only)
 local function rsNewUpdate()
-	rsNewFixImage()
 	local n = rsNewSlotCount()
-	for k = 0, 5 do
-		for _, jewel in ipairs({ true, false }) do
+	local full = true
+	for _, jewel in ipairs({ true, false }) do
+		for k = 0, (jewel and 9 or 5) do
 			local slot = rsSlotUI(k, jewel)
-			if slot ~= nil then
-				local mine = (jewel == (rs.new.type == 0))
-				slot.active = mine and (k < n)
-				if slot.active then
-					slot.hl.active = (rs.new.image == k + 1 and rs.new.bag[k + 1] ~= nil)
-				end
-			end
+			if slot ~= nil then slot.active = (jewel == (rs.new.type == 0)) and (k < n) end
 		end
 	end
+	for k = 0, n - 1 do
+		if rs.new.bag[k + 1] == nil then full = false end
+	end
+	local sell = getUI(RS_NEW .. ":content:sell")
+	if sell ~= nil then sell.frozen = not full end
 end
 
 local function rsNewClearSlot(k)
@@ -375,9 +397,9 @@ end
 
 local function rsNewReset(t)
 	rs.new.type = t
-	rs.new.image = nil
-	for k = 0, 5 do rsNewClearSlot(k) end
+	for k = 0, 9 do rsNewClearSlot(k) end
 	rsNewError("")
+	getUI(RS_NEW).title = RS_TITLE_KEYS[t]
 	rsNewUpdate()
 end
 
@@ -385,10 +407,15 @@ function game:rsCreateOpen()
 	local combo = getUI(RS_NEW .. ":content:type")
 	rs.setting = true
 	combo:resetTexts()
-	for t = 0, 3 do combo:addText(i18n.get(RS_TYPE_KEYS[t])) end
+	local types = rsTypesOffered()
+	if #types == 0 then return end
+	rs.new.types = types
+	for i = 1, #types do combo:addText(i18n.get(RS_TYPE_KEYS[types[i]])) end
+	-- one type only: no choice to make
+	combo.active = (#types > 1)
 	rs.setting = false
 	rsTypeSelect(0)
-	rsNewReset(0)
+	rsNewReset(types[1])
 	getUI(RS_NEW .. ":content:name").input_string = ""
 	getUI(RS_NEW .. ":content:price").input_string = ""
 	getUI(RS_NEW).active = true
@@ -402,8 +429,8 @@ end
 -- another type was chosen in the drop-down: the slots change, so they are emptied
 function game:rsTypeChanged()
 	if rs.setting then return end
-	local t = getUI(RS_NEW .. ":content:type").selection
-	if RS_PIECES[t] == nil then return end
+	local t = rs.new.types[getUI(RS_NEW .. ":content:type").selection + 1]
+	if t == nil or RS_PIECES[t] == nil then return end
 	rsNewReset(t)
 end
 
@@ -428,13 +455,12 @@ end
 -- put the bag item (bag slot number, DB branch) in slot k
 local function rsFill(k, bag, branch)
 	-- the same item cannot be in two slots: it moves
-	for j = 0, 5 do
+	for j = 0, 9 do
 		if j ~= k and rs.new.bag[j + 1] == bag then rsNewClearSlot(j) end
 	end
 	rs.new.bag[k + 1] = bag
 	setDbProp64(rsSlotDb(k, "SHEET"), getDbProp64(branch .. ":SHEET"))
 	setDbProp64(rsSlotDb(k, "QUALITY"), getDbProp64(branch .. ":QUALITY"))
-	rsNewFixImage()
 	rsNewError("")
 	rsNewUpdate()
 end
@@ -465,7 +491,7 @@ local function rsSlotItems(k)
 	local res = {}
 	for i = 1, #out do
 		local used = false
-		for j = 0, 5 do
+		for j = 0, 9 do
 			if j ~= k and rs.new.bag[j + 1] == out[i] then used = true end
 		end
 		if not used then res[#res + 1] = out[i] end
@@ -523,32 +549,21 @@ function game:rsSlotClick(k)
 	rsChooseOpen(k)
 end
 
--- right click on a filled slot: its piece is the picture of the set (empty slot: nothing)
-function game:rsPickImage(k)
-	if k >= rsNewSlotCount() or rs.new.bag[k + 1] == nil then return end
-	rs.new.image = k + 1
-	rsNewUpdate()
-end
-
 function game:rsSell()
 	rsNewError("")
 	local bags = {}
-	local image = nil
 	for k = 1, rsNewSlotCount() do
-		if rs.new.bag[k] ~= nil then
-			bags[#bags + 1] = rs.new.bag[k]
-			if rs.new.image == k then image = #bags - 1 end
-		end
+		if rs.new.bag[k] ~= nil then bags[#bags + 1] = rs.new.bag[k] end
 	end
-	if #bags < 2 then rsNewError(i18n.get("uiResaleSetErrPieces")); return end
-	if image == nil then image = 0 end
+	-- full sets only
+	if #bags < rsNewSlotCount() then rsNewError(i18n.get("uiResaleSetErrTooFew")); return end
 	local name = getUI(RS_NEW .. ":content:name").input_string or ""
 	name = name:gsub("[\r\n]", " "):gsub("^%s+", ""):gsub("%s+$", "")
 	if name == "" then rsNewError(i18n.get("uiResaleSetErrName")); return end
 	local price = tonumber(getUI(RS_NEW .. ":content:price").input_string or "")
 	if price == nil or price < 1 then rsNewError(i18n.get("uiResaleSetErrPrice")); return end
 	if not game.sellResaleSet then return end
-	local ok, reason = game.sellResaleSet(rs.new.type, name, image, math.floor(price), bags)
+	local ok, reason = game.sellResaleSet(rs.new.type, name, 0, math.floor(price), bags)
 	if not ok then
 		if type(reason) == "string" and reason ~= "" then rsNewError(i18n.get(reason)) end
 	end
