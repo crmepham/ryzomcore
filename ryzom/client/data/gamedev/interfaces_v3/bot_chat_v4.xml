@@ -1054,8 +1054,144 @@
 <define id="trade_slot_back_w" value="346" />
 <define id="trade_slot_w" value="342" />
 
+<!-- ******************************************************************************************************* -->
+<!-- *   CLASSIC+ RESALE SETS: sets of pieces (jewels or armour) sold at one price, in the RESALE SETS tab of     * -->
+<!-- *   the trade window; the window of a set (resale_set) and the window to create one (resale_set_new).        * -->
+<!-- *   Logic in bot_chat_v4.lua (ResaleSets, game:rs...). The client C++ provides game.requestResaleSets,       * -->
+<!-- *   getResaleSetsInfo, getResaleSet, buyResaleSet, sellResaleSet, openResaleSetPiece and fills the DB below. * -->
+<!-- ******************************************************************************************************* -->
+
+<!-- the sets of the page (20): the image piece and up to 6 pieces, shown with dbctrlsheet (native tooltips) -->
+<variable entry="UI:TEMP:RESALE_SETS:COUNT" type="sint32" value="0" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:IMAGE:SHEET" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:IMAGE:QUALITY" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:PIECE:0:SHEET" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:PIECE:0:QUALITY" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:PIECE:1:SHEET" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:PIECE:1:QUALITY" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:PIECE:2:SHEET" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:PIECE:2:QUALITY" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:PIECE:3:SHEET" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:PIECE:3:QUALITY" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:PIECE:4:SHEET" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:PIECE:4:QUALITY" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:PIECE:5:SHEET" type="sint64" value="0" size="20" />
+<variable entry="UI:TEMP:RESALE_SETS:$i:PIECE:5:QUALITY" type="sint64" value="0" size="20" />
+<!-- the items put in the slots of the window to create a set (copied from the bag slot dropped on them) -->
+<variable entry="UI:TEMP:RESALE_SET_NEW:$i:SHEET" type="sint64" value="0" size="6" />
+<variable entry="UI:TEMP:RESALE_SET_NEW:$i:QUALITY" type="sint64" value="0" size="6" />
+
+<!-- a text field (as the builder's), max_num_chars and entry_type to give -->
+<template name="rs_edit" keep="true" id="" x="0" y="0" w="100" h="18" max_num_chars="30" entry_type="text">
+	<group type="edit_box" id="#id" posref="TL TL" x="#x" y="#y" w="#w" h="#h" max_num_chars="#max_num_chars" prompt="" enter_loose_focus="true" entry_type="#entry_type" reset_focus_on_hide="true" menu_r="">
+		<instance template="box_widget" id="back" posref="TL TL" sizeref="w" h="#h" />
+		<view type="text" id="edit_text" x="4" y="-3" posref="TL TL" fontsize="10" shadow="true" hardtext="" global_color="false" color="255 255 255 255" />
+	</group>
+</template>
+
+<!-- a set of the list: image, name, price and the pieces under it. idx: index in the page. Clicking opens the set -->
+<template name="rs_row" keep="true" id="" idx="0" w="318" bg="0 0 0 70" posparent="parent" posref="TL TL">
+	<group id="#id" w="#w" h="84" posparent="#posparent" posref="#posref">
+		<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="#bg" global_color="false" />
+		<ctrl type="button" button_type="push_button" id="open" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 40" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:rsOpenSet(#idx)" />
+		<ctrl type="sheet" id="img" nature="item" posref="TL TL" x="3" y="-3" value="UI:TEMP:RESALE_SETS:#idx:IMAGE" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsOpenSet(#idx)" />
+		<view type="text" id="name" posref="TL TL" x="52" y="-4" fontsize="12" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+		<view type="text" id="mine" posref="TR TR" x="-6" y="-4" fontsize="10" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
+		<view type="bitmap" id="coin" posref="TL TL" x="52" y="-21" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
+		<view type="text" id="price" posref="TL TL" x="68" y="-21" fontsize="10" shadow="true" color="135 243 28 255" global_color="false" hardtext="" />
+		<ctrl type="sheet" id="p0" nature="item" posref="TL TL" x="52" y="-36" value="UI:TEMP:RESALE_SETS:#idx:PIECE:0" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsOpenSet(#idx)" />
+		<ctrl type="sheet" id="p1" nature="item" posref="TL TL" x="96" y="-36" value="UI:TEMP:RESALE_SETS:#idx:PIECE:1" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsOpenSet(#idx)" />
+		<ctrl type="sheet" id="p2" nature="item" posref="TL TL" x="140" y="-36" value="UI:TEMP:RESALE_SETS:#idx:PIECE:2" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsOpenSet(#idx)" />
+		<ctrl type="sheet" id="p3" nature="item" posref="TL TL" x="184" y="-36" value="UI:TEMP:RESALE_SETS:#idx:PIECE:3" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsOpenSet(#idx)" />
+		<ctrl type="sheet" id="p4" nature="item" posref="TL TL" x="228" y="-36" value="UI:TEMP:RESALE_SETS:#idx:PIECE:4" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsOpenSet(#idx)" />
+		<ctrl type="sheet" id="p5" nature="item" posref="TL TL" x="272" y="-36" value="UI:TEMP:RESALE_SETS:#idx:PIECE:5" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsOpenSet(#idx)" />
+	</group>
+</template>
+
+<!-- a piece in the window of a set: icon (native tooltip), name, quality. idx: the set in the page, k: the piece. Clicking opens its details -->
+<template name="rs_piece_row" keep="true" id="" idx="0" k="0" w="300" bg="0 0 0 70" posparent="parent" posref="TL TL">
+	<group id="#id" w="#w" h="48" posparent="#posparent" posref="#posref">
+		<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="#bg" global_color="false" />
+		<ctrl type="button" button_type="push_button" id="open" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 40" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:rsOpenPiece(#k)" />
+		<ctrl type="sheet" id="icon" nature="item" posref="TL TL" x="2" y="-2" value="UI:TEMP:RESALE_SETS:#idx:PIECE:#k" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsOpenPiece(#k)" />
+		<view type="text" id="name" posref="TL TL" x="52" y="-9" fontsize="12" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+		<view type="text" id="quality" posref="TL TL" x="52" y="-27" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
+	</group>
+</template>
+
+<!-- a slot of the window to create a set: a frame (the image piece), the slot taking an item dragged from the bag, its name.
+     Left click: this piece is the image. Right click: empties the slot. k: slot number -->
+<template name="rs_slot" keep="true" id="" k="0" x="8">
+	<group id="#id" posref="TL TL" x="#x" y="-58" w="66" h="78">
+		<view type="bitmap" id="hl" posref="TL TL" x="0" y="0" w="48" h="48" scale="true" texture="blank.tga" color="214 170 40 255" global_color="false" active="false" />
+		<ctrl type="sheet" id="s" nature="item" posref="TL TL" x="2" y="-2" value="UI:TEMP:RESALE_SET_NEW:#k" dragable="false" use_quantity="false" use_quality="true"
+			oncandrop="lua" params_candrop="game:rsCanDrop(#k,'%%src')" ondrop="lua" params_drop="game:rsDrop(#k,'%%src')"
+			onclick_l="lua" params_l="game:rsPickImage(#k)" onclick_r="lua" params_r="game:rsClear(#k)" />
+		<view type="text" id="label" posref="TL TL" x="0" y="-52" fontsize="9" shadow="true" multi_line="true" multi_line_space="0" line_maxw="64" color="190 190 190 255" global_color="false" hardtext="" />
+	</group>
+</template>
+
+<!-- Window of a set: its pieces, Buy (or Take back when it is the player's own) -->
+<group type="container" id="resale_set" w="330" h="418" pop_min_w="330" pop_max_w="330" pop_min_h="418" pop_max_h="418"
+	title="uiResaleSetTitle" global_color="false" line_at_bottom="false"
+	posref="TL TL" x="80" y="-90" movable="true" active="false" opened="true" openable="false" resizer="false" savable="false"
+	header_color="UI:SAVE:WIN:COLORS:BOT" escapable="true">
+	<group id="header_closed" x="0" y="0" w="330" h="24" posref="TL TL" />
+	<group id="header_opened" x="0" y="0" w="330" h="24" posref="TL TL" />
+	<group id="content" x="0" y="0" w="330" h="394" posref="TL TL">
+		<view type="text" id="name" posref="TL TL" x="8" y="-6" fontsize="12" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+		<view type="text" id="seller" posref="TL TL" x="8" y="-24" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
+		<view type="text" id="mine" posref="TR TR" x="-8" y="-24" fontsize="10" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
+		<view type="bitmap" id="coin" posref="TL TL" x="8" y="-42" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
+		<view type="text" id="price" posref="TL TL" x="24" y="-42" fontsize="10" shadow="true" color="135 243 28 255" global_color="false" hardtext="" />
+		<group type="list" id="pieces" posref="TL TL" x="8" y="-62" w="314" h="298" space="2" />
+		<ctrl style="text_button_16" id="buy" posref="BL BL" x="8" y="6" hardtext="uiResaleSetBuy" onclick_l="lua" params_l="game:rsBuyAsk()" />
+		<ctrl style="text_button_16" id="close" posref="BR BR" x="-8" y="6" hardtext="uittCancel" onclick_l="lua" params_l="game:rsCloseSet()" />
+	</group>
+</group>
+
+<!-- Window to create a set: type, the pieces dragged from the bag, the image, name, price -->
+<group type="container" id="resale_set_new" w="440" h="328" pop_min_w="440" pop_max_w="440" pop_min_h="328" pop_max_h="328"
+	title="uiResaleSetNewTitle" global_color="false" line_at_bottom="false"
+	posref="TL TL" x="60" y="-70" movable="true" active="false" opened="true" openable="false" resizer="false" savable="false"
+	header_color="UI:SAVE:WIN:COLORS:BOT" escapable="true">
+	<group id="header_closed" x="0" y="0" w="440" h="24" posref="TL TL" />
+	<group id="header_opened" x="0" y="0" w="440" h="48" posref="TL TL">
+		<group type="tab" id="types" child_resize_w="true" h="24" posref="TL TL" x="0" y="-24">
+			<ctrl style="tab_button_new" id="tab0" x="0" posref="TL TL" group="content:p0" hardtext="uiResaleSetTypeJewel" onclick_l="lua" params_l="game:rsTypeChanged(0)" />
+			<ctrl style="tab_button_new" id="tab1" posparent="tab0" group="content:p1" hardtext="uiResaleSetTypeLight" onclick_l="lua" params_l="game:rsTypeChanged(1)" />
+			<ctrl style="tab_button_new" id="tab2" posparent="tab1" group="content:p2" hardtext="uiResaleSetTypeMedium" onclick_l="lua" params_l="game:rsTypeChanged(2)" />
+			<ctrl style="tab_button_new" id="tab3" posparent="tab2" group="content:p3" hardtext="uiResaleSetTypeHeavy" onclick_l="lua" params_l="game:rsTypeChanged(3)" />
+		</group>
+		<view type="bitmap" id="sep" posparent="types" posref="BR BL" sizeparent="parent" sizeref="w" w="0" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
+	</group>
+	<group id="content" x="0" y="0" w="440" h="280" posref="TL TL">
+		<!-- a page per tab, empty (a tab without a group of its own hides the tab bar when it is not selected) -->
+		<group id="p0" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="p1" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="p2" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="p3" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<view type="text" id="hint" posref="TL TL" x="8" y="-8" fontsize="9" shadow="true" multi_line="true" multi_line_space="0" line_maxw="424" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewHint" />
+		<instance template="rs_slot" id="slot0" k="0" x="8" />
+		<instance template="rs_slot" id="slot1" k="1" x="78" />
+		<instance template="rs_slot" id="slot2" k="2" x="148" />
+		<instance template="rs_slot" id="slot3" k="3" x="218" />
+		<instance template="rs_slot" id="slot4" k="4" x="288" />
+		<instance template="rs_slot" id="slot5" k="5" x="358" />
+		<view type="text" id="l_name" posref="TL TL" x="8" y="-142" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewName" />
+		<instance template="rs_edit" id="name" x="8" y="-154" w="424" h="18" max_num_chars="30" entry_type="text" />
+		<view type="text" id="l_price" posref="TL TL" x="8" y="-178" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewPrice" />
+		<instance template="rs_edit" id="price" x="8" y="-190" w="140" h="18" max_num_chars="10" entry_type="positive_integer" />
+		<view type="bitmap" id="coin" posref="TL TL" x="154" y="-192" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
+		<view type="text" id="error" posref="TL TL" x="8" y="-216" fontsize="10" shadow="true" multi_line="true" multi_line_space="0" line_maxw="424" color="255 80 80 255" global_color="false" hardtext="" />
+		<ctrl style="text_button_16" id="sell" posref="BL BL" x="8" y="6" hardtext="uiResaleSetNewSell" onclick_l="lua" params_l="game:rsSell()" />
+		<ctrl style="text_button_16" id="close" posref="BR BR" x="-8" y="6" hardtext="uittCancel" onclick_l="lua" params_l="game:rsCloseNew()" />
+	</group>
+</group>
+
 <!-- The Trade Page -->
 <group id="bot_chat_trade" style="bot_chat_window" posref="BL TL" min_w="708" max_w="708" w="708" x="302" y="200" pop_max_h="700" max_h="2000" active="false"
+	on_deactive="lua" on_deactive_params="game:rsCloseAll()"
 	title="uiBotChatTrade"
 	help_page="interf_bot_trade.html"
 >
@@ -1129,6 +1265,8 @@
 						onclick_l="set" params_l="dblink=UI:VARIABLES:BOTCHAT:BUY_LIST_SELECTED|value=0" />
 					<ctrl style="tab_button_new" id="tab2" posparent="tab1" hardtext="uitabBuyPlayer" group="buy:player_buy"
 						onclick_l="set" params_l="dblink=UI:VARIABLES:BOTCHAT:BUY_LIST_SELECTED|value=1" />
+					<ctrl style="tab_button_new" id="tab3" posparent="tab2" hardtext="uiResaleSetTab" group="buy:sets_buy" tooltip="uiResaleSetTabTT"
+						onclick_l="set" params_l="dblink=UI:VARIABLES:BOTCHAT:BUY_LIST_SELECTED|value=1" />
 				</group>
 				<view type="bitmap" id="sep" posparent="tab" posref="BR BL" w="1000" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
 			</group>
@@ -1142,6 +1280,18 @@
 				<instance template="temp_list_buy" id="general_buy" use_quantity="true" filter_seller_type="npc" />
 				<instance template="temp_list_buy" id="resale_buy" use_quantity="true" filter_seller_type="resale" />
 				<instance template="temp_list_buy" id="player_buy" use_quantity="true" filter_seller_type="user" />
+
+				<!-- RESALE SETS (bot_chat_v4.lua, game:rs...): 20 sets a page, rows of rs_row, Prev / Next, Sell a set -->
+				<group id="sets_buy" posparent="parent" posref="TL TL" x="2" y="0" w="338" h="%trade_slot_height" on_active="lua" on_active_params="game:rsTabShown()">
+					<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="0 0 0 100" global_color="false" />
+					<group type="list" id="list" posref="TL TL" x="2" y="-2" w="318" h="384" space="2" />
+					<ctrl style="skin_scroll" id="scroll_list" posref="TR TR" x="-2" y="-2" align="T" target="ui:interface:bot_chat_trade:header_opened:trade_content:buy:sets_buy:list" target_stepy="86" />
+					<view type="text" id="empty" posref="TL TL" x="12" y="-14" fontsize="11" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetEmpty" active="false" />
+					<ctrl style="text_button_16" id="prev" posref="BL BL" x="4" y="4" hardtext="uiResaleSetPrev" onclick_l="lua" params_l="game:rsPage(-1)" />
+					<view type="text" id="page" posref="BL BL" x="80" y="8" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+					<ctrl style="text_button_16" id="next" posref="BL BL" x="130" y="4" hardtext="uiResaleSetNext" onclick_l="lua" params_l="game:rsPage(1)" />
+					<ctrl style="text_button_16" id="sell" posref="BR BR" x="-4" y="4" hardtext="uiResaleSetSell" onclick_l="lua" params_l="game:rsCreateOpen()" />
+				</group>
 			</group>
 
 
@@ -1641,6 +1791,10 @@
 <tree node="bot_chat_buy_sell_item">
 </tree>
 <tree node="bot_chat_object">
+</tree>
+<tree node="resale_set">
+</tree>
+<tree node="resale_set_new">
 </tree>
 
 
