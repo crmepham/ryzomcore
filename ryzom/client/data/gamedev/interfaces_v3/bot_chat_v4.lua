@@ -215,8 +215,25 @@ function game:rsTabShown()
 	rsRequest()
 end
 
+-- the SETS tab: only at merchants that trade sets. Hidden when the trade window opens, shown when the answer names set types
+local RS_TAB_BUTTON = "ui:interface:bot_chat_trade:header_opened:trade_content:inventory_select_buy:tab"
+local function rsShowTab(show)
+	local tabs = getUI(RS_TAB_BUTTON)
+	local button = getUI(RS_TAB_BUTTON .. ":tab3")
+	if button == nil then return end
+	if not show and tabs ~= nil and tabs.selection == 3 then tabs.selection = 0 end
+	button.active = show
+end
+
+function game:rsTradeOpened()
+	rsShowTab(false)
+	rsRequest()
+end
+
 -- the C++ calls it when the list is in
 function ResaleSets:onList()
+	local info = game.getResaleSetsInfo and game.getResaleSetsInfo() or nil
+	rsShowTab(info ~= nil and info.types ~= nil and #info.types > 0)
 	game:rsRender()
 	game:rsViewRefresh()
 end
