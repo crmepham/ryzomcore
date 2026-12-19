@@ -581,4 +581,9 @@
     <leaf name="SET" format="" description="server sends one decoration added or changed (CDecorSetMsg)" />
     <leaf name="REMOVE" format="" description="server tells a decoration was deleted (CDecorRemoveMsg)" />
   </branch>
+  <!-- Classic+ Hall of Fame (EGS hall_of_fame.cpp, client hall_of_fame.cpp): REQUEST = skill name (empty: any), race (0 any, 1 Fyros, 2 Matis, 3 Tryker, 4 Zorai), cult (0 any, 1 Kami, 2 Karavan, 3 Neutral), level (100, 150, 200, 250), kind (0 first to reach, 1 fastest) -->
+  <branch name="HALL_OF_FAME">
+    <leaf name="LIST" format="" description="server sends a list of records (CHallOfFameListMsg)" />
+    <leaf name="REQUEST" sendto="EGS" format="s u8 u8 u8 u8" description="client asks for a list: skill name, race, cult, level, kind" />
+  </branch>
 </client_messages_description>

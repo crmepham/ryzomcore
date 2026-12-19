@@ -61,6 +61,7 @@
 
 #include "player_manager/player_manager.h"
 #include "player_manager/cult_registry.h"
+#include "player_manager/hall_of_fame.h"
 #include "player_manager/player.h"
 #include "player_manager/character.h"
 #include "player_manager/db_string_updater.h"
@@ -726,6 +727,8 @@ void CPlayerService::egsUpdate()
 
 	// Classic+: cult registry, periodic write (loads the file on first call)
 	CCultRegistry::getInstance().tickUpdate();
+	// Classic+: Hall of Fame records, read at start and written when they change
+	CHallOfFame::getInstance().tickUpdate();
 
 	// Init dynamic item in sell store
 	if (CDynamicItems::getInstance()->isInit() == false)
@@ -1926,6 +1929,8 @@ void CPlayerService::release()
 
 	// Classic+: cult registry, final write
 	if (!packingSheets) CCultRegistry::getInstance().flush();
+	// Classic+: Hall of Fame records, final write
+	if (!packingSheets) CHallOfFame::getInstance().flush();
 
 	if (!packingSheets) PlayerManager.saveAllPlayer(); // this can produce huge network messages and needs that the FlushSendingQueuesOnExit variable is on!
 	if (!packingSheets) CDynamicItems::getInstance()->saveAll(); // same

@@ -530,9 +530,15 @@
 <view type="text" id="name" posref="TL TL" x="24" y="-4" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <ctrl type="button" button_type="push_button" id="pick" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 40" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderMobAnimToggle(4)" />
 </group>
-<view type="text" id="a_hint" posref="TL TL" x="724" y="-176" w="166" multi_line="true" line_maxw="166" color="200 200 200 255" global_color="false" fontsize="9" shadow="true" hardtext="Ticked animations are played at random, 6 to 15 s apart, 5 to 10 s each; the creature stands in between." />
+<view type="text" id="a_hint" posref="TL TL" x="724" y="-176" w="166" multi_line="true" line_maxw="166" color="200 200 200 255" global_color="false" fontsize="9" shadow="true" hardtext="Ticked animations are played at random, with the wait and hold times below (default: wait 6-15 s, hold 5-10 s); the creature stands in between." />
 <ctrl style="button_ok" id="a_edit" posref="TL TL" x="724" y="-240" text_y="0" onclick_l="lua" params_l="game:builderMobEditSelected()" hardtext="Edit selected NPC" fontsize="10" />
 <ctrl style="button_ok" id="a_back" posref="TL TL" x="724" y="-266" text_y="0" onclick_l="lua" params_l="game:builderMobBackToPick()" hardtext="Back to the picked creature" fontsize="10" />
+<view type="text" id="t_wait" posref="TL TL" x="724" y="-298" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Wait (s)" />
+<instance template="bld_edit" id="e_wait" x="784" y="-296" w="100" />
+<view type="text" id="t_hold" posref="TL TL" x="724" y="-322" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Hold (s)" />
+<instance template="bld_edit" id="e_hold" x="784" y="-320" w="100" />
+<view type="text" id="t_timing" posref="TL TL" x="724" y="-344" w="166" multi_line="true" line_maxw="166" color="200 200 200 255" global_color="false" fontsize="9" shadow="true" hardtext="min-max, like 20-40 (empty: default)" />
+<ctrl style="button_ok" id="a_apply" posref="TL TL" x="724" y="-372" text_y="0" onclick_l="lua" params_l="game:builderMobApplyTiming()" hardtext="Apply" fontsize="10" />
 </group>
 <group id="p_shop" posref="TL TL" x="0" y="-30" w="900" h="392" active="false">
 <view type="text" id="t_does" posref="TL TL" x="6" y="0" color="255 220 120 255" global_color="false" fontsize="10" shadow="true" hardtext="uiBuilderDoes" />

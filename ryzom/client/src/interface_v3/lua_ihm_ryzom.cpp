@@ -70,6 +70,7 @@
 #include "nel/gui/lua_ihm_ucstring.h"
 #include "interface_manager.h"
 #include "../achievements.h"
+#include "../hall_of_fame.h"
 #include "nel/gui/lua_helper.h"
 #include "nel/gui/lua_object.h"
 
@@ -512,6 +513,7 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 	ls.registerFunc("getWeatherValue", getWeatherValue);
 	ls.registerFunc("getCompleteIslands", getCompleteIslands);
 	ls.registerFunc("getAchievements", getAchievements);
+	ls.registerFunc("getHallOfFame", getHallOfFame);
 	ls.registerFunc("displayBubble", displayBubble);
 	ls.registerFunc("getIslandId", getIslandId);
 	ls.registerFunc("getClientCfgVar", getClientCfgVar);
@@ -622,6 +624,7 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 		LUABIND_FUNC(getClientCfg),
 		LUABIND_FUNC(sendMsgToServer),
 		LUABIND_FUNC(sendMsgToServerPvpTag),
+		LUABIND_FUNC(sendHallOfFameRequest),
 		LUABIND_FUNC(sendMsgToServerUseItem),
 		LUABIND_FUNC(isGuildQuitAvailable),
 		LUABIND_FUNC(sortGuildMembers),
@@ -2283,6 +2286,15 @@ int CLuaIHMRyzom::builderMobInfo(CLuaState &ls)
 					anims += NLMISC::toLowerAscii(MBEHAV::modeToString(modes[i]));
 				}
 			}
+			// a homin (an NPC with a race): the sit and rest postures are the ones the server puts it in (equipment MODE and ANIMS); the
+			// animation sets looked for above are the ones of creatures
+			if (anims.empty())
+			{
+				const EGSPD::CPeople::TPeople race = ch->Race;
+				if (race == EGSPD::CPeople::Fyros || race == EGSPD::CPeople::Matis || race == EGSPD::CPeople::Tryker
+					|| race == EGSPD::CPeople::Zorai || race == EGSPD::CPeople::Karavan || race == EGSPD::CPeople::Kami)
+					anims = "rest,sit";
+			}
 		}
 		const char *n = STRING_MANAGER::CStringManagerClient::getCreatureLocalizedName(id);
 		if (n != nullptr && n[0] != 0 && strncmp(n, "<NotExist:", 10) != 0)
@@ -2831,6 +2843,85 @@ int CLuaIHMRyzom::getAchievements(CLuaState &ls)
 	ls.setTable(-3);
 	ls.push("total");
 	ls.push((double)list.Entries.size());
+	ls.setTable(-3);
+	return 1;
+}
+
+// ***************************************************************************
+// Classic+ Hall of Fame: the last list the server sent, { level, kind, skill, race, cult, rows = { {rank, name, race, raceName,
+// cult, cultName, skill, skillName, date, dateText, played}, ... }, skills = { {id, name}, ... } } (skills: the ones that have
+// a record, in the order of the skill tree)
+int CLuaIHMRyzom::getHallOfFame(CLuaState &ls)
+{
+	//H_AUTO(Lua_CLuaIHM_getHallOfFame)
+	CLuaIHM::checkArgCount(ls, "getHallOfFame", 0);
+
+	const CHallOfFameListMsg &list = CHallOfFame::get();
+
+	// arrays are built on the stack: CLuaObject only sets string keys
+	ls.newTable();                                  // result
+
+	ls.push("level");
+	ls.push((double)list.Level);
+	ls.setTable(-3);
+	ls.push("kind");
+	ls.push((double)list.Kind);
+	ls.setTable(-3);
+	ls.push("skill");
+	ls.push(list.Skill.c_str());
+	ls.setTable(-3);
+	ls.push("race");
+	ls.push((double)list.Race);
+	ls.setTable(-3);
+	ls.push("cult");
+	ls.push((double)list.Cult);
+	ls.setTable(-3);
+
+	ls.push("rows");
+	ls.newTable();
+	for (uint i = 0; i < list.Rows.size(); ++i)
+	{
+		const CHallOfFameListMsg::SRow &r = list.Rows[i];
+		ls.newTable();
+		CLuaObject t(ls);
+		t.setValue("rank", (double)(i + 1));
+		t.setValue("name", r.Name);
+		t.setValue("race", (double)r.Race);
+		t.setValue("raceName", CHallOfFame::raceName(r.Race));
+		t.setValue("cult", (double)r.Cult);
+		t.setValue("cultName", CHallOfFame::cultName(r.Cult));
+		t.setValue("skill", r.Skill);
+		t.setValue("skillName", CHallOfFame::skillName(r.Skill));
+		t.setValue("date", (double)r.Date);
+		t.setValue("dateText", CAchievements::dateText(r.Date));
+		t.setValue("played", (double)r.Played);
+		ls.push((double)(i + 1));
+		t.push();
+		ls.setTable(-3);
+	}
+	ls.setTable(-3);
+
+	// the skills that have a record, in the order of the skill tree
+	std::vector<std::pair<uint, std::string> > skills;
+	for (uint i = 0; i < list.Skills.size(); ++i)
+	{
+		const SKILLS::ESkills e = SKILLS::toSkill(list.Skills[i]);
+		if (e != SKILLS::unknown)
+			skills.push_back(std::make_pair((uint)e, list.Skills[i]));
+	}
+	std::sort(skills.begin(), skills.end());
+	ls.push("skills");
+	ls.newTable();
+	for (uint i = 0; i < skills.size(); ++i)
+	{
+		ls.newTable();
+		CLuaObject t(ls);
+		t.setValue("id", skills[i].second);
+		t.setValue("name", CHallOfFame::skillName(skills[i].second));
+		ls.push((double)(i + 1));
+		t.push();
+		ls.setTable(-3);
+	}
 	ls.setTable(-3);
 	return 1;
 }
@@ -4286,6 +4377,13 @@ void CLuaIHMRyzom::sendMsgToServer(const std::string &sMsg)
 {
 	//H_AUTO(Lua_CLuaIHM_sendMsgToServer)
 	::sendMsgToServer(sMsg);
+}
+
+// ***************************************************************************
+void CLuaIHMRyzom::sendHallOfFameRequest(const std::string &skill, sint32 race, sint32 cult, sint32 level, sint32 kind)
+{
+	//H_AUTO(Lua_CLuaIHM_sendHallOfFameRequest)
+	CHallOfFame::request(skill, (uint32)std::max<sint32>(0, race), (uint32)std::max<sint32>(0, cult), (uint32)std::max<sint32>(0, level), (uint32)std::max<sint32>(0, kind));
 }
 
 // ***************************************************************************

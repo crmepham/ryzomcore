@@ -250,7 +250,8 @@ void CSpawnBotNpc::processEvent(CCombatInterface::CEvent const& event)
  */
 void CSpawnBotNpc::updateAnims()
 {
-	std::vector<MBEHAV::EMode> const& anims = getPersistent()._SpawnAnims;
+	CBotNpc const& persistent = getPersistent();
+	std::vector<MBEHAV::EMode> const& anims = persistent._SpawnAnims;
 	if (anims.empty())
 		return;
 
@@ -268,13 +269,13 @@ void CSpawnBotNpc::updateAnims()
 	{
 		setMode(getPersistent()._SpawnMode);
 		_AnimPlaying = false;
-		_AnimNextTick = now + 10 * (6 + CAIS::rand16(10));
+		_AnimNextTick = now + 10 * (persistent._AnimWaitMin + CAIS::rand16(persistent._AnimWaitMax - persistent._AnimWaitMin + 1));
 	}
 	else
 	{
 		setMode(anims[CAIS::rand16((uint32)anims.size())]);
 		_AnimPlaying = true;
-		_AnimNextTick = now + 10 * (5 + CAIS::rand16(6));
+		_AnimNextTick = now + 10 * (persistent._AnimHoldMin + CAIS::rand16(persistent._AnimHoldMax - persistent._AnimHoldMin + 1));
 	}
 }
 
@@ -553,6 +554,13 @@ void CSpawnBotNpc::updateTraining()
 	default:
 		break;
 	}
+}
+
+void CSpawnBotNpc::restartAnims()
+{
+	_AnimPlaying = false;
+	_AnimNextTick = 0; // decided again at the next update, a few seconds later
+	setMode(getPersistent()._SpawnMode);
 }
 
 void CSpawnBotNpc::setFacing(CAngle theta)
@@ -1117,11 +1125,67 @@ void CBotNpc::equipmentInit()
 	_SpawnAnims.clear();
 	_SpawnTrain = TrainNone;
 	_SpawnTrainTarget.clear();
+	_AnimWaitMin = 6;
+	_AnimWaitMax = 15;
+	_AnimHoldMin = 5;
+	_AnimHoldMax = 10;
 	_useVisualProperties = false;	// default is to use alternate VPA
 	_VisualPropertyA = 0;
 	_VisualPropertyB = 0;
 	_VisualPropertyC = 0;
 	_FaunaBotUseBotName = false;
+}
+
+void CBotNpc::setAnimsFromText(const std::string &text)
+{
+	_SpawnAnims.clear();
+	_AnimWaitMin = 6;
+	_AnimWaitMax = 15;
+	_AnimHoldMin = 5;
+	_AnimHoldMax = 10;
+	// "eat,rest | wait 20-40 | hold 5-10": the modes, then the optional timing in seconds (wait 1-3600, hold 1-600)
+	std::vector<std::string> sections;
+	NLMISC::explode(text, std::string("|"), sections, true);
+	for (size_t i = 1; i < sections.size(); ++i)
+	{
+		std::string const section = NLMISC::trim(sections[i]);
+		bool const isWait = NLMISC::nlstricmp(section.substr(0, 4), "wait") == 0;
+		bool const isHold = NLMISC::nlstricmp(section.substr(0, 4), "hold") == 0;
+		uint32 lo = 0, hi = 0;
+		std::string const range = NLMISC::trim(section.size() > 4 ? section.substr(4) : std::string());
+		size_t const dash = range.find('-');
+		bool ok = (isWait || isHold) && NLMISC::fromString(dash == std::string::npos ? range : range.substr(0, dash), lo)
+			&& NLMISC::fromString(dash == std::string::npos ? range : range.substr(dash + 1), hi);
+		ok = ok && lo >= 1 && lo <= hi && hi <= (isWait ? 3600u : 600u);
+		if (!ok)
+		{
+			nlwarning("Bot '%s'%s: bad animation timing '%s' (wait min-max 1..3600, hold min-max 1..600)", getAliasFullName().c_str(), getAliasString().c_str(), section.c_str());
+			continue;
+		}
+		if (isWait)
+		{
+			_AnimWaitMin = lo;
+			_AnimWaitMax = hi;
+		}
+		else
+		{
+			_AnimHoldMin = lo;
+			_AnimHoldMax = hi;
+		}
+	}
+	std::string const tail = sections.empty() ? std::string() : sections[0];
+	std::vector<std::string> names;
+	NLMISC::explode(tail, std::string(","), names, true);
+	for (size_t i = 0; i < names.size(); ++i)
+	{
+		if (NLMISC::trim(names[i]).empty())
+			continue;
+		MBEHAV::EMode const mode = MBEHAV::stringToMode(NLMISC::toUpperAscii(NLMISC::trim(names[i])));
+		if (mode == MBEHAV::EAT || mode == MBEHAV::REST || mode == MBEHAV::ALERT || mode == MBEHAV::HUNGRY || mode == MBEHAV::SIT)
+			_SpawnAnims.push_back(mode);
+		else
+			nlwarning("Bot '%s'%s: unsupported equipment animation '%s' (EAT, REST, ALERT, HUNGRY or SIT)", getAliasFullName().c_str(), getAliasString().c_str(), names[i].c_str());
+	}
 }
 
 void CBotNpc::equipmentAdd(std::string const& input)
@@ -1228,17 +1292,7 @@ void CBotNpc::equipmentAdd(std::string const& input)
 	else if (NLMISC::nlstricmp(keyword,"ANIMS")==0)
 	{
 		// the modes of the bot at random now and then (builder tool): comma separated, the idle animation sets of its creature
-		_SpawnAnims.clear();
-		std::vector<std::string> names;
-		NLMISC::explode(tail, std::string(","), names, true);
-		for (size_t i = 0; i < names.size(); ++i)
-		{
-			MBEHAV::EMode const mode = MBEHAV::stringToMode(NLMISC::toUpperAscii(NLMISC::trim(names[i])));
-			if (mode == MBEHAV::EAT || mode == MBEHAV::REST || mode == MBEHAV::ALERT || mode == MBEHAV::HUNGRY || mode == MBEHAV::SIT)
-				_SpawnAnims.push_back(mode);
-			else
-				nlwarning("Bot '%s'%s: unsupported equipment animation '%s' (EAT, REST, ALERT, HUNGRY or SIT)", getAliasFullName().c_str(), getAliasString().c_str(), names[i].c_str());
-		}
+		setAnimsFromText(tail);
 	}
 	else if (NLMISC::nlstricmp(keyword,"TRAIN")==0)
 	{

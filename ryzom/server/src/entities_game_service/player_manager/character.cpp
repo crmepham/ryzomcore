@@ -82,6 +82,7 @@
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
 #include "player_manager/cult_registry.h"
+#include "player_manager/hall_of_fame.h"
 #include "creature_manager/creature_manager.h"
 #include "team_manager/team_manager.h"
 #include "phrase_manager/phrase_manager.h"
@@ -11963,6 +11964,8 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 		if( skill->Base < SkillsTree->SkillsTree[ skillEnum ].MaxSkillValue )
 		{
 			skill->Base += 1;
+			// Classic+: Hall of Fame (the skill reaching 100, 150, 200 or 250)
+			CHallOfFame::getInstance().onSkillRaised(*this, skillEnum, skill->Base - 1, skill->Base);
 #ifdef _DEBUG_SKILL_PROGRESSION
 			egs_chinfo("<CCharacter::addXpToSkill> Skill %s progress to value %d ( MaxValue %d)", skillName.c_str(), skill->Base, SkillsTree->SkillsTree[ skillEnum ].MaxSkillValue );
 #endif
@@ -12191,6 +12194,11 @@ void CCharacter::setSkillsToValue(const sint32& value)
 	const CStaticSkillsTree * SkillsTree = CSheets::getSkillsTreeForm( sheet );
 	nlassert( SkillsTree );
 
+	// Classic+: Hall of Fame, the skills before the change
+	sint32 hofOldBase[ SKILLS::NUM_SKILLS ];
+	for( uint i = 0; i < SKILLS::NUM_SKILLS; ++i )
+		hofOldBase[ i ] = _Skills._Skills[ i ].Base;
+
 	for( uint i = 0; i < SKILLS::NUM_SKILLS; ++i )
 	{
 		_Skills._Skills[ i ].Base = (value < 0) ? SkillsTree->SkillsTree[ i ].MaxSkillValue : min( value, (sint32)SkillsTree->SkillsTree[ i ].MaxSkillValue );
@@ -12216,6 +12224,10 @@ void CCharacter::setSkillsToValue(const sint32& value)
 			}
 		}
 	}
+
+	// Classic+: Hall of Fame (admin commands raise skills too)
+	for( uint i = 0; i < SKILLS::NUM_SKILLS; ++i )
+		CHallOfFame::getInstance().onSkillRaised(*this, (SKILLS::ESkills)i, hofOldBase[ i ], _Skills._Skills[ i ].Base);
 }
 
 //-----------------------------------------------
@@ -12229,7 +12241,10 @@ void CCharacter::setSkillValue(SKILLS::ESkills skill, sint32 value)
 	const CStaticSkillsTree * SkillsTree = CSheets::getSkillsTreeForm( sheet );
 	nlassert( SkillsTree );
 	SSkill &s = _Skills._Skills[ skill ];
+	const sint32 hofOldBase = s.Base;
 	s.Base = max( (sint32)0, min( value, (sint32)SkillsTree->SkillsTree[ skill ].MaxSkillValue ) );
+	// Classic+: Hall of Fame
+	CHallOfFame::getInstance().onSkillRaised(*this, skill, hofOldBase, s.Base);
 	s.Current = s.Base + s.Modifier;
 	s.MaxLvlReached = s.Base;
 	// the parents keep the best level reached by their children, as when the skill is earned (requirements read the root skills)

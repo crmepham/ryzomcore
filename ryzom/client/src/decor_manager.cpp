@@ -492,6 +492,30 @@ namespace CDecorClient
 		return best;
 	}
 
+	void pickAll(const NLMISC::CVector &start, const NLMISC::CVector &dir, float maxDist, std::vector<uint32> &ids)
+	{
+		ids.clear();
+		for (std::map<uint32, SItem>::const_iterator it = Items.begin(); it != Items.end(); ++it)
+		{
+			float t;
+			if (isLight(it->second))
+			{
+				if (!BuilderMarkers || it->second.Marker.empty())
+					continue;
+				t = raySphere(NLMISC::CVector(it->second.Data.X, it->second.Data.Y, it->second.Data.Z), LightPickRadius, start, dir);
+			}
+			else
+			{
+				NLMISC::CAABBox box;
+				if (!localBox(it->second, box))
+					continue;
+				t = rayBox(it->second, box, start, dir);
+			}
+			if (t >= 0.f && t <= maxDist)
+				ids.push_back(it->first);
+		}
+	}
+
 	bool bounds(uint32 id, NLMISC::CVector &center, NLMISC::CVector &halfSize)
 	{
 		std::map<uint32, SItem>::const_iterator it = Items.find(id);

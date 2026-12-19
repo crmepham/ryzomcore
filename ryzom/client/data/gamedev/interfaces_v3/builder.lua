@@ -605,7 +605,8 @@ function game:builderState(text)
 			elseif kind == "warn" then
 				if b.Bot ~= nil then b.Bot.warn = f[2] or "" end
 			elseif kind == "look" then
-				b.BotLook = { sheet = f[2] or "", vpa = f[3] or "", vpb = f[4] or "", vpc = f[5] or "", ri = f[6] or "", li = f[7] or "", mode = f[8] or "", anims = f[9] or "" }
+				b.BotLook = { sheet = f[2] or "", vpa = f[3] or "", vpb = f[4] or "", vpc = f[5] or "", ri = f[6] or "", li = f[7] or "", mode = f[8] or "", anims = f[9] or "",
+					animwait = f[10] or "", animhold = f[11] or "" }
 			elseif kind == "chat" then
 				local index = tonumber(f[2])
 				if index ~= nil then
@@ -2005,6 +2006,26 @@ local function mobAnimsText(set, avail)
 	return table.concat(t, ",")
 end
 
+-- the wait and hold fields of the animation panel: "20-40" or "" (the default), false if the text is not valid
+local function mobTimingArg(text, maxSeconds)
+	local t = string.gsub(trim(text), "%s", "")
+	if t == "" then return "" end
+	local lo, hi = string.match(t, "^(%d+)%-(%d+)$")
+	if lo == nil then lo = string.match(t, "^(%d+)$"); hi = lo end
+	lo, hi = tonumber(lo), tonumber(hi)
+	if lo == nil or hi == nil or lo < 1 or hi > maxSeconds or lo > hi then return false end
+	return tostring(lo) .. "-" .. tostring(hi)
+end
+
+-- the two timing fields as the builderLook / builderPlace arguments (animwait=, animhold=), nil with the reason shown if one is bad
+local function mobTimingArgs()
+	local wait = mobTimingArg(bgetInput("p_mobs:e_wait"), 3600)
+	local hold = mobTimingArg(bgetInput("p_mobs:e_hold"), 600)
+	if wait == false then status("Wait must be min-max seconds, 1 to 3600 (like 20-40)") return nil end
+	if hold == false then status("Hold must be min-max seconds, 1 to 600 (like 5-10)") return nil end
+	return "animwait=" .. wait, "animhold=" .. hold
+end
+
 -- the creatures with their shown name, shapes and animations, once
 local function mobsLoad()
 	local M = game.BuilderMobs
@@ -2228,6 +2249,8 @@ function game:builderMobEditSelected()
 	M.NpcSheet = sheet
 	M.NpcName = b.Bot.name
 	M.NpcAnims = {}
+	bsetInput("p_mobs:e_wait", (b.BotLook ~= nil) and b.BotLook.animwait or "")
+	bsetInput("p_mobs:e_hold", (b.BotLook ~= nil) and b.BotLook.animhold or "")
 	if b.BotLook ~= nil then
 		for _, a in ipairs(splitComma(b.BotLook.anims)) do M.NpcAnims[a] = true end
 	end
@@ -2257,13 +2280,29 @@ function game:builderMobAnimToggle(i)
 	game:builderMobRefreshAnims()
 end
 
+-- Apply: the timing of the selected NPC at once (the picked creature gets it when it is placed)
+function game:builderMobApplyTiming()
+	local M = game.BuilderMobs
+	local wait, hold = mobTimingArgs()
+	if wait == nil then return end
+	if M.Subject == "npc" then
+		local b = game.Builder
+		if b.Bot == nil then status(i18n.get("uiBuilderNoSelection")) return end
+		adminCmd("builderLook", b.Bot.alias, "anims=" .. mobAnimsText(M.NpcAnims, M.Avail), wait, hold)
+	else
+		status("The wait and hold times are used when the picked creature is placed")
+	end
+end
+
 -- put the picked creature where the player stands, facing the player's direction, with its ticked animations
 function game:builderMobPlace()
 	local M = game.BuilderMobs
 	if M.Sel == nil then status("No creature picked: click one in the list") return end
 	local anims = mobAnimsText(M.PickAnims, M.Sel.anims)
+	local wait, hold = mobTimingArgs()
+	if wait == nil then return end
 	if anims ~= "" then
-		adminCmd("builderPlace", M.Sel.sheet, objectBotName(M.Sel), "anims=" .. anims)
+		adminCmd("builderPlace", M.Sel.sheet, objectBotName(M.Sel), "anims=" .. anims, wait, hold)
 	else
 		adminCmd("builderPlace", M.Sel.sheet, objectBotName(M.Sel))
 	end
