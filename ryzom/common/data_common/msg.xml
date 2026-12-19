@@ -575,4 +575,10 @@
     <leaf name="UPDATE" format="" description="server sends the achievements whose progress changed (CAchievementUpdateMsg)" />
     <leaf name="REQUEST" sendto="EGS" format="" description="client asks for ACHIEVEMENTS:LIST again (the window was opened)" />
   </branch>
+  <!-- Classic+ decorations (EGS builder_decor.cpp, client decor_manager.cpp): static item models placed with the dev Builder -->
+  <branch name="DECOR">
+    <leaf name="LIST" format="" description="server sends the decorations of the region of the player, in chunks (CDecorListMsg)" />
+    <leaf name="SET" format="" description="server sends one decoration added or changed (CDecorSetMsg)" />
+    <leaf name="REMOVE" format="" description="server tells a decoration was deleted (CDecorRemoveMsg)" />
+  </branch>
 </client_messages_description>

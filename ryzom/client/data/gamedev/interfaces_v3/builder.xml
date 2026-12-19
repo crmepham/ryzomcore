@@ -57,6 +57,7 @@
 <ctrl style="tab_button_new" id="tab3" posparent="tab2" group="p_shop" hardtext="uiBuilderTabShop" onclick_l="lua" params_l="game:builderShowPage('shop')" />
 <ctrl style="tab_button_new" id="tab4" posparent="tab3" group="p_look" hardtext="uiBuilderTabLook" onclick_l="lua" params_l="game:builderShowPage('look')" />
 <ctrl style="tab_button_new" id="tab5" posparent="tab4" group="p_saved" hardtext="uiBuilderTabSaved" onclick_l="lua" params_l="game:builderShowPage('saved')" />
+<ctrl style="tab_button_new" id="tab6" posparent="tab5" group="p_decor" hardtext="Decor" onclick_l="lua" params_l="game:builderShowPage('decor')" />
 </group>
 <ctrl style="button_ok" id="sel_target" posref="TR TR" x="-8" y="-4" text_y="0" onclick_l="lua" params_l="game:builderSelectTarget()" hardtext="uiBuilderSelectTarget" fontsize="10" />
 <view type="text" id="sel_top" posparent="sel_target" posref="ML MR" x="-8" y="0" color="255 220 120 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
@@ -268,6 +269,10 @@
 <view type="text" id="pwho" posref="TL TL" x="706" y="-308" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <view type="text" id="pname" posref="TL TL" x="706" y="-328" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" multi_line="true" line_maxw="186" />
 <view type="text" id="psheet" posref="TL TL" x="706" y="-360" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" multi_line="true" line_maxw="186" />
+<ctrl style="button_ok" id="d_place" posref="TL TL" x="466" y="-410" text_y="0" onclick_l="lua" params_l="game:builderItemPlaceDecor()" hardtext="Place as decoration" fontsize="10" />
+<view type="text" id="d_label" posref="TL TL" x="640" y="-413" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Color (-1, 0-7)" />
+<instance template="bld_edit" id="d_color" x="730" y="-410" w="40" />
+<view type="text" id="d_hint" posref="TL TL" x="780" y="-413" color="200 200 200 255" global_color="false" fontsize="9" shadow="true" hardtext="Click the ground to place it" />
 </group>
 <group id="p_objects" posref="TL TL" x="0" y="-30" w="900" h="440" active="false">
 <view type="text" id="t_pick" posref="TL TL" x="6" y="0" color="255 220 120 255" global_color="false" fontsize="10" shadow="true" hardtext="uiBuilderObjTitle" />
@@ -691,6 +696,57 @@
 <ctrl style="button_ok" id="confirm_delete" posref="TL TL" x="702" y="-132" text_y="0" onclick_l="lua" params_l="game:builderSavedConfirmDelete()" hardtext="uiBuilderConfirmDelete" fontsize="10" active="false" />
 <view type="text" id="info" posref="TL TL" x="702" y="-168" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" multi_line="true" line_maxw="190" />
 </group>
+<group id="p_decor" posref="TL TL" x="0" y="-30" w="900" h="440" active="false">
+<view type="text" id="t_decor" posref="TL TL" x="6" y="0" color="255 220 120 255" global_color="false" fontsize="10" shadow="true" hardtext="Decoration (item model placed in the world)" />
+<view type="text" id="sel_info" posref="TL TL" x="6" y="-20" w="860" multi_line="true" line_maxw="860" color="160 230 160 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="l_x" posref="TL TL" x="6" y="-73" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="X" />
+<instance template="bld_edit" id="e_x" x="26" y="-70" w="70" />
+<view type="text" id="l_y" posref="TL TL" x="110" y="-73" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Y" />
+<instance template="bld_edit" id="e_y" x="130" y="-70" w="70" />
+<view type="text" id="l_z" posref="TL TL" x="214" y="-73" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Z (height)" />
+<instance template="bld_edit" id="e_z" x="284" y="-70" w="70" />
+<view type="text" id="l_yaw" posref="TL TL" x="6" y="-99" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Yaw" />
+<instance template="bld_edit" id="e_yaw" x="40" y="-96" w="60" />
+<view type="text" id="l_pitch" posref="TL TL" x="110" y="-99" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Pitch" />
+<instance template="bld_edit" id="e_pitch" x="150" y="-96" w="60" />
+<view type="text" id="l_roll" posref="TL TL" x="224" y="-99" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Roll" />
+<instance template="bld_edit" id="e_roll" x="254" y="-96" w="60" />
+<view type="text" id="l_scale" posref="TL TL" x="6" y="-125" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Scale" />
+<instance template="bld_edit" id="e_scale" x="46" y="-122" w="60" />
+<view type="text" id="l_color" posref="TL TL" x="110" y="-125" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Color" />
+<instance template="bld_edit" id="e_color" x="150" y="-122" w="60" />
+<ctrl style="button_ok" id="apply" posref="TL TL" x="224" y="-121" text_y="0" onclick_l="lua" params_l="game:builderDecorApply()" hardtext="Apply values" fontsize="10" />
+<view type="text" id="r_yaw" posref="TL TL" x="6" y="-163" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Yaw" />
+<ctrl style="button_ok" id="b_yaw0" posref="TL TL" x="70" y="-160" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('yaw', -15)" hardtext="-15" fontsize="10" />
+<ctrl style="button_ok" id="b_yaw1" posref="TL TL" x="126" y="-160" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('yaw', 15)" hardtext="+15" fontsize="10" />
+<ctrl style="button_ok" id="b_yaw2" posref="TL TL" x="182" y="-160" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('yaw', -5)" hardtext="-5" fontsize="10" />
+<ctrl style="button_ok" id="b_yaw3" posref="TL TL" x="238" y="-160" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('yaw', 5)" hardtext="+5" fontsize="10" />
+<view type="text" id="r_pitch" posref="TL TL" x="6" y="-189" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Pitch" />
+<ctrl style="button_ok" id="b_pitch0" posref="TL TL" x="70" y="-186" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('pitch', -15)" hardtext="-15" fontsize="10" />
+<ctrl style="button_ok" id="b_pitch1" posref="TL TL" x="126" y="-186" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('pitch', 15)" hardtext="+15" fontsize="10" />
+<ctrl style="button_ok" id="b_pitch2" posref="TL TL" x="182" y="-186" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('pitch', -5)" hardtext="-5" fontsize="10" />
+<ctrl style="button_ok" id="b_pitch3" posref="TL TL" x="238" y="-186" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('pitch', 5)" hardtext="+5" fontsize="10" />
+<view type="text" id="r_roll" posref="TL TL" x="6" y="-215" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Roll" />
+<ctrl style="button_ok" id="b_roll0" posref="TL TL" x="70" y="-212" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('roll', -15)" hardtext="-15" fontsize="10" />
+<ctrl style="button_ok" id="b_roll1" posref="TL TL" x="126" y="-212" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('roll', 15)" hardtext="+15" fontsize="10" />
+<ctrl style="button_ok" id="b_roll2" posref="TL TL" x="182" y="-212" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('roll', -5)" hardtext="-5" fontsize="10" />
+<ctrl style="button_ok" id="b_roll3" posref="TL TL" x="238" y="-212" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('roll', 5)" hardtext="+5" fontsize="10" />
+<view type="text" id="r_z" posref="TL TL" x="6" y="-241" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Height" />
+<ctrl style="button_ok" id="b_z0" posref="TL TL" x="70" y="-238" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('z', -0.1)" hardtext="-0.1" fontsize="10" />
+<ctrl style="button_ok" id="b_z1" posref="TL TL" x="126" y="-238" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('z', 0.1)" hardtext="+0.1" fontsize="10" />
+<ctrl style="button_ok" id="b_z2" posref="TL TL" x="182" y="-238" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('z', -1)" hardtext="-1" fontsize="10" />
+<ctrl style="button_ok" id="b_z3" posref="TL TL" x="238" y="-238" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('z', 1)" hardtext="+1" fontsize="10" />
+<view type="text" id="r_scale" posref="TL TL" x="6" y="-267" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Scale" />
+<ctrl style="button_ok" id="b_scale0" posref="TL TL" x="70" y="-264" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('scale', 0.9)" hardtext="x0.9" fontsize="10" />
+<ctrl style="button_ok" id="b_scale1" posref="TL TL" x="126" y="-264" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('scale', 1.1)" hardtext="x1.1" fontsize="10" />
+<ctrl style="button_ok" id="b_scale2" posref="TL TL" x="182" y="-264" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('scale', 0.5)" hardtext="x0.5" fontsize="10" />
+<ctrl style="button_ok" id="b_scale3" posref="TL TL" x="238" y="-264" text_y="0" onclick_l="lua" params_l="game:builderDecorStep('scale', 2)" hardtext="x2" fontsize="10" />
+<ctrl style="button_ok" id="move" posref="TL TL" x="6" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorMove()" hardtext="Move (click ground)" fontsize="10" />
+<ctrl style="button_ok" id="duplicate" posref="TL TL" x="150" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorDuplicate()" hardtext="Duplicate" fontsize="10" />
+<ctrl style="button_ok" id="delete" posref="TL TL" x="240" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorDelete()" hardtext="Delete" fontsize="10" />
+<ctrl style="button_ok" id="confirm_delete" posref="TL TL" x="310" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorConfirmDelete()" hardtext="Confirm delete" fontsize="10" active="false" />
+<view type="text" id="hint" posref="TL TL" x="6" y="-344" w="860" multi_line="true" line_maxw="860" color="200 200 200 255" global_color="false" fontsize="9" shadow="true" hardtext="With this window open: click a decoration in the world to select it. Drag it to move it over the ground; right click for Move / Rotate / Duplicate / Delete. Shift or Ctrl while pressing does the other mode. Alt: Move changes the height, Rotate changes roll (left-right) and pitch (up-down). Escape cancels a drag. Place items from the Items tab." />
+</group>
 <view type="text" id="status" posref="BL BL" x="6" y="6" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" multi_line="true" line_maxw="886" />
 </group>
 </group>

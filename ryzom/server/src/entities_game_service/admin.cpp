@@ -218,6 +218,10 @@ AdminCommandsInit[] =
 		"builderInfo",					true,
 		"builderTarget",				true,
 		"builderDuplicate",				true,
+		"builderDecorAdd",				true,
+		"builderDecorMove",				true,
+		"builderDecorDelete",			true,
+		"builderDecorInfo",				true,
 
 		// Web commands managment
 		"webExecCommand",					true,

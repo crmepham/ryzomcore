@@ -52,6 +52,7 @@
 #include "entities.h"
 #include "teleporter_altars.h"
 #include "achievements.h"
+#include "decor_manager.h"
 #include "net_manager.h"
 #include "pacs_client.h"
 #include "world_database_manager.h"
@@ -274,6 +275,7 @@ void	releaseMainLoopReselect()
 	EntitiesMngr.release();
 	CTeleporterAltars::clear();
 	CAchievements::clear();
+	CDecorClient::clear();
 
 	if (Driver)
 	{
@@ -422,6 +424,7 @@ void releaseMainLoop(bool closeConnection)
 	EntitiesMngr.release();
 	CTeleporterAltars::clear();
 	CAchievements::clear();
+	CDecorClient::clear();
 
 	// Reset Fx manager (must be done after EntitiesMngr.release())
 	FXMngr.reset();

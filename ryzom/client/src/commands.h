@@ -37,6 +37,8 @@ bool builderToolRightClick();
 void builderToolUpdate();
 bool builderToolDrag(bool pushed, bool down, bool released);
 void builderToolSetBot(const std::string &alias, const std::string &name, double x, double y, double z, double heading);
+/// the decoration (item model) selected in the Builder window, 0 for none
+void builderToolSetDecor(uint32 id);
 
 /**
   * User command class. This NeL command is binded to an action handler with the commands.xml file.

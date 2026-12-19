@@ -52,7 +52,13 @@
  *   gone <alias>                                               the bot was deleted
  *   nearbegin                                                  starts a new list of nearby bots
  *   near <alias> <name> <sheet> <distance in meters>           one nearby bot, nearest first
+ *   decor <id> <sheet> <x> <y> <z> <yaw> <pitch> <roll> <scale> <color> <region>   the selected decoration (see builder_decor.h);
+ *                                                              starts a new selection, replaces a selected bot
+ *   decorgone <id>                                             the decoration was deleted
  *   msg <text>                                                 a status or error line
+ *
+ * Decorations (item models placed in the world, shown to every player) have their commands at the end of this file
+ * (builderDecorAdd, builderDecorMove, builderDecorDelete, builderDecorInfo); the data is in builder_decor.cpp.
  */
 
 #include "stdpch.h"
@@ -82,6 +88,7 @@
 #include "building_manager/room_instance.h"
 #include "mission_manager/ai_alias_translator.h"
 #include "builder_prim_edit.h"
+#include "builder_decor.h"
 
 #include <fstream>
 #include <set>
@@ -379,6 +386,18 @@ public:
 			_Prims = NULL;
 			_Zone = NULL;
 			_Region.clear();
+		}
+		return true;
+	}
+
+	/// Like begin() for the decoration commands: the config, the player and the region, no primitive file. Writes the reason to the log if it fails.
+	bool beginDecor(const vector<string> &args)
+	{
+		string error;
+		if (!checkConfig(error) || !findPlayer(args, error) || !findRegion(args, error))
+		{
+			_Log.displayNL("Builder: %s", error.c_str());
+			return false;
 		}
 		return true;
 	}
@@ -1271,6 +1290,18 @@ public:
 		_Text += "gone\t" + alias + "\n";
 	}
 
+	/// The decoration becomes the selection of the window
+	void addDecor(const BuilderDecorFile::SEntry &e, const string &region)
+	{
+		_Text += NLMISC::toString("decor\t%u\t%s\t%.3f\t%.3f\t%.3f\t%.2f\t%.2f\t%.2f\t%.3f\t%d\t%s\n", (uint)e.Id, e.Sheet.c_str(), e.X, e.Y, e.Z,
+			e.Yaw, e.Pitch, e.Roll, e.Scale, e.Color, region.c_str());
+	}
+
+	void addDecorGone(uint32 id)
+	{
+		_Text += NLMISC::toString("decorgone\t%u\n", (uint)id);
+	}
+
 	void addNear(CBuilderSession &session, float radius = BuilderDefaultRadius)
 	{
 		vector<pair<float, CPrimPoint *> > found;
@@ -1375,6 +1406,38 @@ bool selectForeignBot(uint32 alias, const float *pos, CLog &log, CBuilderReply &
 }
 
 } // anonymous namespace
+
+//-----------------------------------------------------------------------------
+// for the decorations (builder_decor.cpp)
+//-----------------------------------------------------------------------------
+
+string builderRegionOfCharacter(CCharacter *character, string &error)
+{
+	if (character->getCurrentContinent() == CONTINENT::INDOORS)
+		return builderRegionOfInterior(character, error);
+	const string region = builderRegionOfContinent(character->getCurrentContinent());
+	if (region.empty())
+		error = "there is no builder region for this place";
+	return region;
+}
+
+void builderAllRegions(vector<string> &regions)
+{
+	for (uint i = 0; i < (uint)CONTINENT::NB_CONTINENTS; ++i)
+	{
+		const string region = builderRegionOfContinent((CONTINENT::TContinent)i);
+		if (!region.empty() && find(regions.begin(), regions.end(), region) == regions.end())
+			regions.push_back(region);
+	}
+	static const char *nations[] = { "fyros", "matis", "tryker", "zorai" };
+	for (uint i = 0; i < 4; ++i)
+		regions.push_back(string("indoors_") + nations[i]);
+}
+
+string builderRegionNamed(const string &name)
+{
+	return builderRegionByName(name);
+}
 
 //-----------------------------------------------------------------------------
 // the commands
@@ -2022,5 +2085,202 @@ NLMISC_COMMAND(builderList, "List the builder NPCs of the continent near the pla
 			log.displayNL("  %s '%s' %s", botRef(found[i].second).c_str(), primName(found[i].second).c_str(), sheet.c_str());
 	}
 	reply.addNear(session, radius);
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// the decorations: item models placed in the world, see builder_decor.h
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+/// The most decorations of one region
+const uint32 DecorMaxPerRegion = 5000;
+
+/// The item sheet of a decoration, lower case with .sitem, empty (and the reason in the log) if it is not an item sheet
+string checkedDecorSheet(const string &arg, CLog &log)
+{
+	string sheet = toLower(arg);
+	if (CFile::getExtension(sheet).empty())
+		sheet += ".sitem";
+	if (CFile::getExtension(sheet) != "sitem" || CSheetId(sheet) == CSheetId::Unknown)
+	{
+		log.displayNL("Builder: unknown item sheet '%s'", arg.c_str());
+		return string();
+	}
+	return sheet;
+}
+
+bool parseDecorNumber(const string &text, const char *what, float lo, float hi, float &value, CLog &log)
+{
+	if (!parseFloat(text, value) || value < lo || value > hi)
+	{
+		log.displayNL("Builder: bad %s '%s' (%g to %g)", what, text.c_str(), lo, hi);
+		return false;
+	}
+	return true;
+}
+
+/// Read the 6 numbers x y z yaw pitch roll from args[first...] (pitch and roll optional with allowShort) and the optional scale and color after them
+bool parseDecorPose(const vector<string> &args, uint first, uint nbRequired, BuilderDecorFile::SEntry &e, CLog &log)
+{
+	float *fields[8] = { &e.X, &e.Y, &e.Z, &e.Yaw, &e.Pitch, &e.Roll, &e.Scale, NULL };
+	static const char *names[7] = { "x", "y", "z", "yaw", "pitch", "roll", "scale" };
+	for (uint i = 0; i < 7 && first + i < args.size(); ++i)
+	{
+		float lo = -1e6f, hi = 1e6f;
+		if (i >= 3 && i <= 5)
+			lo = -100000.f, hi = 100000.f;
+		else if (i == 6)
+			lo = 0.01f, hi = 100.f;
+		if (!parseDecorNumber(args[first + i], names[i], lo, hi, *fields[i], log))
+			return false;
+	}
+	if (args.size() < first + nbRequired)
+	{
+		log.displayNL("Builder: missing arguments");
+		return false;
+	}
+	if (first + 7 < args.size())
+	{
+		float color = 0.f;
+		if (!parseDecorNumber(args[first + 7], "color", -1.f, 7.f, color, log))
+			return false;
+		e.Color = (int)color;
+	}
+	return true;
+}
+
+/// The decoration of an id, that must be one of the region of the session; reports the reason otherwise
+const BuilderDecorFile::SEntry *findDecorInRegion(CBuilderSession &session, const string &arg, CLog &log)
+{
+	uint32 id = 0;
+	if (!fromString(arg, id) || id == 0)
+	{
+		log.displayNL("Builder: bad decoration id '%s'", arg.c_str());
+		return NULL;
+	}
+	string region;
+	const BuilderDecorFile::SEntry *e = CDecorManager::instance().find(id, region);
+	if (!e)
+	{
+		log.displayNL("Builder: no decoration %u", (uint)id);
+		return NULL;
+	}
+	if (region != session.region())
+	{
+		log.displayNL("Builder: decoration %u is in the region %s, not %s", (uint)id, region.c_str(), session.region().c_str());
+		return NULL;
+	}
+	return e;
+}
+
+void describeDecor(CLog &log, const BuilderDecorFile::SEntry &e, const char *prefix)
+{
+	log.displayNL("%sdecoration %u %s at %.2f %.2f %.2f yaw %.1f pitch %.1f roll %.1f scale %.2f color %d", prefix, (uint)e.Id, e.Sheet.c_str(), e.X,
+		e.Y, e.Z, e.Yaw, e.Pitch, e.Roll, e.Scale, e.Color);
+}
+
+} // anonymous namespace
+
+NLMISC_COMMAND(builderDecorAdd, "Place a decoration (a static item model, shown to all players) in the world (dev builder tool)",
+	"<player eid> <item sheet> <x> <y> <z> <yaw degrees> [<pitch> <roll> <scale> <color -1..7>]")
+{
+	if (args.size() < 6 || args.size() > 10)
+		return false;
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	if (!session.beginDecor(args))
+		return true;
+
+	BuilderDecorFile::SEntry e;
+	e.Sheet = checkedDecorSheet(args[1], log);
+	if (e.Sheet.empty() || !parseDecorPose(args, 2, 4, e, log))
+		return true;
+	CDecorManager &manager = CDecorManager::instance();
+	if (manager.count(session.region()) >= DecorMaxPerRegion)
+	{
+		log.displayNL("Builder: %s has %u decorations already", session.region().c_str(), (uint)DecorMaxPerRegion);
+		return true;
+	}
+	string error;
+	if (!manager.add(session.region(), e, error))
+	{
+		log.displayNL("Builder: %s", error.c_str());
+		return true;
+	}
+	describeDecor(log, e, "Builder: placed ");
+	reply.addDecor(e, session.region());
+	return true;
+}
+
+NLMISC_COMMAND(builderDecorMove, "Move, turn, tilt or scale a decoration (dev builder tool)",
+	"<player eid> <id> <x> <y> <z> <yaw degrees> <pitch> <roll> [<scale> <color -1..7>]")
+{
+	if (args.size() < 8 || args.size() > 10)
+		return false;
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	if (!session.beginDecor(args))
+		return true;
+	const BuilderDecorFile::SEntry *found = findDecorInRegion(session, args[1], log);
+	if (!found)
+		return true;
+	BuilderDecorFile::SEntry e = *found;
+	if (!parseDecorPose(args, 2, 6, e, log))
+		return true;
+	string error;
+	if (!CDecorManager::instance().update(e, error))
+	{
+		log.displayNL("Builder: %s", error.c_str());
+		return true;
+	}
+	describeDecor(log, e, "Builder: moved ");
+	reply.addDecor(e, session.region());
+	return true;
+}
+
+NLMISC_COMMAND(builderDecorDelete, "Delete a decoration (dev builder tool)", "<player eid> <id>")
+{
+	if (args.size() != 2)
+		return false;
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	if (!session.beginDecor(args))
+		return true;
+	const BuilderDecorFile::SEntry *found = findDecorInRegion(session, args[1], log);
+	if (!found)
+		return true;
+	const uint32 id = found->Id;
+	const string what = found->Sheet;
+	string error;
+	if (!CDecorManager::instance().remove(id, error))
+	{
+		log.displayNL("Builder: %s", error.c_str());
+		return true;
+	}
+	log.displayNL("Builder: deleted decoration %u %s", (uint)id, what.c_str());
+	reply.addDecorGone(id);
+	return true;
+}
+
+NLMISC_COMMAND(builderDecorInfo, "Show a decoration and select it in the Builder window (dev builder tool)", "<player eid> <id>")
+{
+	if (args.size() != 2)
+		return false;
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	if (!session.beginDecor(args))
+		return true;
+	const BuilderDecorFile::SEntry *found = findDecorInRegion(session, args[1], log);
+	if (!found)
+		return true;
+	describeDecor(log, *found, "Builder: ");
+	reply.addDecor(*found, session.region());
 	return true;
 }

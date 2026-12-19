@@ -78,6 +78,7 @@
 #include "continent.h"
 #include "ig_client.h"
 #include "commands.h"
+#include "decor_manager.h"
 #include "nel/gui/view_pointer.h"
 #include "nel/gui/widget_manager.h"
 #include "nel/gui/view_renderer.h"
@@ -6140,6 +6141,10 @@ struct CBuilderClickState
 	std::string Look; // the look arguments (key=value) of the placement, sent as they are after the heading
 	bool HasHeading = false; // heading=<degrees> was given: it replaces the one that faces the player
 	float Heading = 0.f;     // in radians
+	// a decoration (an item model, see decor_manager.h): 0 none, 1 place the item Sheet, 2 move the decoration DecorId
+	int Decor = 0;
+	uint32 DecorId = 0;
+	std::string DecorExtra; // " pitch roll scale color" sent after the yaw when placing
 };
 CBuilderClickState BuilderClick;
 
@@ -6195,6 +6200,7 @@ void builderSendAdmin(const std::string &cmd, const std::string &arg)
 void builderArm(bool move, const std::string &sheet, const std::string &name, const std::string &look = std::string(), bool hasHeading = false, float heading = 0.f)
 {
 	BuilderClick.Armed = true;
+	BuilderClick.Decor = 0;
 	BuilderClick.Move = move;
 	BuilderClick.Sheet = sheet;
 	BuilderClick.Name = name;
@@ -6210,6 +6216,7 @@ void builderArm(bool move, const std::string &sheet, const std::string &name, co
 void builderDisarm(const char *why)
 {
 	BuilderClick.Armed = false;
+	BuilderClick.Decor = 0;
 	CInterfaceManager::getInstance()->displaySystemInfo(why, "SYS");
 }
 
@@ -6252,6 +6259,32 @@ NLMISC_COMMAND(buildermove, "Dev builder tool: arm the move of a builder NPC, th
 	return true;
 }
 
+NLMISC_COMMAND(builderdecorclick, "Dev builder tool: arm the placement of a decoration (an item model), the next click on the ground places it", "<item sheet> [<pitch> <roll> <scale> <color>]")
+{
+	if (args.empty())
+		return false;
+	builderArm(false, args[0], args[0]);
+	BuilderClick.Decor = 1;
+	for (uint i = 1; i < args.size() && i < 5; ++i)
+		BuilderClick.DecorExtra += " " + args[i];
+	// the angles are all needed to give a scale: fill what is missing with the defaults
+	static const char *defaults[4] = { "0", "0", "1", "-1" };
+	for (uint i = (uint)args.size() - 1; i < 4; ++i)
+		BuilderClick.DecorExtra += std::string(" ") + defaults[i];
+	return true;
+}
+
+NLMISC_COMMAND(builderdecormove, "Dev builder tool: arm the move of a decoration, the next click on the ground moves it", "<decoration id>")
+{
+	uint32 id = 0;
+	if (args.size() != 1 || !NLMISC::fromString(args[0], id))
+		return false;
+	builderArm(true, std::string(), "decoration " + args[0]);
+	BuilderClick.Decor = 2;
+	BuilderClick.DecorId = id;
+	return true;
+}
+
 NLMISC_COMMAND(builder, "Dev builder tool: open the Builder window", "")
 {
 	CLuaManager::getInstance().executeLuaScript("game:builderOpen()", 0);
@@ -6286,6 +6319,26 @@ bool builderToolClick(bool rightClick)
 	if (BuilderClick.HasHeading)
 		heading = BuilderClick.Heading;
 	const std::string where = NLMISC::toString("%.3f %.3f %.3f %.4f", hit.x, hit.y, hit.z, heading);
+	if (BuilderClick.Decor == 1)
+	{
+		// the front of the model (+Y) faces the player, unless heading= was given
+		const float yaw = (float)((double)heading * 180.0 / NLMISC::Pi) - 90.f;
+		builderSendAdmin("builderDecorAdd", BuilderClick.Sheet + NLMISC::toString(" %.3f %.3f %.3f %.2f", hit.x, hit.y, hit.z, yaw) + BuilderClick.DecorExtra);
+		BuilderClick.Armed = false;
+		BuilderClick.Decor = 0;
+		CInterfaceManager::getInstance()->displaySystemInfo("Builder: decoration placement sent at " + where, "SYS");
+		return true;
+	}
+	if (BuilderClick.Decor == 2)
+	{
+		CDecorMsg::SDecor d;
+		if (CDecorClient::get(BuilderClick.DecorId, d))
+			builderSendAdmin("builderDecorMove", NLMISC::toString("%u %.3f %.3f %.3f %.2f %.2f %.2f %.3f %d", (uint)d.Id, hit.x, hit.y, hit.z, d.Yaw, d.Pitch, d.Roll, d.Scale, (int)d.Color));
+		BuilderClick.Armed = false;
+		BuilderClick.Decor = 0;
+		CInterfaceManager::getInstance()->displaySystemInfo("Builder: decoration move sent at " + where, "SYS");
+		return true;
+	}
 	if (BuilderClick.Move)
 		builderSendAdmin("builderMove", builderQuote(BuilderClick.Name) + " " + where);
 	else
@@ -6299,6 +6352,7 @@ namespace { void builderMarkerUpdate(); }
 
 void builderToolUpdate()
 {
+	CDecorClient::update();
 	builderMarkerUpdate();
 	if (BuilderClick.Armed && Driver && Driver->AsyncListener.isKeyPushed(NLMISC::KeyESCAPE))
 		builderDisarm("Builder click cancelled");
@@ -6335,6 +6389,18 @@ struct CBuilderDragState
 	float StartHeading = 0.f, Heading = 0.f;
 };
 CBuilderDragState BuilderDrag;
+
+// the decoration (item model) selected in the Builder window, and the drag of it in the world
+struct CDecorDragState
+{
+	uint32 Selected = 0;
+	enum TPhase { Idle, Pending, Active, Cancelled };
+	TPhase Phase = Idle;
+	bool Move = false, Alt = false;
+	sint32 StartX = 0, StartY = 0;
+	CDecorMsg::SDecor Start, Cur;
+};
+CDecorDragState DecorDrag;
 
 bool builderWindowActive()
 {
@@ -6388,6 +6454,25 @@ CEntityCL *builderEntityUnderCursor(sint32 &x, sint32 &y)
 	return e;
 }
 
+/// The decoration under the cursor while the Builder window is open (not over a window), 0 if none
+uint32 builderDecorUnderCursor()
+{
+	if (!UserEntity || !Driver || !builderWindowActive() || CWidgetManager::getInstance()->isMouseOverWindow())
+		return 0;
+	sint32 x, y;
+	uint32 w, h;
+	CViewRenderer::getInstance()->getScreenSize(w, h);
+	if (!builderPointer(x, y) || x < 0 || y < 0 || x >= (sint32)w || y >= (sint32)h)
+		return 0;
+	NLMISC::CMatrix camMatrix = MainCam.getMatrix();
+	NL3D::CFrustum camFrust = MainCam.getFrustum();
+	NL3D::CViewport viewport = Driver->getViewport();
+	NLMISC::CVector start, dir;
+	viewport.getRayWithPoint((float)x / (float)w, (float)y / (float)h, start, dir, camMatrix, camFrust);
+	dir.normalize();
+	return CDecorClient::pick(start, dir, 150.f);
+}
+
 /// true if e stands where the selected bot of the Builder is
 bool builderIsSelectedBot(CEntityCL *e)
 {
@@ -6428,7 +6513,11 @@ void builderMarkerUpdate()
 {
 	const CBuilderDragState &d = BuilderDrag;
 	CEntityCL *sel = nullptr;
-	if (UserEntity && Scene && builderWindowActive() && d.HasBot)
+	// a selected decoration has the marker too, around its box
+	NLMISC::CVector decorCenter, decorHalf;
+	const bool decorSel = UserEntity && Scene && builderWindowActive() && DecorDrag.Selected != 0
+		&& CDecorClient::bounds(DecorDrag.Selected, decorCenter, decorHalf);
+	if (UserEntity && Scene && builderWindowActive() && d.HasBot && !decorSel)
 	{
 		if (d.Phase != CBuilderDragState::Idle)
 		{
@@ -6444,7 +6533,7 @@ void builderMarkerUpdate()
 			}
 		}
 	}
-	if (!sel)
+	if (!sel && !decorSel)
 	{
 		builderMarkerHide();
 		return;
@@ -6465,14 +6554,15 @@ void builderMarkerUpdate()
 		BuilderMarkerScene = Scene;
 	}
 	// the matrix of the selection FX of the entities (entity_cl.cpp)
-	const NLMISC::CVector &boxes = sel->selectBox().getHalfSize();
+	const NLMISC::CVector &boxes = decorSel ? decorHalf : sel->selectBox().getHalfSize();
 	float halfwidth = std::max(boxes.x, boxes.y);
 	halfwidth = (halfwidth + boxes.z) / 2;
 	NLMISC::CMatrix mat;
 	mat.identity();
 	mat.setScale(halfwidth * 2 * ClientCfg.SelectionFXSize);
-	NLMISC::CVector position = sel->pos().asVector();
-	position.z = sel->selectBox().getCenter().z;
+	NLMISC::CVector position = decorSel ? decorCenter : sel->pos().asVector();
+	if (!decorSel)
+		position.z = sel->selectBox().getCenter().z;
 	mat.setPos(position);
 	BuilderMarker.setTransformMode(NL3D::UTransformable::DirectMatrix);
 	BuilderMarker.setMatrix(mat);
@@ -6485,6 +6575,18 @@ void builderMarkerUpdate()
 /// game context menu. True if it did.
 bool builderToolRightClick()
 {
+	// a decoration under the cursor: it becomes the selection, and its menu opens
+	const uint32 decor = builderDecorUnderCursor();
+	if (decor != 0)
+	{
+		if (DecorDrag.Selected != decor)
+		{
+			DecorDrag.Selected = decor;
+			builderDragLua(NLMISC::toString("game:builderDecorPicked(%u)", (uint)decor));
+		}
+		builderDragLua("game:builderDecorMenu()");
+		return true;
+	}
 	sint32 x, y;
 	CEntityCL *e = builderEntityUnderCursor(x, y);
 	if (!e || !builderIsSelectedBot(e))
@@ -6504,11 +6606,139 @@ void builderToolSetBot(const std::string &alias, const std::string &name, double
 	d.BotHeading = (float)heading;
 }
 
+/// The decoration selected in the Builder window (0 for none), called by builder.lua
+void builderToolSetDecor(uint32 id)
+{
+	DecorDrag.Selected = id;
+	if (DecorDrag.Phase != CDecorDragState::Idle && DecorDrag.Cur.Id != id)
+		DecorDrag.Phase = CDecorDragState::Idle;
+}
+
+namespace
+{
+void builderDecorDragFinish(bool send)
+{
+	CDecorDragState &dd = DecorDrag;
+	if (send)
+	{
+		const CDecorMsg::SDecor &c = dd.Cur;
+		builderSendAdmin("builderDecorMove", NLMISC::toString("%u %.3f %.3f %.3f %.2f %.2f %.2f %.3f %d", (uint)c.Id, c.X, c.Y, c.Z, c.Yaw, c.Pitch, c.Roll, c.Scale, (int)c.Color));
+		CInterfaceManager::getInstance()->displaySystemInfo(NLMISC::toString("Decoration %u: %.1f, %.1f, %.1f  yaw %.0f pitch %.0f roll %.0f", (uint)c.Id, c.X, c.Y, c.Z, c.Yaw, c.Pitch, c.Roll), "SYS");
+	}
+	else
+	{
+		CDecorClient::preview(dd.Start);
+	}
+}
+
+/// The drag of the selected decoration with the left button (move: over the ground, rotate: yaw by the horizontal move of the mouse;
+/// with Alt: move changes the height, rotate changes roll (horizontal) and pitch (vertical)). True if it takes the button.
+bool builderDecorDrag(bool pushed, bool down, bool released)
+{
+	CDecorDragState &dd = DecorDrag;
+	sint32 x = dd.StartX, y = dd.StartY;
+	if (dd.Phase == CDecorDragState::Idle)
+	{
+		if (!pushed || BuilderClick.Armed)
+			return false;
+		const uint32 id = builderDecorUnderCursor();
+		if (id == 0)
+			return false;
+		if (dd.Selected != id)
+		{
+			dd.Selected = id;
+			builderDragLua(NLMISC::toString("game:builderDecorPicked(%u)", (uint)id));
+		}
+		if (!CDecorClient::get(id, dd.Start))
+			return false;
+		builderPointer(x, y);
+		const bool modifier = Driver && (Driver->AsyncListener.isKeyDown(NLMISC::KeySHIFT) || Driver->AsyncListener.isKeyDown(NLMISC::KeyCONTROL));
+		dd.Move = builderDragModeMove() != modifier;
+		dd.Alt = Driver && Driver->AsyncListener.isKeyDown(NLMISC::KeyMENU);
+		dd.StartX = x;
+		dd.StartY = y;
+		dd.Cur = dd.Start;
+		dd.Phase = CDecorDragState::Pending;
+		return true; // the camera must not turn while the button is held on the item
+	}
+
+	const bool buttonGone = released || !down;
+	if (!builderWindowActive() || dd.Selected != dd.Cur.Id)
+	{
+		if (dd.Phase == CDecorDragState::Active)
+			builderDecorDragFinish(false);
+		dd.Phase = CDecorDragState::Idle;
+		return false;
+	}
+	if (dd.Phase == CDecorDragState::Cancelled)
+	{
+		if (buttonGone)
+			dd.Phase = CDecorDragState::Idle;
+		return true;
+	}
+	if (Driver && Driver->AsyncListener.isKeyPushed(NLMISC::KeyESCAPE))
+	{
+		builderDecorDragFinish(false);
+		dd.Phase = buttonGone ? CDecorDragState::Idle : CDecorDragState::Cancelled;
+		CInterfaceManager::getInstance()->displaySystemInfo("Builder: drag cancelled", "SYS");
+		return true;
+	}
+	builderPointer(x, y);
+	if (buttonGone)
+	{
+		const bool wasActive = dd.Phase == CDecorDragState::Active;
+		dd.Phase = CDecorDragState::Idle;
+		if (wasActive)
+			builderDecorDragFinish(true);
+		return wasActive;
+	}
+	if (dd.Phase == CDecorDragState::Pending)
+	{
+		if (abs(x - dd.StartX) <= 3 && abs(y - dd.StartY) <= 3)
+			return true;
+		dd.Phase = CDecorDragState::Active;
+	}
+
+	CDecorMsg::SDecor c = dd.Start;
+	if (dd.Move)
+	{
+		if (dd.Alt)
+		{
+			c.Z = dd.Start.Z + (float)(dd.StartY - y) * 0.01f;
+		}
+		else
+		{
+			NLMISC::CVector hit;
+			if (!builderGroundUnderMouse(hit))
+				return true;
+			c.X = hit.x;
+			c.Y = hit.y;
+			c.Z = hit.z;
+		}
+	}
+	else if (dd.Alt)
+	{
+		c.Roll = dd.Start.Roll + (float)(x - dd.StartX) * 0.5f;
+		c.Pitch = dd.Start.Pitch + (float)(y - dd.StartY) * 0.5f;
+	}
+	else
+	{
+		c.Yaw = dd.Start.Yaw - (float)(x - dd.StartX) * 0.7f;
+	}
+	dd.Cur = c;
+	CDecorClient::preview(c);
+	return true;
+}
+} // anonymous namespace
+
 bool builderToolDrag(bool pushed, bool down, bool released)
 {
 	CBuilderDragState &d = BuilderDrag;
 	if (!UserEntity)
 		return false;
+	// a decoration (item model) under the cursor, or one being dragged: it is handled first
+	if (builderDecorDrag(pushed, down, released))
+		return true;
 
 	if (d.Phase == CBuilderDragState::Idle)
 	{

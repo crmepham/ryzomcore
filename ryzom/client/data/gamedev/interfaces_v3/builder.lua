@@ -10,6 +10,8 @@
 --   chat <index> <text>                                        a chat parameter of that bot (index from 0)
 --   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode>            the look of that bot (decimal visual properties, "" if unset; mode SIT, REST or "")
 --   gone <alias>                                               the bot was deleted
+--   decor <id> <sheet> <x> <y> <z> <yaw> <pitch> <roll> <scale> <color> <region>   the selected decoration (item model, Decor tab)
+--   decorgone <id>                                             the decoration was deleted
 --   nearbegin / near <alias> <name> <sheet> <distance>         the list of nearby bots
 --   msg <text>                                                 status line
 -- Lines end with LF, fields are separated by TAB.
@@ -18,6 +20,8 @@
 game.Builder =
 {
 	Bot = nil,            -- the selected bot: { alias, name, sheet, x, y, z, heading, file, warn }
+	Decor = nil,          -- the selected decoration: { id, sheet, name, x, y, z, yaw, pitch, roll, scale, color, region }
+	PendingDecorDelete = false,
 	Chat = {},            -- its chat parameters as sent by the server (1 based here, the server index is i - 1)
 	Near = {},            -- the nearby bots: { alias, name, sheet, dist }
 	Lists = { items = {}, shops = {}, ops = {}, others = {}, what = {} },  -- the chat parameters by kind (what = all but the items): { idx = server index, text, ... }
@@ -459,7 +463,7 @@ function game:builderDragMode(mode)
 	if mode == 1 then status(i18n.get("uiBuilderDragMoveOn")) else status(i18n.get("uiBuilderDragRotateOn")) end
 end
 
-local BLD_TAB_PAGES = { npc = 0, items = 1, objects = 2, shop = 3, look = 4, saved = 5 }
+local BLD_TAB_PAGES = { npc = 0, items = 1, objects = 2, shop = 3, look = 4, saved = 5, decor = 6 }
 
 function game:builderShowPage(page)
 	-- opened from the code (not a click on the tab): the tab follows. Selecting a tab calls this again, hence the guard
@@ -475,6 +479,8 @@ function game:builderShowPage(page)
 	bshow("p_shop", page == "shop")
 	bshow("p_look", page == "look")
 	bshow("p_saved", page == "saved")
+	bshow("p_decor", page == "decor")
+	if page == "decor" then game:builderDecorRefresh() end
 	if page == "look" then game:builderLookShow() end
 	if page == "saved" then game:builderSavedShow() end
 	if page == "npc" then game:builderSavedFillCombo() end
@@ -522,6 +528,8 @@ function game:builderState(text)
 	local botChanged = false
 	local chatChanged = false
 	local nearChanged = false
+	local decorChanged = false
+	local decorSelected = false
 	local msg = nil
 
 	local pos = 1
@@ -535,6 +543,11 @@ function game:builderState(text)
 			local f = splitTab(line)
 			local kind = f[1]
 			if kind == "bot" then
+				if b.Decor ~= nil then
+					b.Decor = nil
+					builderDecorSelect(0)
+					decorChanged = true
+				end
 				b.Bot = { alias = f[2] or "", name = f[3] or "", sheet = f[4] or "", x = tonumber(f[5]) or 0, y = tonumber(f[6]) or 0,
 					z = tonumber(f[7]) or 0, heading = tonumber(f[8]) or 0, file = f[9] or "" }
 				b.Chat = {}
@@ -559,6 +572,30 @@ function game:builderState(text)
 					botChanged = true
 					chatChanged = true
 				end
+			elseif kind == "decor" then
+				local sheet = f[3] or ""
+				local name = builderDecorInfo(sheet)
+				b.Decor = { id = tonumber(f[2]) or 0, sheet = sheet, name = (name ~= nil and name ~= "") and name or sheet,
+					x = tonumber(f[4]) or 0, y = tonumber(f[5]) or 0, z = tonumber(f[6]) or 0, yaw = tonumber(f[7]) or 0,
+					pitch = tonumber(f[8]) or 0, roll = tonumber(f[9]) or 0, scale = tonumber(f[10]) or 1, color = tonumber(f[11]) or -1,
+					region = f[12] or "" }
+				if b.Bot ~= nil then
+					b.Bot = nil
+					b.BotLook = nil
+					b.Chat = {}
+					botChanged = true
+					chatChanged = true
+				end
+				b.PendingDecorDelete = false
+				builderDecorSelect(b.Decor.id)
+				decorChanged = true
+				decorSelected = true
+			elseif kind == "decorgone" then
+				if b.Decor ~= nil and b.Decor.id == tonumber(f[2]) then
+					b.Decor = nil
+					builderDecorSelect(0)
+					decorChanged = true
+				end
 			elseif kind == "nearbegin" then
 				b.Near = {}
 				nearChanged = true
@@ -576,6 +613,11 @@ function game:builderState(text)
 	if chatChanged then
 		game:builderParseChat()
 		game:builderRefreshShop()
+	end
+	if decorChanged then
+		game:builderDecorRefresh()
+		-- a new decoration selection (placed, or clicked in the world): the Decor tab shows it
+		if b.Decor ~= nil and decorSelected then game:builderShowPage("decor") end
 	end
 	if msg ~= nil then status(msg) end
 	-- a new selection: the Look tab shows the look of that bot
@@ -1839,6 +1881,160 @@ function game:builderObjectsShow()
 		O.Cat = keep
 	end
 	game:builderObjectRefreshPreview()
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Decor tab: decorations, static models of game items placed in the world (weapons, armour, tools... any item sheet), shown to every
+-- player. They are not NPCs: the server keeps them in decor_<region>.txt (EGS builder_decor.cpp) and the client shows them
+-- (decor_manager.cpp). An item is picked in the Items tab and placed with its "Place as decoration" button (the next click on the
+-- ground places it). The selection is a decoration (game.Builder.Decor): in the world a click selects it, a drag moves it over the
+-- ground (rotate mode: turns it; Alt: height, or roll and pitch), a right click opens its menu. The server commands are
+-- builderDecorAdd, builderDecorMove, builderDecorDelete and builderDecorInfo; angles are degrees, the front of the model is +Y.
+------------------------------------------------------------------------------------------------------------
+
+local function decorRequire()
+	if game.Builder.Decor == nil then
+		status("No decoration selected: click one in the world (with this window open) or place one from the Items tab")
+		return false
+	end
+	return true
+end
+
+local function decorNum(v)
+	local t = string.format("%.3f", v)
+	t = string.gsub(t, "0+$", "")
+	t = string.gsub(t, "%.$", "")
+	if t == "" or t == "-0" then t = "0" end
+	return t
+end
+
+function game:builderDecorRefresh()
+	local d = game.Builder.Decor
+	if d == nil then
+		bsetText("p_decor:sel_info", "No decoration selected")
+		local fields = { "x", "y", "z", "yaw", "pitch", "roll", "scale", "color" }
+		for _, k in ipairs(fields) do bsetInput("p_decor:e_" .. k, "") end
+		bshow("p_decor:confirm_delete", false)
+		return
+	end
+	bsetText("p_decor:sel_info", string.format("%s\n%s   id %d   %s\n(%.2f, %.2f, %.2f)  yaw %.1f  pitch %.1f  roll %.1f  scale %.2f  color %d",
+		d.name, d.sheet, d.id, d.region, d.x, d.y, d.z, d.yaw, d.pitch, d.roll, d.scale, d.color))
+	bsetInput("p_decor:e_x", decorNum(d.x))
+	bsetInput("p_decor:e_y", decorNum(d.y))
+	bsetInput("p_decor:e_z", decorNum(d.z))
+	bsetInput("p_decor:e_yaw", decorNum(d.yaw))
+	bsetInput("p_decor:e_pitch", decorNum(d.pitch))
+	bsetInput("p_decor:e_roll", decorNum(d.roll))
+	bsetInput("p_decor:e_scale", decorNum(d.scale))
+	bsetInput("p_decor:e_color", tostring(d.color))
+	bshow("p_decor:confirm_delete", game.Builder.PendingDecorDelete)
+	bsetText("sel_top", d.name .. " #" .. tostring(d.id))
+end
+
+-- a click on a decoration in the world (builderToolDrag, commands.cpp): the server tells its state
+function game:builderDecorPicked(id)
+	adminCmd("builderDecorInfo", string.format("%d", id))
+end
+
+-- send the pose of a decoration (the server answers with the state, the window and the world follow)
+local function decorSend(d)
+	adminCmd("builderDecorMove", string.format("%d", d.id), string.format("%.3f", d.x), string.format("%.3f", d.y), string.format("%.3f", d.z),
+		string.format("%.2f", d.yaw), string.format("%.2f", d.pitch), string.format("%.2f", d.roll), string.format("%.3f", d.scale),
+		string.format("%d", d.color))
+end
+
+local function decorCopy(d)
+	return { id = d.id, sheet = d.sheet, x = d.x, y = d.y, z = d.z, yaw = d.yaw, pitch = d.pitch, roll = d.roll, scale = d.scale, color = d.color }
+end
+
+-- the values of the boxes
+function game:builderDecorApply()
+	if not decorRequire() then return end
+	local n = decorCopy(game.Builder.Decor)
+	local keys = { "x", "y", "z", "yaw", "pitch", "roll", "scale" }
+	for _, k in ipairs(keys) do
+		local v = tonumber(trim(bgetInput("p_decor:e_" .. k)))
+		if v == nil then status("Bad number in the " .. k .. " box") return end
+		n[k] = v
+	end
+	local c = tonumber(trim(bgetInput("p_decor:e_color")))
+	if c == nil or c < -1 or c > 7 then status("The color is -1 (default) or 0 to 7") return end
+	n.color = math.floor(c)
+	if n.scale < 0.01 or n.scale > 100 then status("The scale is 0.01 to 100") return end
+	decorSend(n)
+end
+
+-- add delta to a field (x y z yaw pitch roll), or multiply the scale by delta when field is "scale"
+function game:builderDecorStep(field, delta)
+	if not decorRequire() then return end
+	local n = decorCopy(game.Builder.Decor)
+	if field == "scale" then
+		n.scale = math.max(0.01, math.min(100, n.scale * delta))
+	else
+		n[field] = n[field] + delta
+	end
+	decorSend(n)
+end
+
+-- arm the click that moves the decoration
+function game:builderDecorMove()
+	if not decorRequire() then return end
+	runCommand("builderdecormove", string.format("%d", game.Builder.Decor.id))
+end
+
+-- a copy 1 m to the side, which becomes the selection
+function game:builderDecorDuplicate()
+	if not decorRequire() then return end
+	local d = game.Builder.Decor
+	adminCmd("builderDecorAdd", d.sheet, string.format("%.3f", d.x + 1), string.format("%.3f", d.y), string.format("%.3f", d.z),
+		string.format("%.2f", d.yaw), string.format("%.2f", d.pitch), string.format("%.2f", d.roll), string.format("%.3f", d.scale),
+		string.format("%d", d.color))
+end
+
+-- the first click asks, the second one deletes
+function game:builderDecorDelete()
+	if not decorRequire() then return end
+	game.Builder.PendingDecorDelete = true
+	bshow("p_decor:confirm_delete", true)
+	status("Delete " .. game.Builder.Decor.name .. "? Click again to confirm")
+end
+
+function game:builderDecorConfirmDelete()
+	local b = game.Builder
+	bshow("p_decor:confirm_delete", false)
+	if not b.PendingDecorDelete or b.Decor == nil then return end
+	b.PendingDecorDelete = false
+	adminCmd("builderDecorDelete", string.format("%d", b.Decor.id))
+end
+
+-- the menu of a right click on the selected decoration (commands.cpp)
+function game:builderDecorMenu()
+	local menu = getUI("ui:interface:builder_drag_menu")
+	if menu == nil or game.Builder.Decor == nil then return end
+	local root = menu:getRootMenu()
+	local cur = getDbProp(BLD_DRAG_DB)
+	root:reset()
+	local mov, rot = "Move", "Rotate"
+	if cur == 0 then rot = "> " .. rot else mov = "> " .. mov end
+	root:addLine(mov, "lua", "game:builderDragMode(1)", "move")
+	root:addLine(rot, "lua", "game:builderDragMode(0)", "rotate")
+	root:addLine("Duplicate", "lua", "game:builderDecorDuplicate()", "duplicate")
+	if game.Builder.PendingDecorDelete then
+		root:addLine("Delete? click again to confirm", "lua", "game:builderDecorConfirmDelete()", "delete")
+	else
+		root:addLine("Delete", "lua", "game:builderDecorDelete()", "delete")
+	end
+	runAH(nil, "active_menu", "menu=ui:interface:builder_drag_menu")
+end
+
+-- Items tab: the picked item is placed as a decoration with the next click on the ground
+function game:builderItemPlaceDecor()
+	local I = game.BuilderItems
+	if I.Sel == nil then status("Pick an item in the list first") return end
+	local c = tonumber(trim(bgetInput("p_items:d_color")))
+	if c == nil then c = -1 end
+	if c < -1 or c > 7 then status("The color is -1 (default) or 0 to 7") return end
+	runCommand("builderdecorclick", I.Sel.sheet, "0", "0", "1", string.format("%d", math.floor(c)))
 end
 
 ------------------------------------------------------------------------------------------------------------

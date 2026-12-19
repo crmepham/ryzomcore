@@ -913,6 +913,85 @@ public:
 
 
 /**
+ * Classic+ decorations (DECOR:LIST, DECOR:SET and DECOR:REMOVE): static item models placed in the world with the dev Builder
+ * (EGS builder_decor.cpp), shown by every client. Positions are in meters, angles in degrees, Color is the item colour index
+ * (0..7) or -1 for the default one of the shape.
+ */
+class CDecorMsg
+{
+public:
+	struct SDecor
+	{
+		uint32 Id;
+		std::string Sheet; // item sheet name with its extension (icfsl.sitem)
+		float X, Y, Z;
+		float Yaw, Pitch, Roll;
+		float Scale;
+		sint8 Color;
+
+		SDecor() : Id(0), X(0.f), Y(0.f), Z(0.f), Yaw(0.f), Pitch(0.f), Roll(0.f), Scale(1.f), Color(-1) {}
+
+		void serial(NLMISC::IStream &f)
+		{
+			f.serial(Id);
+			f.serial(Sheet);
+			f.serial(X);
+			f.serial(Y);
+			f.serial(Z);
+			f.serial(Yaw);
+			f.serial(Pitch);
+			f.serial(Roll);
+			f.serial(Scale);
+			f.serial(Color);
+		}
+	};
+};
+
+/// DECOR:LIST: the decorations of the region of the player (a few messages when there are many). Replace is true for the
+/// first one: the client forgets what it had (the previous region) before adding these.
+class CDecorListMsg
+{
+public:
+	bool Replace;
+	std::vector<CDecorMsg::SDecor> Decors;
+
+	CDecorListMsg() : Replace(true) {}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(Replace);
+		f.serialCont(Decors);
+	}
+};
+
+/// DECOR:SET: one decoration added or changed
+class CDecorSetMsg
+{
+public:
+	CDecorMsg::SDecor Decor;
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(Decor);
+	}
+};
+
+/// DECOR:REMOVE: one decoration deleted
+class CDecorRemoveMsg
+{
+public:
+	uint32 Id;
+
+	CDecorRemoveMsg() : Id(0) {}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(Id);
+	}
+};
+
+
+/**
  * CFactionWarsMsg
  * Message from server to client indicating all faction wars.
  *

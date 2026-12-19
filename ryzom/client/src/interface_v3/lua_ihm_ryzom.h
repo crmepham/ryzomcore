@@ -106,6 +106,8 @@ private:
 	static int  builderLooksLoad(CLuaState &ls);
 	static int  builderLooksSave(CLuaState &ls);
 	static int  builderDragBot(CLuaState &ls);
+	static int  builderDecorSelect(CLuaState &ls);
+	static int  builderDecorInfo(CLuaState &ls);
 	static int  builderItemList(CLuaState &ls);
 	static int  builderItemInfo(CLuaState &ls);
 	static int  builderObjectInfo(CLuaState &ls);

@@ -97,6 +97,7 @@
 #include "guild_manager.h"
 #include "../client_cfg.h"
 #include "../sheet_manager.h"
+#include "../decor_manager.h"
 #include "../hair_set.h"
 #include "character_3d.h"
 #include "../client_sheets/item_sheet.h"
@@ -526,6 +527,8 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 	ls.registerFunc("builderLooksLoad",  builderLooksLoad);
 	ls.registerFunc("builderLooksSave",  builderLooksSave);
 	ls.registerFunc("builderDragBot",  builderDragBot);
+	ls.registerFunc("builderDecorSelect",  builderDecorSelect);
+	ls.registerFunc("builderDecorInfo",  builderDecorInfo);
 	ls.registerFunc("builderItemList",  builderItemList);
 	ls.registerFunc("builderItemInfo",  builderItemInfo);
 	ls.registerFunc("builderObjectInfo",  builderObjectInfo);
@@ -2000,6 +2003,27 @@ int CLuaIHMRyzom::builderDragBot(CLuaState &ls)
 	CLuaIHM::checkArgType(ls, funcName, 6, LUA_TNUMBER);
 	builderToolSetBot(ls.toString(1), ls.toString(2), ls.toNumber(3), ls.toNumber(4), ls.toNumber(5), ls.toNumber(6));
 	return 0;
+}
+
+// builderDecorSelect(id): tells the client which decoration (item model placed with the Builder) is selected (0 for none), so that
+// it gets the marker and a left drag on it in the world turns or moves it (builderToolDrag in commands.cpp)
+int CLuaIHMRyzom::builderDecorSelect(CLuaState &ls)
+{
+	const char *funcName = "builderDecorSelect";
+	CLuaIHM::checkArgCount(ls, funcName, 1);
+	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TNUMBER);
+	builderToolSetDecor((uint32)ls.toInteger(1));
+	return 0;
+}
+
+// builderDecorInfo(sheet): the name in the language of the client of the item sheet of a decoration ("" if unknown)
+int CLuaIHMRyzom::builderDecorInfo(CLuaState &ls)
+{
+	const char *funcName = "builderDecorInfo";
+	CLuaIHM::checkArgCount(ls, funcName, 1);
+	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TSTRING);
+	ls.push(CDecorClient::itemName(ls.toString(1)));
+	return 1;
 }
 
 // ***************************************************************************

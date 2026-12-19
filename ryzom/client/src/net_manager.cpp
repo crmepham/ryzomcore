@@ -51,6 +51,7 @@
 #include "entities.h"
 #include "teleporter_altars.h"
 #include "achievements.h"
+#include "decor_manager.h"
 #include "client_chat_manager.h"
 #include "world_database_manager.h"
 #include "continent_manager.h"
@@ -3383,6 +3384,33 @@ void impulseAchievementsList(NLMISC::CBitMemStream &impulse)
 }
 
 //-----------------------------------------------
+// impulseDecorList / impulseDecorSet / impulseDecorRemove : Classic+ decorations (static item models, see decor_manager.h)
+//-----------------------------------------------
+void impulseDecorList(NLMISC::CBitMemStream &impulse)
+{
+	CDecorListMsg msg;
+	impulse.serial(msg);
+	if (PermanentlyBanned) return;
+	CDecorClient::list(msg.Decors.empty() ? NULL : &msg.Decors[0], msg.Decors.size(), msg.Replace);
+}
+
+void impulseDecorSet(NLMISC::CBitMemStream &impulse)
+{
+	CDecorSetMsg msg;
+	impulse.serial(msg);
+	if (PermanentlyBanned) return;
+	CDecorClient::set(msg.Decor);
+}
+
+void impulseDecorRemove(NLMISC::CBitMemStream &impulse)
+{
+	CDecorRemoveMsg msg;
+	impulse.serial(msg);
+	if (PermanentlyBanned) return;
+	CDecorClient::remove(msg.Id);
+}
+
+//-----------------------------------------------
 // impulseAchievementsUpdate : achievements whose progress changed (completions are announced)
 //-----------------------------------------------
 void impulseAchievementsUpdate(NLMISC::CBitMemStream &impulse)
@@ -4143,6 +4171,9 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("DEATH:RESPAWN_POINT", impulseDeathRespawnPoint);
 	GenericMsgHeaderMngr.setCallback("TELEPORTER:LIST", impulseTeleporterList);
 	GenericMsgHeaderMngr.setCallback("ACHIEVEMENTS:LIST", impulseAchievementsList);
+	GenericMsgHeaderMngr.setCallback("DECOR:LIST", impulseDecorList);
+	GenericMsgHeaderMngr.setCallback("DECOR:SET", impulseDecorSet);
+	GenericMsgHeaderMngr.setCallback("DECOR:REMOVE", impulseDecorRemove);
 	GenericMsgHeaderMngr.setCallback("ACHIEVEMENTS:UPDATE", impulseAchievementsUpdate);
 	GenericMsgHeaderMngr.setCallback("FABER:XP_PREVIEW", impulseFaberXpPreview);
 	GenericMsgHeaderMngr.setCallback("DEATH:RESPAWN",		impulseDeathRespawn);

@@ -39,6 +39,7 @@
 #include "nel/georges/u_form.h"
 
 #include "limits.h"
+#include "builder_decor.h"
 
 
 #include "server_share/used_continent.h"
@@ -5946,7 +5947,11 @@ void CCharacter::teleportCharacter( sint32 x, sint32 y, sint32 z, bool teleportW
 //-----------------------------------------------
 void CCharacter::setCurrentContinent (CONTINENT::TContinent continent)
 {
+	const bool changed = _CurrentContinent != continent;
 	_CurrentContinent = continent;
+	// Classic+: the decorations are the ones of the region (the first list is sent when the character enters the game)
+	if (changed && getEnterFlag())
+		CDecorManager::instance().sendTo(*this);
 }
 
 //-----------------------------------------------
@@ -22086,6 +22091,7 @@ void CCharacter::online(bool onlineStatus)
 		sendOnlineListInit();
 		sendMapFogInit(); // Classic+: the explored map
 		CAchievementManager::getInstance().onLogin(*this); // Classic+: the achievements and their titles
+		CDecorManager::instance().sendTo(*this); // Classic+: the decorations of the region
 	}
 
 	// tell the other players this character is now in the online list, or out of it
