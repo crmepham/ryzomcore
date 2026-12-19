@@ -32,7 +32,7 @@
 	</group>
 </template>
 
-<group type="container" id="hall_of_fame" w="680" h="414" pop_min_w="680" pop_max_w="680" pop_min_h="414" pop_max_h="414"
+<group type="container" id="hall_of_fame" w="680" h="438" pop_min_w="680" pop_max_w="680" pop_min_h="438" pop_max_h="438"
 	title="uiHofWindowTitle" global_color="false" line_at_bottom="false"
 	posref="TL TL" x="140" y="-40" movable="true" active="false" opened="true" openable="false" resizer="false" savable="true"
 	header_color="UI:SAVE:WIN:COLORS:PLA" on_active="lua" on_active_params="game:hofOpen()">

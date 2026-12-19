@@ -351,7 +351,7 @@ end
 function game:hofOpen()
 	-- the saved window keeps its position only: a size saved by an older layout would cut it off
 	local win = getUI("ui:interface:hall_of_fame")
-	if win ~= nil then win.w = 680; win.h = 414 end
+	if win ~= nil then win.w = 680; win.h = 438 end -- the title bar (24) + header (48) + content (366)
 	hofFillStatic()
 	hofRequest()
 end
