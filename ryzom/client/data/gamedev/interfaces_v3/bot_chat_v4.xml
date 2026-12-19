@@ -1163,8 +1163,8 @@
 <!-- a slot of the window of a set: the piece (native item tooltip, the quality is the number on the icon), the silhouette of its kind when
      empty (tx_noitem). k: slot number. Click: the item window of the piece (game:rsViewClick) -->
 <template name="rs_vslot" keep="true" id="" k="0" x="8" y="-62" tx="">
-	<group id="#id" posref="TL TL" x="#x" y="#y" w="50" h="50">
-		<ctrl type="sheet" id="s" nature="item" posref="TL TL" x="3" y="-3" value="UI:TEMP:RESALE_SET_VIEW:#k" tx_noitem="#tx" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsViewClick(#k)" />
+	<group id="#id" posref="TL TL" x="#x" y="#y" w="42" h="42">
+		<ctrl type="sheet" id="s" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:RESALE_SET_VIEW:#k" tx_noitem="#tx" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsViewClick(#k)" />
 	</group>
 </template>
 
@@ -1182,18 +1182,18 @@
 		<view type="bitmap" id="coin" posref="TL TL" x="8" y="-42" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
 		<view type="text" id="price" posref="TL TL" x="24" y="-42" fontsize="10" shadow="true" color="135 243 28 255" global_color="false" hardtext="" />
 		<!-- armour group (a0..a5) and jewel group (j0..j5), as in the window to create a set; the one of the type of the set is shown -->
-		<instance template="rs_vslot" id="a0" k="0" x="8" y="-212" tx="W_AR_botte.tga" />
-		<instance template="rs_vslot" id="a1" k="1" x="58" y="-151" tx="W_AR_hand.tga" />
-		<instance template="rs_vslot" id="a2" k="2" x="8" y="-162" tx="W_AR_pantabotte.tga" />
-		<instance template="rs_vslot" id="a3" k="3" x="58" y="-101" tx="W_AR_armpad.tga" />
-		<instance template="rs_vslot" id="a4" k="4" x="8" y="-112" tx="W_AR_gilet.tga" />
+		<instance template="rs_vslot" id="a0" k="0" x="8" y="-188" tx="W_AR_botte.tga" />
+		<instance template="rs_vslot" id="a1" k="1" x="50" y="-135" tx="W_AR_hand.tga" />
+		<instance template="rs_vslot" id="a2" k="2" x="8" y="-146" tx="W_AR_pantabotte.tga" />
+		<instance template="rs_vslot" id="a3" k="3" x="50" y="-93" tx="W_AR_armpad.tga" />
+		<instance template="rs_vslot" id="a4" k="4" x="8" y="-104" tx="W_AR_gilet.tga" />
 		<instance template="rs_vslot" id="a5" k="5" x="8" y="-62" tx="W_AR_helmet.tga" />
-		<instance template="rs_vslot" id="j0" k="0" x="8" y="-212" tx="W_PA_anklet.tga" />
-		<instance template="rs_vslot" id="j1" k="1" x="8" y="-112" tx="W_PA_bracelet.tga" />
-		<instance template="rs_vslot" id="j2" k="2" x="58" y="-62" tx="W_PA_diadem.tga" />
+		<instance template="rs_vslot" id="j0" k="0" x="8" y="-188" tx="W_PA_anklet.tga" />
+		<instance template="rs_vslot" id="j1" k="1" x="8" y="-104" tx="W_PA_bracelet.tga" />
+		<instance template="rs_vslot" id="j2" k="2" x="50" y="-62" tx="W_PA_diadem.tga" />
 		<instance template="rs_vslot" id="j3" k="3" x="8" y="-62" tx="W_PA_earring.tga" />
-		<instance template="rs_vslot" id="j4" k="4" x="58" y="-112" tx="W_PA_pendant.tga" />
-		<instance template="rs_vslot" id="j5" k="5" x="8" y="-162" tx="W_PA_ring.tga" />
+		<instance template="rs_vslot" id="j4" k="4" x="50" y="-104" tx="W_PA_pendant.tga" />
+		<instance template="rs_vslot" id="j5" k="5" x="8" y="-146" tx="W_PA_ring.tga" />
 		<ctrl style="text_button_16" id="buy" posref="BL BL" x="8" y="14" hardtext="uiResaleSetBuy" onclick_l="lua" params_l="game:rsBuyAsk()" />
 	</group>
 </group>
