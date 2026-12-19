@@ -32,9 +32,9 @@
 	</group>
 </template>
 
-<group type="container" id="hall_of_fame" w="680" h="470" pop_min_w="680" pop_max_w="680" pop_min_h="470" pop_max_h="470"
+<group type="container" id="hall_of_fame" w="680" h="434" pop_min_w="680" pop_max_w="680" pop_min_h="434" pop_max_h="434"
 	title="uiHofWindowTitle" global_color="false" line_at_bottom="false"
-	posref="TL TL" x="140" y="-60" movable="true" active="false" opened="true" openable="false" resizer="false" savable="true"
+	posref="TL TL" x="140" y="-40" movable="true" active="false" opened="true" openable="false" resizer="false" savable="true"
 	header_color="UI:SAVE:WIN:COLORS:PLA" on_active="lua" on_active_params="game:hofOpen()">
 
 	<group id="header_closed" x="0" y="0" w="680" h="24" posref="TL TL" />
@@ -49,7 +49,7 @@
 	</group>
 
 	<!-- fixed size: with sizeref="wh" the content of a container that cannot be resized gets no height -->
-	<group id="content" x="0" y="0" w="680" h="422" posref="TL TL">
+	<group id="content" x="0" y="0" w="680" h="386" posref="TL TL">
 
 		<!-- a page per tab, empty (a tab without a group of its own hides the tab bar when it is not selected); the rows
 		     are drawn for the selected tab by hall_of_fame.lua -->
@@ -80,14 +80,14 @@
 			<view type="text" id="played" posref="TL TL" x="550" y="-2" fontsize="9" fontweight="bold" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiHofColPlayed" />
 		</group>
 
-		<!-- the rows (17 fit: a row and its space take 18, the list is 17 steps less the space). With no more rows there is no scroll bar. -->
-		<group id="entries_bg" posref="TL TL" x="4" y="-64" w="656" h="312">
+		<!-- the rows (15 fit: a row and its space take 18, the list is 15 steps less the space). With no more rows there is no scroll bar. -->
+		<group id="entries_bg" posref="TL TL" x="4" y="-64" w="656" h="276">
 			<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="0 0 0 100" global_color="false" />
 		</group>
-		<group type="list" id="entries" posref="TL TL" posparent="entries_bg" x="2" y="-2" w="632" h="304" space="2" />
+		<group type="list" id="entries" posref="TL TL" posparent="entries_bg" x="2" y="-2" w="632" h="268" space="2" />
 		<ctrl style="skin_scroll" id="scroll_entries" posref="TR TR" posparent="entries_bg" x="-2" y="-2" align="T" target="ui:interface:hall_of_fame:content:entries" target_stepy="18" />
 		<!-- under the list: the rank of the player (points and monthly tabs), the champions of the last month (monthly tab) -->
-		<view type="text" id="own" posref="TL TL" x="8" y="-382" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+		<view type="text" id="own" posref="TL TL" x="8" y="-346" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 		<view type="text" id="champs" posref="TL TL" x="8" y="-400" fontsize="10" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
 		<!-- nothing to show (no record, or the list is on its way) -->
 		<view type="text" id="empty" posref="TL TL" posparent="entries_bg" x="12" y="-14" fontsize="11" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
