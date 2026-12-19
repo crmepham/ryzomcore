@@ -149,6 +149,7 @@ using namespace NLGUI;
 
 // The build options that are interface feature flags (NL_MSQUIC_AVAILABLE). Last, to keep its macros out of the headers
 #include "config.h"
+#include "../resale_sets_client.h"
 
 using namespace NLMISC;
 
@@ -1615,6 +1616,9 @@ void CInterfaceManager::updateFrameEvents()
 
 	// lua scripts from different thread
 	flushScriptQueue();
+
+	// Classic+: the item window of a resale set piece clicked in Lua
+	CResaleSetsClient::update();
 
 	flushDebugWindow();
 

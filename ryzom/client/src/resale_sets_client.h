@@ -21,6 +21,8 @@ namespace CResaleSetsClient
 	void impulseResaleSets(NLMISC::CBitMemStream &impulse);
 	/// forget the page (leaving the game)
 	void clear();
+	/// once a frame, outside Lua: opens the item window of a clicked piece
+	void update();
 	/// the trading slot of the item info of a piece, when the database branch is one of the piece controls (else -1)
 	sint pieceInfoSlot(const std::string &dbBranch);
 }

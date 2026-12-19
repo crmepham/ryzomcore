@@ -256,6 +256,9 @@ namespace CResaleSetsClient
 			p.setValue("sheet", (double)s.Pieces[k].Sheet);
 			p.setValue("quality", (double)s.Pieces[k].Quality);
 			p.setValue("name", s.Pieces[k].Name);
+			// the slot of the piece in the equipment layout (-1 when the sheet is unknown)
+			const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(CSheetId(s.Pieces[k].Sheet)));
+			p.setValue("slot", (double)(item ? RESALE_SET::pieceSlot((sint)s.Type, item->ItemType) : -1));
 			pieces.push();
 			ls.push((double)(k + 1));
 			p.push();
@@ -422,15 +425,25 @@ namespace CResaleSetsClient
 		return 1;
 	}
 
+	// a piece click waiting for the next frame: the item window must not open from inside a Lua call
+	// (it broke the Lua stack and asserted), so update() opens it from the main loop
+	static sint32 PendingSet = -1;
+	static sint32 PendingPiece = -1;
+
 	static int luaOpenPiece(CLuaState &ls)
 	{
 		CLuaIHM::checkArgCount(ls, "openResaleSetPiece", 2);
 		CLuaIHM::checkArgType(ls, "openResaleSetPiece", 1, LUA_TNUMBER);
 		CLuaIHM::checkArgType(ls, "openResaleSetPiece", 2, LUA_TNUMBER);
-		const sint32 i = (sint32)ls.toNumber(1);
-		const sint32 k = (sint32)ls.toNumber(2);
+		PendingSet = (sint32)ls.toNumber(1);
+		PendingPiece = (sint32)ls.toNumber(2);
+		return 0;
+	}
+
+	static void openPiece(sint32 i, sint32 k)
+	{
 		if (i < 0 || i >= (sint32)Page.size() || k < 0 || k >= (sint32)Page[i].Pieces.size())
-			return 0;
+			return;
 		const SSet &set = Page[i];
 		const SPiece &piece = set.Pieces[k];
 
@@ -465,7 +478,15 @@ namespace CResaleSetsClient
 		}
 
 		CAHManager::getInstance()->runActionHandler("open_item_help", Ring[n], "");
-		return 0;
+	}
+
+	void update()
+	{
+		if (PendingSet < 0)
+			return;
+		const sint32 i = PendingSet, k = PendingPiece;
+		PendingSet = PendingPiece = -1;
+		openPiece(i, k);
 	}
 
 	void registerLua(CLuaState &ls)
