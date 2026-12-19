@@ -206,17 +206,41 @@ local function rsFillView()
 	if st.mine then getUI(c .. ":mine").hardtext = i18n.get("uiResaleSetMine") else getUI(c .. ":mine").hardtext = "" end
 	getUI(c .. ":price").hardtext = rsPriceText(st.price)
 	if st.mine then getUI(c .. ":buy").hardtext = "uiResaleSetTakeBack" else getUI(c .. ":buy").hardtext = "uiResaleSetBuy" end
-	local list = getUI(c .. ":pieces")
-	list:clear()
-	for k = 0, #(st.pieces or {}) - 1 do
-		local p = st.pieces[k + 1]
-		local bg = "0 0 0 70"
-		if k % 2 == 1 then bg = "255 255 255 14" end
-		local g = createGroupInstance("rs_piece_row", c .. ":pieces", { id = "r" .. k, idx = rsStr(rs.viewIndex), k = rsStr(k), bg = bg })
-		if g ~= nil then
-			g.name.hardtext = p.name
-			g.quality.hardtext = rsFormat("uiResaleSetQuality", p.quality)
-			list:addChild(g)
+	-- the pieces in the slots of the equipment layout: the slot of the piece (0-based, as in the window to create a set), or the list order
+	local t = st.type
+	if RS_PIECES[t] == nil then t = 0 end
+	local n = #RS_PIECES[t]
+	rs.viewMap = {}
+	local pieces = st.pieces or {}
+	for i = 0, 5 do
+		setDbProp64("UI:TEMP:RESALE_SET_VIEW:" .. i .. ":SHEET", 0)
+		setDbProp64("UI:TEMP:RESALE_SET_VIEW:" .. i .. ":QUALITY", 0)
+	end
+	local function put(idx, slot)
+		local p = pieces[idx + 1]
+		rs.viewMap[slot + 1] = idx
+		setDbProp64("UI:TEMP:RESALE_SET_VIEW:" .. slot .. ":SHEET", p.sheet or 0)
+		setDbProp64("UI:TEMP:RESALE_SET_VIEW:" .. slot .. ":QUALITY", p.quality or 0)
+	end
+	-- first the pieces that say their slot, then (slot nil or -1, or taken) the others in list order in the first free slot
+	local rest = {}
+	for idx = 0, #pieces - 1 do
+		local slot = pieces[idx + 1].slot
+		if slot ~= nil and slot >= 0 and slot < n and rs.viewMap[slot + 1] == nil then
+			put(idx, slot)
+		else
+			rest[#rest + 1] = idx
+		end
+	end
+	for _, idx in ipairs(rest) do
+		for j = 0, n - 1 do
+			if rs.viewMap[j + 1] == nil then put(idx, j); break end
+		end
+	end
+	for k = 0, 5 do
+		for _, jewel in ipairs({ true, false }) do
+			local ui = getUI(c .. ":" .. (jewel and "j" or "a") .. k)
+			if ui ~= nil then ui.active = (jewel == (t == 0)) and (k < n) end
 		end
 	end
 end
@@ -254,7 +278,13 @@ function game:rsCloseSet()
 	if win ~= nil then win.active = false end
 end
 
--- a piece of the window was clicked (k from 0): the normal item window
+-- a slot of the window of a set was clicked: the item window of the piece in it (nothing for an empty slot)
+function game:rsViewClick(k)
+	local idx = (rs.viewMap or {})[k + 1]
+	if idx ~= nil then game:rsOpenPiece(idx) end
+end
+
+-- a piece of the window was clicked (idx from 0 in the list of the set): the normal item window
 function game:rsOpenPiece(k)
 	-- off until the client crash in game.openResaleSetPiece (Lua stack left dirty) is fixed in the C++
 	if RS_PIECE_DETAIL_ENABLED and rs.viewIndex ~= nil and game.openResaleSetPiece then
