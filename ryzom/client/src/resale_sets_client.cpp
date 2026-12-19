@@ -33,6 +33,7 @@ namespace CResaleSetsClient
 	{
 		uint32	Sheet;
 		uint32	Quality;
+		uint32	Weight;		// database scale (DB_WEIGHT_SCALE per kg)
 		string	Name;
 	};
 	struct SSet
@@ -52,6 +53,7 @@ namespace CResaleSetsClient
 	static uint32		Total = 0;
 	static uint32		PageIndex = 0;
 	static uint32		RequestedPage = 0;
+	static uint8		SetTypes = 0;	// the set types the merchant trades (bit 1 << type)
 
 	// the controls that open the item window of a piece: the window keeps the control it was opened with, so each piece
 	// gets one of a ring, its own database node
@@ -98,6 +100,7 @@ namespace CResaleSetsClient
 	{
 		Page.clear();
 		Total = 0;
+		SetTypes = 0;
 		PageIndex = 0;
 	}
 
@@ -143,6 +146,7 @@ namespace CResaleSetsClient
 		uint16 page = 0;
 		uint32 total = 0;
 		impulse.serial(event);
+		impulse.serial(SetTypes);
 		impulse.serial(total);
 		impulse.serial(page);
 		impulse.serial(count);
@@ -170,6 +174,7 @@ namespace CResaleSetsClient
 				uint16 quality;
 				impulse.serial(p.Sheet);
 				impulse.serial(quality);
+				impulse.serial(p.Weight);
 				p.Quality = quality;
 				const char *name = STRING_MANAGER::CStringManagerClient::getItemLocalizedName(CSheetId(p.Sheet));
 				p.Name = name ? name : "";
@@ -223,6 +228,21 @@ namespace CResaleSetsClient
 		t.setValue("page", (double)PageIndex);
 		t.setValue("count", (double)Page.size());
 		t.setValue("hasNext", (bool)(Total > Page.size()));
+		// the set types this merchant trades, in order (0 jewel, 1 light, 2 medium, 3 heavy)
+		ls.newTable();
+		CLuaObject types(ls);
+		uint n = 0;
+		for (uint k = 0; k < RESALE_SET::NbTypes; ++k)
+		{
+			if ((SetTypes & (1 << k)) == 0)
+				continue;
+			types.push();
+			ls.push((double)++n);
+			ls.push((double)k);
+			ls.setTable(-3);
+			ls.pop(1);
+		}
+		t.setValue("types", types);
 		t.push();
 		return 1;
 	}
@@ -247,6 +267,17 @@ namespace CResaleSetsClient
 		t.setValue("image", (double)s.Image);
 		t.setValue("expiresIn", (double)s.ExpiresIn);
 
+		// the slot of each piece in the equipment layout (-1 when the sheet is unknown or does not fit)
+		vector<ITEM_TYPE::TItemType> pieceTypes;
+		for (uint k = 0; k < s.Pieces.size(); ++k)
+		{
+			const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(CSheetId(s.Pieces[k].Sheet)));
+			pieceTypes.push_back(item ? item->ItemType : ITEM_TYPE::UNDEFINED);
+		}
+		vector<sint> slots;
+		if (RESALE_SET::assignSlots((sint)s.Type, pieceTypes, slots) != RESALE_SET::Ok)
+			slots.clear();
+
 		ls.newTable();
 		CLuaObject pieces(ls);
 		for (uint k = 0; k < s.Pieces.size(); ++k)
@@ -256,9 +287,7 @@ namespace CResaleSetsClient
 			p.setValue("sheet", (double)s.Pieces[k].Sheet);
 			p.setValue("quality", (double)s.Pieces[k].Quality);
 			p.setValue("name", s.Pieces[k].Name);
-			// the slot of the piece in the equipment layout (-1 when the sheet is unknown)
-			const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(CSheetId(s.Pieces[k].Sheet)));
-			p.setValue("slot", (double)(item ? RESALE_SET::pieceSlot((sint)s.Type, item->ItemType) : -1));
+			p.setValue("slot", (double)(k < slots.size() ? slots[k] : -1));
 			pieces.push();
 			ls.push((double)(k + 1));
 			p.push();
@@ -396,6 +425,9 @@ namespace CResaleSetsClient
 		}
 		if (bagSlots.size() > RESALE_SET::MaxPieces)
 			return refuse(ls, "uiResaleSetErrTooMany");
+		// this merchant does not trade that kind of set
+		if (type < 0 || type >= RESALE_SET::NbTypes || (SetTypes & (1 << type)) == 0)
+			return refuse(ls, "uiResaleSetErrType");
 
 		const RESALE_SET::TCheck c = RESALE_SET::check(type, types, image, name, price >= 0 && price < 4294967296.0 ? (uint64)price : 0);
 		if (c != RESALE_SET::Ok)
@@ -454,6 +486,7 @@ namespace CResaleSetsClient
 		setLeaf(branch + ":QUALITY", (sint32)piece.Quality);
 		// the armour preview of the item window reads this leaf without checking it exists
 		setLeaf(branch + ":USER_COLOR", 1);
+		setLeaf(branch + ":WEIGHT", (sint32)piece.Weight);
 		if (!Ring[n])
 		{
 			CDBCtrlSheet *ctrl = new CDBCtrlSheet(CViewBase::TCtorParam());

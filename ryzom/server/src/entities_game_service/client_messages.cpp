@@ -2135,7 +2135,7 @@ void cbClientBotChatResaleSetsList( NLNET::CMessage& msgin, const std::string &s
 		user->sendResaleSets(page, 0);
 }
 
-// BOTCHAT:RESALE_SET_SELL (u8 type, uc name, u8 image, u32 price, 6 x u16 bag slot, 65535 for none)
+// BOTCHAT:RESALE_SET_SELL (u8 type, uc name, u8 image, u32 price, 10 x u16 bag slot (RESALE_SET::MaxPieces), 65535 for none)
 void cbClientBotChatResaleSetSell( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
 {
 	H_AUTO(cbClientBotChatResaleSetSell);

@@ -23,12 +23,10 @@ namespace RESALE_SET
 
 	enum
 	{
-		/// Most pieces of a set (the heavy armour has a helmet, the jewel has six slots)
-		MaxPieces = 6,
-		/// A set needs at least that many pieces
-		MinPieces = 2,
+		/// Most pieces of a set (the jewel set: one diadem, one pendant and two of each other jewel)
+		MaxPieces = 10,
 		/// Longest name, in characters
-		MaxNameLength = 30,
+		MaxNameLength = 60,
 		/// Sets sent in one page (the first page of the old paged list; the list is now sent whole)
 		PageSize = 20,
 		/// Most sets the server sends in a list (MaxResaleSetsListed caps it lower or equal)
@@ -55,71 +53,73 @@ namespace RESALE_SET
 		NbChecks
 	};
 
-	/// Position of an item type among the pieces of a set type (0..MaxPieces-1), -1 when the type is not part of that set
-	inline sint pieceSlot(sint setType, ITEM_TYPE::TItemType itemType)
-	{
-		switch (setType)
-		{
-		case Jewel:
-			switch (itemType)
-			{
-			case ITEM_TYPE::ANKLET:		return 0;
-			case ITEM_TYPE::BRACELET:	return 1;
-			case ITEM_TYPE::DIADEM:		return 2;
-			case ITEM_TYPE::EARING:		return 3;
-			case ITEM_TYPE::PENDANT:	return 4;
-			case ITEM_TYPE::RING:		return 5;
-			default: return -1;
-			}
-		case Light:
-			switch (itemType)
-			{
-			case ITEM_TYPE::LIGHT_BOOTS:	return 0;
-			case ITEM_TYPE::LIGHT_GLOVES:	return 1;
-			case ITEM_TYPE::LIGHT_PANTS:	return 2;
-			case ITEM_TYPE::LIGHT_SLEEVES:	return 3;
-			case ITEM_TYPE::LIGHT_VEST:		return 4;
-			default: return -1;
-			}
-		case Medium:
-			switch (itemType)
-			{
-			case ITEM_TYPE::MEDIUM_BOOTS:	return 0;
-			case ITEM_TYPE::MEDIUM_GLOVES:	return 1;
-			case ITEM_TYPE::MEDIUM_PANTS:	return 2;
-			case ITEM_TYPE::MEDIUM_SLEEVES:	return 3;
-			case ITEM_TYPE::MEDIUM_VEST:	return 4;
-			default: return -1;
-			}
-		case Heavy:
-			switch (itemType)
-			{
-			case ITEM_TYPE::HEAVY_BOOTS:	return 0;
-			case ITEM_TYPE::HEAVY_GLOVES:	return 1;
-			case ITEM_TYPE::HEAVY_PANTS:	return 2;
-			case ITEM_TYPE::HEAVY_SLEEVES:	return 3;
-			case ITEM_TYPE::HEAVY_VEST:		return 4;
-			case ITEM_TYPE::HEAVY_HELMET:	return 5;
-			default: return -1;
-			}
-		default:
-			return -1;
-		}
-	}
-
-	/// Item type that goes in a slot (0-based) of a set type: the inverse of pieceSlot(), UNDEFINED for a slot or a type that does not exist
+	/// Item type that goes in a slot (0-based) of a set type, UNDEFINED for a slot or a type that does not exist.
+	/// The jewel set has the first earring, bracelet, ring and anklet in slots 0-5 and the second ones in slots 6-9.
 	inline ITEM_TYPE::TItemType slotItemType(sint setType, sint slot)
 	{
+		static const ITEM_TYPE::TItemType U = ITEM_TYPE::UNDEFINED;
 		static const ITEM_TYPE::TItemType types[NbTypes][MaxPieces] =
 		{
-			{ ITEM_TYPE::ANKLET, ITEM_TYPE::BRACELET, ITEM_TYPE::DIADEM, ITEM_TYPE::EARING, ITEM_TYPE::PENDANT, ITEM_TYPE::RING },
-			{ ITEM_TYPE::LIGHT_BOOTS, ITEM_TYPE::LIGHT_GLOVES, ITEM_TYPE::LIGHT_PANTS, ITEM_TYPE::LIGHT_SLEEVES, ITEM_TYPE::LIGHT_VEST, ITEM_TYPE::UNDEFINED },
-			{ ITEM_TYPE::MEDIUM_BOOTS, ITEM_TYPE::MEDIUM_GLOVES, ITEM_TYPE::MEDIUM_PANTS, ITEM_TYPE::MEDIUM_SLEEVES, ITEM_TYPE::MEDIUM_VEST, ITEM_TYPE::UNDEFINED },
-			{ ITEM_TYPE::HEAVY_BOOTS, ITEM_TYPE::HEAVY_GLOVES, ITEM_TYPE::HEAVY_PANTS, ITEM_TYPE::HEAVY_SLEEVES, ITEM_TYPE::HEAVY_VEST, ITEM_TYPE::HEAVY_HELMET },
+			{ ITEM_TYPE::ANKLET, ITEM_TYPE::BRACELET, ITEM_TYPE::DIADEM, ITEM_TYPE::EARING, ITEM_TYPE::PENDANT, ITEM_TYPE::RING,
+			  ITEM_TYPE::ANKLET, ITEM_TYPE::BRACELET, ITEM_TYPE::EARING, ITEM_TYPE::RING },
+			{ ITEM_TYPE::LIGHT_BOOTS, ITEM_TYPE::LIGHT_GLOVES, ITEM_TYPE::LIGHT_PANTS, ITEM_TYPE::LIGHT_SLEEVES, ITEM_TYPE::LIGHT_VEST, U, U, U, U, U },
+			{ ITEM_TYPE::MEDIUM_BOOTS, ITEM_TYPE::MEDIUM_GLOVES, ITEM_TYPE::MEDIUM_PANTS, ITEM_TYPE::MEDIUM_SLEEVES, ITEM_TYPE::MEDIUM_VEST, U, U, U, U, U },
+			{ ITEM_TYPE::HEAVY_BOOTS, ITEM_TYPE::HEAVY_GLOVES, ITEM_TYPE::HEAVY_PANTS, ITEM_TYPE::HEAVY_SLEEVES, ITEM_TYPE::HEAVY_VEST, ITEM_TYPE::HEAVY_HELMET, U, U, U, U },
 		};
 		if (setType < 0 || setType >= NbTypes || slot < 0 || slot >= MaxPieces)
 			return ITEM_TYPE::UNDEFINED;
 		return types[setType][slot];
+	}
+
+	/// Number of pieces of a full set of that type (only full sets are sold), 0 for an unknown type
+	inline uint slotCount(sint setType)
+	{
+		uint n = 0;
+		for (sint slot = 0; slot < MaxPieces; ++slot)
+			if (slotItemType(setType, slot) != ITEM_TYPE::UNDEFINED)
+				++n;
+		return n;
+	}
+
+	/// The set type an item type belongs to (Jewel, Light, Medium or Heavy), -1 when it is in no set
+	inline sint setTypeOf(ITEM_TYPE::TItemType itemType)
+	{
+		for (sint t = 0; t < NbTypes; ++t)
+			for (sint slot = 0; slot < MaxPieces; ++slot)
+				if (slotItemType(t, slot) == itemType && itemType != ITEM_TYPE::UNDEFINED)
+					return t;
+		return -1;
+	}
+
+	/// Gives each piece (its item type, in the order of the pieces) its slot: the first free slot of its item type.
+	/// Returns Ok, ForeignPiece (a type that is not in the set) or DuplicatePiece (more of a type than the set has slots for).
+	inline TCheck assignSlots(sint setType, const std::vector<ITEM_TYPE::TItemType> &pieceTypes, std::vector<sint> &slots)
+	{
+		slots.clear();
+		bool used[MaxPieces];
+		for (uint i = 0; i < MaxPieces; ++i)
+			used[i] = false;
+		for (size_t i = 0; i < pieceTypes.size(); ++i)
+		{
+			sint found = -1;
+			bool known = false;
+			for (sint slot = 0; slot < MaxPieces; ++slot)
+			{
+				if (slotItemType(setType, slot) != pieceTypes[i] || pieceTypes[i] == ITEM_TYPE::UNDEFINED)
+					continue;
+				known = true;
+				if (!used[slot])
+				{
+					found = slot;
+					break;
+				}
+			}
+			if (found < 0)
+				return known ? DuplicatePiece : ForeignPiece;
+			used[found] = true;
+			slots.push_back(found);
+		}
+		return Ok;
 	}
 
 	/// Number of characters of an UTF-8 string
@@ -142,8 +142,19 @@ namespace RESALE_SET
 		size_t b = out.find_first_not_of(' ');
 		if (b == std::string::npos)
 			return std::string();
+		out = out.substr(b);
+		// a longer name is cut at MaxNameLength characters (never inside an UTF-8 character)
+		uint chars = 0;
+		for (size_t i = 0; i < out.size(); ++i)
+		{
+			if ((((uint8)out[i]) & 0xC0) != 0x80 && ++chars > MaxNameLength)
+			{
+				out.resize(i);
+				break;
+			}
+		}
 		size_t e = out.find_last_not_of(' ');
-		return out.substr(b, e - b + 1);
+		return out.substr(0, e + 1);
 	}
 
 	/// Checks a set: its type, the item types of its pieces (in the order of the pieces), the index of the image piece, the cleaned name and the price
@@ -151,20 +162,16 @@ namespace RESALE_SET
 	{
 		if (setType < 0 || setType >= NbTypes)
 			return BadType;
-		if (pieceTypes.size() < MinPieces)
+		// only a full set: one piece in each slot
+		const uint full = slotCount(setType);
+		if (pieceTypes.size() < full)
 			return TooFewPieces;
-		if (pieceTypes.size() > MaxPieces)
+		if (pieceTypes.size() > full)
 			return TooManyPieces;
-		bool used[MaxPieces] = { false, false, false, false, false, false };
-		for (size_t i = 0; i < pieceTypes.size(); ++i)
-		{
-			sint slot = pieceSlot(setType, pieceTypes[i]);
-			if (slot < 0)
-				return ForeignPiece;
-			if (used[slot])
-				return DuplicatePiece;
-			used[slot] = true;
-		}
+		std::vector<sint> slots;
+		TCheck slotCheck = assignSlots(setType, pieceTypes, slots);
+		if (slotCheck != Ok)
+			return slotCheck;
 		if (image < 0 || image >= (sint)pieceTypes.size())
 			return BadImage;
 		uint len = utf8Length(cleanedName);

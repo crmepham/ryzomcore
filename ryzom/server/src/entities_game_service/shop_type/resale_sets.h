@@ -92,6 +92,10 @@ public:
 	/// the sets a merchant lists to a character, in the order they are listed (the owner's sets first)
 	void getListFor( CCharacter &character, CMerchant &merchant, std::vector<TResaleSetPtr> &sets );
 
+	/// the set types a merchant trades (bit 1 << RESALE_SET::TType): the kinds of set pieces in its own stock
+	/// (a jewel merchant the jewel sets, a light armour merchant the light armour sets...)
+	static uint8 setTypesOf( CMerchant &merchant );
+
 	/// gives the pieces of an expired set back to its owner (online), removes the set when all went back
 	void returnToOwner( uint32 id, CCharacter &owner );
 

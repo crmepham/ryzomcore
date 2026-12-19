@@ -329,11 +329,37 @@ static bool compareSets(const TResaleSetPtr &a, const TResaleSetPtr &b)
 	return a->_Id > b->_Id;
 }
 
+uint8 CResaleSets::setTypesOf(CMerchant &merchant)
+{
+	const uint8 all = (uint8)((1 << RESALE_SET::NbTypes) - 1);
+	uint8 mask = 0;
+	const vector<const IShopUnit *> &units = merchant.getMerchantTradeList();
+	for (uint i = 0; i < units.size() && mask != all; ++i)
+	{
+		if (units[i] == NULL || units[i]->getShopUnitType() != IShopUnit::StaticShop)
+			continue;
+		const TTradeList &content = units[i]->getShopContent(CONTINENT::UNKNOWN);
+		for (uint k = 0; k < content.size() && mask != all; ++k)
+		{
+			if (content[k] == NULL)
+				continue;
+			const CStaticItem *form = CSheets::getForm(content[k]->getSheetId());
+			const sint type = form ? RESALE_SET::setTypeOf(form->Type) : -1;
+			if (type >= 0)
+				mask |= (uint8)(1 << type);
+		}
+	}
+	return mask;
+}
+
 void CResaleSets::getListFor(CCharacter &character, CMerchant &merchant, std::vector<TResaleSetPtr> &sets)
 {
 	sets.clear();
 	if (!merchant.sellPlayerItem())
 		return;
+
+	// only the kinds of set this merchant trades
+	const uint8 types = setTypesOf(merchant);
 
 	// the dynamic shop units this merchant lists
 	std::set<const IShopUnit *> merchantUnits;
@@ -346,12 +372,12 @@ void CResaleSets::getListFor(CCharacter &character, CMerchant &merchant, std::ve
 	for (uint i = 0; i < _Sets.size(); ++i)
 	{
 		const TResaleSetPtr &set = _Sets[i];
-		if (set->isExpired() || !sameMarket(set->_Continent, continent))
+		if (set->isExpired() || !sameMarket(set->_Continent, continent) || set->_Type >= RESALE_SET::NbTypes || (types & (1 << set->_Type)) == 0)
 			continue;
 
 		if (set->_Owner == character.getId())
 		{
-			// the owner finds his sets at any merchant of the market, to take them back
+			// the owner finds his sets at any merchant of the market that trades their kind, to take them back
 			sets.push_back(set);
 			continue;
 		}
@@ -508,6 +534,13 @@ void CCharacter::sellResaleSet(uint32 type, const ucstring &nameIn, uint32 image
 		types.push_back(itemForm->Type);
 	}
 
+	// a merchant takes only the kinds of set it trades (the client offers only those)
+	if (type >= RESALE_SET::NbTypes || bot->getMerchantPtr() == NULL || (CResaleSets::setTypesOf(*bot->getMerchantPtr()) & (1 << type)) == 0)
+	{
+		sendDynamicSystemMessage(_Id, "RESALE_SET_CANT_BE_SOLD");
+		return;
+	}
+
 	const string name = RESALE_SET::cleanName(nameIn.toUtf8());
 	if (RESALE_SET::check((sint)type, types, (sint)image, name, price) != RESALE_SET::Ok)
 	{
@@ -553,11 +586,13 @@ void CCharacter::sellResaleSet(uint32 type, const ucstring &nameIn, uint32 image
 		removed.push_back(piece);
 	}
 
-	// the pieces in the order of the set (boots, gloves, pants, sleeves, vest, helmet; the jewels in their order), the image follows its piece
+	// the pieces in the order of the set slots (boots, gloves, pants, sleeves, vest, helmet; the jewels in their order), the image follows its piece
 	TResaleSetPtr set = new CResaleSet();
+	std::vector<sint> slots;
+	RESALE_SET::assignSlots((sint)type, types, slots);
 	std::vector< std::pair<sint, uint> > order;
 	for (uint i = 0; i < removed.size(); ++i)
-		order.push_back(std::make_pair(RESALE_SET::pieceSlot((sint)type, types[i]), i));
+		order.push_back(std::make_pair(i < slots.size() ? slots[i] : RESALE_SET::MaxPieces, i));
 	std::sort(order.begin(), order.end());
 	set->_Image = 0;
 	for (uint i = 0; i < order.size(); ++i)
@@ -761,9 +796,11 @@ void CCharacter::sendResaleSets(uint32 page, uint32 event)
 	}
 
 	uint8 eventValue = (uint8)event;
+	uint8 setTypes = CResaleSets::setTypesOf(*bot->getMerchantPtr());
 	uint16 pageValue = (uint16)page;
 	uint8 count = (uint8)(end - begin);
 	bms.serial(eventValue);
+	bms.serial(setTypes);
 	bms.serial(total);
 	bms.serial(pageValue);
 	bms.serial(count);
@@ -792,8 +829,10 @@ void CCharacter::sendResaleSets(uint32 page, uint32 event)
 		{
 			uint32 sheet = set._Pieces[k]->getSheetId().asInt();
 			uint16 quality = (uint16)set._Pieces[k]->quality();
+			uint32 weight = set._Pieces[k]->weight() / 10; // the scale of the inventory database
 			bms.serial(sheet);
 			bms.serial(quality);
+			bms.serial(weight);
 		}
 	}
 	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
