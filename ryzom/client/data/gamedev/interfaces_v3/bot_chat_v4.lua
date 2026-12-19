@@ -289,36 +289,27 @@ local function rsNewFixImage()
 	end
 end
 
--- show the state: the slots of the type, their names, the item in each, the picture piece (frame and drop-down)
+-- the slot k of the window: a row of armour slots (a0..a5) or of jewel slots (j0..j5) according to the type
+local function rsSlotUI(k, jewel)
+	if jewel == nil then jewel = (rs.new.type == 0) end
+	return getUI(RS_NEW .. ":content:" .. (jewel and "j" or "a") .. k)
+end
+
+-- show the state: the slots of the type, their names, the item in each, the picture piece (gold frame)
 local function rsNewUpdate()
 	rsNewFixImage()
 	local n = rsNewSlotCount()
 	for k = 0, 5 do
-		local slot = getUI(RS_NEW .. ":content:slot" .. k)
-		if slot ~= nil then
-			slot.active = (k < n)
-			if k < n then
-				slot.label.hardtext = i18n.get("uiResaleSetPiece" .. RS_PIECES[rs.new.type][k + 1])
-				slot.hl.active = (rs.new.image == k + 1 and rs.new.bag[k + 1] ~= nil)
+		for _, jewel in ipairs({ true, false }) do
+			local slot = rsSlotUI(k, jewel)
+			if slot ~= nil then
+				local mine = (jewel == (rs.new.type == 0))
+				slot.active = mine and (k < n)
+				if slot.active then
+					slot.hl.active = (rs.new.image == k + 1 and rs.new.bag[k + 1] ~= nil)
+				end
 			end
 		end
-	end
-	-- the picture drop-down lists the filled pieces by their slot name
-	local combo = getUI(RS_NEW .. ":content:picture")
-	if combo ~= nil then
-		rs.setting = true
-		combo:resetTexts()
-		rs.new.pictureSlots = {}
-		local sel = 0
-		for k = 1, n do
-			if rs.new.bag[k] ~= nil then
-				rs.new.pictureSlots[#rs.new.pictureSlots + 1] = k
-				combo:addText(i18n.get("uiResaleSetPiece" .. RS_PIECES[rs.new.type][k]))
-				if rs.new.image == k then sel = #rs.new.pictureSlots - 1 end
-			end
-		end
-		combo.selection = sel
-		rs.setting = false
 	end
 end
 
@@ -463,7 +454,7 @@ local function rsChooseOpen(k)
 	list.h = shown * 44
 	getUI(RS_CHOOSE).h = shown * 44 + 8
 	getUI(RS_CHOOSE .. ":scroll_list").active = (rows > 6)
-	runAH(getUI(RS_NEW .. ":content:slot" .. k .. ":s"), "enter_modal", "group=" .. RS_CHOOSE)
+	runAH(getUI(RS_NEW .. ":content:" .. (rs.new.type == 0 and "j" or "a") .. k .. ":s"), "enter_modal", "group=" .. RS_CHOOSE)
 end
 
 -- an item of the pop-up was chosen (bag slot number)
@@ -488,17 +479,11 @@ function game:rsSlotClick(k)
 	rsChooseOpen(k)
 end
 
--- the picture drop-down changed: the piece chosen is the picture of the set
-function game:rsPictureChanged()
-	if rs.setting then return end
-	local k = (rs.new.pictureSlots or {})[getUI(RS_NEW .. ":content:picture").selection + 1]
-	if k == nil or rs.new.bag[k] == nil then return end
-	rs.new.image = k
-	local n = rsNewSlotCount()
-	for j = 0, 5 do
-		local slot = getUI(RS_NEW .. ":content:slot" .. j)
-		if slot ~= nil and j < n then slot.hl.active = (rs.new.image == j + 1 and rs.new.bag[j + 1] ~= nil) end
-	end
+-- right click on a filled slot: its piece is the picture of the set (empty slot: nothing)
+function game:rsPickImage(k)
+	if k >= rsNewSlotCount() or rs.new.bag[k + 1] == nil then return end
+	rs.new.image = k + 1
+	rsNewUpdate()
 end
 
 function game:rsSell()
