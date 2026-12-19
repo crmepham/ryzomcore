@@ -231,7 +231,7 @@ NLMISC_COMMAND(hallOfFameFake, "fill the Hall of Fame window with test data (no 
 			r.Name = (i % 2) ? "Xymoros" : "Final";
 			r.Race = (uint8)(1 + i % 4);
 			r.Cult = (uint8)(1 + i % 3);
-			r.Value = (list == 4 ? 3600 * 80 : 1000) - i * (list == 4 ? 2500 : 31);
+			r.Value = (list >= 3 ? 6000 * 40 : 1000) - i * (list >= 3 ? 9000 : 31);
 			msg.Rows.push_back(r);
 		}
 		msg.OwnRank = 12;
@@ -243,7 +243,7 @@ NLMISC_COMMAND(hallOfFameFake, "fill the Hall of Fame window with test data (no 
 			r.Name = (i % 2) ? "Xymoros" : "Final";
 			r.Race = (uint8)(1 + i);
 			r.Cult = (uint8)(1 + i);
-			r.Value = (list == 4 ? 3600 * 90 : 1200) - i * 150;
+			r.Value = (list >= 3 ? 6000 * 50 : 1200) - i * 15000;
 			msg.Champions.push_back(r);
 		}
 		CHallOfFame::setMonthlyList(msg);

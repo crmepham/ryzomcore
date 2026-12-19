@@ -3,7 +3,7 @@
 // shard and kept in one text file written through the backup service (hall_of_fame.txt in the save directory),
 // read back at start. The window of the client (HALL_OF_FAME:REQUEST / LIST) shows the first and the fastest to reach.
 // It also keeps the achievement points of each account (a ranking, and the first and fastest to reach 500, 1000, 2000 and
-// 3000 points: HALL_OF_FAME:REQUEST_POINTS / POINTS_LIST) and the monthly totals of kills, crafts, missions, digs and played time
+// 3000 points: HALL_OF_FAME:REQUEST_POINTS / POINTS_LIST) and the monthly totals of skill levels gained, achievement points, missions and fame gained
 // (the current month's lists and the champions of the months that ended: HALL_OF_FAME:REQUEST_MONTHLY / MONTHLY_LIST).
 // The records themselves are in hall_of_fame_store.h.
 
@@ -33,8 +33,12 @@ public:
 	/// achievement that gave gained points). Updates the ranking and records the points milestones crossed by gained.
 	void onPointsChanged(CCharacter &character, uint32 total, uint32 gained);
 
-	/// The character did amount more of what a monthly list counts (THofMonthList; played time in seconds)
+	/// The character did amount more of what a monthly list counts (THofMonthList; fame in raw units, 6000 per displayed point)
 	void onMonthly(CCharacter &character, unsigned list, uint32 amount);
+
+	/// The player fame of the character really went up by gained (raw units, after the caps) with a faction; kami and karavan tell
+	/// which of the two cults it is, if any. Counts for the Kami, Karavan and all fame lists.
+	void onFameGained(CCharacter &character, bool kami, bool karavan, uint32 gained);
 
 	/// Answers the requests of the points and monthly tabs
 	void sendPointsList(CCharacter &character, uint32 race, uint32 cult, uint32 kind, uint32 level);

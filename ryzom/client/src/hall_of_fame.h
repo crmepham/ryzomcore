@@ -49,7 +49,7 @@ namespace CHallOfFame
 
 	/// ask the server for the points list: race, cult, kind (0 ranking, 1 first to reach, 2 fastest to reach), level (500, 1000, 2000, 3000; 0 for the ranking)
 	void requestPoints(uint32 race, uint32 cult, uint32 kind, uint32 level);
-	/// ask the server for the monthly list: race, cult, list (0 kills, 1 crafts, 2 missions, 3 digs, 4 played time)
+	/// ask the server for the monthly list: race, cult, list (0 levels gained, 1 achievement points, 2 missions, 3 Kami fame, 4 Karavan fame, 5 all fame)
 	void requestMonthly(uint32 race, uint32 cult, uint32 list);
 
 	/// localised name of a month given as yyyymm ("December 2026"), empty for a bad value

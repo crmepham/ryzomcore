@@ -1213,9 +1213,6 @@ uint32 CCharacter::tickUpdate()
 
 	// update connexion stats.
 	uint32 time = CTime::getSecondsSince1970();
-	// Classic+: Hall of Fame, played time of the month
-	if (time > _LastConnectedTime && time - _LastConnectedTime < 3600)
-		CHallOfFame::getInstance().onMonthly(*this, HofMonthPlayed, time - _LastConnectedTime);
 	_PlayedTime += time - _LastConnectedTime;
 	_LastConnectedTime = time;
 
@@ -25957,9 +25954,6 @@ void CCharacter::updateConnexionStat()
 void CCharacter::setDisconnexionTime()
 {
 	uint32 time = CTime::getSecondsSince1970();
-	// Classic+: Hall of Fame, played time of the month
-	if (time > _LastConnectedTime && time - _LastConnectedTime < 3600)
-		CHallOfFame::getInstance().onMonthly(*this, HofMonthPlayed, time - _LastConnectedTime);
 	_PlayedTime += time - _LastConnectedTime;
 	_LastConnectedTime = time;
 	_LastLogStats.begin()->LogoffTime = _LastConnectedTime;

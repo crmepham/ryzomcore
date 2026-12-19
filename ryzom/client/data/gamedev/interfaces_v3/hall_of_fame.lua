@@ -8,7 +8,7 @@
 --  2: the achievement points (HALL_OF_FAME:POINTS_LIST): the ranking, or the first / fastest to reach 500, 1000, 2000, 3000 points.
 --     getHallOfFamePoints() = { kind, level, race, cult, ownRank, ownPoints, rows = { {rank,name,race,raceName,cult,cultName,points,date,dateText,played}, ... } };
 --     sendHallOfFamePointsRequest(race, cult, kind (0 ranking, 1 first, 2 fastest), level).
---  3: the totals of the month (HALL_OF_FAME:MONTHLY_LIST): kills, crafts, missions, digs, played time, and the champions of the last month that ended.
+--  3: the totals of the month (HALL_OF_FAME:MONTHLY_LIST): levels gained, achievement points, missions, Kami, Karavan and all fame gained (value in raw fame, 6000 per point), and the champions of the last month that ended.
 --     getHallOfFameMonthly() = { list, race, cult, month, monthName, ownRank, ownValue, championMonth, championMonthName,
 --     rows = { {rank,name,race,raceName,cult,cultName,value}, ... }, champions = { the same } }; sendHallOfFameMonthlyRequest(race, cult, list).
 -- C++ calls game:hofRefresh() when a list arrives while the window is open.
@@ -17,7 +17,7 @@ local HOF_ROOT = "ui:interface:hall_of_fame"
 local HOF_CONTENT = HOF_ROOT .. ":content"
 local HOF_LEVELS = { 100, 150, 200, 250 }
 local HOF_POINT_LEVELS = { 500, 1000, 2000, 3000 }
-local HOF_MONTH_LISTS = { "uiHofListKills", "uiHofListCrafts", "uiHofListMissions", "uiHofListDigs", "uiHofColPlayed" }
+local HOF_MONTH_LISTS = { "uiHofListProgress", "uiHofListAchPoints", "uiHofListMissions", "uiHofListFameKami", "uiHofListFameKaravan", "uiHofListFameAll" }
 local HOF_POINT_LISTS = { "uiHofListRanking", "uiHofTabFirst", "uiHofTabFastest" }
 local HOF_TAB_SKILLS_LAST = 1   -- tabs 0 and 1 are the skill lists
 local HOF_TAB_POINTS = 2
@@ -213,8 +213,9 @@ local function hofCollect()
 		mine = data.list == hof.monthList - 1 and data.race == hof.race and data.cult == hof.cult
 		if mine then
 			hof.waiting = false
-			local played = hof.monthList == 5
-			local function value(v) if played then return hofPlayed(v) end return hofNum(v) end
+			-- the fame lists (4 to 6) hold raw fame, 6000 to the point: shown in points with one decimal
+			local fame = hof.monthList >= 4
+			local function value(v) if fame then return string.format("%.1f", math.floor(v / 600) / 10) end return hofNum(v) end
 			for _, r in ipairs(data.rows) do
 				table.insert(rows, { rank = r.rank, name = r.name, raceName = r.raceName, cultName = r.cultName, col = value(r.value), date = "", played = "" })
 			end

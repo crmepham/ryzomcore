@@ -1258,8 +1258,6 @@ static bool wearsArmour(const CCharacter &character)
 //-----------------------------------------------------------------------------
 void CAchievementManager::onKill(CCharacter &character, const CCreature &creature)
 {
-	// Hall of Fame: kills of the month (counted whether the achievements are on or not)
-	CHallOfFame::getInstance().onMonthly(character, HofMonthKills, 1);
 	if (!AchievementsEnabled)
 		return;
 	vector<string> names;
@@ -1305,8 +1303,6 @@ void CAchievementManager::onKill(CCharacter &character, const CCreature &creatur
 //-----------------------------------------------------------------------------
 void CAchievementManager::onHarvest(CCharacter &character, bool excellent, const string &supremeNode, const NLMISC::CSheetId &material, uint32 quality)
 {
-	// Hall of Fame: digs of the month
-	CHallOfFame::getInstance().onMonthly(character, HofMonthDigs, 1);
 	if (!AchievementsEnabled)
 		return;
 	if (accountOf(character) == NULL)
@@ -1354,8 +1350,6 @@ void CAchievementManager::onHarvest(CCharacter &character, bool excellent, const
 //-----------------------------------------------------------------------------
 void CAchievementManager::onCraft(CCharacter &character, uint32 quality, uint32 nbItems)
 {
-	// Hall of Fame: crafts of the month
-	CHallOfFame::getInstance().onMonthly(character, HofMonthCrafts, nbItems);
 	if (!AchievementsEnabled)
 		return;
 	CAccountAchievements *acc = accountOf(character);
@@ -1380,7 +1374,7 @@ void CAchievementManager::onCraft(CCharacter &character, uint32 quality, uint32 
 //-----------------------------------------------------------------------------
 void CAchievementManager::onMissionDone(CCharacter &character)
 {
-	// Hall of Fame: missions of the month
+	// Hall of Fame: missions of the month (counted whether the achievements are on or not)
 	CHallOfFame::getInstance().onMonthly(character, HofMonthMissions, 1);
 	if (!AchievementsEnabled)
 		return;

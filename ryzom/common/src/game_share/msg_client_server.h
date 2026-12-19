@@ -1035,7 +1035,7 @@ public:
 
 /**
  * Classic+ Hall of Fame, monthly totals (HALL_OF_FAME:REQUEST_MONTHLY: race, cult, list; answered by HALL_OF_FAME:MONTHLY_LIST).
- * List: 0 kills, 1 crafts, 2 missions, 3 digs (harvests), 4 played time (Value in seconds). Rows are this month's best (at most 25).
+ * List: 0 skill levels gained, 1 achievement points, 2 missions, 3 Kami fame, 4 Karavan fame, 5 all fame (Value in raw fame, 6000 per displayed point). Rows are this month's best (at most 25).
  * Champions are the top 3 of the same list in the last month that ended (ChampionMonth, yyyymm; 0 when no month ended yet).
  */
 class CHallOfFameMonthlyListMsg
