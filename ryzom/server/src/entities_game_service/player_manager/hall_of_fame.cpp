@@ -11,6 +11,10 @@
 #include "game_share/backup_service_interface.h"
 #include "game_share/generic_xml_msg_mngr.h"
 #include "server_share/r2_variables.h"
+#include "nel/misc/variable.h"
+
+// Classic+: staff characters are left out of the Hall of Fame; the dev shard sets this to 1 (local.cfg) to see its own characters listed
+NLMISC::CVariable<bool> HallOfFameIncludeStaff("egs", "HallOfFameIncludeStaff", "1: staff characters are listed in the Hall of Fame too (dev shard)", false, 0, true);
 
 #include "egs_globals.h"
 #include "egs_variables.h"
@@ -75,7 +79,7 @@ void CHallOfFame::onSkillRaised(CCharacter &c, SKILLS::ESkills skill, sint32 old
 		return;
 
 	// the Hall of Fame is for the players: staff characters (any account privilege) are left out, as in the cult registry
-	if (c.haveAnyPrivilege())
+	if (c.haveAnyPrivilege() && !HallOfFameIncludeStaff.get())
 		return;
 	const uint32 race = raceOf(c);
 	if (race == 0)
@@ -175,7 +179,7 @@ static void sendToClient(CCharacter &c, const char *name, T &msg)
 bool CHallOfFame::identityOf(CCharacter &c, string &eid, string &name, uint32 &race, uint32 &cult)
 {
 	// the Hall of Fame is for the players: staff characters (any account privilege) are left out
-	if (IsRingShard || c.haveAnyPrivilege())
+	if (IsRingShard || (c.haveAnyPrivilege() && !HallOfFameIncludeStaff.get()))
 		return false;
 	race = raceOf(c);
 	if (race == 0)
