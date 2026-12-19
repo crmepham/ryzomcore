@@ -108,6 +108,8 @@ local rs = {
 }
 
 -- a number as a whole number ("3", never "3.0"); other values as they are
+RS_PIECE_DETAIL_ENABLED = false
+
 local function rsStr(v)
 	if type(v) == "number" then return string.format("%d", math.floor(v)) end
 	return tostring(v)
@@ -243,7 +245,8 @@ end
 
 -- a piece of the window was clicked (k from 0): the normal item window
 function game:rsOpenPiece(k)
-	if rs.viewIndex ~= nil and game.openResaleSetPiece then
+	-- off until the client crash in game.openResaleSetPiece (Lua stack left dirty) is fixed in the C++
+	if RS_PIECE_DETAIL_ENABLED and rs.viewIndex ~= nil and game.openResaleSetPiece then
 		game.openResaleSetPiece(rs.viewIndex, k)
 	end
 end
