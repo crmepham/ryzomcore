@@ -349,6 +349,9 @@ end
 
 -- the window was opened: show what we have, ask the server for fresh data
 function game:hofOpen()
+	-- the saved window keeps its position only: a size saved by an older layout would cut it off
+	local win = getUI("ui:interface:hall_of_fame")
+	if win ~= nil then win.w = 680; win.h = 414 end
 	hofFillStatic()
 	hofRequest()
 end
