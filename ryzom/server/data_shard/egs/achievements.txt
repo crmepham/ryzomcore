@@ -13,10 +13,10 @@ category general ico_task_generic.tga
 category exploration LM_continent.tga
 category skills ico_cataliseur_xp.tga
 category occupations ico_hammer.tga
-category taming ico_tame_root.tga
 category fame tb_faction.tga
 category hunting r2ed_feature_bandit_camp.tga
 category death mp_skull.tga
+category taming ico_tame_root.tga
 
 # ================ general ================
 # General: wealth (money held, a gauge)
