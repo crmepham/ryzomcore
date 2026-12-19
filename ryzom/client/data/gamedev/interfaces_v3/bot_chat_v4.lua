@@ -67,13 +67,15 @@ end
 ------------------------------------------------------------------------------------------------------------
 -- Classic+ RESALE SETS (bot_chat_v4.xml: the RESALE SETS tab of bot_chat_trade, the windows resale_set and resale_set_new).
 -- A set is several pieces (jewels or armour of one weight) sold together at one price. The client C++ provides
---   game.requestResaleSets(page)  asks the merchant for a page (20 sets); the answer calls ResaleSets:onList()
---   game.getResaleSetsInfo()      { total, page, count, hasNext }
+--   game.requestResaleSets()      asks the merchant for all its sets (up to 100, no paging; the page argument is ignored, 0 is passed);
+--                                 the answer calls ResaleSets:onList() once
+--   game.getResaleSetsInfo()      { count } (only count is used)
 --   game.getResaleSet(i)          i from 0: { id, name, price, seller, type 0..3, mine, image, expiresIn, pieces = { {sheet, quality, name}, ... } }
 --   game.buyResaleSet(id)         buys the set, or takes it back when it is the player's own; the list refreshes itself
 --   game.sellResaleSet(type, name, imagePiece, price, { bagSlot, ... })  true, or false and a text id (the reason); then ResaleSets:onSold()
---   game.openResaleSetPiece(i, piece)  the item window of a piece (i: index in the page, piece from 0)
--- and fills the DB UI:TEMP:RESALE_SETS:<i>:IMAGE / PIECE:<k> (SHEET, QUALITY) the icons are bound to (native tooltips).
+--   game.openResaleSetPiece(i, piece)  the item window of a piece (i: index in the list, piece from 0)
+--   game.getResaleSetSlotItems(type, slot)  1-based array of the bag slots that fit a slot of the window to create a set
+-- and fills the DB UI:TEMP:RESALE_SETS:<i>:IMAGE / PIECE:<k> (SHEET, QUALITY), i from 0 to 99, the icons are bound to (native tooltips).
 -- Indexes are 0-based: the set in the page, the piece in its list, the image (the piece in the list passed to sellResaleSet).
 
 ResaleSets = ResaleSets or {}
@@ -83,6 +85,8 @@ local RS_VIEW = "ui:interface:resale_set"
 local RS_NEW = "ui:interface:resale_set_new"
 local RS_NEW_DB = "UI:TEMP:RESALE_SET_NEW"
 local RS_BAG = "SERVER:INVENTORY:BAG"
+local RS_CHOOSE = "ui:interface:rs_choose"
+local RS_TYPE_KEYS = { [0] = "uiResaleSetTypeJewel", "uiResaleSetTypeLight", "uiResaleSetTypeMedium", "uiResaleSetTypeHeavy" }
 
 -- the pieces of each type (0 jewels, 1 light, 2 medium, 3 heavy armour), in the order of the slots of the window. The list
 -- passed to sellResaleSet holds the filled slots in this order.
@@ -94,25 +98,31 @@ local RS_PIECES = {
 }
 
 local rs = {
-	page = 0,        -- the page asked for
 	info = nil,      -- game.getResaleSetsInfo() of the last list
-	sets = {},       -- the sets of the page, index 0..count-1
+	sets = {},       -- the sets of the list, index 0..count-1
 	viewId = nil,    -- id of the set shown in the window resale_set
 	viewIndex = nil, -- its index in the page
 	new = { type = 0, bag = {}, image = nil }, -- the window to create a set: bag slot of each slot (1-based), the slot chosen as image
-	setting = false, -- the tab of the window is being set by the script, not by the player
+	setting = false, -- the drop-down of the window is being set by the script, not by the player
+	choosing = nil,  -- the slot the pop-up of items is open for
 }
+
+-- a number as a whole number ("3", never "3.0"); other values as they are
+local function rsStr(v)
+	if type(v) == "number" then return string.format("%d", math.floor(v)) end
+	return tostring(v)
+end
 
 local function rsFormat(key, a, b)
 	local s = i18n.get(key)
-	s = findReplaceAll(s, "%1", tostring(a))
-	if b ~= nil then s = findReplaceAll(s, "%2", tostring(b)) end
+	s = findReplaceAll(s, "%1", rsStr(a))
+	if b ~= nil then s = findReplaceAll(s, "%2", rsStr(b)) end
 	return s
 end
 
 -- a whole number with thousands separators: 1234567 -> "1,234,567"
 local function rsNum(n)
-	local s = tostring(math.floor(n or 0))
+	local s = string.format("%d", math.floor(n or 0))
 	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
 	return (out:gsub("^,", ""))
 end
@@ -121,8 +131,8 @@ local function rsPriceText(price)
 	return rsFormat("uiResaleSetPrice", rsNum(price))
 end
 
-local function rsRequest(page)
-	if game.requestResaleSets then game.requestResaleSets(page) end
+local function rsRequest()
+	if game.requestResaleSets then game.requestResaleSets(0) end
 end
 
 -- ---------------------------------------------------------------- the list in the tab
@@ -143,7 +153,7 @@ function game:rsRender()
 			local bg = "0 0 0 70"
 			if st.mine then bg = "40 70 30 110"
 			elseif i % 2 == 1 then bg = "255 255 255 14" end
-			local g = createGroupInstance("rs_row", RS_TAB .. ":list", { id = "r" .. i, idx = tostring(i), bg = bg })
+			local g = createGroupInstance("rs_row", RS_TAB .. ":list", { id = "r" .. i, idx = rsStr(i), bg = bg })
 			if g ~= nil then
 				g.name.hardtext = st.name
 				g.price.hardtext = rsPriceText(st.price)
@@ -154,41 +164,17 @@ function game:rsRender()
 			end
 		end
 	end
-	local page = 0
-	local hasNext = false
-	if rs.info ~= nil then
-		page = rs.info.page or 0
-		hasNext = rs.info.hasNext and true or false
-	end
-	rs.page = page
 	getUI(RS_TAB .. ":empty").active = (count == 0)
-	getUI(RS_TAB .. ":page").hardtext = rsFormat("uiResaleSetPage", page + 1)
-	getUI(RS_TAB .. ":prev").active = (page > 0)
-	getUI(RS_TAB .. ":next").active = hasNext
 end
 
--- the tab was shown (the tab was clicked, or the window opened on it): ask for the page
+-- the tab was shown (the tab was clicked, or the window opened on it): ask for the list
 function game:rsTabShown()
-	rsRequest(rs.page)
+	rsRequest()
 end
 
--- the Prev / Next buttons
-function game:rsPage(delta)
-	local page = rs.page + delta
-	if page < 0 then return end
-	if delta > 0 and not (rs.info ~= nil and rs.info.hasNext) then return end
-	rs.page = page
-	rsRequest(page)
-end
-
--- the C++ calls it when a page arrives
+-- the C++ calls it when the list is in
 function ResaleSets:onList()
 	game:rsRender()
-	-- a page that emptied (the last set of it bought): go back one page
-	if rs.info ~= nil and (rs.info.count or 0) == 0 and (rs.info.page or 0) > 0 then
-		rs.page = rs.info.page - 1
-		rsRequest(rs.page)
-	end
 	game:rsViewRefresh()
 end
 
@@ -215,7 +201,7 @@ local function rsFillView()
 		local p = st.pieces[k + 1]
 		local bg = "0 0 0 70"
 		if k % 2 == 1 then bg = "255 255 255 14" end
-		local g = createGroupInstance("rs_piece_row", c .. ":pieces", { id = "r" .. k, idx = tostring(rs.viewIndex), k = tostring(k), bg = bg })
+		local g = createGroupInstance("rs_piece_row", c .. ":pieces", { id = "r" .. k, idx = rsStr(rs.viewIndex), k = rsStr(k), bg = bg })
 		if g ~= nil then
 			g.name.hardtext = p.name
 			g.quality.hardtext = rsFormat("uiResaleSetQuality", p.quality)
@@ -328,6 +314,12 @@ local function rsNewError(text)
 	getUI(RS_NEW .. ":content:error").hardtext = text or ""
 end
 
+local function rsTypeSelect(t)
+	rs.setting = true
+	getUI(RS_NEW .. ":content:type").selection = t
+	rs.setting = false
+end
+
 local function rsNewReset(t)
 	rs.new.type = t
 	rs.new.image = nil
@@ -337,10 +329,13 @@ local function rsNewReset(t)
 end
 
 function game:rsCreateOpen()
-	rsNewReset(0)
+	local combo = getUI(RS_NEW .. ":content:type")
 	rs.setting = true
-	getUI(RS_NEW .. ":header_opened:types").selection = 0
+	combo:resetTexts()
+	for t = 0, 3 do combo:addText(i18n.get(RS_TYPE_KEYS[t])) end
 	rs.setting = false
+	rsTypeSelect(0)
+	rsNewReset(0)
 	getUI(RS_NEW .. ":content:name").input_string = ""
 	getUI(RS_NEW .. ":content:price").input_string = ""
 	getUI(RS_NEW).active = true
@@ -351,9 +346,11 @@ function game:rsCloseNew()
 	if win ~= nil then win.active = false end
 end
 
--- the tab of the type was clicked: the slots change, so they are emptied
-function game:rsTypeChanged(t)
+-- another type was chosen in the drop-down: the slots change, so they are emptied
+function game:rsTypeChanged()
 	if rs.setting then return end
+	local t = getUI(RS_NEW .. ":content:type").selection
+	if RS_PIECES[t] == nil then return end
 	rsNewReset(t)
 end
 
@@ -375,11 +372,8 @@ function game:rsCanDrop(k, src)
 	if rsBagSlotOf(src) ~= nil then getUICaller().can_drop = true end
 end
 
--- the item was dropped on slot k
-function game:rsDrop(k, src)
-	if k >= rsNewSlotCount() then return end
-	local bag, branch = rsBagSlotOf(src)
-	if bag == nil then return end
+-- put the bag item (bag slot number, DB branch) in slot k
+local function rsFill(k, bag, branch)
 	-- the same item cannot be in two slots: it moves
 	for j = 0, 5 do
 		if j ~= k and rs.new.bag[j + 1] == bag then rsNewClearSlot(j) end
@@ -390,6 +384,80 @@ function game:rsDrop(k, src)
 	rsNewFixImage()
 	rsNewError("")
 	rsNewUpdate()
+end
+
+-- the item was dropped on slot k
+function game:rsDrop(k, src)
+	if k >= rsNewSlotCount() then return end
+	local bag, branch = rsBagSlotOf(src)
+	if bag == nil then return end
+	rsFill(k, bag, branch)
+end
+
+-- the bag slots whose item fits slot k: the C++ list, or (without it) the armor or jewel items of the bag
+local function rsSlotItems(k)
+	local out = {}
+	if game.getResaleSetSlotItems then
+		local list = game.getResaleSetSlotItems(rs.new.type, k) or {}
+		for i = 1, #list do out[#out + 1] = list[i] end
+	else
+		local family = "ARMOR"
+		if rs.new.type == 0 then family = "JEWELRY" end
+		for n = 0, 499 do
+			local sheet = getDbProp64(RS_BAG .. ":" .. n .. ":SHEET")
+			if sheet ~= 0 and getSheetFamily(getSheetName(sheet)) == family then out[#out + 1] = n end
+		end
+	end
+	-- not those already in another slot
+	local res = {}
+	for i = 1, #out do
+		local used = false
+		for j = 0, 5 do
+			if j ~= k and rs.new.bag[j + 1] == out[i] then used = true end
+		end
+		if not used then res[#res + 1] = out[i] end
+	end
+	return res
+end
+
+-- click on an empty slot: the pop-up of the items that fit (as the one of the empty slots of the equipment, bag_choose)
+local function rsChooseOpen(k)
+	local items = rsSlotItems(k)
+	local list = getUI(RS_CHOOSE .. ":list")
+	list:clear()
+	rs.choosing = k
+	local rows = math.floor((#items + 3) / 4)
+	for r = 0, rows - 1 do
+		local args = { id = "r" .. r }
+		for c = 0, 3 do args["n" .. c] = rsStr(items[r * 4 + c + 1] or 0) end
+		local g = createGroupInstance("rs_choice_row", RS_CHOOSE .. ":list", args)
+		if g ~= nil then
+			for c = 0, 3 do g["c" .. c].active = (items[r * 4 + c + 1] ~= nil) end
+			list:addChild(g)
+		end
+	end
+	local shown = math.min(math.max(rows, 1), 6)
+	list.h = shown * 44
+	getUI(RS_CHOOSE).h = shown * 44 + 8
+	getUI(RS_CHOOSE .. ":empty").active = (#items == 0)
+	getUI(RS_CHOOSE .. ":scroll_list").active = (rows > 6)
+	runAH(getUI(RS_NEW .. ":content:slot" .. k .. ":s"), "enter_modal", "group=" .. RS_CHOOSE)
+end
+
+-- an item of the pop-up was chosen (bag slot number)
+function game:rsChoose(bag)
+	local k = rs.choosing
+	runAH(nil, "leave_modal", "")
+	rs.choosing = nil
+	if k == nil or k >= rsNewSlotCount() then return end
+	if bag == nil or getDbProp64(RS_BAG .. ":" .. bag .. ":SHEET") == 0 then return end
+	rsFill(k, bag, RS_BAG .. ":" .. bag)
+end
+
+-- left click on a slot: an empty slot offers the items, a filled one becomes the image
+function game:rsSlotClick(k)
+	if k >= rsNewSlotCount() then return end
+	if rs.new.bag[k + 1] == nil then rsChooseOpen(k) else game:rsPickImage(k) end
 end
 
 -- right click: empties the slot
@@ -433,12 +501,11 @@ end
 -- the C++ calls it when the server accepted the set
 function ResaleSets:onSold()
 	game:rsCloseNew()
-	rsRequest(rs.page)
+	rsRequest()
 end
 
 -- the trade window closes: the windows of the sets go with it
 function game:rsCloseAll()
 	game:rsCloseSet()
 	game:rsCloseNew()
-	rs.page = 0
 end
