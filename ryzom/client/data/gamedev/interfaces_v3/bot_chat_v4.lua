@@ -226,7 +226,10 @@ local function rsShowTab(show)
 end
 
 function game:rsTradeOpened()
-	rsShowTab(false)
+	-- the server sends the set types of the merchant before it opens the trade page (the C++ clears them when a trade ends):
+	-- the tab is right from the start; the list answer confirms it
+	local info = game.getResaleSetsInfo and game.getResaleSetsInfo() or nil
+	rsShowTab(info ~= nil and info.types ~= nil and #info.types > 0)
 	rsRequest()
 end
 
