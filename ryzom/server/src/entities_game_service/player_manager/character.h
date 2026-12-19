@@ -1059,6 +1059,8 @@ public:
 	/// the same as getCompanionRoleCap / getCompanionRoleFraction / getCompanionBeastBonus for the beast of a companion (cached when it is out)
 	static uint8 getCompanionRoleCapOf( const CPetAnimal& pet );
 	static float getCompanionRoleFractionOf( uint8 level, const CPetAnimal& pet );
+	/// the strength of a role: its level fraction, at least the floor the level of the beast gives for this owner level
+	static float getCompanionStrengthFractionOf( uint8 level, const CPetAnimal& pet, sint32 ownerLevel );
 	static float getCompanionBeastBonusOf( const CPetAnimal& pet );
 	/// the level a player healer of this character would heal with: its best fight or magic skill
 	sint32 getCompanionOwnerHealLevel() const;

@@ -235,15 +235,15 @@ CVariable<float>			CompanionCareDeltaMin("egs", "CompanionCareDeltaMin", "Preser
 CVariable<float>			CompanionCareDeltaMax("egs", "CompanionCareDeltaMax", "Preservation and stability of a care of a companion at care level E 250 (the player care bricks give 3 to 9)", 9.0f, 0, true );
 // companion energy (Classic+): 0..100, spent by each Heal cast and Care application. The defaults empty a full bar in about
 // 2 minutes of continuous work at the default cadences (heal every 3 s: 40 casts; care every 2 to 3 s: about 48 cares)
-CVariable<float>			CompanionEnergyPerHeal("egs", "CompanionEnergyPerHeal", "Companion energy (of 100) spent by each Heal cast", 2.5f, 0, true );
+CVariable<float>			CompanionEnergyPerHeal("egs", "CompanionEnergyPerHeal", "Companion energy (of 100) spent by each Heal cast", 4.0f, 0, true );
 CVariable<float>			CompanionEnergyPerGuardHit("egs", "CompanionEnergyPerGuardHit", "Companion energy (of 100) spent by each hit of a Guard companion that lands; an empty bar ends the fight, and it rests until it has enough energy for one of its actions again", 2.5f, 0, true );
 CVariable<float>			CompanionRestMinSeconds("egs", "CompanionRestMinSeconds", "Seconds a companion that ran out of energy lies down at least (it then gets up once it has enough energy for one of its actions)", 4.0f, 0, true );
-CVariable<float>			CompanionPredatorEnergyFactor("egs", "CompanionPredatorEnergyFactor", "A predator (carnivore) companion spends its energy this many times as fast as the others", 2.0f, 0, true );
+CVariable<float>			CompanionPredatorEnergyFactor("egs", "CompanionPredatorEnergyFactor", "A predator (carnivore) companion spends its energy this many times as fast as the others", 1.0f, 0, true );
 CVariable<float>			CompanionEnergyPerCare("egs", "CompanionEnergyPerCare", "Companion energy (of 100) spent by each Care application", 2.1f, 0, true );
-CVariable<float>			CompanionEnergyIdleRefillSeconds("egs", "CompanionEnergyIdleRefillSeconds", "Seconds to refill an empty companion energy bar while the companion is idle (0: at once)", 90.0f, 0, true );
+CVariable<float>			CompanionEnergyIdleRefillSeconds("egs", "CompanionEnergyIdleRefillSeconds", "Seconds to refill an empty companion energy bar while the companion is idle (0: at once)", 30.0f, 0, true );
 CVariable<float>			CompanionEnergyIdleDelaySeconds("egs", "CompanionEnergyIdleDelaySeconds", "Seconds without a Heal cast or Care application before the companion counts as idle", 5.0f, 0, true );
 CVariable<float>			CompanionEnergyStandRefillFactor("egs", "CompanionEnergyStandRefillFactor", "Companion energy refill speed while it is idle but standing, as a fraction of the idle speed (lying down: the full speed)", 0.75f, 0, true );
-CVariable<float>			CompanionEnergyBusyRefillFactor("egs", "CompanionEnergyBusyRefillFactor", "Companion energy refill speed while it is not idle, as a fraction of the idle speed", 0.25f, 0, true );
+CVariable<float>			CompanionEnergyBusyRefillFactor("egs", "CompanionEnergyBusyRefillFactor", "Companion energy refill speed while it is not idle, as a fraction of the idle speed", 0.0833f, 0, true );
 #ifdef RYZOM_FORGE
 CVariable<uint32>			FreeTrialSkillLimit("egs", "FreeTrialSkillLimit", "Level limit for characters belonging to free trial accounts", 125,0,true);
 #else
@@ -6093,10 +6093,10 @@ uint8 CCharacter::getCompanionRoleCap( const CSheetId& beast )
 //-----------------------------------------------
 // CCharacter::getCompanionBeastBonus: 1 + CompanionBeastBonusMax * min(level of the beast, 250) / 250 (an unknown beast: 1)
 //-----------------------------------------------
-CVariable<float> CompanionBeastBonusMax( "egs", "CompanionBeastBonusMax", "Extra strength of the roles of a companion of a level 250 beast (0.2: 20% more than the same role of a level 0 beast), proportional to the level of the beast", 0.20f, 0, true );
+CVariable<float> CompanionBeastBonusMax( "egs", "CompanionBeastBonusMax", "Extra strength of the roles of a companion of a level 250 beast (0.2: 20% more than the same role of a level 0 beast), proportional to the level of the beast", 0.5f, 0, true );
 // Classic+: companion Heal xp limits (a creature left hitting an idle owner, a weak creature, one creature for ever)
 CVariable<float> CompanionHealXpActiveSeconds( "egs", "CompanionHealXpActiveSeconds", "The companion Heal role only earns xp if its owner damaged a creature in these last seconds", 10.0f, 0, true );
-CVariable<uint32> CompanionHealXpPerAttackerLevel( "egs", "CompanionHealXpPerAttackerLevel", "Most companion Heal xp one creature can give, per level of the creature (0: no cap)", 2, 0, true );
+CVariable<uint32> CompanionHealXpPerAttackerLevel( "egs", "CompanionHealXpPerAttackerLevel", "Most companion Heal xp one creature can give, per level of the creature (0: no cap)", 4, 0, true );
 CVariable<sint32> CompanionHealXpFullLevels( "egs", "CompanionHealXpFullLevels", "A creature up to this many levels below the owner's best fight or magic skill gives the full companion Heal xp", 20, 0, true );
 CVariable<sint32> CompanionHealXpGreyLevels( "egs", "CompanionHealXpGreyLevels", "A creature this many levels or more below the owner's best fight or magic skill gives no companion Heal xp (linear in between)", 50, 0, true );
 float CCharacter::getCompanionBeastBonus( const CSheetId& beast )
@@ -6148,6 +6148,25 @@ uint8 CCharacter::getCompanionRoleCapOf( const CPetAnimal& pet )
 float CCharacter::getCompanionRoleFractionOf( uint8 level, const CPetAnimal& pet )
 {
 	return std::min( 1.f, (float)level / (float)getCompanionRoleCapOf( pet ) );
+}
+
+CVariable<float> CompanionBeastFloorMax( "egs", "CompanionBeastFloorMax", "Strength (0 to 1) a freshly tamed companion has from the start, at most: CompanionBeastFloorMax * level of its beast / level of its owner, capped at CompanionBeastFloorMax (a high level beast is useful at once; its role level raises it to 1)", 0.5f, 0, true );
+
+// the strength of a role (heal, guard damage and hp, care): its level as a share of the cap of the beast, but at least the floor
+// the beast's own level gives it for this owner (see CompanionBeastFloorMax)
+float CCharacter::getCompanionStrengthFractionOf( uint8 level, const CPetAnimal& pet, sint32 ownerLevel )
+{
+	const float roleFraction = getCompanionRoleFractionOf( level, pet );
+	const float floorMax = std::max( 0.f, std::min( 1.f, CompanionBeastFloorMax.get() ) );
+	if( floorMax <= 0.f )
+		return roleFraction;
+	const CSheetId beast = getCompanionBeastOf( pet );
+	const CStaticCreatures *form = beast != CSheetId::Unknown ? CSheets::getCreaturesForm( beast ) : NULL;
+	if( form == NULL )
+		return roleFraction;
+	const float beastLevel = (float)std::min( (uint32)form->getXPLevel(), (uint32)250 );
+	const float floor = std::min( floorMax, floorMax * beastLevel / (float)std::max( (sint32)1, ownerLevel ) );
+	return std::max( roleFraction, floor );
 }
 
 float CCharacter::getCompanionBeastBonusOf( const CPetAnimal& pet )
@@ -8353,7 +8372,8 @@ void CCharacter::updateCompanionHeal()
 	// one when the lower has too little missing to be healed).
 	// a maxed companion heals what a player healer of its owner's level does (the bmdhtma bricks: about 4.16 hp per level,
 	// 1040 hp at 250), a less trained one a fraction of it, a stronger beast a bit more; never more than the missing hp
-	const float healLevel = (float)getCompanionOwnerHealLevel() * getCompanionRoleFractionOf( companion->getHealLevel(), *companion ) * getCompanionBeastBonusOf( *companion );
+	const sint32 ownerHealLevel = getCompanionOwnerHealLevel();
+	const float healLevel = (float)ownerHealLevel * getCompanionStrengthFractionOf( companion->getHealLevel(), *companion, ownerHealLevel ) * getCompanionBeastBonusOf( *companion );
 	const float healLevelMax = 250.f * ( 1.f + std::max( 0.f, CompanionBeastBonusMax.get() ) );
 	// Classic+ Prime Roots: a scared companion heals less (getCompanionFearStrength: 1 in a normal place)
 	const sint32 baseHeal = (sint32)( (float)( 20 + (sint32)( 4.08f * std::min( healLevel, healLevelMax ) ) ) * getCompanionFearStrength() );
@@ -8728,7 +8748,7 @@ float CCharacter::getCompanionGuardDamage( const TDataSetRow& companionRow, sint
 		return 0.f;
 	const sint32 ownerLevel = std::max( (sint32)0, std::min( (sint32)250, getBestChildSkillValue( SKILLS::SF ) ) );
 	const float minFraction = std::max( 0.f, std::min( 1.f, CompanionGuardMinFraction.get() ) );
-	const float fraction = std::max( minFraction, getCompanionRoleFractionOf( pet.getHealLevel(), pet ) );
+	const float fraction = std::max( minFraction, getCompanionStrengthFractionOf( pet.getHealLevel(), pet, ownerLevel ) );
 	const float reference = CWeaponDamageTable::getInstance().getRefenceDamage( ownerLevel, ownerLevel );
 	// Classic+ Prime Roots: a scared companion hits less hard (getCompanionFearStrength: 1 in a normal place)
 	const float damage = reference * fraction * std::max( 0.f, CompanionGuardDamageFactor.get() ) * getCompanionBeastBonusOf( pet ) * getCompanionFearStrength();
@@ -8751,7 +8771,7 @@ void CCharacter::updateCompanionGuardStats( CCreature& creature, const CPetAnima
 {
 	const sint32 ownerLevel = std::max( (sint32)0, std::min( (sint32)250, getBestChildSkillValue( SKILLS::SF ) ) );
 	const float refHp = (float)std::max( (sint32)150, 24 * ownerLevel - 600 );
-	const float share = 0.5f + 0.5f * getCompanionRoleFractionOf( pet.getHealLevel(), pet );
+	const float share = 0.5f + 0.5f * getCompanionStrengthFractionOf( pet.getHealLevel(), pet, ownerLevel );
 	const sint32 maxHp = std::max( (sint32)1, (sint32)( refHp * share * getCompanionBeastBonusOf( pet ) * std::max( 0.f, CompanionGuardHpFactor.get() ) ) );
 	creature.setCompanionMaxHp( maxHp );
 	creature.setCompanionDefenseLevel( ownerLevel );
@@ -8903,6 +8923,15 @@ void CCharacter::noteCompanionGuardDamage( const TDataSetRow& targetRow, sint32 
 		entry = &_CompanionHealAttackers.back();
 	}
 
+	// the xp of the damage a Guard at full strength would have done: a new Guard (weak hits) learns at the same pace
+	if( CompanionPetIndex < _PlayerPets.size() )
+	{
+		const CPetAnimal& pet = _PlayerPets[ CompanionPetIndex ];
+		const sint32 ownerLevel = std::max( (sint32)0, std::min( (sint32)250, getBestChildSkillValue( SKILLS::SF ) ) );
+		const float minFraction = std::max( 0.01f, std::min( 1.f, CompanionGuardMinFraction.get() ) );
+		const float fraction = std::max( minFraction, getCompanionStrengthFractionOf( pet.getHealLevel(), pet, ownerLevel ) );
+		xpFactor /= fraction;
+	}
 	_CompanionGuardXpRemainder += (uint32)( (float)damage * xpFactor );
 	uint32 xp = _CompanionGuardXpRemainder / 10;
 	_CompanionGuardXpRemainder %= 10;
@@ -10526,9 +10555,13 @@ void CCharacter::updateCompanionEnergy()
 		{
 			const NLMISC::TGameCycle delayCycles = (NLMISC::TGameCycle)( std::max( 0.f, CompanionEnergyIdleDelaySeconds.get() ) / step );
 			const bool idle = isCompanionLyingDown() || _CompanionEnergyBusyCycle == 0 || now < _CompanionEnergyBusyCycle || now - _CompanionEnergyBusyCycle >= delayCycles;
-			// lying down (resting): the full speed; idle but standing: a bit slower; busy: much slower
-			const float factor = isCompanionLyingDown() ? 1.f : ( idle ? std::max( 0.f, CompanionEnergyStandRefillFactor.get() ) : std::max( 0.f, CompanionEnergyBusyRefillFactor.get() ) );
-			const float speed = 100.f / idleRefill * factor;
+			// lying down (resting): the percent a resting companion regains of its hp each second (CompanionGuardRegenPercent with the
+			// rest boost of a sitting player, see updateCompanionCommandRest); idle but standing: a share of the idle speed; busy: less
+			float speed;
+			if( isCompanionLyingDown() )
+				speed = std::max( 0.f, CompanionGuardRegenPercent.get() ) * std::max( 1.f, RegenReposFactor.get() * RegenSitFactor.get() );
+			else
+				speed = 100.f / idleRefill * ( idle ? std::max( 0.f, CompanionEnergyStandRefillFactor.get() ) : std::max( 0.f, CompanionEnergyBusyRefillFactor.get() ) );
 			_CompanionEnergy = std::min( 100.f, _CompanionEnergy + speed * elapsed );
 		}
 	}
@@ -10730,7 +10763,7 @@ void CCharacter::updateCompanionCare()
 	sint32 ownerForageLevel = 0;
 	if( _ForageProgress != NULL )
 		ownerForageLevel = std::max( (sint32)0, std::min( (sint32)250, getSkillValue( _ForageProgress->_UsedSkill ) ) );
-	const float careLevel = (float)ownerForageLevel * getCompanionRoleFractionOf( companion->getCareLevel(), *companion ) * getCompanionBeastBonusOf( *companion );
+	const float careLevel = (float)ownerForageLevel * getCompanionStrengthFractionOf( companion->getCareLevel(), *companion, ownerForageLevel ) * getCompanionBeastBonusOf( *companion );
 	const float ratio = std::min( 1.f + std::max( 0.f, CompanionBeastBonusMax.get() ), careLevel / 250.f );
 	// the pace: the same ratio, from CompanionCareSecondsMax (level 0) to CompanionCareSecondsMin (level 250), no faster
 	const float paceRatio = std::min( 1.f, ratio );
