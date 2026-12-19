@@ -1164,6 +1164,9 @@ void describeBotPlace(CLog &log, CPrimPoint *bot, const string &file, float x, f
 //  MODE : SIT | REST                        the posture of the bot from its spawn (none: standing); the AIS reads it
 //  ANIMS : eat,rest,alert,hungry,sit        the modes (animations of the creature) the bot plays now and then, one of them at random
 //                                           every few seconds, standing (or in its MODE posture) in between; the AIS reads it
+//  TRAIN : <action> [<partner bot name>]    the bot loops that training action (cast_off cast_heal craft repair forage melee) with its
+//                                           partner (the full name of a bot of its file, or of a spawned bot within 30 m); the AIS reads it
+//  RI : <item sheet>                        the item in its hand while it trains (written with TRAIN, the default of the action unless given)
 // Other entries of the array (loot...) are never touched.
 //-----------------------------------------------------------------------------
 
@@ -1254,17 +1257,21 @@ string checkedItemName(const string &arg, CLog &log)
 /// What the key=value arguments of the look ask for (checked, nothing is changed before all of them are valid)
 struct CLookChange
 {
-	CLookChange() : Clear(false), HasSheet(false) {}
+	CLookChange() : Clear(false), HasSheet(false), HasTrain(false), HasTrainTarget(false), HasHand(false) {}
 	bool Clear;
 	bool HasSheet;
 	string Sheet;
+	/// train= (action, "" removes the training), traintarget= (partner name, "" none), hand= (item sheet, "" the default of the action)
+	bool HasTrain, HasTrainTarget, HasHand;
+	string Train, TrainTarget, Hand;
 	/// key (lower case: vpa vpb vpc ri li mode), value as stored in the equipment array ("" removes)
 	vector<pair<string, string> > Values;
 };
 
 bool isLookKey(const string &key)
 {
-	return key == "sheet" || key == "vpa" || key == "vpb" || key == "vpc" || key == "ri" || key == "li" || key == "mode" || key == "anims" || key == "animwait" || key == "animhold";
+	return key == "sheet" || key == "vpa" || key == "vpb" || key == "vpc" || key == "ri" || key == "li" || key == "mode" || key == "anims" || key == "animwait" || key == "animhold"
+		|| key == "train" || key == "traintarget" || key == "hand";
 }
 
 /// The animation modes a bot can play (the idle sets of the creature animation sets), in the order they are stored
@@ -1378,6 +1385,196 @@ bool isAnimKey(const string &key)
 	return key == "anims" || key == "animwait" || key == "animhold";
 }
 
+//-----------------------------------------------------------------------------
+// training: the equipment entries 'TRAIN : <action> [<partner>]' and 'RI : <sheet>' (see the description above)
+//-----------------------------------------------------------------------------
+
+/// A training action of the AIS: what it needs of a partner (0 none, 1 optional, 2 needed) and the item of the hand by default
+struct CTrainAction
+{
+	const char *Name;
+	const char *Hand;
+	int Partner;
+};
+
+const CTrainAction TrainActions[] = {
+	{ "cast_off", "icfm2ms.sitem", 2 },
+	{ "cast_heal", "icfm2ms.sitem", 1 },
+	{ "craft", "itarmor.sitem", 0 },
+	{ "repair", "ittool.sitem", 0 },
+	{ "forage", "itforage.sitem", 1 },
+	{ "melee", "icfm1ss.sitem", 2 },
+};
+
+/// The AIS looks for the partner in the manager of the bot, else within this distance of it
+const float TrainPartnerRadius = 30.f;
+
+const CTrainAction *findTrainAction(const string &name)
+{
+	for (uint i = 0; i < sizeof(TrainActions) / sizeof(TrainActions[0]); ++i)
+		if (nlstricmp(name, TrainActions[i].Name) == 0)
+			return &TrainActions[i];
+	return NULL;
+}
+
+/// "cast_off Abyan Krinn$Warrior_Apprentice$" -> action "cast_off", partner "Abyan Krinn$Warrior_Apprentice$"
+void parseTrainEntry(const string &value, string &action, string &partner)
+{
+	const string v = trim(value);
+	const size_t space = v.find_first_of(" \t");
+	action = toLower(space == string::npos ? v : v.substr(0, space));
+	partner = space == string::npos ? string() : trim(v.substr(space));
+}
+
+/// The name without its $title$ part
+string botBaseName(const string &name)
+{
+	const size_t d = name.find('$');
+	return d == string::npos ? name : name.substr(0, d);
+}
+
+/**
+ * Does the partner of the bot exist? A bot of the primitive file of the bot (a name with $title$ must match all of it, a plain one the
+ * name without title), else a bot that the AIS spawned within TrainPartnerRadius meters of x y, found through the creatures that the EGS
+ * knows like nearOriginalBots does (the EGS only knows the names without title).
+ */
+bool trainPartnerExists(CPrimPoint *bot, float x, float y, const string &partner)
+{
+	if (partner.empty())
+		return false;
+	const bool full = partner.find('$') != string::npos;
+	const string wanted = toLower(full ? partner : botBaseName(partner));
+	uint32 self = 0;
+	CPrimitivesParser::getAlias(bot, self);
+	IPrimitive *root = bot;
+	while (root->getParent())
+		root = root->getParent();
+	vector<CPrimPoint *> all;
+	collectBots(root, all);
+	for (uint i = 0; i < all.size(); ++i)
+	{
+		if (all[i] == bot)
+			continue;
+		const string name = primName(all[i]);
+		if (toLower(full ? name : botBaseName(name)) == wanted)
+			return true;
+	}
+
+	const CAIAliasTranslator *translator = CAIAliasTranslator::getInstance();
+	if (!translator)
+		return false;
+	const string base = toLower(botBaseName(partner));
+	const TMapCreatures &creatures = CreatureManager.getCreature();
+	for (TMapCreatures::const_iterator it = creatures.begin(); it != creatures.end(); ++it)
+	{
+		CCreature *creature = it->second;
+		if (!creature)
+			continue;
+		const float dx = creature->getX() / 1000.f - x;
+		const float dy = creature->getY() / 1000.f - y;
+		if (dx * dx + dy * dy > TrainPartnerRadius * TrainPartnerRadius)
+			continue;
+		const TAIAlias alias = translator->getAIAlias(it->first);
+		if (alias == CAIAliasTranslator::Invalid || alias == self)
+			continue;
+		string name;
+		if (translator->getNPCNameFromAlias(alias, name) && toLower(botBaseName(name)) == base)
+			return true;
+	}
+	return false;
+}
+
+/// What a look change does to the training of a bot, checked
+struct CTrainResult
+{
+	CTrainResult() : Remove(false) {}
+	bool Remove;           // the training stops (TRAIN removed, RI left alone)
+	string Action, Partner; // lower case action, partner as written ("" none)
+	string Hand;           // item sheet of the hand (RI)
+	string entry() const { return Action + (Partner.empty() ? string() : " " + Partner); }
+};
+
+/// The training that the train= traintarget= hand= values of the change give to the bot (standing at x y); false with the reason in the log
+bool resolveTrain(CPrimPoint *bot, float x, float y, const CLookChange &change, CTrainResult &result, CLog &log)
+{
+	vector<string> *equip = NULL;
+	bot->getPropertyByName("equipment", equip);
+	static const vector<string> none;
+	const vector<string> &e = equip ? *equip : none;
+	string oldAction, oldPartner;
+	parseTrainEntry(equipValue(e, "TRAIN"), oldAction, oldPartner);
+
+	if (change.HasTrain && change.Train.empty())
+	{
+		result.Remove = true;
+		return true;
+	}
+	const string action = change.HasTrain ? change.Train : oldAction;
+	const CTrainAction *def = findTrainAction(action);
+	if (!def)
+	{
+		log.displayNL("Builder: this NPC does not train, give train=<cast_off|cast_heal|craft|repair|forage|melee> as well");
+		return false;
+	}
+	string partner = change.HasTrainTarget ? change.TrainTarget : oldPartner;
+	if (def->Partner == 0 && !partner.empty())
+	{
+		if (change.HasTrainTarget)
+		{
+			log.displayNL("Builder: %s takes no partner", def->Name);
+			return false;
+		}
+		partner.clear(); // the one of the old action is dropped
+	}
+	if (def->Partner == 2 && partner.empty())
+	{
+		log.displayNL("Builder: %s needs a partner (traintarget=<bot name>)", def->Name);
+		return false;
+	}
+	if (!partner.empty())
+	{
+		string error;
+		if (!validText(partner, error))
+		{
+			log.displayNL("Builder: bad partner name: %s", error.c_str());
+			return false;
+		}
+		const bool self = nlstricmp(action, "cast_heal") == 0 && nlstricmp(partner, "self") == 0;
+		if (!self && !trainPartnerExists(bot, x, y, partner))
+		{
+			log.displayNL("Builder: partner not found: no bot named '%s' in its primitive file or spawned within %.0f m of it", partner.c_str(),
+				TrainPartnerRadius);
+			return false;
+		}
+	}
+	string hand;
+	if (change.HasHand && !change.Hand.empty())
+		hand = change.Hand;
+	else if (!change.HasHand && nlstricmp(oldAction, def->Name) == 0 && !equipValue(e, "RI").empty())
+		hand = equipValue(e, "RI"); // the same action: its hand item stays
+	else
+		hand = def->Hand;
+	result.Action = def->Name;
+	result.Partner = partner;
+	result.Hand = hand;
+	return true;
+}
+
+/// Write the training to the equipment array of a bot (the RI entry stays when it stops)
+void applyTrain(CPrimPoint *bot, const CTrainResult &train)
+{
+	vector<string> &equip = stringArrayProperty(bot, "equipment");
+	setEquip(equip, "TRAIN", train.Remove ? string() : train.entry());
+	if (!train.Remove)
+		setEquip(equip, "RI", train.Hand);
+	if (equip.empty())
+	{
+		IProperty *property = NULL;
+		if (bot->getPropertyByName("equipment", property) && property)
+			property->Default = true;
+	}
+}
+
 /// "clear" or "<look key>=<value>"
 bool isLookArg(const string &arg)
 {
@@ -1388,23 +1585,74 @@ bool isLookArg(const string &arg)
 }
 
 /// Parse the look arguments [first, end) ; writes the reason to the log and returns false if one is bad
-bool parseLookArgs(const vector<string> &args, uint first, CLookChange &change, CLog &log)
+bool parseLookArgs(const vector<string> &args, uint first, CLookChange &change, CLog &log, bool allowTrain = false)
 {
+	bool inTarget = false; // the previous argument was the partner name: a name with spaces arrives in pieces
 	for (uint i = first; i < args.size(); ++i)
 	{
 		if (nlstricmp(args[i], "clear") == 0)
 		{
 			change.Clear = true;
+			inTarget = false;
 			continue;
 		}
 		const size_t eq = args[i].find('=');
 		const string key = eq == string::npos ? string() : toLower(args[i].substr(0, eq));
+		if (inTarget && !isLookKey(key))
+		{
+			change.TrainTarget = trim(change.TrainTarget + " " + args[i]);
+			continue;
+		}
+		inTarget = false;
 		if (!isLookKey(key))
 		{
-			log.displayNL("Builder: bad look argument '%s' (sheet= vpa= vpb= vpc= ri= li= mode= anims= animwait= animhold= clear)", args[i].c_str());
+			log.displayNL("Builder: bad look argument '%s' (sheet= vpa= vpb= vpc= ri= li= mode= anims= animwait= animhold= train= traintarget= hand= clear)", args[i].c_str());
 			return false;
 		}
 		const string value = args[i].substr(eq + 1);
+		if (key == "train" || key == "traintarget" || key == "hand")
+		{
+			if (!allowTrain)
+			{
+				log.displayNL("Builder: %s= only changes an existing NPC", key.c_str());
+				return false;
+			}
+			if (key == "train")
+			{
+				const string action = toLower(trim(value));
+				if (!action.empty() && !findTrainAction(action))
+				{
+					log.displayNL("Builder: unknown training '%s' (cast_off, cast_heal, craft, repair, forage, melee, or empty to stop)", value.c_str());
+					return false;
+				}
+				change.HasTrain = true;
+				change.Train = action;
+			}
+			else if (key == "traintarget")
+			{
+				change.HasTrainTarget = true;
+				change.TrainTarget = trim(value);
+				inTarget = true;
+			}
+			else
+			{
+				string stored;
+				if (!trim(value).empty())
+				{
+					stored = checkedItemName(trim(value), log);
+					if (stored.empty())
+						return false;
+					if (CFile::getExtension(stored) != "sitem")
+					{
+						log.displayNL("Builder: the hand item must be a .sitem sheet, not '%s'", value.c_str());
+						return false;
+					}
+				}
+				change.HasHand = true;
+				change.Hand = stored;
+			}
+			continue;
+		}
 		if (key == "sheet")
 		{
 			change.Sheet = checkedSheetName(value, log);
@@ -1503,7 +1751,11 @@ void applyLook(CPrimPoint *bot, const CLookChange &change)
 	}
 }
 
-string describeLook(CPrimPoint *bot)
+string fieldText(const string &text);
+
+/// The fields of the "look" line: sheet vpa vpb vpc ri li mode anims animwait animhold train traintarget targetok hand
+/// (x y: where the bot stands, for the search of the partner among the spawned bots)
+string describeLook(CPrimPoint *bot, float x, float y)
 {
 	string sheet;
 	bot->getPropertyByName("sheet_client", sheet);
@@ -1512,9 +1764,14 @@ string describeLook(CPrimPoint *bot)
 	static const vector<string> none;
 	const vector<string> &e = equip ? *equip : none;
 	const CAnimSpec anim = parseAnimSpec(equipValue(e, "ANIMS"));
-	return NLMISC::toString("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s", sheet.c_str(), equipVisualProperty(e, "VPA").c_str(),
+	string train, partner;
+	parseTrainEntry(equipValue(e, "TRAIN"), train, partner);
+	const bool self = train == "cast_heal" && nlstricmp(partner, "self") == 0;
+	const bool partnerOk = !train.empty() && !partner.empty() && (self || trainPartnerExists(bot, x, y, partner));
+	return NLMISC::toString("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s", sheet.c_str(), equipVisualProperty(e, "VPA").c_str(),
 		equipVisualProperty(e, "VPB").c_str(), equipVisualProperty(e, "VPC").c_str(), equipValue(e, "ri").c_str(),
-		equipValue(e, "li").c_str(), toUpper(equipValue(e, "MODE")).c_str(), anim.List.c_str(), anim.Wait.c_str(), anim.Hold.c_str());
+		equipValue(e, "li").c_str(), toUpper(equipValue(e, "MODE")).c_str(), anim.List.c_str(), anim.Wait.c_str(), anim.Hold.c_str(),
+		fieldText(train).c_str(), fieldText(partner).c_str(), partnerOk ? 1 : 0, equipValue(e, "RI").c_str());
 }
 
 /// Write the edited text of the file of a foreign bot (a copy of the original first, then a temporary file that replaces it)
@@ -1580,6 +1837,60 @@ bool animsForeignBot(CForeignBot &foreign, const CLookChange &change, CLog &log)
 	if (!writeForeignText(foreign, edited, log))
 		return false;
 	sendForeignBotText("BUILDER_SET_ANIMS", foreign, anims, "animations", log);
+	return true;
+}
+
+/**
+ * Tell the AIS(s) that have the bot its new training (BUILDER_SET_TRAIN: uint32 alias, string action ("" stops the training),
+ * string partner ("" none), string hand item sheet ("" keeps the current one)), and say it in the log
+ */
+void sendTrain(uint32 alias, const CTrainResult &train, const string &fileName, CLog &log)
+{
+	CMessage msgout("BUILDER_SET_TRAIN");
+	uint32 a = alias;
+	string action = train.Remove ? string() : train.Action;
+	string partner = train.Remove ? string() : train.Partner;
+	string hand = train.Remove ? string() : train.Hand;
+	msgout.serial(a);
+	msgout.serial(action);
+	msgout.serial(partner);
+	msgout.serial(hand);
+	const uint nbAis = CUnifiedNetwork::getInstance()->send("AIS", msgout);
+	if (nbAis == 0)
+		log.displayNL("Builder: %s saved, but no AIS is connected to change the training of the bot", fileName.c_str());
+	else
+		log.displayNL("Builder: %s saved, %u AIS asked to change the training of the bot", fileName.c_str(), nbAis);
+}
+
+/**
+ * Change the training of a bot of an original file, in place: only its equipment entries 'TRAIN : ...' and 'RI : ...' change in
+ * the text of the file. Then the AIS that has the bot takes it at once (BUILDER_SET_TRAIN). x y: where the bot stands.
+ */
+bool trainForeignBot(CForeignBot &foreign, float x, float y, const CLookChange &change, CLog &log)
+{
+	if (botLocked(foreign.Bot, log))
+		return false;
+	CTrainResult train;
+	if (!resolveTrain(foreign.Bot, x, y, change, train, log))
+		return false;
+	const string text = readWholeFile(foreign.Path);
+	if (text.empty())
+	{
+		log.displayNL("Builder: cannot read '%s'", foreign.Path.c_str());
+		return false;
+	}
+	string edited = text;
+	string error;
+	const unsigned int dynamicAlias = CPrimitivesParser::aliasGetDynamicPart(foreign.Alias);
+	if (!BuilderPrimEdit::setBotEquipInText(edited, dynamicAlias, "TRAIN", train.Remove ? string() : train.entry(), error)
+		|| (!train.Remove && !BuilderPrimEdit::setBotEquipInText(edited, dynamicAlias, "RI", train.Hand, error)))
+	{
+		log.displayNL("Builder: training not changed, %s in %s", error.c_str(), foreign.FileName.c_str());
+		return false;
+	}
+	if (!writeForeignText(foreign, edited, log))
+		return false;
+	sendTrain(foreign.Alias, train, foreign.FileName, log);
 	return true;
 }
 
@@ -1751,7 +2062,7 @@ public:
 			sheet.c_str(), x, y, z, angle, file.c_str(), CBuilderLocks::instance().isBot(full) ? 1 : 0);
 		if (!warning.empty())
 			_Text += "warn\t" + warning + "\n";
-		_Text += "look\t" + describeLook(bot) + "\n";
+		_Text += "look\t" + describeLook(bot, x, y) + "\n";
 		const vector<string> &chat = botChat(bot);
 		for (uint i = 0; i < chat.size(); ++i)
 			_Text += NLMISC::toString("chat\t%u\t%s\n", i, chat[i].c_str());
@@ -2363,8 +2674,103 @@ NLMISC_COMMAND(builderSheet, "Change the creature sheet of a builder NPC (dev bu
 	return true;
 }
 
+/**
+ * The change of a bot (args[1]) with the look arguments from args[2] on: the work of builderLook and builderTrainPartner. The bot is
+ * a builder bot, or one of an original file (only its animations and training can change there, in place in its file).
+ */
+static void runBuilderLook(CLog &log, const vector<string> &args, CBuilderReply &reply, CBuilderSession &session)
+{
+	CPrimPoint *bot = session.findBot(args[1], false);
+	if (!bot)
+	{
+		// a bot of another primitive file: only its animations and training can be changed, in place in that file
+		const uint32 alias = CPrimitivesParser::aliasFromString(args[1]);
+		if (alias == 0)
+		{
+			session.findBot(args[1]); // says why there is none
+			return;
+		}
+		CLookChange look;
+		if (!parseLookArgs(args, 2, look, log, true))
+			return;
+		bool onlyAnims = !look.Clear && !look.HasSheet;
+		for (uint i = 0; i < look.Values.size(); ++i)
+			onlyAnims = onlyAnims && isAnimKey(look.Values[i].first);
+		const bool hasTrain = look.HasTrain || look.HasTrainTarget || look.HasHand;
+		if (!onlyAnims || (look.Values.empty() && !hasTrain))
+		{
+			log.displayNL("Builder: bots of other files can only have their animations (anims= animwait= animhold=) and training (train= traintarget= hand=) changed, not the rest of their look");
+			return;
+		}
+		CForeignBot foreign;
+		string error;
+		if (!foreign.load(alias, error))
+		{
+			log.displayNL("Builder: %s", error.c_str());
+			return;
+		}
+		// where the bot stands (the partner is searched around it): the creature, else the file
+		float x = foreign.Bot->Point.x, y = foreign.Bot->Point.y;
+		{
+			const CAIAliasTranslator *translator = CAIAliasTranslator::getInstance();
+			const CEntityId &eid = translator ? translator->findEntityId(alias) : CEntityId::Unknown;
+			CEntityBase *base = eid == CEntityId::Unknown ? NULL : CEntityBaseManager::getEntityBasePtr(eid);
+			if (base)
+			{
+				x = base->getX() / 1000.f;
+				y = base->getY() / 1000.f;
+			}
+		}
+		// everything is checked before the file is written
+		if (hasTrain)
+		{
+			CTrainResult checked;
+			if (botLocked(foreign.Bot, log) || !resolveTrain(foreign.Bot, x, y, look, checked, log))
+				return;
+		}
+		bool done = true;
+		if (!look.Values.empty())
+			done = animsForeignBot(foreign, look, log);
+		if (done && hasTrain)
+			done = trainForeignBot(foreign, x, y, look, log);
+		if (done)
+		{
+			log.displayNL("Builder: %s of %s '%s' in %s changed", hasTrain ? "training" : "animations", botRef(foreign.Bot).c_str(),
+				primName(foreign.Bot).c_str(), foreign.FileName.c_str());
+			selectForeignBot(alias, NULL, log, reply); // reads the file again: the window shows the new look
+		}
+		return;
+	}
+	if (botLocked(bot, log))
+		return;
+	CLookChange look;
+	if (!parseLookArgs(args, 2, look, log, true))
+		return;
+	const bool hasTrain = look.HasTrain || look.HasTrainTarget || look.HasHand;
+	CTrainResult train;
+	if (hasTrain && !resolveTrain(bot, bot->Point.x, bot->Point.y, look, train, log))
+		return;
+
+	applyLook(bot, look);
+	if (hasTrain)
+		applyTrain(bot, train);
+	if (session.save())
+	{
+		describeBot(log, session, bot, "Builder: changed look of ");
+		reply.addBot(bot, session.fileName());
+		reply.addNear(session);
+		if (hasTrain)
+		{
+			uint32 alias = 0;
+			CPrimitivesParser::getAlias(bot, alias);
+			sendTrain(alias, train, session.fileName(), log);
+		}
+	}
+}
+
 NLMISC_COMMAND(builderLook, "Change the look of a builder NPC (dev builder tool): sheet=<creature sheet> vpa=<n> vpb=<n> vpc=<n> "
-	"(decimal visual properties) ri=<item sheet> li=<item sheet> mode=<sit|rest> anims=<eat,rest,alert,hungry,sit> (empty value removes, empty mode is standing) clear (removes the look entries first)",
+	"(decimal visual properties) ri=<item sheet> li=<item sheet> mode=<sit|rest> anims=<eat,rest,alert,hungry,sit> (empty value removes, empty mode is standing) clear (removes the look entries first); "
+	"training (also for the NPCs of original files): train=<cast_off|cast_heal|craft|repair|forage|melee> (empty stops it) traintarget=<partner bot name> hand=<item sheet> (empty: the default of the action)",
 	"<player eid> <bot alias or name> <key>=<value>...")
 {
 	if (args.size() < 3)
@@ -2374,55 +2780,82 @@ NLMISC_COMMAND(builderLook, "Change the look of a builder NPC (dev builder tool)
 	CBuilderSession session(log);
 	if (!session.begin(args, true))
 		return true;
-	CPrimPoint *bot = session.findBot(args[1], false);
-	if (!bot)
+	runBuilderLook(log, args, reply, session);
+	return true;
+}
+
+NLMISC_COMMAND(builderTrainPartner, "Make the NPC under the cursor of the player the training partner of a NPC (dev builder tool); more look arguments (train= hand=) can follow",
+	"<player eid> <bot alias or name> <dataset index> <x> <y> <z> [<key>=<value>...]")
+{
+	if (args.size() < 6)
+		return false;
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	if (!session.begin(args, true))
+		return true;
+	CCharacter *c = session.character();
+	if (!c)
+		return true;
+	uint32 index = 0;
+	float cx, cy, cz;
+	if (!fromString(args[2], index) || !parseFloat(args[3], cx) || !parseFloat(args[4], cy) || !parseFloat(args[5], cz))
 	{
-		// a bot of another primitive file: only its animations can be changed, in place in that file
-		const uint32 alias = CPrimitivesParser::aliasFromString(args[1]);
-		if (alias == 0)
-		{
-			session.findBot(args[1]); // says why there is none
-			return true;
-		}
-		CLookChange look;
-		if (!parseLookArgs(args, 2, look, log))
-			return true;
-		bool onlyAnims = !look.Clear && !look.HasSheet && !look.Values.empty();
-		for (uint i = 0; i < look.Values.size(); ++i)
-			onlyAnims = onlyAnims && isAnimKey(look.Values[i].first);
-		if (!onlyAnims)
-		{
-			log.displayNL("Builder: bots of other files can only have their animations changed (anims= animwait= animhold=), not the rest of their look");
-			return true;
-		}
+		log.displayNL("Builder: bad entity");
+		return true;
+	}
+	const TDataSetRow row = TDataSetRow::createFromRawIndex(index);
+	const CEntityId id = TheDataset.isAccessible(row) ? TheDataset.getEntityId(row) : CEntityId::Unknown;
+	CEntityBase *named = id == CEntityId::Unknown ? NULL : CEntityBaseManager::getEntityBasePtr(id);
+	if (!named)
+	{
+		log.displayNL("Builder: that entity is not known to the server (row %u)", index);
+		return true;
+	}
+	// it must stand near where the client says (see builderTarget)
+	const float dx = named->getX() / 1000.f - cx, dy = named->getY() / 1000.f - cy;
+	if (dx * dx + dy * dy > 10.f * 10.f)
+	{
+		log.displayNL("Builder: that entity has moved: '%s' is at %.1f %.1f on the server, the client shows it at %.1f %.1f",
+			named->getName().toUtf8().c_str(), named->getX() / 1000.f, named->getY() / 1000.f, cx, cy);
+		return true;
+	}
+	const TAIAlias alias = CAIAliasTranslator::getInstance()->getAIAlias(id);
+	if (alias == CAIAliasTranslator::Invalid)
+	{
+		log.displayNL("Builder: that is not a bot of a primitive file, it cannot be a partner");
+		return true;
+	}
+	if (alias == CPrimitivesParser::aliasFromString(args[1]))
+	{
+		log.displayNL("Builder: a NPC cannot be its own partner");
+		return true;
+	}
+	// its full name as written in the primitive (the bot of the builder file, or of an original file)
+	string name;
+	CPrimPoint *inFile = session.findBotByAlias(alias);
+	if (inFile)
+	{
+		name = primName(inFile);
+	}
+	else
+	{
 		CForeignBot foreign;
 		string error;
 		if (!foreign.load(alias, error))
 		{
-			log.displayNL("Builder: %s", error.c_str());
+			log.displayNL("Builder: the partner cannot be read: %s", error.c_str());
 			return true;
 		}
-		if (animsForeignBot(foreign, look, log))
-		{
-			log.displayNL("Builder: animations of %s '%s' in %s changed", botRef(foreign.Bot).c_str(), primName(foreign.Bot).c_str(),
-				foreign.FileName.c_str());
-			selectForeignBot(alias, NULL, log, reply); // reads the file again: the window shows the new look
-		}
-		return true;
+		name = primName(foreign.Bot);
 	}
-	if (botLocked(bot, log))
-		return true;
-	CLookChange look;
-	if (!parseLookArgs(args, 2, look, log))
-		return true;
-
-	applyLook(bot, look);
-	if (session.save())
-	{
-		describeBot(log, session, bot, "Builder: changed look of ");
-		reply.addBot(bot, session.fileName());
-		reply.addNear(session);
-	}
+	vector<string> look;
+	look.push_back(args[0]);
+	look.push_back(args[1]);
+	for (uint i = 6; i < args.size(); ++i)
+		look.push_back(args[i]);
+	look.push_back("traintarget=" + name);
+	runBuilderLook(log, look, reply, session);
 	return true;
 }
 
