@@ -1991,18 +1991,20 @@ int CLuaIHMRyzom::builderLooksSave(CLuaState &ls)
 }
 
 // builderDragBot(alias, name, x, y, z, heading): tells the client which bot is selected in the Builder window (alias "" for none),
-// so that a left drag on it in the world rotates / moves it (builderToolDrag in commands.cpp)
+// so that a left drag on it in the world rotates / moves it (builderToolDrag in commands.cpp); an optional 7th argument: locked (no drag)
 int CLuaIHMRyzom::builderDragBot(CLuaState &ls)
 {
 	const char *funcName = "builderDragBot";
-	CLuaIHM::checkArgCount(ls, funcName, 6);
+	CLuaIHM::checkArgMin(ls, funcName, 6);
 	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TSTRING);
 	CLuaIHM::checkArgType(ls, funcName, 2, LUA_TSTRING);
 	CLuaIHM::checkArgType(ls, funcName, 3, LUA_TNUMBER);
 	CLuaIHM::checkArgType(ls, funcName, 4, LUA_TNUMBER);
 	CLuaIHM::checkArgType(ls, funcName, 5, LUA_TNUMBER);
 	CLuaIHM::checkArgType(ls, funcName, 6, LUA_TNUMBER);
-	builderToolSetBot(ls.toString(1), ls.toString(2), ls.toNumber(3), ls.toNumber(4), ls.toNumber(5), ls.toNumber(6));
+	// an optional 7th argument: true when the bot is locked (the server refuses every change, a drag does not start)
+	const bool locked = ls.getTop() >= 7 && ls.toBoolean(7);
+	builderToolSetBot(ls.toString(1), ls.toString(2), ls.toNumber(3), ls.toNumber(4), ls.toNumber(5), ls.toNumber(6), locked);
 	return 0;
 }
 
@@ -2011,9 +2013,10 @@ int CLuaIHMRyzom::builderDragBot(CLuaState &ls)
 int CLuaIHMRyzom::builderDecorSelect(CLuaState &ls)
 {
 	const char *funcName = "builderDecorSelect";
-	CLuaIHM::checkArgCount(ls, funcName, 1);
+	CLuaIHM::checkArgMin(ls, funcName, 1);
 	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TNUMBER);
-	builderToolSetDecor((uint32)ls.toInteger(1));
+	// an optional 2nd argument: true when the decoration is locked
+	builderToolSetDecor((uint32)ls.toInteger(1), ls.getTop() >= 2 && ls.toBoolean(2));
 	return 0;
 }
 

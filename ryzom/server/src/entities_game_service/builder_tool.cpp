@@ -43,7 +43,8 @@
  *
  * The player that sends a command also gets the state for its Builder window (message BUILDER:STATE: one UTF-8 string,
  * given to game:builderState() of the client). Lines end with LF, fields are separated by TAB:
- *   bot <alias> <name> <sheet> <x> <y> <z> <heading> <file>   the selected bot (meters, radians); starts a new selection
+ *   bot <alias> <name> <sheet> <x> <y> <z> <heading> <file> <locked>   the selected bot (meters, radians; locked 0 or 1, see
+ *                                                              the locks below); starts a new selection
  *   warn <text>                                                the selected bot is one that missions or scripts may depend on
  *   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode> <anims>    the look of that bot: creature sheet, visual properties A B C
  *                                                              (decimal), right and left hand item sheets, posture (SIT or REST),
@@ -52,11 +53,21 @@
  *   chat <index> <text>                                        one chat parameter of that bot, in order
  *   gone <alias>                                               the bot was deleted
  *   nearbegin                                                  starts a new list of nearby bots
- *   near <alias> <name> <sheet> <distance in meters>           one nearby bot, nearest first
- *   decor <id> <sheet> <x> <y> <z> <yaw> <pitch> <roll> <scale> <color> <region>   the selected decoration (see builder_decor.h);
+ *   near <alias> <name> <sheet> <distance in meters> <orig> <file> <locked>   one nearby bot, nearest first: the bots of the builder
+ *                                                              file of the place (orig 0) and the bots of the original files
+ *                                                              that stand near the player (orig 1, at most BuilderMaxOriginalNear),
+ *                                                              file is the primitive file of the bot
+ *   decor <id> <sheet> <x> <y> <z> <yaw> <pitch> <roll> <scale> <color> <region> <locked>   the selected decoration (see builder_decor.h);
  *                                                              starts a new selection, replaces a selected bot
  *   decorgone <id>                                             the decoration was deleted
  *   msg <text>                                                 a status or error line
+ *
+ * Locks: builderLock / builderUnlock <player> <bot|decor> <alias|id> keep a bot (of the builder file or of an original file) or a
+ * decoration from being changed by mistake. They are stored in <BuilderPrimitivePath>/builder_locks.txt (builder_locks_file.h),
+ * written like the decoration files; the original primitive files are never touched for a lock. A locked object is refused by
+ * builderMove (also the drag of the client, and the BUILDER_MOVE_BOT / BUILDER_DELETE_BOT messages to the AIS, which only
+ * these commands send), builderDelete, builderName, builderSheet, builderLook, builderChat (but "list"), builderDecorMove and
+ * builderDecorDelete, with the message "locked". builderDuplicate still copies it, and the copy is not locked.
  *
  * Decorations (item models placed in the world, shown to every player) have their commands at the end of this file
  * (builderDecorAdd, builderDecorMove, builderDecorDelete, builderDecorInfo); the data is in builder_decor.cpp.
@@ -90,6 +101,8 @@
 #include "mission_manager/ai_alias_translator.h"
 #include "builder_prim_edit.h"
 #include "builder_decor.h"
+#include "builder_locks_file.h"
+#include "creature_manager/creature_manager.h"
 
 #include <fstream>
 #include <set>
@@ -106,6 +119,8 @@ namespace
 const uint BuilderMaxTextLength = 200;
 /// Default radius of builderList, in meters
 const float BuilderDefaultRadius = 50.f;
+/// Most bots of the original files in the nearby list (the nearest ones)
+const uint BuilderMaxOriginalNear = 150;
 
 //-----------------------------------------------------------------------------
 // the continent <-> builder file mapping
@@ -881,11 +896,147 @@ void backupOnce(const string &path, CLog &log)
 }
 
 /**
+ * The locks (builder_locks.txt, see builder_locks_file.h). The file is read again when its date changes (it can be edited by
+ * hand), at most twice a second, and written like the decoration files (a temporary file that replaces it).
+ */
+class CBuilderLocks
+{
+public:
+	static CBuilderLocks &instance()
+	{
+		static CBuilderLocks locks;
+		return locks;
+	}
+
+	bool isBot(uint32 alias)
+	{
+		if (alias == 0)
+			return false;
+		refresh();
+		return _File.isBotLocked(CPrimitivesParser::aliasToString(alias), alias);
+	}
+
+	bool isDecor(uint32 id)
+	{
+		refresh();
+		return _File.isDecorLocked(id);
+	}
+
+	/// Lock or unlock; false with the reason in error if the file could not be written. changed tells if the state was different.
+	bool setBot(uint32 alias, bool lock, bool &changed, string &error)
+	{
+		refresh();
+		const string text = CPrimitivesParser::aliasToString(alias);
+		changed = lock ? _File.lockBot(text, alias) : _File.unlockBot(text, alias);
+		return !changed || save(error);
+	}
+
+	bool setDecor(uint32 id, bool lock, bool &changed, string &error)
+	{
+		refresh();
+		changed = lock ? _File.lockDecor(id) : _File.unlockDecor(id);
+		return !changed || save(error);
+	}
+
+private:
+	CBuilderLocks() : _Date(0), _Checked(0), _Known(false) {}
+
+	string path()
+	{
+		const string dir = CDecorManager::writeDirectory();
+		return dir.empty() ? CPath::lookup("builder_locks.txt", false, false, false) : dir + "builder_locks.txt";
+	}
+
+	void refresh()
+	{
+		const TTime now = CTime::getLocalTime();
+		if (_Known && now >= _Checked && now - _Checked < 500)
+			return;
+		_Checked = now;
+		const string file = path();
+		const uint32 date = !file.empty() && CFile::fileExists(file) ? CFile::getFileModificationDate(file) : 0;
+		if (_Known && file == _Path && date == _Date)
+			return;
+		_Known = true;
+		_Path = file;
+		_Date = date;
+		string text;
+		if (date != 0)
+			text = readWholeFile(file);
+		vector<string> errors;
+		_File.parse(text, &errors);
+		for (uint i = 0; i < errors.size(); ++i)
+			nlwarning("Builder: builder_locks.txt %s (kept as it is)", errors[i].c_str());
+		if (date == 0)
+			_File.startNew();
+	}
+
+	bool save(string &error)
+	{
+		if (_Path.empty())
+		{
+			error = "no place to write builder_locks.txt (config BuilderPrimitivePath)";
+			return false;
+		}
+		if (CFile::fileExists(_Path))
+		{
+			static set<string> done;
+			if (done.insert(_Path).second)
+			{
+				const string dir = IService::getInstance()->WriteFilesDirectory.toString() + "builder_backup/";
+				CFile::createDirectoryTree(dir);
+				CFile::copyFile(dir + CFile::getFilename(_Path) + NLMISC::toString(".%u.bak", (uint)CTime::getSecondsSince1970()), _Path);
+			}
+		}
+		const string temp = _Path + ".builder_tmp";
+		if (!writeWholeFile(temp, _File.write()) || !CFile::replaceFile(_Path, temp))
+		{
+			CFile::deleteFile(temp);
+			error = "cannot write " + _Path;
+			_Known = false; // read it again, the memory does not match the file
+			return false;
+		}
+		_Date = CFile::getFileModificationDate(_Path);
+		return true;
+	}
+
+	BuilderLocksFile::CLockFile _File;
+	string _Path;
+	uint32 _Date;
+	TTime _Checked;
+	bool _Known;
+};
+
+/// The reply of a refused change: the bot or decoration is locked
+void logLocked(CLog &log, const string &what)
+{
+	log.displayNL("Builder: locked, %s cannot be changed (builderUnlock it first)", what.c_str());
+}
+
+/// true (and the reason in the log) if the bot of that full alias is locked
+bool botLocked(uint32 alias, const string &what, CLog &log)
+{
+	if (!CBuilderLocks::instance().isBot(alias))
+		return false;
+	logLocked(log, what);
+	return true;
+}
+
+bool botLocked(CPrimPoint *bot, CLog &log)
+{
+	uint32 alias = 0;
+	CPrimitivesParser::getAlias(bot, alias);
+	return botLocked(alias, botRef(bot) + " '" + primName(bot) + "'", log);
+}
+
+/**
  * Move a bot of an original file, in place: only its PT and ANGLE change in the text of the file, which is written
  * through a temporary file that replaces it. Then the AIS that has the bot moves it (BUILDER_MOVE_BOT).
  */
 bool moveForeignBot(CForeignBot &foreign, float x, float y, float z, float heading, CLog &log)
 {
+	if (botLocked(foreign.Bot, log))
+		return false;
 	const string text = readWholeFile(foreign.Path);
 	if (text.empty())
 	{
@@ -929,6 +1080,8 @@ bool moveForeignBot(CForeignBot &foreign, float x, float y, float z, float headi
  */
 bool deleteForeignBot(CForeignBot &foreign, CLog &log)
 {
+	if (botLocked(foreign.Bot, log))
+		return false;
 	if (!foreign.Warning.empty())
 	{
 		const size_t dash = foreign.Warning.find(" - ");
@@ -1285,6 +1438,78 @@ bool nearBots(CBuilderSession &session, float radius, vector<pair<float, CPrimPo
 	return c != NULL;
 }
 
+/// A bot of an original primitive file that stands near the player
+struct COriginalNear
+{
+	float Dist;
+	uint32 Alias;
+	string Name, Sheet, File;
+	bool operator<(const COriginalNear &o) const { return Dist < o.Dist; }
+};
+
+/**
+ * The bots of the original primitive files within radius meters of the player, nearest first, at most BuilderMaxOriginalNear.
+ * They are found among the creatures that the EGS knows (CreatureManager: every bot that the AIS spawned, scenery objects
+ * included) through their alias (CAIAliasTranslator), the same way builderTarget finds the bot of a target; the static part
+ * of the alias gives the primitive file. The bots of builder_*.primitive files are not in it (they are the other list), nor are
+ * the creatures without alias (dynamic fauna). Nothing without a player (service console).
+ */
+void nearOriginalBots(CBuilderSession &session, float radius, vector<COriginalNear> &found)
+{
+	CCharacter *c = session.character();
+	if (!c)
+		return;
+	const float px = c->getX() / 1000.f;
+	const float py = c->getY() / 1000.f;
+	CLigoConfig &ligo = CPrimitivesParser::getLigoConfig();
+	const CAIAliasTranslator *translator = CAIAliasTranslator::getInstance();
+	if (!translator)
+		return;
+	const TMapCreatures &creatures = CreatureManager.getCreature();
+	for (TMapCreatures::const_iterator it = creatures.begin(); it != creatures.end(); ++it)
+	{
+		CCreature *creature = it->second;
+		if (!creature)
+			continue;
+		const float dx = creature->getX() / 1000.f - px;
+		const float dy = creature->getY() / 1000.f - py;
+		if (fabsf(dx) > radius || fabsf(dy) > radius)
+			continue;
+		const float dist = sqrtf(dx * dx + dy * dy);
+		if (dist > radius)
+			continue;
+		const TAIAlias alias = translator->getAIAlias(it->first);
+		if (alias == CAIAliasTranslator::Invalid)
+			continue;
+		const string &file = ligo.getFileNameForStaticAlias(CPrimitivesParser::aliasGetStaticPart(alias));
+		if (file.empty() || file.compare(0, 8, "builder_") == 0)
+			continue;
+		COriginalNear n;
+		n.Dist = dist;
+		n.Alias = alias;
+		n.File = file;
+		translator->getNPCNameFromAlias(alias, n.Name);
+		n.Sheet = creature->getType().toString();
+		const string ext = ".creature";
+		if (n.Sheet.size() > ext.size() && n.Sheet.compare(n.Sheet.size() - ext.size(), ext.size(), ext) == 0)
+			n.Sheet.resize(n.Sheet.size() - ext.size());
+		found.push_back(n);
+	}
+	sort(found.begin(), found.end());
+	if (found.size() > BuilderMaxOriginalNear)
+		found.resize(BuilderMaxOriginalNear);
+}
+
+/// A text for one field of a TAB separated line
+string fieldText(const string &text)
+{
+	string r = text;
+	for (uint i = 0; i < r.size(); ++i)
+		if (r[i] == '\t' || r[i] == '\n' || r[i] == '\r')
+			r[i] = ' ';
+	return r;
+}
+
 /**
  * Collects what the Builder window of the player that sent a command needs (see the format in the header of this file) and
  * sends it when it is destroyed. It also listens to the log of the command to turn the "Builder: ..." lines into msg lines,
@@ -1320,8 +1545,10 @@ public:
 	{
 		string sheet;
 		bot->getPropertyByName("sheet_client", sheet);
-		_Text += NLMISC::toString("bot\t%s\t%s\t%s\t%.3f\t%.3f\t%.3f\t%.4f\t%s\n", botRef(bot).c_str(), primName(bot).c_str(),
-			sheet.c_str(), x, y, z, angle, file.c_str());
+		uint32 full = 0;
+		CPrimitivesParser::getAlias(bot, full);
+		_Text += NLMISC::toString("bot\t%s\t%s\t%s\t%.3f\t%.3f\t%.3f\t%.4f\t%s\t%d\n", botRef(bot).c_str(), primName(bot).c_str(),
+			sheet.c_str(), x, y, z, angle, file.c_str(), CBuilderLocks::instance().isBot(full) ? 1 : 0);
 		if (!warning.empty())
 			_Text += "warn\t" + warning + "\n";
 		_Text += "look\t" + describeLook(bot) + "\n";
@@ -1338,8 +1565,8 @@ public:
 	/// The decoration becomes the selection of the window
 	void addDecor(const BuilderDecorFile::SEntry &e, const string &region)
 	{
-		_Text += NLMISC::toString("decor\t%u\t%s\t%.3f\t%.3f\t%.3f\t%.2f\t%.2f\t%.2f\t%.3f\t%d\t%s\n", (uint)e.Id, e.Sheet.c_str(), e.X, e.Y, e.Z,
-			e.Yaw, e.Pitch, e.Roll, e.Scale, e.Color, region.c_str());
+		_Text += NLMISC::toString("decor\t%u\t%s\t%.3f\t%.3f\t%.3f\t%.2f\t%.2f\t%.2f\t%.3f\t%d\t%s\t%d\n", (uint)e.Id, e.Sheet.c_str(), e.X, e.Y, e.Z,
+			e.Yaw, e.Pitch, e.Roll, e.Scale, e.Color, region.c_str(), CBuilderLocks::instance().isDecor(e.Id) ? 1 : 0);
 	}
 
 	void addDecorGone(uint32 id)
@@ -1351,13 +1578,30 @@ public:
 	{
 		vector<pair<float, CPrimPoint *> > found;
 		nearBots(session, radius, found);
+		vector<COriginalNear> originals;
+		nearOriginalBots(session, radius, originals);
+		// both lists are sorted by distance: merged
 		_Text += "nearbegin\n";
-		for (uint i = 0; i < found.size(); ++i)
+		uint b = 0, o = 0;
+		while (b < found.size() || o < originals.size())
 		{
-			string sheet;
-			found[i].second->getPropertyByName("sheet_client", sheet);
-			_Text += NLMISC::toString("near\t%s\t%s\t%s\t%.1f\n", botRef(found[i].second).c_str(), primName(found[i].second).c_str(),
-				sheet.c_str(), found[i].first);
+			if (o >= originals.size() || (b < found.size() && found[b].first <= originals[o].Dist))
+			{
+				CPrimPoint *bot = found[b].second;
+				string sheet;
+				bot->getPropertyByName("sheet_client", sheet);
+				uint32 full = 0;
+				CPrimitivesParser::getAlias(bot, full);
+				_Text += NLMISC::toString("near\t%s\t%s\t%s\t%.1f\t0\t%s\t%d\n", botRef(bot).c_str(), fieldText(primName(bot)).c_str(),
+					sheet.c_str(), found[b].first, session.hasFile() ? session.fileName().c_str() : "", CBuilderLocks::instance().isBot(full) ? 1 : 0);
+				++b;
+			}
+			else
+			{
+				const COriginalNear &n = originals[o++];
+				_Text += NLMISC::toString("near\t%s\t%s\t%s\t%.1f\t1\t%s\t%d\n", CPrimitivesParser::aliasToString(n.Alias).c_str(),
+					fieldText(n.Name).c_str(), n.Sheet.c_str(), n.Dist, n.File.c_str(), CBuilderLocks::instance().isBot(n.Alias) ? 1 : 0);
+			}
 		}
 	}
 
@@ -1437,6 +1681,21 @@ bool selectForeignBot(uint32 alias, const float *pos, CLog &log, CBuilderReply &
 	{
 		log.displayNL("Builder: %s", error.c_str());
 		return false;
+	}
+	// no place given: the one of the creature, which can differ from the file (it is what the window finds in the world)
+	float found[3];
+	if (!pos)
+	{
+		const CAIAliasTranslator *translator = CAIAliasTranslator::getInstance();
+		const CEntityId &eid = translator ? translator->findEntityId(alias) : CEntityId::Unknown;
+		CEntityBase *base = eid == CEntityId::Unknown ? NULL : CEntityBaseManager::getEntityBasePtr(eid);
+		if (base)
+		{
+			found[0] = base->getX() / 1000.f;
+			found[1] = base->getY() / 1000.f;
+			found[2] = base->getZ() / 1000.f;
+			pos = found;
+		}
 	}
 	CPrimPoint *bot = foreign.Bot;
 	string sheet;
@@ -1622,6 +1881,8 @@ NLMISC_COMMAND(builderMove, "Move a builder NPC, to the position and heading of 
 		return true;
 	}
 
+	if (botLocked(bot, log))
+		return true;
 	bot->Point.x = x;
 	bot->Point.y = y;
 	bot->Point.z = z;
@@ -1795,6 +2056,8 @@ NLMISC_COMMAND(builderDelete, "Delete a builder NPC (dev builder tool)", "<playe
 		return true;
 	}
 
+	if (botLocked(bot, log))
+		return true;
 	const string what = botRef(bot) + " '" + primName(bot) + "'";
 	const string alias = botRef(bot);
 	session.removeBot(bot);
@@ -1820,6 +2083,8 @@ NLMISC_COMMAND(builderName, "Rename a builder NPC (dev builder tool)", "<player 
 	if (!bot)
 		return true;
 
+	if (botLocked(bot, log))
+		return true;
 	const string name = joinArgs(args, 2);
 	string error;
 	if (!validText(name, error))
@@ -1854,6 +2119,8 @@ NLMISC_COMMAND(builderSheet, "Change the creature sheet of a builder NPC (dev bu
 	CPrimPoint *bot = session.findBot(args[1]);
 	if (!bot)
 		return true;
+	if (botLocked(bot, log))
+		return true;
 	const string sheet = checkedSheetName(args[2], log);
 	if (sheet.empty())
 		return true;
@@ -1881,6 +2148,8 @@ NLMISC_COMMAND(builderLook, "Change the look of a builder NPC (dev builder tool)
 		return true;
 	CPrimPoint *bot = session.findBot(args[1]);
 	if (!bot)
+		return true;
+	if (botLocked(bot, log))
 		return true;
 	CLookChange look;
 	if (!parseLookArgs(args, 2, look, log))
@@ -1912,6 +2181,8 @@ NLMISC_COMMAND(builderChat, "Edit the chat parameters (shop, items, sale, altar.
 		return true;
 
 	const string op = toLower(args[2]);
+	if (op != "list" && botLocked(bot, log))
+		return true;
 	vector<string> &chat = stringArrayProperty(bot, "chat_parameters");
 	const string text = joinArgs(args, 3);
 	string error;
@@ -2129,9 +2400,19 @@ NLMISC_COMMAND(builderList, "List the builder NPCs of the continent near the pla
 		else
 			log.displayNL("  %s '%s' %s", botRef(found[i].second).c_str(), primName(found[i].second).c_str(), sheet.c_str());
 	}
+	if (hasPosition)
+	{
+		vector<COriginalNear> originals;
+		nearOriginalBots(session, radius, originals);
+		log.displayNL("Builder: %u bots of the original files within %.0f m", (uint)originals.size(), radius);
+		for (uint i = 0; i < originals.size() && i < 20; ++i)
+			log.displayNL("  %s '%s' %s %.1f m (%s)", CPrimitivesParser::aliasToString(originals[i].Alias).c_str(), originals[i].Name.c_str(),
+				originals[i].Sheet.c_str(), originals[i].Dist, originals[i].File.c_str());
+	}
 	reply.addNear(session, radius);
 	return true;
 }
+
 
 //-----------------------------------------------------------------------------
 // the decorations: item models placed in the world, see builder_decor.h
@@ -2274,6 +2555,12 @@ NLMISC_COMMAND(builderDecorMove, "Move, turn, tilt or scale a decoration (dev bu
 	const BuilderDecorFile::SEntry *found = findDecorInRegion(session, args[1], log);
 	if (!found)
 		return true;
+	if (CBuilderLocks::instance().isDecor(found->Id))
+	{
+		logLocked(log, "decoration " + NLMISC::toString("%u", (uint)found->Id));
+		reply.addDecor(*found, session.region()); // the window learns that it is locked
+		return true;
+	}
 	BuilderDecorFile::SEntry e = *found;
 	if (!parseDecorPose(args, 2, 6, e, log))
 		return true;
@@ -2301,6 +2588,11 @@ NLMISC_COMMAND(builderDecorDelete, "Delete a decoration (dev builder tool)", "<p
 	if (!found)
 		return true;
 	const uint32 id = found->Id;
+	if (CBuilderLocks::instance().isDecor(id))
+	{
+		logLocked(log, "decoration " + NLMISC::toString("%u", (uint)id));
+		return true;
+	}
 	const string what = found->Sheet;
 	string error;
 	if (!CDecorManager::instance().remove(id, error))
@@ -2328,4 +2620,95 @@ NLMISC_COMMAND(builderDecorInfo, "Show a decoration and select it in the Builder
 	describeDecor(log, *found, "Builder: ");
 	reply.addDecor(*found, session.region());
 	return true;
+}
+
+/**
+ * builderLock / builderUnlock <player eid> <bot|decor> <alias|id>: the lock file is written, and the window gets the state of
+ * the object (its lock flag) as a new selection.
+ */
+static bool builderSetLock(CLog &log, const vector<string> &args, bool lock)
+{
+	if (args.size() != 3)
+		return false;
+	const string kind = toLower(args[1]);
+	if (kind != "bot" && kind != "decor")
+		return false;
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	string error;
+	bool changed = false;
+	if (kind == "decor")
+	{
+		if (!session.beginDecor(args))
+			return true;
+		const BuilderDecorFile::SEntry *found = findDecorInRegion(session, args[2], log);
+		if (!found)
+			return true;
+		const BuilderDecorFile::SEntry e = *found;
+		if (!CBuilderLocks::instance().setDecor(e.Id, lock, changed, error))
+		{
+			log.displayNL("Builder: %s", error.c_str());
+			return true;
+		}
+		log.displayNL("Builder: decoration %u %s", (uint)e.Id, !changed ? (lock ? "was locked already" : "was not locked") : (lock ? "locked" : "unlocked"));
+		reply.addDecor(e, session.region());
+		return true;
+	}
+
+	if (!session.begin(args, true))
+		return true;
+	CPrimPoint *inFile = session.findBot(args[2], false);
+	if (inFile)
+	{
+		uint32 full = 0;
+		CPrimitivesParser::getAlias(inFile, full);
+		if (!CBuilderLocks::instance().setBot(full, lock, changed, error))
+		{
+			log.displayNL("Builder: %s", error.c_str());
+			return true;
+		}
+		log.displayNL("Builder: %s '%s' %s", botRef(inFile).c_str(), primName(inFile).c_str(),
+			!changed ? (lock ? "was locked already" : "was not locked") : (lock ? "locked" : "unlocked"));
+		reply.addBot(inFile, session.fileName());
+		reply.addNear(session);
+		return true;
+	}
+
+	// a bot of another primitive file: it must exist
+	const uint32 alias = CPrimitivesParser::aliasFromString(args[2]);
+	if (alias == 0)
+	{
+		session.findBot(args[2]); // says why there is none
+		return true;
+	}
+	{
+		CForeignBot foreign;
+		if (!foreign.load(alias, error))
+		{
+			log.displayNL("Builder: %s", error.c_str());
+			return true;
+		}
+		if (!CBuilderLocks::instance().setBot(alias, lock, changed, error))
+		{
+			log.displayNL("Builder: %s", error.c_str());
+			return true;
+		}
+		log.displayNL("Builder: %s '%s' %s", botRef(foreign.Bot).c_str(), primName(foreign.Bot).c_str(),
+			!changed ? (lock ? "was locked already" : "was not locked") : (lock ? "locked" : "unlocked"));
+	}
+	selectForeignBot(alias, NULL, log, reply);
+	reply.addNear(session);
+	return true;
+}
+
+NLMISC_COMMAND(builderLock, "Lock a bot or a decoration so that the builder commands refuse to change it (dev builder tool)",
+	"<player eid> <bot|decor> <bot alias | decoration id>")
+{
+	return builderSetLock(log, args, true);
+}
+
+NLMISC_COMMAND(builderUnlock, "Unlock a bot or a decoration (dev builder tool)", "<player eid> <bot|decor> <bot alias | decoration id>")
+{
+	return builderSetLock(log, args, false);
 }

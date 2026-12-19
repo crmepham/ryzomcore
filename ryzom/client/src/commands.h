@@ -36,9 +36,10 @@ bool builderToolRightClick();
 /// Dev builder tool: Escape cancels an armed placement
 void builderToolUpdate();
 bool builderToolDrag(bool pushed, bool down, bool released);
-void builderToolSetBot(const std::string &alias, const std::string &name, double x, double y, double z, double heading);
+/// the bot selected in the Builder window (alias "" for none); locked: the server refuses every change of it
+void builderToolSetBot(const std::string &alias, const std::string &name, double x, double y, double z, double heading, bool locked = false);
 /// the decoration (item model) selected in the Builder window, 0 for none
-void builderToolSetDecor(uint32 id);
+void builderToolSetDecor(uint32 id, bool locked = false);
 
 /**
   * User command class. This NeL command is binded to an action handler with the commands.xml file.

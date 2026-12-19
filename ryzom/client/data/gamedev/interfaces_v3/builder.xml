@@ -74,52 +74,104 @@
 <group id="n0" posref="TL TL" x="0" y="-18" w="450" h="20" active="false">
 <view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <view type="text" id="sheet" posref="TL TL" x="170" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
-<view type="text" id="dist" posref="TL TL" x="370" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="dist" posref="TL TL" x="340" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tag" posref="TL TL" x="385" y="-3" color="150 185 235 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="lock" posref="TL TL" x="418" y="-3" color="255 170 60 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderSelectNear(0)" />
 </group>
 <group id="n1" posref="TL TL" x="0" y="-38" w="450" h="20" active="false">
 <view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <view type="text" id="sheet" posref="TL TL" x="170" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
-<view type="text" id="dist" posref="TL TL" x="370" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="dist" posref="TL TL" x="340" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tag" posref="TL TL" x="385" y="-3" color="150 185 235 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="lock" posref="TL TL" x="418" y="-3" color="255 170 60 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderSelectNear(1)" />
 </group>
 <group id="n2" posref="TL TL" x="0" y="-58" w="450" h="20" active="false">
 <view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <view type="text" id="sheet" posref="TL TL" x="170" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
-<view type="text" id="dist" posref="TL TL" x="370" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="dist" posref="TL TL" x="340" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tag" posref="TL TL" x="385" y="-3" color="150 185 235 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="lock" posref="TL TL" x="418" y="-3" color="255 170 60 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderSelectNear(2)" />
 </group>
 <group id="n3" posref="TL TL" x="0" y="-78" w="450" h="20" active="false">
 <view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <view type="text" id="sheet" posref="TL TL" x="170" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
-<view type="text" id="dist" posref="TL TL" x="370" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="dist" posref="TL TL" x="340" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tag" posref="TL TL" x="385" y="-3" color="150 185 235 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="lock" posref="TL TL" x="418" y="-3" color="255 170 60 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderSelectNear(3)" />
 </group>
 <group id="n4" posref="TL TL" x="0" y="-98" w="450" h="20" active="false">
 <view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <view type="text" id="sheet" posref="TL TL" x="170" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
-<view type="text" id="dist" posref="TL TL" x="370" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="dist" posref="TL TL" x="340" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tag" posref="TL TL" x="385" y="-3" color="150 185 235 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="lock" posref="TL TL" x="418" y="-3" color="255 170 60 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderSelectNear(4)" />
 </group>
 <group id="n5" posref="TL TL" x="0" y="-118" w="450" h="20" active="false">
 <view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <view type="text" id="sheet" posref="TL TL" x="170" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
-<view type="text" id="dist" posref="TL TL" x="370" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="dist" posref="TL TL" x="340" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tag" posref="TL TL" x="385" y="-3" color="150 185 235 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="lock" posref="TL TL" x="418" y="-3" color="255 170 60 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderSelectNear(5)" />
 </group>
 <group id="n6" posref="TL TL" x="0" y="-138" w="450" h="20" active="false">
 <view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <view type="text" id="sheet" posref="TL TL" x="170" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
-<view type="text" id="dist" posref="TL TL" x="370" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="dist" posref="TL TL" x="340" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tag" posref="TL TL" x="385" y="-3" color="150 185 235 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="lock" posref="TL TL" x="418" y="-3" color="255 170 60 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderSelectNear(6)" />
 </group>
 <group id="n7" posref="TL TL" x="0" y="-158" w="450" h="20" active="false">
 <view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <view type="text" id="sheet" posref="TL TL" x="170" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
-<view type="text" id="dist" posref="TL TL" x="370" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="dist" posref="TL TL" x="340" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tag" posref="TL TL" x="385" y="-3" color="150 185 235 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="lock" posref="TL TL" x="418" y="-3" color="255 170 60 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
 <ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderSelectNear(7)" />
 </group>
-<ctrl style="button_ok" id="refresh" posref="TL TL" x="6" y="-182" text_y="0" onclick_l="lua" params_l="game:builderRefresh()" hardtext="uiBuilderRefresh" fontsize="10" />
+<group id="n8" posref="TL TL" x="0" y="-178" w="450" h="20" active="false">
+<view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="sheet" posref="TL TL" x="170" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="dist" posref="TL TL" x="340" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tag" posref="TL TL" x="385" y="-3" color="150 185 235 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="lock" posref="TL TL" x="418" y="-3" color="255 170 60 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderSelectNear(8)" />
+</group>
+<group id="n9" posref="TL TL" x="0" y="-198" w="450" h="20" active="false">
+<view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="sheet" posref="TL TL" x="170" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="dist" posref="TL TL" x="340" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tag" posref="TL TL" x="385" y="-3" color="150 185 235 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="lock" posref="TL TL" x="418" y="-3" color="255 170 60 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderSelectNear(9)" />
+</group>
+<group id="n10" posref="TL TL" x="0" y="-218" w="450" h="20" active="false">
+<view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="sheet" posref="TL TL" x="170" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="dist" posref="TL TL" x="340" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tag" posref="TL TL" x="385" y="-3" color="150 185 235 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="lock" posref="TL TL" x="418" y="-3" color="255 170 60 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderSelectNear(10)" />
+</group>
+<group id="n11" posref="TL TL" x="0" y="-238" w="450" h="20" active="false">
+<view type="text" id="name" posref="TL TL" x="8" y="-3" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="sheet" posref="TL TL" x="170" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="dist" posref="TL TL" x="340" y="-3" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="tag" posref="TL TL" x="385" y="-3" color="150 185 235 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="lock" posref="TL TL" x="418" y="-3" color="255 170 60 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<ctrl type="button" button_type="push_button" id="select" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 60" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderSelectNear(11)" />
+</group>
+<ctrl style="button_ok" id="refresh" posref="TL TL" x="6" y="-262" text_y="0" onclick_l="lua" params_l="game:builderRefresh()" hardtext="uiBuilderRefresh" fontsize="10" />
+<ctrl style="button_ok" id="near_prev" posref="TL TL" x="76" y="-262" text_y="0" onclick_l="lua" params_l="game:builderNearPage(-1)" hardtext="Prev" fontsize="10" />
+<ctrl style="button_ok" id="near_next" posref="TL TL" x="146" y="-262" text_y="0" onclick_l="lua" params_l="game:builderNearPage(1)" hardtext="Next" fontsize="10" />
+<view type="text" id="page" posref="TL TL" x="216" y="-266" color="200 200 200 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="near_hint" posref="TL TL" x="6" y="-290" w="440" multi_line="true" line_maxw="440" color="150 185 235 255" global_color="false" fontsize="9" shadow="true" hardtext="Blue rows (orig) are bots and objects of the original primitive files; hover a row for its file. Select one to move, turn, duplicate or delete it. [lock]: locked, every change is refused until unlocked." />
 <view type="text" id="t_sel" posref="TL TL" x="460" y="0" color="255 220 120 255" global_color="false" fontsize="10" shadow="true" hardtext="uiBuilderSelected" />
 <view type="text" id="sel_info" posref="TL TL" x="460" y="-16" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" multi_line="true" line_maxw="420" />
 <view type="text" id="l_name" posref="TL TL" x="460" y="-52" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="uiBuilderName" />
@@ -128,6 +180,7 @@
 <view type="text" id="l_sheet" posref="TL TL" x="460" y="-79" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="uiBuilderSheet" />
 <instance template="bld_edit" id="e_sheet" x="510" y="-76" w="200" />
 <ctrl style="button_ok" id="change" posref="TL TL" x="716" y="-75" text_y="0" onclick_l="lua" params_l="game:builderChangeSheet()" hardtext="uiBuilderChange" fontsize="10" />
+<ctrl style="button_ok" id="lock" posref="TL TL" x="796" y="-48" text_y="0" onclick_l="lua" params_l="game:builderToggleLock()" hardtext="[ ] Lock" fontsize="10" />
 <ctrl style="button_ok" id="move" posref="TL TL" x="460" y="-106" text_y="0" onclick_l="lua" params_l="game:builderMove()" hardtext="uiBuilderMove" fontsize="10" />
 <ctrl style="button_ok" id="delete" posref="TL TL" x="524" y="-106" text_y="0" onclick_l="lua" params_l="game:builderDelete()" hardtext="uiBuilderDelete" fontsize="10" />
 <ctrl style="button_ok" id="confirm_delete" posref="TL TL" x="594" y="-106" text_y="0" onclick_l="lua" params_l="game:builderConfirmDelete()" hardtext="uiBuilderConfirmDelete" fontsize="10" active="false" />
@@ -875,7 +928,8 @@
 <ctrl style="button_ok" id="move" posref="TL TL" x="6" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorMove()" hardtext="Move (click ground)" fontsize="10" />
 <ctrl style="button_ok" id="duplicate" posref="TL TL" x="150" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorDuplicate()" hardtext="Duplicate" fontsize="10" />
 <ctrl style="button_ok" id="delete" posref="TL TL" x="240" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorDelete()" hardtext="Delete" fontsize="10" />
-<ctrl style="button_ok" id="confirm_delete" posref="TL TL" x="310" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorConfirmDelete()" hardtext="Confirm delete" fontsize="10" active="false" />
+<ctrl style="button_ok" id="confirm_delete" posref="TL TL" x="310" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorConfirmDelete()" hardtext="Confirm delete" fontsize="10" active="false" />
+<ctrl style="button_ok" id="lock" posref="TL TL" x="430" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorToggleLock()" hardtext="[ ] Lock" fontsize="10" />
 <view type="text" id="hint" posref="TL TL" x="6" y="-344" w="860" multi_line="true" line_maxw="860" color="200 200 200 255" global_color="false" fontsize="9" shadow="true" hardtext="With this window open: click a decoration in the world to select it. Drag it to move it over the ground; right click for Move / Rotate / Duplicate / Delete. Shift or Ctrl while pressing does the other mode. Alt: Move changes the height, Rotate changes roll (left-right) and pitch (up-down). Escape cancels a drag. Place items from the Items tab." />
 </group>
 <view type="text" id="status" posref="BL BL" x="6" y="6" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" multi_line="true" line_maxw="886" />

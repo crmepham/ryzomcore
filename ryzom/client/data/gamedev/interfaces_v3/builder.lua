@@ -5,14 +5,16 @@
 -- "/a" (builderPlaceAt, builderMove, builderDelete, builderName, builderSheet, builderChat, builderList, builderInfo, see
 -- builder_tool.cpp of the EGS), and the server answers with the new state of what was touched (BUILDER:STATE), that the
 -- client gives to game:builderState(). The format of that text is described in builder_tool.cpp:
---   bot <alias> <name> <sheet> <x> <y> <z> <heading> <file>   the selected bot, starts a new selection
+--   bot <alias> <name> <sheet> <x> <y> <z> <heading> <file> <locked>   the selected bot (locked 0 or 1), starts a new selection
 --   warn <text>                                                that bot is one that missions or scripts may depend on (a bot of an original file)
 --   chat <index> <text>                                        a chat parameter of that bot (index from 0)
 --   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode>            the look of that bot (decimal visual properties, "" if unset; mode SIT, REST or "")
 --   gone <alias>                                               the bot was deleted
---   decor <id> <sheet> <x> <y> <z> <yaw> <pitch> <roll> <scale> <color> <region>   the selected decoration (item model, Decor tab)
+--   decor <id> <sheet> <x> <y> <z> <yaw> <pitch> <roll> <scale> <color> <region> <locked>   the selected decoration (item model, Decor tab)
 --   decorgone <id>                                             the decoration was deleted
---   nearbegin / near <alias> <name> <sheet> <distance>         the list of nearby bots
+--   nearbegin / near <alias> <name> <sheet> <distance> <orig> <file> <locked>   the list of nearby bots, nearest first (orig 1: a bot of an
+--                                                              original primitive file, file is its primitive file)
+-- A locked bot or decoration is refused every change by the server (builderLock / builderUnlock, builder_locks.txt).
 --   msg <text>                                                 status line
 -- Lines end with LF, fields are separated by TAB.
 ------------------------------------------------------------------------------------------------------------
@@ -23,11 +25,12 @@ game.Builder =
 	Decor = nil,          -- the selected decoration: { id, sheet, name, x, y, z, yaw, pitch, roll, scale, color, region }
 	PendingDecorDelete = false,
 	Chat = {},            -- its chat parameters as sent by the server (1 based here, the server index is i - 1)
-	Near = {},            -- the nearby bots: { alias, name, sheet, dist }
+	Near = {},            -- the nearby bots: { alias, name, sheet, dist, orig (boolean), file, locked (boolean) }
+	NearPage = 0,         -- the page of the nearby list shown (from 0), MaxNear rows each
 	Lists = { items = {}, shops = {}, ops = {}, others = {}, what = {} },  -- the chat parameters by kind (what = all but the items): { idx = server index, text, ... }
 	PendingDelete = false,
 	ComboInit = false,
-	MaxNear = 8,
+	MaxNear = 12,
 	MaxRows = { items = 8, what = 6 },
 	ItemFactions = { "none", "kami", "karavan", "fyros", "matis", "tryker", "zorai" }
 }
@@ -118,20 +121,57 @@ end
 ------------------------------------------------------------------------------------------------------------
 -- display
 
+-- the colours of a row of the nearby list: the bots of the builder file are white, the ones of the original files bluish
+local NEAR_COLORS = { [false] = "255 255 255 255", [true] = "150 185 235 255" }
+
 function game:builderRefreshNear()
 	local b = game.Builder
+	local count = #b.Near
+	local pages = math.max(1, math.ceil(count / b.MaxNear))
+	if b.NearPage > pages - 1 then b.NearPage = pages - 1 end
+	if b.NearPage < 0 then b.NearPage = 0 end
 	for i = 0, b.MaxNear - 1 do
-		local n = b.Near[i + 1]
+		local n = b.Near[b.NearPage * b.MaxNear + i + 1]
 		local path = "p_npc:n" .. tostring(i)
 		if n ~= nil then
 			bshow(path, true)
 			bsetText(path .. ":name", n.name)
 			bsetText(path .. ":sheet", n.sheet)
 			bsetText(path .. ":dist", string.format("%.0f m", n.dist))
+			bsetText(path .. ":tag", n.orig and "orig" or "")
+			bsetText(path .. ":lock", n.locked and "[lock]" or "")
+			local c = NEAR_COLORS[n.orig and true or false]
+			local e = bui(path .. ":name")
+			if e ~= nil then e.color = c end
+			-- the file of the bot, as the tooltip of the row
+			local sel = bui(path .. ":select")
+			if sel ~= nil then pcall(function() sel.tooltip = n.file end) end
 		else
 			bshow(path, false)
 		end
 	end
+	if count == 0 then
+		bsetText("p_npc:page", "")
+	else
+		local first = b.NearPage * b.MaxNear + 1
+		bsetText("p_npc:page", string.format("%d-%d of %d  (page %d/%d)", first, math.min(count, first + b.MaxNear - 1), count, b.NearPage + 1, pages))
+	end
+end
+
+-- the previous (-1) or next (1) page of the nearby list
+function game:builderNearPage(delta)
+	local b = game.Builder
+	b.NearPage = b.NearPage + delta
+	game:builderRefreshNear()
+end
+
+-- the state of the Lock buttons of the NPC and Decor tabs
+function game:builderRefreshLock()
+	local b = game.Builder
+	local bl = b.Bot ~= nil and b.Bot.locked
+	local dl = b.Decor ~= nil and b.Decor.locked
+	bsetText("p_npc:lock", bl and "[x] Locked" or "[ ] Lock")
+	bsetText("p_decor:lock", dl and "[x] Locked" or "[ ] Lock")
 end
 
 function game:builderRefreshSelected()
@@ -145,6 +185,8 @@ function game:builderRefreshSelected()
 		local info = string.format("%s  %s  %s  (%.1f, %.1f, %.1f)  %s", bot.alias, bot.name, bot.sheet, bot.x, bot.y, bot.z, bot.file)
 		-- a bot of an original primitive file (not builder_*.primitive) that missions or scripts may depend on
 		if bot.warn ~= nil and bot.warn ~= "" then info = info .. "  !! " .. bot.warn end
+		if string.sub(bot.file, 1, 8) ~= "builder_" and bot.file ~= "" then info = info .. "  (original)" end
+		if bot.locked then info = info .. "  [LOCKED]" end
 		bsetText("p_npc:sel_info", info)
 		bsetInput("p_npc:e_name", bot.name)
 		bsetInput("p_npc:e_sheet", bot.sheet)
@@ -156,12 +198,13 @@ function game:builderRefreshSelected()
 	end
 	b.PendingDelete = false
 	bshow("p_npc:confirm_delete", false)
-	-- the bot that a drag in the world turns or moves (builderToolDrag, commands.cpp)
+	-- the bot that a drag in the world turns or moves (builderToolDrag, commands.cpp); a locked one is not dragged
 	if b.Bot == nil then
-		builderDragBot("", "", 0, 0, 0, 0)
+		builderDragBot("", "", 0, 0, 0, 0, false)
 	else
-		builderDragBot(b.Bot.alias, b.Bot.name, b.Bot.x, b.Bot.y, b.Bot.z, b.Bot.heading)
+		builderDragBot(b.Bot.alias, b.Bot.name, b.Bot.x, b.Bot.y, b.Bot.z, b.Bot.heading, b.Bot.locked and true or false)
 	end
+	game:builderRefreshLock()
 end
 
 -- while a drag in the world turns the NPC: its heading in degrees in the heading box of the Look tab
@@ -449,6 +492,7 @@ function game:builderDragMenu()
 	root:addLine(rot, "lua", "game:builderDragMode(0)", "rotate")
 	root:addLine(mov, "lua", "game:builderDragMode(1)", "move")
 	root:addLine("Duplicate", "lua", "game:builderDuplicate()", "duplicate")
+	root:addLine(game.Builder.Bot ~= nil and game.Builder.Bot.locked and "Unlock" or "Lock", "lua", "game:builderToggleLock()", "lock")
 	-- the first click asks, the second one (the menu is opened again) deletes; the selection clears when the server says it is gone
 	if game.Builder.PendingDelete then
 		root:addLine("Delete? click again to confirm", "lua", "game:builderConfirmDelete()", "delete")
@@ -547,11 +591,11 @@ function game:builderState(text)
 			if kind == "bot" then
 				if b.Decor ~= nil then
 					b.Decor = nil
-					builderDecorSelect(0)
+					builderDecorSelect(0, false)
 					decorChanged = true
 				end
 				b.Bot = { alias = f[2] or "", name = f[3] or "", sheet = f[4] or "", x = tonumber(f[5]) or 0, y = tonumber(f[6]) or 0,
-					z = tonumber(f[7]) or 0, heading = tonumber(f[8]) or 0, file = f[9] or "" }
+					z = tonumber(f[7]) or 0, heading = tonumber(f[8]) or 0, file = f[9] or "", locked = (f[10] == "1") }
 				b.Chat = {}
 				b.BotLook = nil
 				botChanged = true
@@ -580,7 +624,7 @@ function game:builderState(text)
 				b.Decor = { id = tonumber(f[2]) or 0, sheet = sheet, name = (name ~= nil and name ~= "") and name or sheet,
 					x = tonumber(f[4]) or 0, y = tonumber(f[5]) or 0, z = tonumber(f[6]) or 0, yaw = tonumber(f[7]) or 0,
 					pitch = tonumber(f[8]) or 0, roll = tonumber(f[9]) or 0, scale = tonumber(f[10]) or 1, color = tonumber(f[11]) or -1,
-					region = f[12] or "" }
+					region = f[12] or "", locked = (f[13] == "1") }
 				if b.Bot ~= nil then
 					b.Bot = nil
 					b.BotLook = nil
@@ -589,20 +633,21 @@ function game:builderState(text)
 					chatChanged = true
 				end
 				b.PendingDecorDelete = false
-				builderDecorSelect(b.Decor.id)
+				builderDecorSelect(b.Decor.id, b.Decor.locked)
 				decorChanged = true
 				decorSelected = true
 			elseif kind == "decorgone" then
 				if b.Decor ~= nil and b.Decor.id == tonumber(f[2]) then
 					b.Decor = nil
-					builderDecorSelect(0)
+					builderDecorSelect(0, false)
 					decorChanged = true
 				end
 			elseif kind == "nearbegin" then
 				b.Near = {}
 				nearChanged = true
 			elseif kind == "near" then
-				table.insert(b.Near, { alias = f[2] or "", name = f[3] or "", sheet = f[4] or "", dist = tonumber(f[5]) or 0 })
+				table.insert(b.Near, { alias = f[2] or "", name = f[3] or "", sheet = f[4] or "", dist = tonumber(f[5]) or 0,
+					orig = (f[6] == "1"), file = f[7] or "", locked = (f[8] == "1") })
 				nearChanged = true
 			elseif kind == "msg" then
 				msg = f[2] or ""
@@ -636,7 +681,7 @@ function game:builderRefresh()
 end
 
 function game:builderSelectNear(i)
-	local n = game.Builder.Near[i + 1]
+	local n = game.Builder.Near[game.Builder.NearPage * game.Builder.MaxNear + i + 1]
 	if n == nil then return end
 	adminCmd("builderInfo", n.alias)
 end
@@ -679,12 +724,14 @@ end
 -- arm the click that moves the NPC (/buildermove)
 function game:builderMove()
 	if not requireBot() then return end
+	if game.Builder.Bot.locked then status("Locked: unlock it first") return end
 	runCommand("buildermove", game.Builder.Bot.alias)
 end
 
 -- the first click asks for a confirmation, the second one deletes
 function game:builderDelete()
 	if not requireBot() then return end
+	if game.Builder.Bot.locked then status("Locked: unlock it first") return end
 	game.Builder.PendingDelete = true
 	bshow("p_npc:confirm_delete", true)
 	status(string.format(i18n.get("uiBuilderConfirmDeleteMsg"), game.Builder.Bot.name))
@@ -696,6 +743,13 @@ function game:builderConfirmDelete()
 	if not b.PendingDelete or b.Bot == nil then return end
 	b.PendingDelete = false
 	adminCmd("builderDelete", b.Bot.alias)
+end
+
+-- lock or unlock the selected bot: a locked one is refused every change (builder_locks.txt, on the server)
+function game:builderToggleLock()
+	if not requireBot() then return end
+	local bot = game.Builder.Bot
+	adminCmd(bot.locked and "builderUnlock" or "builderLock", "bot", bot.alias)
 end
 
 -- arm the click that places a new NPC (/builderclick); with a saved look chosen in the "Look" combo, the NPC gets that look
@@ -2262,10 +2316,12 @@ function game:builderDecorRefresh()
 		local fields = { "x", "y", "z", "yaw", "pitch", "roll", "scale", "color" }
 		for _, k in ipairs(fields) do bsetInput("p_decor:e_" .. k, "") end
 		bshow("p_decor:confirm_delete", false)
+		game:builderRefreshLock()
 		return
 	end
 	bsetText("p_decor:sel_info", string.format("%s\n%s   id %d   %s\n(%.2f, %.2f, %.2f)  yaw %.1f  pitch %.1f  roll %.1f  scale %.2f  color %d",
-		d.name, d.sheet, d.id, d.region, d.x, d.y, d.z, d.yaw, d.pitch, d.roll, d.scale, d.color))
+		d.name, d.sheet, d.id, d.region, d.x, d.y, d.z, d.yaw, d.pitch, d.roll, d.scale, d.color) .. (d.locked and "\n[LOCKED]" or ""))
+	game:builderRefreshLock()
 	bsetInput("p_decor:e_x", decorNum(d.x))
 	bsetInput("p_decor:e_y", decorNum(d.y))
 	bsetInput("p_decor:e_z", decorNum(d.z))
@@ -2326,6 +2382,7 @@ end
 -- arm the click that moves the decoration
 function game:builderDecorMove()
 	if not decorRequire() then return end
+	if game.Builder.Decor.locked then status("Locked: unlock it first") return end
 	runCommand("builderdecormove", string.format("%d", game.Builder.Decor.id))
 end
 
@@ -2341,6 +2398,7 @@ end
 -- the first click asks, the second one deletes
 function game:builderDecorDelete()
 	if not decorRequire() then return end
+	if game.Builder.Decor.locked then status("Locked: unlock it first") return end
 	game.Builder.PendingDecorDelete = true
 	bshow("p_decor:confirm_delete", true)
 	status("Delete " .. game.Builder.Decor.name .. "? Click again to confirm")
@@ -2352,6 +2410,13 @@ function game:builderDecorConfirmDelete()
 	if not b.PendingDecorDelete or b.Decor == nil then return end
 	b.PendingDecorDelete = false
 	adminCmd("builderDecorDelete", string.format("%d", b.Decor.id))
+end
+
+-- lock or unlock the selected decoration
+function game:builderDecorToggleLock()
+	if not decorRequire() then return end
+	local d = game.Builder.Decor
+	adminCmd(d.locked and "builderUnlock" or "builderLock", "decor", string.format("%d", d.id))
 end
 
 -- the menu of a right click on the selected decoration (commands.cpp)
@@ -2366,6 +2431,7 @@ function game:builderDecorMenu()
 	root:addLine(mov, "lua", "game:builderDragMode(1)", "move")
 	root:addLine(rot, "lua", "game:builderDragMode(0)", "rotate")
 	root:addLine("Duplicate", "lua", "game:builderDecorDuplicate()", "duplicate")
+	root:addLine(game.Builder.Decor.locked and "Unlock" or "Lock", "lua", "game:builderDecorToggleLock()", "lock")
 	if game.Builder.PendingDecorDelete then
 		root:addLine("Delete? click again to confirm", "lua", "game:builderDecorConfirmDelete()", "delete")
 	else

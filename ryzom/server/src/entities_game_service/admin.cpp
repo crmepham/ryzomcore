@@ -222,6 +222,8 @@ AdminCommandsInit[] =
 		"builderDecorMove",				true,
 		"builderDecorDelete",			true,
 		"builderDecorInfo",				true,
+		"builderLock",					true,
+		"builderUnlock",				true,
 
 		// Web commands managment
 		"webExecCommand",					true,

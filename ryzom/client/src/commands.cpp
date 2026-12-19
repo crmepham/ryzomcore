@@ -6375,6 +6375,7 @@ namespace
 struct CBuilderDragState
 {
 	bool HasBot = false;
+	bool Locked = false; // the server refuses every change of the selected bot: a drag does not start
 	std::string Alias, Name;
 	NLMISC::CVectorD BotPos;
 	float BotHeading = 0.f;
@@ -6394,6 +6395,7 @@ CBuilderDragState BuilderDrag;
 struct CDecorDragState
 {
 	uint32 Selected = 0;
+	bool Locked = false; // the server refuses every change of the selected decoration: a drag does not start
 	enum TPhase { Idle, Pending, Active, Cancelled };
 	TPhase Phase = Idle;
 	bool Move = false, Alt = false;
@@ -6567,7 +6569,9 @@ void builderMarkerUpdate()
 	BuilderMarker.setTransformMode(NL3D::UTransformable::DirectMatrix);
 	BuilderMarker.setMatrix(mat);
 	// a colour of the gradient that the target brackets do not use (they go from 0.1 to 1 with the level of the target)
-	BuilderMarker.setUserParam(0, 0.35f);
+	// (a locked bot or decoration has another one)
+	const bool locked = decorSel ? DecorDrag.Locked : d.Locked;
+	BuilderMarker.setUserParam(0, locked ? 0.8f : 0.35f);
 }
 } // anonymous namespace
 
@@ -6596,10 +6600,11 @@ bool builderToolRightClick()
 }
 
 /// The selected bot of the Builder window (alias "" for none), called by builder.lua
-void builderToolSetBot(const std::string &alias, const std::string &name, double x, double y, double z, double heading)
+void builderToolSetBot(const std::string &alias, const std::string &name, double x, double y, double z, double heading, bool locked)
 {
 	CBuilderDragState &d = BuilderDrag;
 	d.HasBot = !alias.empty();
+	d.Locked = d.HasBot && locked;
 	d.Alias = alias;
 	d.Name = name;
 	d.BotPos = NLMISC::CVectorD(x, y, z);
@@ -6607,9 +6612,10 @@ void builderToolSetBot(const std::string &alias, const std::string &name, double
 }
 
 /// The decoration selected in the Builder window (0 for none), called by builder.lua
-void builderToolSetDecor(uint32 id)
+void builderToolSetDecor(uint32 id, bool locked)
 {
 	DecorDrag.Selected = id;
+	DecorDrag.Locked = id != 0 && locked;
 	if (DecorDrag.Phase != CDecorDragState::Idle && DecorDrag.Cur.Id != id)
 		DecorDrag.Phase = CDecorDragState::Idle;
 }
@@ -6696,6 +6702,14 @@ bool builderDecorDrag(bool pushed, bool down, bool released)
 	{
 		if (abs(x - dd.StartX) <= 3 && abs(y - dd.StartY) <= 3)
 			return true;
+		if (dd.Locked)
+		{
+			// the drag does not start, and nothing is moved locally; the button is kept until it is released
+			CInterfaceManager::getInstance()->displaySystemInfo("Locked", "SYS");
+			builderDragLua("game:builderDragStatus(\"Locked\")");
+			dd.Phase = CDecorDragState::Cancelled;
+			return true;
+		}
 		dd.Phase = CDecorDragState::Active;
 	}
 
@@ -6827,6 +6841,14 @@ bool builderToolDrag(bool pushed, bool down, bool released)
 	{
 		if (abs(x - d.StartX) <= 3 && abs(y - d.StartY) <= 3)
 			return true;
+		if (d.Locked)
+		{
+			// the drag does not start, and nothing is moved locally; the button is kept until it is released
+			CInterfaceManager::getInstance()->displaySystemInfo("Locked", "SYS");
+			builderDragLua("game:builderDragStatus(\"Locked\")");
+			d.Phase = CBuilderDragState::Cancelled;
+			return true;
+		}
 		d.Phase = CBuilderDragState::Active;
 	}
 
