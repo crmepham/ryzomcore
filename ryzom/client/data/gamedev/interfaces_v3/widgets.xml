@@ -1267,7 +1267,7 @@
                 <group id="scroll_text" sizeref="w" posref="TL TL" w="0" y="-6" child_resize_h="true" child_resize_hmargin="8">
                     <instance template="inner_thin_border_group" />
                     <group id="minh" posref="TL TL" x="0" y="0" w="1" h="42" />
-                    <group id="text_list" posref="TL TL" x="16" y="-4" sizeref="w" w="-16" child_resize_h="true" max_h="392">
+                    <group id="text_list" posref="TL TL" x="16" y="-4" sizeref="w" w="-16" child_resize_h="true" max_h="320">
                         <!-- the line_maxw is set up so the text does not override the Ctrl Sheet on the right (or not so much...) -->
                         <view type="text" id="text" multi_line="true" line_maxw="226" multi_line_space="0" posref="TL TL" />
                         <!-- for item, pacts, .. -->
@@ -1318,7 +1318,7 @@
 
                         <!-- Item preview 3D window -->
 
-                        <group id="item_preview" posref="TL TL" sizeref="w" w="200" h="300" x="0" y="-60">
+                        <group id="item_preview" posref="TL TL" sizeref="w" w="200" h="250" x="0" y="-60">
 
                             <scene3d id="scene_item_preview" sizeref="wh" w="-2" h="-2" posref="TL TL" x="1" curcam="cam_item_preview" user_interaction="true" ambient="128 96 64" sun_ambient="70 70 70" sun_diffuse="255 255 196" sun_specular="0 0 0" sun_direction="-1.0 1.0 -1.0" rotz_factor="0.017" roty_factor="0.005" dist_factor="0.2" camz="10" dist_limit_min="20.0" dist_limit_max="80.0">
 
