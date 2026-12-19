@@ -2309,10 +2309,19 @@ NLMISC_COMMAND(builderTarget, "Select the builder NPC that the player targets, o
 		const TDataSetRow row = TDataSetRow::createFromRawIndex(index);
 		targetId = TheDataset.isAccessible(row) ? TheDataset.getEntityId(row) : CEntityId::Unknown;
 		CEntityBase *named = targetId == CEntityId::Unknown ? NULL : CEntityBaseManager::getEntityBasePtr(targetId);
-		// it must stand where the client says (the index is the client's, the place proves it is the same entity)
-		if (!named || fabs(named->getX() / 1000.f - cx) > 3.f || fabs(named->getY() / 1000.f - cy) > 3.f)
+		// it must stand near where the client says (the index is the client's, the place proves it is the same entity). The
+		// client may show a bot a few meters from its server position (an action animation that moves it, e.g. the training
+		// NPCs' foraging), so 10 m are allowed
+		if (!named)
 		{
-			log.displayNL("Builder: that entity is not known to the server (or has moved)");
+			log.displayNL("Builder: that entity is not known to the server (row %u)", index);
+			return true;
+		}
+		const float dx = named->getX() / 1000.f - cx, dy = named->getY() / 1000.f - cy;
+		if (dx * dx + dy * dy > 10.f * 10.f)
+		{
+			log.displayNL("Builder: that entity has moved: '%s' is at %.1f %.1f on the server, the client shows it at %.1f %.1f",
+				named->getName().toUtf8().c_str(), named->getX() / 1000.f, named->getY() / 1000.f, cx, cy);
 			return true;
 		}
 	}
