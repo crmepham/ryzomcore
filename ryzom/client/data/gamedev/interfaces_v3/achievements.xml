@@ -27,6 +27,8 @@
 		<!-- the icon, small, in an inset slot as the action bar's -->
 		<view type="bitmap" id="slot" posref="TL TL" x="8" y="-15" w="20" h="20" scale="true" texture="w_slot_brick.tga" global_color="false" />
 		<view type="bitmap" id="icon" posref="MM MM" posparent="slot" x="0" y="0" w="16" h="16" scale="true" texture="blank.tga" color="255 255 255 255" global_color="false" />
+		<!-- the achievement points it gives, under the icon -->
+		<view type="text" id="points" posref="TL TL" x="4" y="-40" fontsize="8" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
 		<!-- what to do (the description alone, in the font the name had) -->
 		<view type="text" id="desc" posref="TL TL" x="40" y="-5" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" multi_line="true" multi_line_space="0" line_maxw="#maxw" />
 		<!-- the title it gave, shown once it is unlocked, just under the description (one line or two) -->
@@ -78,6 +80,8 @@
 		<group id="page7" posref="TL TL" x="0" y="0" w="1" h="1" />
 		<!-- the selected category: how many are unlocked, and its bar -->
 		<view type="text" id="cat_count" posref="TL TL" x="8" y="-6" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+		<!-- the achievement points of the account, in the middle -->
+		<view type="text" id="total_points" posref="TM TM" x="0" y="-6" fontsize="10" fontweight="bold" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
 		<instance template="ach_bar" id="cat" posref="TR TR" x="-8" y="-7" />
 
 		<!-- the achievements of the category (the content is 584 wide: the container's borders take 16) -->

@@ -1,8 +1,10 @@
 <interface_config>
-<!-- Classic+ Hall of Fame window: the records of the skills that reached 100, 150, 200 and 250 levels. Two tabs (the first to
-     reach, the fastest to reach), four drop-downs (level, skill, race, cult) and a list of at most 25 rows. The content is built
-     by hall_of_fame.lua from the list the server sends (HALL_OF_FAME:LIST, read with getHallOfFame(); the window asks for a list
-     with sendHallOfFameRequest()). Opened by the Hall of Fame stele (a bot with the chat parameter "web: MENU_HALL_OF_FAME
+<!-- Classic+ Hall of Fame window: the records of the skills that reached 100, 150, 200 and 250 levels (the first to reach, the
+     fastest to reach), the achievement points (ranking, first and fastest to reach 500 to 5000 points) and the totals of the month
+     (kills, crafts, missions, digs, played time, and the champions of the last month). Four tabs, four drop-downs (level, skill or
+     list, race, cult: hall_of_fame.lua fills them for the tab) and a list of at most 25 rows. The content is built
+     by hall_of_fame.lua from the list the server sends (HALL_OF_FAME:LIST, POINTS_LIST, MONTHLY_LIST, read with getHallOfFame(),
+     getHallOfFamePoints(), getHallOfFameMonthly(); the window asks for a list with sendHallOfFameRequest() and its two siblings). Opened by the Hall of Fame stele (a bot with the chat parameter "web: MENU_HALL_OF_FAME
      window:hall_of_fame", see info_player.lua) or by the command /halloffame. Fixed size, as the achievements window. -->
 <lua file="hall_of_fame.lua" />
 
@@ -40,17 +42,21 @@
 		<group type="tab" id="tabs" child_resize_w="true" h="24" posref="TL TL" x="0" y="-24">
 			<ctrl style="tab_button_new" id="tab0" x="0" posref="TL TL" group="content:page0" hardtext="uiHofTabFirst" onclick_l="lua" params_l="game:hofTabChanged(0)" />
 			<ctrl style="tab_button_new" id="tab1" posparent="tab0" group="content:page1" hardtext="uiHofTabFastest" onclick_l="lua" params_l="game:hofTabChanged(1)" />
+			<ctrl style="tab_button_new" id="tab2" posparent="tab1" group="content:page2" hardtext="uiHofTabPoints" onclick_l="lua" params_l="game:hofTabChanged(2)" />
+			<ctrl style="tab_button_new" id="tab3" posparent="tab2" group="content:page3" hardtext="uiHofTabMonthly" onclick_l="lua" params_l="game:hofTabChanged(3)" />
 		</group>
 		<view type="bitmap" id="sep" posparent="tabs" posref="BR BL" sizeparent="parent" sizeref="w" w="0" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
 	</group>
 
 	<!-- fixed size: with sizeref="wh" the content of a container that cannot be resized gets no height -->
-	<group id="content" x="0" y="0" w="680" h="400" posref="TL TL">
+	<group id="content" x="0" y="0" w="680" h="422" posref="TL TL">
 
 		<!-- a page per tab, empty (a tab without a group of its own hides the tab bar when it is not selected); the rows
 		     are drawn for the selected tab by hall_of_fame.lua -->
 		<group id="page0" posref="TL TL" x="0" y="0" w="1" h="1" />
 		<group id="page1" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page2" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page3" posref="TL TL" x="0" y="0" w="1" h="1" />
 
 		<!-- the filters: a title above each drop-down -->
 		<view type="text" id="l_level" posref="TL TL" x="8" y="-4" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiHofLevel" />
@@ -80,6 +86,9 @@
 		</group>
 		<group type="list" id="entries" posref="TL TL" posparent="entries_bg" x="2" y="-2" w="632" h="304" space="2" />
 		<ctrl style="skin_scroll" id="scroll_entries" posref="TR TR" posparent="entries_bg" x="-2" y="-2" align="T" target="ui:interface:hall_of_fame:content:entries" target_stepy="18" />
+		<!-- under the list: the rank of the player (points and monthly tabs), the champions of the last month (monthly tab) -->
+		<view type="text" id="own" posref="TL TL" x="8" y="-382" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+		<view type="text" id="champs" posref="TL TL" x="8" y="-400" fontsize="10" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
 		<!-- nothing to show (no record, or the list is on its way) -->
 		<view type="text" id="empty" posref="TL TL" posparent="entries_bg" x="12" y="-14" fontsize="11" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
 	</group>

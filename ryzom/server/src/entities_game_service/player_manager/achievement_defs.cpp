@@ -60,7 +60,7 @@ const vector<string> &getAchievementFamilies()
 
 //-----------------------------------------------------------------------------
 CAchievementDef::CAchievementDef()
-	: Category(0), Kind(AchManual), Target(1), X(0.f), Y(0.f), Z(0.f), Radius(0.f), Param(0), Flags(0), FameFaction(0), Title((uint16)CHARACTER_TITLE::NB_CHARACTER_TITLE), Hidden(false)
+	: Category(0), Kind(AchManual), Target(1), X(0.f), Y(0.f), Z(0.f), Radius(0.f), Param(0), Flags(0), FameFaction(0), Title((uint16)CHARACTER_TITLE::NB_CHARACTER_TITLE), Hidden(false), Points(0)
 {
 }
 
@@ -279,7 +279,7 @@ uint CAchievementDefs::parse(const string &text, TFameResolver fameResolver)
 			}
 			def.Icon = words[3];
 
-			// a trailing "hidden" (a step the window does not show), then a trailing title=<Title000xx>
+			// a trailing "hidden" (a step the window does not show), then title= and points=
 			vector<string> args(words.begin() + 5, words.end());
 			bool bad = false;
 			if (!args.empty() && args.back() == "hidden")
@@ -287,10 +287,27 @@ uint CAchievementDefs::parse(const string &text, TFameResolver fameResolver)
 				def.Hidden = true;
 				args.pop_back();
 			}
-			if (!args.empty() && args.back().compare(0, 6, "title=") == 0)
+			// then title=<Title000xx> and points=<n>, in either order
+			while (!bad && !args.empty() && (args.back().compare(0, 6, "title=") == 0 || args.back().compare(0, 7, "points=") == 0))
 			{
-				const string title = args.back().substr(6);
+				const string token = args.back();
 				args.pop_back();
+				if (token[0] == 'p')
+				{
+					if (token.size() == 7 || token.size() > 13 || token.find_first_not_of("0123456789", 7) != string::npos)
+					{
+						nlwarning("<CAchievementDefs::parse> %s: achievement '%s' has a bad '%s', skipped", where.c_str(), def.Id.c_str(), token.c_str());
+						bad = true;
+					}
+					else
+					{
+						uint32 points = 0;
+						NLMISC::fromString(token.substr(7), points);
+						def.Points = min<uint32>(points, 100000);
+					}
+					continue;
+				}
+				const string title = token.substr(6);
 				const CHARACTER_TITLE::ECharacterTitle t = CHARACTER_TITLE::toCharacterTitle(title);
 				// only the placeholders below WIND are server-unlocked achievement titles
 				if (t < CHARACTER_TITLE::Title00000 || t >= CHARACTER_TITLE::WIND)
@@ -642,6 +659,8 @@ void CAchievementDefs::dump(CLog &log) const
 				detail += toString(" param=%u flags=%u", def.Param, def.Flags);
 			if (!def.Arg2.empty())
 				detail += " arg2=" + def.Arg2;
+			if (def.Points != 0)
+				detail += toString(" points=%u", def.Points);
 			if (def.Title != (uint16)CHARACTER_TITLE::NB_CHARACTER_TITLE)
 				detail += " title=" + CHARACTER_TITLE::toString((CHARACTER_TITLE::ECharacterTitle)def.Title);
 			log.displayNL("  %s kind=%s target=%u%s", def.Id.c_str(), kindName(def.Kind), def.Target, detail.c_str());

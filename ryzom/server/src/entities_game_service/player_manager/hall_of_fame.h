@@ -2,6 +2,9 @@
 // recorded (character, race, cult at that moment, skill, level, date, played time). The records are shared by the
 // shard and kept in one text file written through the backup service (hall_of_fame.txt in the save directory),
 // read back at start. The window of the client (HALL_OF_FAME:REQUEST / LIST) shows the first and the fastest to reach.
+// It also keeps the achievement points of each account (a ranking, and the first and fastest to reach 500, 1000, 2000 and
+// 3000 points: HALL_OF_FAME:REQUEST_POINTS / POINTS_LIST) and the monthly totals of kills, crafts, missions, digs and played time
+// (the current month's lists and the champions of the months that ended: HALL_OF_FAME:REQUEST_MONTHLY / MONTHLY_LIST).
 // The records themselves are in hall_of_fame_store.h.
 
 #ifndef RY_HALL_OF_FAME_H
@@ -26,6 +29,17 @@ public:
 	/// Answers a request of the window
 	void sendList(CCharacter &character, const std::string &skill, uint32 race, uint32 cult, uint32 level, uint32 kind);
 
+	/// The achievement points of the account of a character are total now (it logged in: gained is 0, or it completed an
+	/// achievement that gave gained points). Updates the ranking and records the points milestones crossed by gained.
+	void onPointsChanged(CCharacter &character, uint32 total, uint32 gained);
+
+	/// The character did amount more of what a monthly list counts (THofMonthList; played time in seconds)
+	void onMonthly(CCharacter &character, unsigned list, uint32 amount);
+
+	/// Answers the requests of the points and monthly tabs
+	void sendPointsList(CCharacter &character, uint32 race, uint32 cult, uint32 kind, uint32 level);
+	void sendMonthlyList(CCharacter &character, uint32 race, uint32 cult, uint32 list);
+
 	/// Called every update: asks for the file once, writes it when it changed, at most every 30 seconds
 	void tickUpdate();
 
@@ -41,6 +55,9 @@ private:
 	CHallOfFame() : _LoadRequested(false), _Loaded(false), _LastWrite(0) {}
 
 	bool write();
+
+	/// the identity of a character as the store has it; false for one that has no place in the Hall of Fame (staff, no race)
+	static bool identityOf(CCharacter &c, std::string &eid, std::string &name, uint32 &race, uint32 &cult);
 
 	CHallOfFameStore	_Store;
 	bool				_LoadRequested;

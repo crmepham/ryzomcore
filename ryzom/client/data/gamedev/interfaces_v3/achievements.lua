@@ -1,6 +1,6 @@
 -- Classic+ achievements window (achievements.xml). The data comes from the server (ACHIEVEMENTS:LIST / UPDATE);
 -- getAchievements() returns it as { categories = { {id,name,icon,done,total}, ... },
--- entries = { {id,name,description,category,icon,progress,target,done,doneDate,doneDateText,doneBy,title,titleName,share}, ... },
+-- entries = { {id,name,description,category,icon,progress,target,done,doneDate,doneDateText,doneBy,title,titleName,share,points}, ... },
 -- done, total }. share is in tenths of a percent (-1 if the server did not say). C++ calls game:achRefresh() when new data arrives while the window is open.
 -- The tabs of the window are the categories, in the order the server sends them.
 
@@ -78,6 +78,11 @@ local function achBuildEntries(data, cat)
 			local g = createGroupInstance("ach_entry", ACH_CONTENT .. ":entries", { id = "e" .. n, w = tostring(w), maxw = tostring(w - 162) })
 			if g ~= nil then
 				g.icon.texture = e.icon
+				if e.points ~= nil and e.points > 0 then
+					g.points.hardtext = achFormat("uiAchRowPoints", achNum(e.points))
+				else
+					g.points.hardtext = ""
+				end
 				g.share.hardtext = achShareText(e.share)
 				-- a completed one: its icon and description go grey, its title stays gold
 				g.icon.color = e.done and ACH_DIM or ACH_WHITE
@@ -140,6 +145,14 @@ function game:achRefresh()
 		tabs.selection = achTab
 		achSetting = false
 	end
+
+	-- the achievement points of the account: the points of the achievements that are done
+	local points = 0
+	for _, e in ipairs(data.entries) do
+		if e.done and e.points ~= nil then points = points + e.points end
+	end
+	local totalText = achUI("total_points")
+	if totalText ~= nil then totalText.hardtext = achFormat("uiAchTotalPoints", achNum(points)) end
 
 	-- the tab names the category: above the list only how many of it are unlocked
 	local cat = data.categories[achTab + 1]

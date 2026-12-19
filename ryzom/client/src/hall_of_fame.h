@@ -41,6 +41,20 @@ namespace CHallOfFame
 	/// ask the server for a list: skill name (empty: any), race (0 any, 1..4), cult (0 any, 1..3), level (100, 150, 200, 250), kind (0 first, 1 fastest)
 	void request(const std::string &skill, uint32 race, uint32 cult, uint32 level, uint32 kind);
 
+	/// the achievement points list and the monthly list the server sent last (the Points and Monthly tabs); each refreshes the window when it is open
+	void setPointsList(const CHallOfFamePointsListMsg &msg);
+	const CHallOfFamePointsListMsg &getPointsList();
+	void setMonthlyList(const CHallOfFameMonthlyListMsg &msg);
+	const CHallOfFameMonthlyListMsg &getMonthlyList();
+
+	/// ask the server for the points list: race, cult, kind (0 ranking, 1 first to reach, 2 fastest to reach), level (500, 1000, 2000, 3000; 0 for the ranking)
+	void requestPoints(uint32 race, uint32 cult, uint32 kind, uint32 level);
+	/// ask the server for the monthly list: race, cult, list (0 kills, 1 crafts, 2 missions, 3 digs, 4 played time)
+	void requestMonthly(uint32 race, uint32 cult, uint32 list);
+
+	/// localised name of a month given as yyyymm ("December 2026"), empty for a bad value
+	std::string monthName(uint32 month);
+
 	/// localised name of a skill (SKILLS enum name), the name itself when it is not a skill
 	std::string skillName(const std::string &skill);
 	/// localised name of a race (1 Fyros .. 4 Zorai), empty for another value

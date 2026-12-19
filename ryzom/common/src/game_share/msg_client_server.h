@@ -853,8 +853,10 @@ public:
 		uint32 Target;
 		/// title it unlocks (CHARACTER_TITLE::ECharacterTitle), or CHARACTER_TITLE::NB_CHARACTER_TITLE for none
 		uint16 Title;
+		/// achievement points it gives when done (0 for none)
+		uint16 Points;
 
-		SEntry() : Target(1), Title(0) {}
+		SEntry() : Target(1), Title(0), Points(0) {}
 
 		void serial(NLMISC::IStream &f)
 		{
@@ -863,6 +865,7 @@ public:
 			f.serial(Icon);
 			f.serial(Target);
 			f.serial(Title);
+			f.serial(Points);
 		}
 	};
 
@@ -970,6 +973,118 @@ public:
 		f.serial(Cult);
 		f.serialCont(Rows);
 		f.serialCont(Skills);
+	}
+};
+
+/**
+ * Classic+ Hall of Fame, achievement points (HALL_OF_FAME:REQUEST_POINTS: race, cult, kind, level; answered by HALL_OF_FAME:POINTS_LIST).
+ * Kind 0: the ranking by points (Level is 0), 1: the first to reach Level points (500, 1000, 2000, 3000), 2: the fastest to reach it
+ * (by played time). Race and cult as in CHallOfFameListMsg. Rows are at most 25, the best first.
+ */
+class CHallOfFamePointsListMsg
+{
+public:
+	struct SRow
+	{
+		std::string Name;
+		uint8 Race;
+		uint8 Cult;
+		/// the points of the character now (the ranking only)
+		uint32 Points;
+		/// when it reached the level, in seconds since 1970 (UTC); the first and fastest lists only
+		uint32 Date;
+		/// played time of the character at that moment, in seconds; the first and fastest lists only
+		uint32 Played;
+
+		SRow() : Race(0), Cult(0), Points(0), Date(0), Played(0) {}
+
+		void serial(NLMISC::IStream &f)
+		{
+			f.serial(Name);
+			f.serial(Race);
+			f.serial(Cult);
+			f.serial(Points);
+			f.serial(Date);
+			f.serial(Played);
+		}
+	};
+
+	/// what the list answers (the same as the request)
+	uint8 Kind;
+	uint16 Level;
+	uint8 Race;
+	uint8 Cult;
+	std::vector<SRow> Rows;
+	/// the ranking: the rank of the player in this list (0 when it is not in it, no points or another race or cult than the filters) and its points
+	uint32 OwnRank;
+	uint32 OwnPoints;
+
+	CHallOfFamePointsListMsg() : Kind(0), Level(0), Race(0), Cult(0), OwnRank(0), OwnPoints(0) {}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(Kind);
+		f.serial(Level);
+		f.serial(Race);
+		f.serial(Cult);
+		f.serialCont(Rows);
+		f.serial(OwnRank);
+		f.serial(OwnPoints);
+	}
+};
+
+/**
+ * Classic+ Hall of Fame, monthly totals (HALL_OF_FAME:REQUEST_MONTHLY: race, cult, list; answered by HALL_OF_FAME:MONTHLY_LIST).
+ * List: 0 kills, 1 crafts, 2 missions, 3 digs (harvests), 4 played time (Value in seconds). Rows are this month's best (at most 25).
+ * Champions are the top 3 of the same list in the last month that ended (ChampionMonth, yyyymm; 0 when no month ended yet).
+ */
+class CHallOfFameMonthlyListMsg
+{
+public:
+	struct SRow
+	{
+		std::string Name;
+		uint8 Race;
+		uint8 Cult;
+		uint32 Value;
+
+		SRow() : Race(0), Cult(0), Value(0) {}
+
+		void serial(NLMISC::IStream &f)
+		{
+			f.serial(Name);
+			f.serial(Race);
+			f.serial(Cult);
+			f.serial(Value);
+		}
+	};
+
+	/// what the list answers (the same as the request)
+	uint8 List;
+	uint8 Race;
+	uint8 Cult;
+	/// the month of the totals (yyyymm, UTC)
+	uint32 Month;
+	std::vector<SRow> Rows;
+	/// the rank of the player in this list (0 when it is not in it: no total this month, or another race or cult than the filters) and its total
+	uint32 OwnRank;
+	uint32 OwnValue;
+	uint32 ChampionMonth;
+	std::vector<SRow> Champions;
+
+	CHallOfFameMonthlyListMsg() : List(0), Race(0), Cult(0), Month(0), OwnRank(0), OwnValue(0), ChampionMonth(0) {}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(List);
+		f.serial(Race);
+		f.serial(Cult);
+		f.serial(Month);
+		f.serialCont(Rows);
+		f.serial(OwnRank);
+		f.serial(OwnValue);
+		f.serial(ChampionMonth);
+		f.serialCont(Champions);
 	}
 };
 

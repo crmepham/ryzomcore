@@ -7,6 +7,7 @@
 #include "player_manager/player.h"
 #include "player_manager/player_room.h"
 #include "player_manager/character_encyclopedia.h"
+#include "player_manager/hall_of_fame.h"
 #include "zone_manager.h"
 #include "creature_manager/creature.h"
 #include "game_item_manager/game_item.h"
@@ -383,6 +384,30 @@ static CAccountAchievements *accountOf(const CCharacter &character)
 }
 
 //-----------------------------------------------------------------------------
+// the achievement points of the account: the points of the achievements it completed
+static uint32 pointsOfAccount(const CAchievementDefs &defs, const CAccountAchievements &acc)
+{
+	uint64 total = 0;
+	for (uint i = 0; i < defs.Achievements.size(); ++i)
+	{
+		const CAchievementDef &def = defs.Achievements[i];
+		if (def.Points == 0)
+			continue;
+		CAccountAchievements::TStates::const_iterator it = acc.States.find(def.Id);
+		if (it != acc.States.end() && it->second.DoneDate != 0)
+			total += def.Points;
+	}
+	return (uint32)min<uint64>(total, 0xffffffffull);
+}
+
+//-----------------------------------------------------------------------------
+uint32 CAchievementManager::pointsOf(const CCharacter &character) const
+{
+	const CAccountAchievements *acc = accountOf(character);
+	return acc == NULL ? 0 : pointsOfAccount(_Defs, *acc);
+}
+
+//-----------------------------------------------------------------------------
 static void addToCounter(uint32 &value, uint32 add)
 {
 	value = (value > 0xffffffffu - add) ? 0xffffffffu : value + add;
@@ -638,6 +663,9 @@ bool CAchievementManager::setProgress(CCharacter &character, uint32 index, uint3
 		it->second.DoneByCharId = character.getId();
 		it->second.DoneByName = nameWithoutShard(character.getName().toUtf8());
 		countDone(PlayerManager.getPlayerId(character.getId()), def.Id);
+		// Hall of Fame: the achievement points of the account
+		if (def.Points != 0)
+			CHallOfFame::getInstance().onPointsChanged(character, pointsOfAccount(_Defs, *acc), def.Points);
 	}
 	acc->Dirty = true;
 
@@ -889,6 +917,7 @@ void CAchievementManager::sendList(CCharacter &character) const
 		entry.Icon = def.Icon;
 		entry.Target = def.Target;
 		entry.Title = def.Title;
+		entry.Points = (uint16)min<uint32>(def.Points, 0xffff);
 		msg.Entries.push_back(entry);
 	}
 
@@ -1078,6 +1107,8 @@ void CAchievementManager::onLogin(CCharacter &character)
 	evaluate(character, false, false);
 	// the titles of the achievements that were done already are available from the start
 	sendTitles(character);
+	// Hall of Fame: the character is ranked with the points it has already
+	CHallOfFame::getInstance().onPointsChanged(character, pointsOfAccount(_Defs, *acc), 0);
 }
 
 //-----------------------------------------------------------------------------
@@ -1227,6 +1258,8 @@ static bool wearsArmour(const CCharacter &character)
 //-----------------------------------------------------------------------------
 void CAchievementManager::onKill(CCharacter &character, const CCreature &creature)
 {
+	// Hall of Fame: kills of the month (counted whether the achievements are on or not)
+	CHallOfFame::getInstance().onMonthly(character, HofMonthKills, 1);
 	if (!AchievementsEnabled)
 		return;
 	vector<string> names;
@@ -1272,6 +1305,8 @@ void CAchievementManager::onKill(CCharacter &character, const CCreature &creatur
 //-----------------------------------------------------------------------------
 void CAchievementManager::onHarvest(CCharacter &character, bool excellent, const string &supremeNode, const NLMISC::CSheetId &material, uint32 quality)
 {
+	// Hall of Fame: digs of the month
+	CHallOfFame::getInstance().onMonthly(character, HofMonthDigs, 1);
 	if (!AchievementsEnabled)
 		return;
 	if (accountOf(character) == NULL)
@@ -1319,6 +1354,8 @@ void CAchievementManager::onHarvest(CCharacter &character, bool excellent, const
 //-----------------------------------------------------------------------------
 void CAchievementManager::onCraft(CCharacter &character, uint32 quality, uint32 nbItems)
 {
+	// Hall of Fame: crafts of the month
+	CHallOfFame::getInstance().onMonthly(character, HofMonthCrafts, nbItems);
 	if (!AchievementsEnabled)
 		return;
 	CAccountAchievements *acc = accountOf(character);
@@ -1343,6 +1380,8 @@ void CAchievementManager::onCraft(CCharacter &character, uint32 quality, uint32 
 //-----------------------------------------------------------------------------
 void CAchievementManager::onMissionDone(CCharacter &character)
 {
+	// Hall of Fame: missions of the month
+	CHallOfFame::getInstance().onMonthly(character, HofMonthMissions, 1);
 	if (!AchievementsEnabled)
 		return;
 	addCounter(character, AchCounterMissions, 1);
@@ -1890,6 +1929,7 @@ void CAchievementManager::printState(const CCharacter &character, CLog &log) con
 	log.displayNL("Achievements of the account of %s: %u definitions; the account saved %u states, %u counters, %u regions",
 		character.getId().toString().c_str(), (uint)_Defs.Achievements.size(), (uint)acc->States.size(),
 		(uint)acc->Counters.size(), (uint)acc->Regions.size());
+	log.displayNL("Achievement points: %u", pointsOfAccount(_Defs, *acc));
 
 	uint done = 0;
 	for (uint c = 0; c < _Defs.Categories.size(); ++c)

@@ -37,6 +37,8 @@ using namespace NLMISC;
 namespace CHallOfFame
 {
 	static CHallOfFameListMsg List;
+	static CHallOfFamePointsListMsg PointsList;
+	static CHallOfFameMonthlyListMsg MonthlyList;
 
 	static const char *WindowId = "ui:interface:hall_of_fame";
 
@@ -55,6 +57,70 @@ namespace CHallOfFame
 	void clear()
 	{
 		List = CHallOfFameListMsg();
+		PointsList = CHallOfFamePointsListMsg();
+		MonthlyList = CHallOfFameMonthlyListMsg();
+	}
+
+	const CHallOfFamePointsListMsg &getPointsList()
+	{
+		return PointsList;
+	}
+
+	const CHallOfFameMonthlyListMsg &getMonthlyList()
+	{
+		return MonthlyList;
+	}
+
+	void setPointsList(const CHallOfFamePointsListMsg &msg)
+	{
+		PointsList = msg;
+		refreshWindow();
+	}
+
+	void setMonthlyList(const CHallOfFameMonthlyListMsg &msg)
+	{
+		MonthlyList = msg;
+		refreshWindow();
+	}
+
+	void requestPoints(uint32 race, uint32 cult, uint32 kind, uint32 level)
+	{
+		CBitMemStream out;
+		if (!GenericMsgHeaderMngr.pushNameToStream("HALL_OF_FAME:REQUEST_POINTS", out))
+		{
+			nlwarning("HALL_OF_FAME:REQUEST_POINTS: unknown message name");
+			return;
+		}
+		uint8 r = (uint8)race, c = (uint8)cult, k = (uint8)kind;
+		uint16 l = (uint16)level;
+		out.serial(r);
+		out.serial(c);
+		out.serial(k);
+		out.serial(l);
+		NetMngr.push(out);
+	}
+
+	void requestMonthly(uint32 race, uint32 cult, uint32 list)
+	{
+		CBitMemStream out;
+		if (!GenericMsgHeaderMngr.pushNameToStream("HALL_OF_FAME:REQUEST_MONTHLY", out))
+		{
+			nlwarning("HALL_OF_FAME:REQUEST_MONTHLY: unknown message name");
+			return;
+		}
+		uint8 r = (uint8)race, c = (uint8)cult, l = (uint8)list;
+		out.serial(r);
+		out.serial(c);
+		out.serial(l);
+		NetMngr.push(out);
+	}
+
+	std::string monthName(uint32 month)
+	{
+		const uint32 m = month % 100;
+		if (month / 100 < 2000 || m < 1 || m > 12)
+			return std::string();
+		return CI18N::get(toString("uiMonth%02u", m)) + " " + toString("%u", month / 100);
 	}
 
 	void setList(const CHallOfFameListMsg &msg)
@@ -128,8 +194,63 @@ NLMISC_COMMAND(halloffame, "open the Hall of Fame window (the records of the ski
 }
 
 // Test data without a server
-NLMISC_COMMAND(hallOfFameFake, "fill the Hall of Fame window with test data (no server needed)", "")
+NLMISC_COMMAND(hallOfFameFake, "fill the Hall of Fame window with test data (no server needed); points: the Points tab, monthly [list]: the Monthly tab", "[points|monthly [list]]")
 {
+	CInterfaceGroup *fakeWin = dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:hall_of_fame"));
+	if (!args.empty() && args[0] == "points")
+	{
+		CHallOfFamePointsListMsg msg;
+		msg.Kind = 0;
+		for (uint i = 0; i < 25; ++i)
+		{
+			CHallOfFamePointsListMsg::SRow r;
+			r.Name = (i % 2) ? "Xymoros" : "Final";
+			r.Race = (uint8)(1 + i % 4);
+			r.Cult = (uint8)(1 + i % 3);
+			r.Points = 4015 - i * 97;
+			msg.Rows.push_back(r);
+		}
+		msg.OwnRank = 37;
+		msg.OwnPoints = 1240;
+		CHallOfFame::setPointsList(msg);
+		if (fakeWin != NULL)
+			fakeWin->setActive(true);
+		return true;
+	}
+	if (!args.empty() && args[0] == "monthly")
+	{
+		CHallOfFameMonthlyListMsg msg;
+		uint32 list = 0;
+		if (args.size() >= 2)
+			fromString(args[1], list);
+		msg.List = (uint8)list;
+		msg.Month = 202612;
+		for (uint i = 0; i < 25; ++i)
+		{
+			CHallOfFameMonthlyListMsg::SRow r;
+			r.Name = (i % 2) ? "Xymoros" : "Final";
+			r.Race = (uint8)(1 + i % 4);
+			r.Cult = (uint8)(1 + i % 3);
+			r.Value = (list == 4 ? 3600 * 80 : 1000) - i * (list == 4 ? 2500 : 31);
+			msg.Rows.push_back(r);
+		}
+		msg.OwnRank = 12;
+		msg.OwnValue = msg.Rows[11].Value;
+		msg.ChampionMonth = 202611;
+		for (uint i = 0; i < 3; ++i)
+		{
+			CHallOfFameMonthlyListMsg::SRow r;
+			r.Name = (i % 2) ? "Xymoros" : "Final";
+			r.Race = (uint8)(1 + i);
+			r.Cult = (uint8)(1 + i);
+			r.Value = (list == 4 ? 3600 * 90 : 1200) - i * 150;
+			msg.Champions.push_back(r);
+		}
+		CHallOfFame::setMonthlyList(msg);
+		if (fakeWin != NULL)
+			fakeWin->setActive(true);
+		return true;
+	}
 	CHallOfFameListMsg msg;
 	const char *skills[] = { "SFM", "SCA", "SHFM", "SMO" };
 	msg.Level = 250;

@@ -188,6 +188,9 @@ public:
 	void onCompanionLevels(CCharacter &character, const NLMISC::CSheetId &beast, uint8 loot, uint8 second, uint8 care);
 	//@}
 
+	/// the achievement points of the character's account (the points of the achievements it completed), 0 when the achievements are off
+	uint32 pointsOf(const CCharacter &character) const;
+
 	/// true if the character unlocked this title (CHARACTER_TITLE::ECharacterTitle) with a done achievement
 	bool hasTitle(const CCharacter &character, uint16 title) const;
 	/// true if the title is one that achievements unlock (Title00000..Title00078 and Title00080..Title00199), whoever has it

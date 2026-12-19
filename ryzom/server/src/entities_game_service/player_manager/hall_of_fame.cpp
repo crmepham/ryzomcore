@@ -153,6 +153,199 @@ void CHallOfFame::sendList(CCharacter &c, const string &skill, uint32 race, uint
 }
 
 //-----------------------------------------------------------------------------
+// sends a message of the Hall of Fame to the client of a character
+template<class T>
+static void sendToClient(CCharacter &c, const char *name, T &msg)
+{
+	CMessage msgout("IMPULSION_ID");
+	CEntityId id = c.getId();
+	msgout.serial(id);
+	CBitMemStream bms;
+	if (!GenericMsgManager.pushNameToStream(name, bms))
+	{
+		nlwarning("<CHallOfFame> Msg name %s not found", name);
+		return;
+	}
+	bms.serial(msg);
+	msgout.serialBufferWithSize((uint8 *)bms.buffer(), bms.length());
+	sendMessageViaMirror(NLNET::TServiceId(id.getDynamicId()), msgout);
+}
+
+//-----------------------------------------------------------------------------
+bool CHallOfFame::identityOf(CCharacter &c, string &eid, string &name, uint32 &race, uint32 &cult)
+{
+	// the Hall of Fame is for the players: staff characters (any account privilege) are left out
+	if (IsRingShard || c.haveAnyPrivilege())
+		return false;
+	race = raceOf(c);
+	if (race == 0)
+		return false;
+	cult = cultOf(c);
+	ucstring n = c.getName();
+	CEntityIdTranslator::removeShardFromName(n);
+	name = n.toUtf8();
+	eid = c.getId().toString();
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// the key of the points of the account of a character
+static string accountKeyOf(const CCharacter &c)
+{
+	return "A" + toString("%u", (unsigned)PlayerManager.getPlayerId(c.getId()));
+}
+
+//-----------------------------------------------------------------------------
+void CHallOfFame::onPointsChanged(CCharacter &c, uint32 total, uint32 gained)
+{
+	string eid, name;
+	uint32 race, cult;
+	if (!identityOf(c, eid, name, race, cult))
+		return;
+
+	// the points are the account's: one entry for it, with the name, race and cult of the character that logged in or earned points last
+	eid = accountKeyOf(c);
+	const unsigned now = (unsigned)CTime::getSecondsSince1970();
+	SHofPoints p;
+	p.Eid = eid;
+	p.Name = name;
+	p.Race = race;
+	p.Cult = cult;
+	p.Points = total;
+	_Store.setPoints(p, now);
+
+	// the points milestones crossed by what it just gained (not by the points it had when it logged in)
+	if (gained == 0 || total == 0)
+		return;
+	const uint32 before = total > gained ? total - gained : 0;
+	const vector<unsigned> &levels = CHallOfFameStore::pointsLevels();
+	SHofRecord r;
+	r.Eid = eid;
+	r.Name = name;
+	r.Race = race;
+	r.Cult = cult;
+	r.Skill = CHallOfFameStore::pointsKey();
+	r.Date = now;
+	r.Played = c.getPlayedTime();
+	for (size_t i = 0; i < levels.size(); ++i)
+	{
+		if (before >= levels[i] || total < levels[i])
+			continue;
+		r.Level = levels[i];
+		if (_Store.add(r))
+			nlinfo("<CHallOfFame> %s (account %s) reached %u achievement points after %u s of play", name.c_str(), eid.c_str(), r.Level, r.Played);
+	}
+}
+
+//-----------------------------------------------------------------------------
+void CHallOfFame::onMonthly(CCharacter &c, unsigned list, uint32 amount)
+{
+	if (amount == 0 || list >= HofNbMonthLists)
+		return;
+	SHofMonthly m;
+	uint32 race, cult;
+	if (!identityOf(c, m.Eid, m.Name, race, cult))
+		return;
+	m.Race = race;
+	m.Cult = cult;
+	_Store.addMonthly(m, list, amount, CHallOfFameStore::monthOf((unsigned)CTime::getSecondsSince1970()));
+}
+
+//-----------------------------------------------------------------------------
+void CHallOfFame::sendPointsList(CCharacter &c, uint32 race, uint32 cult, uint32 kind, uint32 level)
+{
+	// what the client sends is not trusted
+	if (race > CHallOfFameStore::Zorai || cult > CHallOfFameStore::Neutral || kind > 2 || (kind != 0 && !CHallOfFameStore::isPointsLevel(level)))
+		return;
+	if (kind == 0)
+		level = 0;
+
+	CHallOfFamePointsListMsg msg;
+	msg.Kind = (uint8)kind;
+	msg.Level = (uint16)level;
+	msg.Race = (uint8)race;
+	msg.Cult = (uint8)cult;
+	if (kind == 0)
+	{
+		unsigned ownRank = 0, ownPoints = 0;
+		const vector<SHofPoints> rows = _Store.queryPoints(race, cult, accountKeyOf(c), ownRank, ownPoints);
+		for (size_t i = 0; i < rows.size(); ++i)
+		{
+			CHallOfFamePointsListMsg::SRow row;
+			row.Name = rows[i].Name;
+			row.Race = (uint8)rows[i].Race;
+			row.Cult = (uint8)rows[i].Cult;
+			row.Points = rows[i].Points;
+			msg.Rows.push_back(row);
+		}
+		msg.OwnRank = ownRank;
+		msg.OwnPoints = ownPoints;
+	}
+	else
+	{
+		SHofFilter f;
+		f.Skill = CHallOfFameStore::pointsKey();
+		f.Race = race;
+		f.Cult = cult;
+		f.Level = level;
+		f.Fastest = kind == 2;
+		const vector<SHofRecord> rows = _Store.query(f);
+		for (size_t i = 0; i < rows.size(); ++i)
+		{
+			CHallOfFamePointsListMsg::SRow row;
+			row.Name = rows[i].Name;
+			row.Race = (uint8)rows[i].Race;
+			row.Cult = (uint8)rows[i].Cult;
+			row.Date = rows[i].Date;
+			row.Played = rows[i].Played;
+			msg.Rows.push_back(row);
+		}
+	}
+	sendToClient(c, "HALL_OF_FAME:POINTS_LIST", msg);
+}
+
+//-----------------------------------------------------------------------------
+void CHallOfFame::sendMonthlyList(CCharacter &c, uint32 race, uint32 cult, uint32 list)
+{
+	if (race > CHallOfFameStore::Zorai || cult > CHallOfFameStore::Neutral || list >= HofNbMonthLists)
+		return;
+	_Store.rollover(CHallOfFameStore::monthOf((unsigned)CTime::getSecondsSince1970()));
+
+	CHallOfFameMonthlyListMsg msg;
+	msg.List = (uint8)list;
+	msg.Race = (uint8)race;
+	msg.Cult = (uint8)cult;
+	msg.Month = _Store.month();
+	unsigned ownRank = 0, ownValue = 0;
+	const vector<SHofMonthly> rows = _Store.queryMonthly(list, race, cult, c.getId().toString(), ownRank, ownValue);
+	for (size_t i = 0; i < rows.size(); ++i)
+	{
+		CHallOfFameMonthlyListMsg::SRow row;
+		row.Name = rows[i].Name;
+		row.Race = (uint8)rows[i].Race;
+		row.Cult = (uint8)rows[i].Cult;
+		row.Value = rows[i].Value[list];
+		msg.Rows.push_back(row);
+	}
+	msg.OwnRank = ownRank;
+	msg.OwnValue = ownValue;
+
+	// the champions of the last month that ended: the whole shard's, whatever the race and cult filters
+	msg.ChampionMonth = _Store.lastChampionMonth();
+	const vector<SHofChampion> champs = _Store.champions(msg.ChampionMonth, list);
+	for (size_t i = 0; i < champs.size(); ++i)
+	{
+		CHallOfFameMonthlyListMsg::SRow row;
+		row.Name = champs[i].Name;
+		row.Race = (uint8)champs[i].Race;
+		row.Cult = (uint8)champs[i].Cult;
+		row.Value = champs[i].Value;
+		msg.Champions.push_back(row);
+	}
+	sendToClient(c, "HALL_OF_FAME:MONTHLY_LIST", msg);
+}
+
+//-----------------------------------------------------------------------------
 // the file, as the backup service gives it (an empty file name when it does not exist)
 class CHallOfFameFileCallback : public IBackupFileReceiveCallback
 {
@@ -180,7 +373,8 @@ void CHallOfFame::onFileLoaded(const string &text)
 {
 	const unsigned n = _Store.load(text);
 	_Loaded = true;
-	nlinfo("<CHallOfFame> %u records loaded from '%s' (%u in all)", n, HallOfFameFileName, _Store.count());
+	nlinfo("<CHallOfFame> %u items loaded from '%s' (%u records, %u characters with points, %u with monthly totals of %u, %u champions)", n, HallOfFameFileName,
+		_Store.count(), _Store.pointsCount(), _Store.monthlyCount(), _Store.month(), (unsigned)_Store.allChampions().size());
 }
 
 //-----------------------------------------------------------------------------
@@ -198,6 +392,8 @@ void CHallOfFame::tickUpdate()
 {
 	if (IsRingShard)
 		return;
+	// a month ended: its champions are kept
+	_Store.rollover(CHallOfFameStore::monthOf((unsigned)CTime::getSecondsSince1970()));
 	if (!_LoadRequested)
 	{
 		_LoadRequested = true;
@@ -234,8 +430,116 @@ NLMISC_COMMAND(hallOfFameRemove, "Classic+: remove the records of a character fr
 	return true;
 }
 
-NLMISC_COMMAND(hallOfFameDump, "Classic+: show the Hall of Fame records of a skill and level", "[skill [level [fastest]]]")
+// a made-up character's race and cult from the arguments of the fake commands
+static bool fakeIdentity(const string &raceArg, const string &cultArg, SHofMonthly &who)
 {
+	fromString(raceArg, who.Race);
+	fromString(cultArg, who.Cult);
+	return who.Race >= CHallOfFameStore::Fyros && who.Race <= CHallOfFameStore::Zorai && who.Cult >= CHallOfFameStore::Kami && who.Cult <= CHallOfFameStore::Neutral;
+}
+
+NLMISC_COMMAND(hallOfFameFakePoints, "Classic+: give a made-up character achievement points in the Hall of Fame ranking (remove it with hallOfFameRemove)", "<name> <points> <race 1-4> <cult 1-3>")
+{
+	if (args.size() != 4)
+		return false;
+	SHofMonthly who;
+	SHofPoints p;
+	if (!fakeIdentity(args[2], args[3], who))
+		return false;
+	p.Eid = "fake:" + args[0];
+	p.Name = args[0];
+	p.Race = who.Race;
+	p.Cult = who.Cult;
+	fromString(args[1], p.Points);
+	CHallOfFame::getInstance().store().setPoints(p, (unsigned)CTime::getSecondsSince1970());
+	log.displayNL("Hall of Fame: '%s' has %u achievement points", p.Name.c_str(), p.Points);
+	return true;
+}
+
+NLMISC_COMMAND(hallOfFameFakeMonthly, "Classic+: add to the monthly total of a made-up character (remove it with hallOfFameRemove)", "<name> <list 0 kills, 1 crafts, 2 missions, 3 digs, 4 played seconds> <amount> <race 1-4> <cult 1-3>")
+{
+	if (args.size() != 5)
+		return false;
+	SHofMonthly who;
+	if (!fakeIdentity(args[3], args[4], who))
+		return false;
+	who.Eid = "fake:" + args[0];
+	who.Name = args[0];
+	unsigned list = 99, amount = 0;
+	fromString(args[1], list);
+	fromString(args[2], amount);
+	if (!CHallOfFame::getInstance().store().addMonthly(who, list, amount, CHallOfFameStore::monthOf((unsigned)CTime::getSecondsSince1970())))
+		return false;
+	log.displayNL("Hall of Fame: '%s' +%u in list %u", who.Name.c_str(), amount, list);
+	return true;
+}
+
+NLMISC_COMMAND(hallOfFameCloseMonth, "Classic+: test: end the current month of the Hall of Fame now (its top 3 of each list become the champions, the totals start again in the next month)", "")
+{
+	CHallOfFameStore &store = CHallOfFame::getInstance().store();
+	store.rollover(CHallOfFameStore::monthOf((unsigned)CTime::getSecondsSince1970()));
+	const unsigned ended = store.month();
+	if (!store.closeMonth())
+		return false;
+	log.displayNL("Hall of Fame: month %u closed, the totals are now of month %u", ended, store.month());
+	return true;
+}
+
+NLMISC_COMMAND(hallOfFameDump, "Classic+: show the Hall of Fame records of a skill and level; 'points [race cult]': the ranking; 'pointsfirst <level> [fastest]': the points milestones; 'monthly [list [race cult]]': this month; 'champions': every champion kept", "[skill [level [fastest]] | points ... | pointsfirst ... | monthly ... | champions]")
+{
+	CHallOfFameStore &store = CHallOfFame::getInstance().store();
+	if (!args.empty() && args[0] == "points")
+	{
+		unsigned race = 0, cult = 0, ownRank, ownPoints;
+		if (args.size() >= 2) fromString(args[1], race);
+		if (args.size() >= 3) fromString(args[2], cult);
+		const vector<SHofPoints> rows = store.queryPoints(race, cult, string(), ownRank, ownPoints);
+		log.displayNL("Hall of Fame: %u characters with points, %u rows for race %u cult %u", store.pointsCount(), (uint)rows.size(), race, cult);
+		for (size_t i = 0; i < rows.size(); ++i)
+			log.displayNL("%u. %s race %u cult %u %u points (since %u)", (uint)i + 1, rows[i].Name.c_str(), rows[i].Race, rows[i].Cult, rows[i].Points, rows[i].Date);
+		return true;
+	}
+	if (!args.empty() && args[0] == "pointsfirst")
+	{
+		SHofFilter f;
+		f.Skill = CHallOfFameStore::pointsKey();
+		f.Level = 500;
+		if (args.size() >= 2) fromString(args[1], f.Level);
+		f.Fastest = args.size() >= 3;
+		const vector<SHofRecord> rows = store.query(f);
+		log.displayNL("Hall of Fame: %u rows for %u achievement points%s", (uint)rows.size(), f.Level, f.Fastest ? " (fastest)" : "");
+		for (size_t i = 0; i < rows.size(); ++i)
+			log.displayNL("%u. %s race %u cult %u date %u played %u s", (uint)i + 1, rows[i].Name.c_str(), rows[i].Race, rows[i].Cult, rows[i].Date, rows[i].Played);
+		return true;
+	}
+	if (!args.empty() && args[0] == "monthly")
+	{
+		unsigned race = 0, cult = 0, ownRank, ownValue;
+		static const char *names[HofNbMonthLists] = { "kills", "crafts", "missions", "digs", "played s" };
+		log.displayNL("Hall of Fame: month %u, %u characters with totals", store.month(), store.monthlyCount());
+		if (args.size() >= 3) fromString(args[2], race);
+		if (args.size() >= 4) fromString(args[3], cult);
+		for (unsigned list = 0; list < HofNbMonthLists; ++list)
+		{
+			unsigned only = list;
+			if (args.size() >= 2 && fromString(args[1], only) && only != list)
+				continue;
+			const vector<SHofMonthly> rows = store.queryMonthly(list, race, cult, string(), ownRank, ownValue);
+			log.displayNL("%s: %u rows", names[list], (uint)rows.size());
+			for (size_t i = 0; i < rows.size(); ++i)
+				log.displayNL("  %u. %s race %u cult %u %u", (uint)i + 1, rows[i].Name.c_str(), rows[i].Race, rows[i].Cult, rows[i].Value[list]);
+		}
+		return true;
+	}
+	if (!args.empty() && args[0] == "champions")
+	{
+		const vector<SHofChampion> &all = store.allChampions();
+		log.displayNL("Hall of Fame: %u champions kept, the last month that ended is %u", (uint)all.size(), store.lastChampionMonth());
+		for (size_t i = 0; i < all.size(); ++i)
+			log.displayNL("  %u list %u rank %u %s race %u cult %u %u", all[i].Month, all[i].List, all[i].Rank, all[i].Name.c_str(), all[i].Race, all[i].Cult, all[i].Value);
+		return true;
+	}
+
 	SHofFilter f;
 	f.Level = 250;
 	if (args.size() >= 1)
@@ -243,8 +547,8 @@ NLMISC_COMMAND(hallOfFameDump, "Classic+: show the Hall of Fame records of a ski
 	if (args.size() >= 2)
 		fromString(args[1], f.Level);
 	f.Fastest = args.size() >= 3;
-	const vector<SHofRecord> rows = CHallOfFame::getInstance().store().query(f);
-	log.displayNL("Hall of Fame: %u records in all, %u rows for skill '%s' level %u", CHallOfFame::getInstance().store().count(), (uint)rows.size(), f.Skill.c_str(), f.Level);
+	const vector<SHofRecord> rows = store.query(f);
+	log.displayNL("Hall of Fame: %u records in all, %u rows for skill '%s' level %u", store.count(), (uint)rows.size(), f.Skill.c_str(), f.Level);
 	for (size_t i = 0; i < rows.size(); ++i)
 		log.displayNL("%u. %s race %u cult %u %s date %u played %u s", (uint)i + 1, rows[i].Name.c_str(), rows[i].Race, rows[i].Cult, rows[i].Skill.c_str(), rows[i].Date, rows[i].Played);
 	return true;
