@@ -108,7 +108,7 @@ local rs = {
 }
 
 -- a number as a whole number ("3", never "3.0"); other values as they are
-RS_PIECE_DETAIL_ENABLED = true -- set to false to switch off the piece detail window
+RS_PIECE_DETAIL_ENABLED = false -- off: game.openResaleSetPiece crashes the client (access violation); true when fixed
 
 -- "Resale Time Left: 29 days, 23 hours." as the YOURS tab (uiBotChatResaleTimeLeft), from the seconds left of a set
 local function rsTimeLeft(seconds)
