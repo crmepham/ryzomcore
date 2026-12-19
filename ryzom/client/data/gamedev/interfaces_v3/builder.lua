@@ -8,7 +8,7 @@
 --   bot <alias> <name> <sheet> <x> <y> <z> <heading> <file> <locked>   the selected bot (locked 0 or 1), starts a new selection
 --   warn <text>                                                that bot is one that missions or scripts may depend on (a bot of an original file)
 --   chat <index> <text>                                        a chat parameter of that bot (index from 0)
---   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode> <anims> <animwait> <animhold> <train> <traintarget> <targetok> <hand>
+--   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode> <anims> <animwait> <animhold> <train> <traintarget> <targetok> <hand> <silent>
 --                                                              the look of that bot (decimal visual properties, "" if unset; mode SIT, REST or ""), its
 --                                                              animations and its training (action, partner name, 1 if the partner exists else 0, hand item)
 --   gone <alias>                                               the bot was deleted
@@ -622,7 +622,7 @@ function game:builderState(text)
 			elseif kind == "look" then
 				b.BotLook = { sheet = f[2] or "", vpa = f[3] or "", vpb = f[4] or "", vpc = f[5] or "", ri = f[6] or "", li = f[7] or "", mode = f[8] or "", anims = f[9] or "",
 					animwait = f[10] or "", animhold = f[11] or "",
-					train = f[12] or "", traintarget = f[13] or "", targetok = (f[14] == "1"), hand = f[15] or "" }
+					train = f[12] or "", traintarget = f[13] or "", targetok = (f[14] == "1"), hand = f[15] or "", silent = (f[16] == "1") }
 			elseif kind == "chat" then
 				local index = tonumber(f[2])
 				if index ~= nil then
@@ -910,6 +910,8 @@ function game:builderTrainRefresh()
 	if cb ~= nil then cb.selection = idx - 1 end
 	trainFilling = false
 	local def = TRAIN_ACTIONS[idx]
+	bshow("p_npc:c_tsilent", def.key ~= "")
+	bshow("p_npc:c_tsilent:tick", b.Bot ~= nil and look ~= nil and look.train ~= "" and look.silent == true)
 	if b.Bot ~= nil and look ~= nil and look.train ~= "" then
 		bsetInput("p_npc:e_tpartner", look.traintarget)
 		bsetInput("p_npc:e_thand", look.hand ~= "" and look.hand or def.hand)
@@ -933,6 +935,7 @@ function game:builderTrainActionChanged()
 	if trainFilling then return end
 	local def = trainSelected()
 	bsetInput("p_npc:e_thand", def.hand)
+	bshow("p_npc:c_tsilent", def.key ~= "")
 	if def.partner == 0 then bsetInput("p_npc:e_tpartner", "") end
 	bsetText("p_npc:t_twarn", "")
 end
@@ -959,6 +962,14 @@ function game:builderTrainApply()
 		return
 	end
 	adminCmd("builderLook", game.Builder.Bot.alias, "train=" .. def.key, "traintarget=" .. partner, "hand=" .. trim(bgetInput("p_npc:e_thand")))
+end
+
+-- the Silent tick (no spell/weapon sounds): saved at once for the training the NPC has now (the server keeps it when the training changes)
+function game:builderTrainSilentToggle()
+	if not requireBot() then return end
+	local look = game.Builder.BotLook
+	if look == nil or look.train == "" or trainSelected().key == "" then status("Apply a training first") return end
+	adminCmd("builderLook", game.Builder.Bot.alias, "trainsilent=" .. (look.silent and "0" or "1"))
 end
 
 -- arm the click on the partner (Escape or a right click cancels)

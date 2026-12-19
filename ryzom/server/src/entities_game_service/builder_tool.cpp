@@ -1257,13 +1257,15 @@ string checkedItemName(const string &arg, CLog &log)
 /// What the key=value arguments of the look ask for (checked, nothing is changed before all of them are valid)
 struct CLookChange
 {
-	CLookChange() : Clear(false), HasSheet(false), HasTrain(false), HasTrainTarget(false), HasHand(false) {}
+	CLookChange() : Clear(false), HasSheet(false), HasTrain(false), HasTrainTarget(false), HasHand(false), HasSilent(false), Silent(false) {}
 	bool Clear;
 	bool HasSheet;
 	string Sheet;
 	/// train= (action, "" removes the training), traintarget= (partner name, "" none), hand= (item sheet, "" the default of the action)
 	bool HasTrain, HasTrainTarget, HasHand;
 	string Train, TrainTarget, Hand;
+	/// trainsilent= (1 adds the '| silent' suffix of the TRAIN line, 0 removes it)
+	bool HasSilent, Silent;
 	/// key (lower case: vpa vpb vpc ri li mode), value as stored in the equipment array ("" removes)
 	vector<pair<string, string> > Values;
 };
@@ -1271,7 +1273,7 @@ struct CLookChange
 bool isLookKey(const string &key)
 {
 	return key == "sheet" || key == "vpa" || key == "vpb" || key == "vpc" || key == "ri" || key == "li" || key == "mode" || key == "anims" || key == "animwait" || key == "animhold"
-		|| key == "train" || key == "traintarget" || key == "hand";
+		|| key == "train" || key == "traintarget" || key == "hand" || key == "trainsilent";
 }
 
 /// The animation modes a bot can play (the idle sets of the creature animation sets), in the order they are stored
@@ -1417,10 +1419,18 @@ const CTrainAction *findTrainAction(const string &name)
 	return NULL;
 }
 
-/// "cast_off Abyan Krinn$Warrior_Apprentice$" -> action "cast_off", partner "Abyan Krinn$Warrior_Apprentice$"
-void parseTrainEntry(const string &value, string &action, string &partner)
+/// "cast_off Abyan Krinn$Warrior_Apprentice$ | silent" -> action "cast_off", partner "Abyan Krinn$Warrior_Apprentice$", silent true
+void parseTrainEntry(const string &value, string &action, string &partner, bool &silent)
 {
-	const string v = trim(value);
+	string v = value;
+	silent = false;
+	const size_t bar = v.find('|');
+	if (bar != string::npos)
+	{
+		silent = nlstricmp(trim(v.substr(bar + 1)), "silent") == 0;
+		v = v.substr(0, bar);
+	}
+	v = trim(v);
 	const size_t space = v.find_first_of(" \t");
 	action = toLower(space == string::npos ? v : v.substr(0, space));
 	partner = space == string::npos ? string() : trim(v.substr(space));
@@ -1487,11 +1497,12 @@ bool trainPartnerExists(CPrimPoint *bot, float x, float y, const string &partner
 /// What a look change does to the training of a bot, checked
 struct CTrainResult
 {
-	CTrainResult() : Remove(false) {}
+	CTrainResult() : Remove(false), Silent(false) {}
 	bool Remove;           // the training stops (TRAIN removed, RI left alone)
 	string Action, Partner; // lower case action, partner as written ("" none)
+	bool Silent;           // the '| silent' suffix: no spell/weapon sounds
 	string Hand;           // item sheet of the hand (RI)
-	string entry() const { return Action + (Partner.empty() ? string() : " " + Partner); }
+	string entry() const { return Action + (Partner.empty() ? string() : " " + Partner) + (Silent ? " | silent" : ""); }
 };
 
 /// The training that the train= traintarget= hand= values of the change give to the bot (standing at x y); false with the reason in the log
@@ -1502,7 +1513,8 @@ bool resolveTrain(CPrimPoint *bot, float x, float y, const CLookChange &change, 
 	static const vector<string> none;
 	const vector<string> &e = equip ? *equip : none;
 	string oldAction, oldPartner;
-	parseTrainEntry(equipValue(e, "TRAIN"), oldAction, oldPartner);
+	bool oldSilent = false;
+	parseTrainEntry(equipValue(e, "TRAIN"), oldAction, oldPartner, oldSilent);
 
 	if (change.HasTrain && change.Train.empty())
 	{
@@ -1513,7 +1525,10 @@ bool resolveTrain(CPrimPoint *bot, float x, float y, const CLookChange &change, 
 	const CTrainAction *def = findTrainAction(action);
 	if (!def)
 	{
-		log.displayNL("Builder: this NPC does not train, give train=<cast_off|cast_heal|craft|repair|forage|melee> as well");
+		if (change.HasSilent && !change.HasTrain)
+			log.displayNL("Builder: this NPC does not train, trainsilent= needs a training (give train=<cast_off|cast_heal|craft|repair|forage|melee> as well)");
+		else
+			log.displayNL("Builder: this NPC does not train, give train=<cast_off|cast_heal|craft|repair|forage|melee> as well");
 		return false;
 	}
 	string partner = change.HasTrainTarget ? change.TrainTarget : oldPartner;
@@ -1534,8 +1549,10 @@ bool resolveTrain(CPrimPoint *bot, float x, float y, const CLookChange &change, 
 	if (!partner.empty())
 	{
 		string error;
-		if (!validText(partner, error))
+		if (!validText(partner, error) || partner.find('|') != string::npos)
 		{
+			if (error.empty())
+				error = "'|' in text";
 			log.displayNL("Builder: bad partner name: %s", error.c_str());
 			return false;
 		}
@@ -1556,6 +1573,7 @@ bool resolveTrain(CPrimPoint *bot, float x, float y, const CLookChange &change, 
 		hand = def->Hand;
 	result.Action = def->Name;
 	result.Partner = partner;
+	result.Silent = change.HasSilent ? change.Silent : oldSilent;
 	result.Hand = hand;
 	return true;
 }
@@ -1606,11 +1624,11 @@ bool parseLookArgs(const vector<string> &args, uint first, CLookChange &change, 
 		inTarget = false;
 		if (!isLookKey(key))
 		{
-			log.displayNL("Builder: bad look argument '%s' (sheet= vpa= vpb= vpc= ri= li= mode= anims= animwait= animhold= train= traintarget= hand= clear)", args[i].c_str());
+			log.displayNL("Builder: bad look argument '%s' (sheet= vpa= vpb= vpc= ri= li= mode= anims= animwait= animhold= train= traintarget= hand= trainsilent= clear)", args[i].c_str());
 			return false;
 		}
 		const string value = args[i].substr(eq + 1);
-		if (key == "train" || key == "traintarget" || key == "hand")
+		if (key == "train" || key == "traintarget" || key == "hand" || key == "trainsilent")
 		{
 			if (!allowTrain)
 			{
@@ -1627,6 +1645,17 @@ bool parseLookArgs(const vector<string> &args, uint first, CLookChange &change, 
 				}
 				change.HasTrain = true;
 				change.Train = action;
+			}
+			else if (key == "trainsilent")
+			{
+				const string v = trim(value);
+				if (v != "0" && v != "1")
+				{
+					log.displayNL("Builder: trainsilent must be 0 or 1");
+					return false;
+				}
+				change.HasSilent = true;
+				change.Silent = v == "1";
 			}
 			else if (key == "traintarget")
 			{
@@ -1753,7 +1782,7 @@ void applyLook(CPrimPoint *bot, const CLookChange &change)
 
 string fieldText(const string &text);
 
-/// The fields of the "look" line: sheet vpa vpb vpc ri li mode anims animwait animhold train traintarget targetok hand
+/// The fields of the "look" line: sheet vpa vpb vpc ri li mode anims animwait animhold train traintarget targetok hand silent
 /// (x y: where the bot stands, for the search of the partner among the spawned bots)
 string describeLook(CPrimPoint *bot, float x, float y)
 {
@@ -1765,13 +1794,14 @@ string describeLook(CPrimPoint *bot, float x, float y)
 	const vector<string> &e = equip ? *equip : none;
 	const CAnimSpec anim = parseAnimSpec(equipValue(e, "ANIMS"));
 	string train, partner;
-	parseTrainEntry(equipValue(e, "TRAIN"), train, partner);
+	bool silent = false;
+	parseTrainEntry(equipValue(e, "TRAIN"), train, partner, silent);
 	const bool self = train == "cast_heal" && nlstricmp(partner, "self") == 0;
 	const bool partnerOk = !train.empty() && !partner.empty() && (self || trainPartnerExists(bot, x, y, partner));
-	return NLMISC::toString("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s", sheet.c_str(), equipVisualProperty(e, "VPA").c_str(),
+	return NLMISC::toString("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%d", sheet.c_str(), equipVisualProperty(e, "VPA").c_str(),
 		equipVisualProperty(e, "VPB").c_str(), equipVisualProperty(e, "VPC").c_str(), equipValue(e, "ri").c_str(),
 		equipValue(e, "li").c_str(), toUpper(equipValue(e, "MODE")).c_str(), anim.List.c_str(), anim.Wait.c_str(), anim.Hold.c_str(),
-		fieldText(train).c_str(), fieldText(partner).c_str(), partnerOk ? 1 : 0, equipValue(e, "RI").c_str());
+		fieldText(train).c_str(), fieldText(partner).c_str(), partnerOk ? 1 : 0, equipValue(e, "RI").c_str(), silent && !train.empty() ? 1 : 0);
 }
 
 /// Write the edited text of the file of a foreign bot (a copy of the original first, then a temporary file that replaces it)
@@ -1842,7 +1872,7 @@ bool animsForeignBot(CForeignBot &foreign, const CLookChange &change, CLog &log)
 
 /**
  * Tell the AIS(s) that have the bot its new training (BUILDER_SET_TRAIN: uint32 alias, string action ("" stops the training),
- * string partner ("" none), string hand item sheet ("" keeps the current one)), and say it in the log
+ * string partner ("" none), string hand item sheet ("" keeps the current one), bool silent (false when the training stops)), and say it in the log
  */
 void sendTrain(uint32 alias, const CTrainResult &train, const string &fileName, CLog &log)
 {
@@ -1851,10 +1881,12 @@ void sendTrain(uint32 alias, const CTrainResult &train, const string &fileName, 
 	string action = train.Remove ? string() : train.Action;
 	string partner = train.Remove ? string() : train.Partner;
 	string hand = train.Remove ? string() : train.Hand;
+	bool silent = !train.Remove && train.Silent;
 	msgout.serial(a);
 	msgout.serial(action);
 	msgout.serial(partner);
 	msgout.serial(hand);
+	msgout.serial(silent);
 	const uint nbAis = CUnifiedNetwork::getInstance()->send("AIS", msgout);
 	if (nbAis == 0)
 		log.displayNL("Builder: %s saved, but no AIS is connected to change the training of the bot", fileName.c_str());
@@ -2786,10 +2818,10 @@ static void runBuilderLook(CLog &log, const vector<string> &args, CBuilderReply 
 		bool onlyAnims = !look.Clear && !look.HasSheet;
 		for (uint i = 0; i < look.Values.size(); ++i)
 			onlyAnims = onlyAnims && isAnimKey(look.Values[i].first);
-		const bool hasTrain = look.HasTrain || look.HasTrainTarget || look.HasHand;
+		const bool hasTrain = look.HasTrain || look.HasTrainTarget || look.HasHand || look.HasSilent;
 		if (!onlyAnims || (look.Values.empty() && !hasTrain))
 		{
-			log.displayNL("Builder: bots of other files can only have their animations (anims= animwait= animhold=) and training (train= traintarget= hand=) changed, not the rest of their look");
+			log.displayNL("Builder: bots of other files can only have their animations (anims= animwait= animhold=) and training (train= traintarget= hand= trainsilent=) changed, not the rest of their look");
 			return;
 		}
 		CForeignBot foreign;
@@ -2836,7 +2868,7 @@ static void runBuilderLook(CLog &log, const vector<string> &args, CBuilderReply 
 	CLookChange look;
 	if (!parseLookArgs(args, 2, look, log, true))
 		return;
-	const bool hasTrain = look.HasTrain || look.HasTrainTarget || look.HasHand;
+	const bool hasTrain = look.HasTrain || look.HasTrainTarget || look.HasHand || look.HasSilent;
 	CTrainResult train;
 	if (hasTrain && !resolveTrain(bot, bot->Point.x, bot->Point.y, look, train, log))
 		return;
@@ -2860,7 +2892,7 @@ static void runBuilderLook(CLog &log, const vector<string> &args, CBuilderReply 
 
 NLMISC_COMMAND(builderLook, "Change the look of a builder NPC (dev builder tool): sheet=<creature sheet> vpa=<n> vpb=<n> vpc=<n> "
 	"(decimal visual properties) ri=<item sheet> li=<item sheet> mode=<sit|rest> anims=<eat,rest,alert,hungry,sit> (empty value removes, empty mode is standing) clear (removes the look entries first); "
-	"training (also for the NPCs of original files): train=<cast_off|cast_heal|craft|repair|forage|melee> (empty stops it) traintarget=<partner bot name> hand=<item sheet> (empty: the default of the action)",
+	"training (also for the NPCs of original files): train=<cast_off|cast_heal|craft|repair|forage|melee> (empty stops it) traintarget=<partner bot name> hand=<item sheet> (empty: the default of the action) trainsilent=<0|1> (no spell/weapon sounds, needs a training)",
 	"<player eid> <bot alias or name> <key>=<value>...")
 {
 	if (args.size() < 3)
