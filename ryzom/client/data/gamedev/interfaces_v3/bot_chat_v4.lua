@@ -219,13 +219,14 @@ local function rsFillView()
 	local function put(idx, slot)
 		local p = pieces[idx + 1]
 		rs.viewMap[slot + 1] = idx
-		setDbProp64("UI:TEMP:RESALE_SET_VIEW:" .. slot .. ":SHEET", p.sheet or 0)
-		setDbProp64("UI:TEMP:RESALE_SET_VIEW:" .. slot .. ":QUALITY", p.quality or 0)
+		setDbProp64("UI:TEMP:RESALE_SET_VIEW:" .. rsStr(slot) .. ":SHEET", p.sheet or 0)
+		setDbProp64("UI:TEMP:RESALE_SET_VIEW:" .. rsStr(slot) .. ":QUALITY", p.quality or 0)
 	end
 	-- first the pieces that say their slot, then (slot nil or -1, or taken) the others in list order in the first free slot
 	local rest = {}
 	for idx = 0, #pieces - 1 do
 		local slot = pieces[idx + 1].slot
+		if slot ~= nil then slot = math.floor(slot) end -- a number from C++ (0.0): "0.0" would name another DB node
 		if slot ~= nil and slot >= 0 and slot < n and rs.viewMap[slot + 1] == nil then
 			put(idx, slot)
 		else
