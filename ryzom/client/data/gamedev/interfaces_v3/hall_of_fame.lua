@@ -269,9 +269,9 @@ function game:hofRefresh()
 		end
 	end
 
-	-- 17 rows fit: with no more there is no scroll bar, and the rows take its place too
+	-- 15 rows fit: with no more there is no scroll bar, and the rows take its place too
 	local w = 632
-	if #rows <= 17 then w = 650 end
+	if #rows <= 15 then w = 650 end
 	list.w = w
 	list.max_w = w
 	for i, r in ipairs(rows) do
