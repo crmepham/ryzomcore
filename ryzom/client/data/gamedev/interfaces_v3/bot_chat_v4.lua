@@ -150,9 +150,7 @@ function game:rsRender()
 		local st = game.getResaleSet(i)
 		if st ~= nil then
 			rs.sets[i] = st
-			local bg = "0 0 0 70"
-			if st.mine then bg = "40 70 30 110"
-			elseif i % 2 == 1 then bg = "255 255 255 14" end
+			local bg = "255 255 255 0" -- as the RESALE list: no row background, only the hover and pushed highlight
 			local g = createGroupInstance("rs_row", RS_TAB .. ":list", { id = "r" .. i, idx = rsStr(i), bg = bg })
 			if g ~= nil then
 				g.name.hardtext = st.name
