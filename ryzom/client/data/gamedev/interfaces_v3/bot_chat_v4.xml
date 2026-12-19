@@ -1314,9 +1314,8 @@
 
 				<!-- RESALE SETS (bot_chat_v4.lua, game:rs...): one scrolling list of rows of rs_row (up to 100), Sell a set -->
 				<group id="sets_buy" posparent="parent" posref="TL TL" x="2" y="0" w="338" h="%trade_slot_height" on_active="lua" on_active_params="game:rsTabShown()">
-					<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="0 0 0 100" global_color="false" />
-					<group type="list" id="list" posref="TL TL" x="2" y="-2" w="318" h="384" space="2" />
-					<ctrl style="skin_scroll" id="scroll_list" posref="TR TR" x="-2" y="-2" align="T" target="ui:interface:bot_chat_trade:header_opened:trade_content:buy:sets_buy:list" target_stepy="86" />
+					<group type="list" id="list" posref="TL TL" x="12" y="0" w="318" h="384" space="2" />
+					<ctrl style="skin_scroll" id="scroll_list" posref="TL TL" x="2" y="0" align="T" target="ui:interface:bot_chat_trade:header_opened:trade_content:buy:sets_buy:list" target_stepy="86" />
 					<view type="text" id="empty" posref="TL TL" x="12" y="-14" fontsize="11" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetEmpty" active="false" />
 					<ctrl style="text_button_16" id="sell" posref="BR BR" x="-4" y="4" hardtext="uiResaleSetSell" onclick_l="lua" params_l="game:rsCreateOpen()" />
 				</group>
