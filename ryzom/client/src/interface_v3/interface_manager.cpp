@@ -1355,6 +1355,18 @@ void CInterfaceManager::configureQuitDialogBox()
 		ctb->setWMin( biggestWidth );
 	}
 
+	// Classic+: Configuration and Keys share one row, each half the width of the others (2 px apart)
+	{
+		CCtrlTextButton *config = dynamic_cast<CCtrlTextButton*>(quitDlg ? quitDlg->getElement(quitDialogStr+":config") : NULL);
+		CCtrlTextButton *keys = dynamic_cast<CCtrlTextButton*>(quitDlg ? quitDlg->getElement(quitDialogStr+":keys") : NULL);
+		if (config && keys)
+		{
+			const sint32 half = (biggestWidth - 2) / 2;
+			config->setWMin(half);
+			keys->setWMin(half);
+		}
+	}
+
 	if ( quitDlgMain )
 	{
 
