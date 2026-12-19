@@ -292,7 +292,11 @@ local function rsFillView()
 	for _, jewel in ipairs({ true, false }) do
 		for k = 0, (jewel and 9 or 5) do -- 10 jewel slots, 6 armour slots
 			local ui = getUI(c .. ":" .. (jewel and "j" or "a") .. k)
-			if ui ~= nil then ui.active = (jewel == (t == 0)) and (k < n) end
+			if ui ~= nil then
+				-- the helmet slot of light and medium armour is shown greyed out
+				ui.active = (jewel == (t == 0)) and (k < n or (not jewel and k == 5))
+				if ui.off ~= nil then ui.off.active = (k >= n) end
+			end
 		end
 	end
 end
@@ -386,7 +390,11 @@ local function rsNewUpdate()
 	for _, jewel in ipairs({ true, false }) do
 		for k = 0, (jewel and 9 or 5) do
 			local slot = rsSlotUI(k, jewel)
-			if slot ~= nil then slot.active = (jewel == (rs.new.type == 0)) and (k < n) end
+			if slot ~= nil then
+				-- the helmet slot of light and medium armour is shown greyed out (no click, no drop: k >= the slot count)
+				slot.active = (jewel == (rs.new.type == 0)) and (k < n or (not jewel and k == 5))
+				if slot.off ~= nil then slot.off.active = (k >= n) end
+			end
 		end
 	end
 	for k = 0, n - 1 do
@@ -412,11 +420,28 @@ local function rsTypeSelect(t)
 	rs.setting = false
 end
 
+-- the name/price/Sell column starts 20 px right of the slots: armour has 2 columns of slots, jewels 3 (slots 50 wide from x=8)
+local function rsNewPlaceFields(t)
+	local x = 8 + ((t == 0) and 3 or 2) * 50 + 20
+	local c = RS_NEW .. ":content:"
+	for _, id in ipairs({ "l_name", "name", "l_price", "coin", "sell", "error" }) do
+		local ui = getUI(c .. id)
+		if ui ~= nil then ui.x = x end
+	end
+	local price = getUI(c .. "price")
+	if price ~= nil then price.x = x + 18 end
+	local name = getUI(c .. "name")
+	if name ~= nil then name.w = 440 - 20 - x end
+	local win = getUI(RS_NEW)
+	if win ~= nil then win:invalidateCoords() end
+end
+
 local function rsNewReset(t)
 	rs.new.type = t
 	for k = 0, 9 do rsNewClearSlot(k) end
 	rsNewError("")
 	getUI(RS_NEW).title = RS_TITLE_KEYS[t]
+	rsNewPlaceFields(t)
 	rsNewUpdate()
 end
 
@@ -433,8 +458,8 @@ function game:rsCreateOpen()
 	rs.setting = false
 	rsTypeSelect(0)
 	rsNewReset(types[1])
-	getUI(RS_NEW .. ":content:name").input_string = ""
-	getUI(RS_NEW .. ":content:price").input_string = ""
+	getUI(RS_NEW .. ":content:name:eb").input_string = ""
+	getUI(RS_NEW .. ":content:price:eb").input_string = ""
 	getUI(RS_NEW).active = true
 end
 
@@ -574,10 +599,10 @@ function game:rsSell()
 	end
 	-- full sets only
 	if #bags < rsNewSlotCount() then rsNewError(i18n.get("uiResaleSetErrTooFew")); return end
-	local name = getUI(RS_NEW .. ":content:name").input_string or ""
+	local name = getUI(RS_NEW .. ":content:name:eb").input_string or ""
 	name = name:gsub("[\r\n]", " "):gsub("^%s+", ""):gsub("%s+$", "")
 	if name == "" then rsNewError(i18n.get("uiResaleSetErrName")); return end
-	local price = tonumber(getUI(RS_NEW .. ":content:price").input_string or "")
+	local price = tonumber(getUI(RS_NEW .. ":content:price:eb").input_string or "")
 	if price == nil or price < 1 then rsNewError(i18n.get("uiResaleSetErrPrice")); return end
 	if not game.sellResaleSet then return end
 	local ok, reason = game.sellResaleSet(rs.new.type, name, 0, math.floor(price), bags)

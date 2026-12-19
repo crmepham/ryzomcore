@@ -1094,9 +1094,12 @@
 
 <!-- a text field (as the builder's), max_num_chars and entry_type to give -->
 <template name="rs_edit" keep="true" id="" x="0" y="0" w="100" h="18" max_num_chars="30" entry_type="text" color="255 255 255 255">
-	<group type="edit_box" id="#id" posref="TL TL" x="#x" y="#y" w="#w" h="#h" max_num_chars="#max_num_chars" prompt="" enter_loose_focus="true" entry_type="#entry_type" reset_focus_on_hide="true" menu_r="">
+	<!-- the frame, and inside it (4 px in) the edit box "eb", so the text scrolls inside the frame -->
+	<group id="#id" posref="TL TL" x="#x" y="#y" w="#w" h="#h">
 		<instance template="box_widget" id="back" posref="TL TL" sizeref="w" h="#h" />
-		<view type="text" id="edit_text" x="4" y="-3" posref="TL TL" fontsize="10" shadow="true" hardtext="" global_color="false" color="#color" />
+		<group type="edit_box" id="eb" posref="TL TL" x="4" y="0" sizeref="w" w="-8" h="#h" max_num_chars="#max_num_chars" prompt="" enter_loose_focus="true" entry_type="#entry_type" reset_focus_on_hide="true" menu_r="">
+			<view type="text" id="edit_text" x="0" y="-3" posref="TL TL" fontsize="10" shadow="true" hardtext="" global_color="false" color="#color" />
+		</group>
 	</group>
 </template>
 
@@ -1167,6 +1170,10 @@
 		<ctrl type="sheet" id="s" nature="item" posref="TL TL" x="3" y="-3" value="UI:TEMP:RESALE_SET_NEW:#k" tx_noitem="#tx" tooltip="#tt" dragable="false" use_quantity="false" use_quality="true"
 			oncandrop="lua" params_candrop="game:rsCanDrop(#k,'%%src')" ondrop="lua" params_drop="game:rsDrop(#k,'%%src')"
 			onclick_l="lua" params_l="game:rsSlotClick(#k)" />
+		<!-- greyed out: a slot this kind of set does not use (the helmet of light and medium armour) -->
+		<group id="off" posref="TL TL" x="3" y="-3" sizeref="wh" w="-6" h="-6" active="false">
+			<view type="bitmap" id="b" posref="TL TL" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="0 0 0 150" global_color="false" />
+		</group>
 	</group>
 </template>
 
@@ -1175,6 +1182,10 @@
 <template name="rs_vslot" keep="true" id="" k="0" x="8" y="-62" tx="">
 	<group id="#id" posref="TL TL" x="#x" y="#y" w="42" h="42">
 		<ctrl type="sheet" id="s" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:RESALE_SET_VIEW:#k" tx_noitem="#tx" dragable="false" use_quantity="false" use_quality="true" onclick_l="lua" params_l="game:rsViewClick(#k)" onclick_r="lua" params_r="game:rsViewClick(#k)" />
+		<!-- greyed out: a slot this kind of set does not use (the helmet of light and medium armour) -->
+		<group id="off" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" active="false">
+			<view type="bitmap" id="b" posref="TL TL" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="0 0 0 150" global_color="false" />
+		</group>
 	</group>
 </template>
 
