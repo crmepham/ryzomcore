@@ -51,6 +51,7 @@
 #include "entities.h"
 #include "teleporter_altars.h"
 #include "achievements.h"
+#include "hall_of_fame.h"
 #include "decor_manager.h"
 #include "client_chat_manager.h"
 #include "world_database_manager.h"
@@ -3384,6 +3385,17 @@ void impulseAchievementsList(NLMISC::CBitMemStream &impulse)
 }
 
 //-----------------------------------------------
+// impulseHallOfFameList : the Hall of Fame list the window asked for
+//-----------------------------------------------
+void impulseHallOfFameList(NLMISC::CBitMemStream &impulse)
+{
+	CHallOfFameListMsg msg;
+	impulse.serial(msg);
+	if (PermanentlyBanned) return;
+	CHallOfFame::setList(msg);
+}
+
+//-----------------------------------------------
 // impulseDecorList / impulseDecorSet / impulseDecorRemove : Classic+ decorations (static item models, see decor_manager.h)
 //-----------------------------------------------
 void impulseDecorList(NLMISC::CBitMemStream &impulse)
@@ -4171,6 +4183,7 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("DEATH:RESPAWN_POINT", impulseDeathRespawnPoint);
 	GenericMsgHeaderMngr.setCallback("TELEPORTER:LIST", impulseTeleporterList);
 	GenericMsgHeaderMngr.setCallback("ACHIEVEMENTS:LIST", impulseAchievementsList);
+	GenericMsgHeaderMngr.setCallback("HALL_OF_FAME:LIST", impulseHallOfFameList);
 	GenericMsgHeaderMngr.setCallback("DECOR:LIST", impulseDecorList);
 	GenericMsgHeaderMngr.setCallback("DECOR:SET", impulseDecorSet);
 	GenericMsgHeaderMngr.setCallback("DECOR:REMOVE", impulseDecorRemove);

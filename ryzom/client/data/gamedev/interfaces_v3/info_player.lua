@@ -281,6 +281,17 @@ function game:onDrawNpcWebPage()
 			local	uiStr= getUIId(getUICaller());
 			-- if the url
 			local utf8Url = ucUrl
+			-- Classic+: "window:<name>" opens a window of the client instead of a web page (a bot with the chat
+			-- parameter "web: <menu text> window:hall_of_fame"); the server adds its own parameters after the name
+			local nativeWindow = string.match(utf8Url, "^window:([%w_]+)")
+			if nativeWindow ~= nil then
+				self.NpcWebPage.BrowseDone = true
+				getUI("ui:interface:npc_web_browser").active = false
+				if nativeWindow == "hall_of_fame" then
+					getUI("ui:interface:hall_of_fame").active = true
+				end
+				return
+			end
 			local isRing = string.find(utf8Url, "ring_access_point=1") ~= nil
 			if isRing then
 				-- when in ring mode, add the parameters ourselves. 60 sec timeout because of zope...

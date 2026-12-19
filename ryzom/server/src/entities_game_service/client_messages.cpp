@@ -37,6 +37,7 @@
 #include "player_manager/player.h"
 #include "player_manager/character.h"
 #include "player_manager/player_room.h"
+#include "player_manager/hall_of_fame.h"
 #include "player_manager/teleporter_manager.h"
 #include "entity_manager/entity_callbacks.h"
 #include "phrase_manager/phrase_manager_callbacks.h"
@@ -3189,6 +3190,28 @@ void cbClientAchievementsRequest( NLNET::CMessage& msgin, const std::string & se
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
+//		CLIENT:HALL_OF_FAME:REQUEST (Classic+: the Hall of Fame window asks for a list: skill, race, cult, level, kind)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+void cbClientHallOfFameRequest( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	std::string	skill;
+	uint8		race, cult, level, kind;
+	msgin.serial(userId);
+	msgin.serial(skill);
+	msgin.serial(race);
+	msgin.serial(cult);
+	msgin.serial(level);
+	msgin.serial(kind);
+
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( user && user->getEnterFlag() )
+		CHallOfFame::getInstance().sendList( *user, skill, race, cult, level, kind );
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
 //		CLIENT:FABER:XP_PREVIEW_ASK (Classic+: the craft window asks the XP a successful craft would give)
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -4050,6 +4073,8 @@ TUnifiedCallbackItem CbClientArray[]=
 
 	// Classic+ achievements window opened
 	{ "CLIENT:ACHIEVEMENTS:REQUEST",			cbClientAchievementsRequest },
+	// Classic+ Hall of Fame window
+	{ "CLIENT:HALL_OF_FAME:REQUEST",			cbClientHallOfFameRequest },
 
 	// Classic+ craft window: XP a successful craft would give
 	{ "CLIENT:FABER:XP_PREVIEW_ASK",			cbClientFaberXpPreviewAsk },

@@ -121,6 +121,7 @@ private:
 
 	static int getCompleteIslands(CLuaState &ls);
 	static int getAchievements(CLuaState &ls);
+	static int getHallOfFame(CLuaState &ls);
 	static int getIslandId(CLuaState &ls);//TEMP
 
 	static int addShape(CLuaState &ls);
@@ -251,6 +252,7 @@ private:
 	static std::string getClientCfg(const std::string &varName);
 	static void	sendMsgToServer(const std::string &msgName);
 	static void	sendMsgToServerPvpTag(bool pvpTag);
+	static void	sendHallOfFameRequest(const std::string &skill, sint32 race, sint32 cult, sint32 level, sint32 kind);
 	static void	sendMsgToServerUseItem(sint32 slot);
 	static bool	isGuildQuitAvailable();
 	static void	sortGuildMembers();

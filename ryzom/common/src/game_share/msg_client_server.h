@@ -913,6 +913,68 @@ public:
 
 
 /**
+ * Classic+ Hall of Fame (HALL_OF_FAME:REQUEST and HALL_OF_FAME:LIST).
+ * The window asks for a list with HALL_OF_FAME:REQUEST (skill name, race, cult, level, kind: the fields of the message
+ * itself, see msg.xml) and the server answers with this list. The records (a character whose skill reached 100, 150,
+ * 200 or 250) are kept by the EGS (hall_of_fame.cpp). Race: 0 any, 1 Fyros, 2 Matis, 3 Tryker, 4 Zorai.
+ * Cult: 0 any, 1 Kami, 2 Karavan, 3 Neutral. Kind: 0 the first to reach (by date), 1 the fastest (by played time).
+ */
+class CHallOfFameListMsg
+{
+public:
+	/// One row of the list; its rank is its place in Rows
+	struct SRow
+	{
+		std::string Name;
+		uint8 Race;
+		uint8 Cult;
+		/// name of the skill (SKILLS enum name)
+		std::string Skill;
+		/// when the skill reached the level, in seconds since 1970 (UTC)
+		uint32 Date;
+		/// played time of the character at that moment, in seconds
+		uint32 Played;
+
+		SRow() : Race(0), Cult(0), Date(0), Played(0) {}
+
+		void serial(NLMISC::IStream &f)
+		{
+			f.serial(Name);
+			f.serial(Race);
+			f.serial(Cult);
+			f.serial(Skill);
+			f.serial(Date);
+			f.serial(Played);
+		}
+	};
+
+	/// what the list answers (the same as the request)
+	uint8 Level;
+	uint8 Kind;
+	std::string Skill;
+	uint8 Race;
+	uint8 Cult;
+	/// at most 25 rows, the best first
+	std::vector<SRow> Rows;
+	/// the skills that have any record (SKILLS enum names), whatever the filters
+	std::vector<std::string> Skills;
+
+	CHallOfFameListMsg() : Level(250), Kind(0), Race(0), Cult(0) {}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(Level);
+		f.serial(Kind);
+		f.serial(Skill);
+		f.serial(Race);
+		f.serial(Cult);
+		f.serialCont(Rows);
+		f.serialCont(Skills);
+	}
+};
+
+
+/**
  * Classic+ decorations (DECOR:LIST, DECOR:SET and DECOR:REMOVE): static item models placed in the world with the dev Builder
  * (EGS builder_decor.cpp), shown by every client. Positions are in meters, angles in degrees, Color is the item colour index
  * (0..7) or -1 for the default one of the shape.
