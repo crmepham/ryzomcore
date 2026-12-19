@@ -8,7 +8,9 @@
 --   bot <alias> <name> <sheet> <x> <y> <z> <heading> <file> <locked>   the selected bot (locked 0 or 1), starts a new selection
 --   warn <text>                                                that bot is one that missions or scripts may depend on (a bot of an original file)
 --   chat <index> <text>                                        a chat parameter of that bot (index from 0)
---   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode>            the look of that bot (decimal visual properties, "" if unset; mode SIT, REST or "")
+--   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode> <anims> <animwait> <animhold> <train> <traintarget> <targetok> <hand>
+--                                                              the look of that bot (decimal visual properties, "" if unset; mode SIT, REST or ""), its
+--                                                              animations and its training (action, partner name, 1 if the partner exists else 0, hand item)
 --   gone <alias>                                               the bot was deleted
 --   decor <id> <sheet> <x> <y> <z> <yaw> <pitch> <roll> <scale> <color> <region> <locked> <islight> <r> <g> <b> <radius> <intensity> <flicker> <night>
 --                                                              the selected decoration (item model or point light, Decor tab; a light has the sheet "light")
@@ -544,6 +546,7 @@ function game:builderOpen()
 	if ui == nil then return end
 	game:builderInitCombos()
 	game:builderSavedFillCombo()
+	game:builderTrainFillCombo()
 	-- the size saved in the interface config of an older version is not kept
 	-- the window can be resized: its size is the saved one (builder.xml gives 900x560 the first time). Only a size below the
 	-- minimum of the layout (an older version) is raised, and size and position are brought back inside the screen: the
@@ -606,7 +609,8 @@ function game:builderState(text)
 				if b.Bot ~= nil then b.Bot.warn = f[2] or "" end
 			elseif kind == "look" then
 				b.BotLook = { sheet = f[2] or "", vpa = f[3] or "", vpb = f[4] or "", vpc = f[5] or "", ri = f[6] or "", li = f[7] or "", mode = f[8] or "", anims = f[9] or "",
-					animwait = f[10] or "", animhold = f[11] or "" }
+					animwait = f[10] or "", animhold = f[11] or "",
+					train = f[12] or "", traintarget = f[13] or "", targetok = (f[14] == "1"), hand = f[15] or "" }
 			elseif kind == "chat" then
 				local index = tonumber(f[2])
 				if index ~= nil then
@@ -677,6 +681,8 @@ function game:builderState(text)
 	if botChanged and b.Bot ~= nil then game:builderLookLoad(true) end
 	-- the Mobs tab, when it edits the animations of the selected NPC, follows the selection
 	if botChanged and b.Bot ~= nil then game:builderMobsBotChanged() end
+	-- the Training section of the NPC tab shows the training of the selected NPC
+	if botChanged then game:builderTrainRefresh() end
 end
 
 ------------------------------------------------------------------------------------------------------------
@@ -725,6 +731,135 @@ function game:builderChangeSheet()
 	local sheet = trim(bgetInput("p_npc:e_sheet"))
 	if sheet == "" then status(i18n.get("uiBuilderEmptyField")) return end
 	adminCmd("builderSheet", game.Builder.Bot.alias, sheet)
+end
+
+------------------------------------------------------------------------------------------------------------
+-- Training section of the NPC tab: the selected NPC (a builder one or one of an original file) loops a training action with a
+-- partner (equipment entries TRAIN and RI, the AIS reads them). The server (builderLook train= traintarget= hand=) checks the
+-- partner and puts the item of the action in the hand; the "look" line of its answer says what the NPC does now.
+-- Pick partner arms the next click on an NPC or object of the world (C++ builderpickpartner); builderTrainPicked then asks the
+-- server (builderTrainPartner) to use it: the server knows the full name of the bot.
+
+-- key: the action of the server, label: what the drop-down shows, hand: the item of the hand by default, partner: 0 none, 1 optional, 2 needed
+local TRAIN_ACTIONS =
+{
+	{ key = "",          label = "none",          hand = "",              partner = 0 },
+	{ key = "melee",     label = "fight",         hand = "icfm1ss.sitem", partner = 2 },
+	{ key = "cast_off",  label = "attack spell",  hand = "icfm2ms.sitem", partner = 2 },
+	{ key = "cast_heal", label = "heal",          hand = "icfm2ms.sitem", partner = 1 },
+	{ key = "craft",     label = "craft",         hand = "itarmor.sitem", partner = 0 },
+	{ key = "repair",    label = "repair",        hand = "ittool.sitem",  partner = 0 },
+	{ key = "forage",    label = "forage",        hand = "itforage.sitem", partner = 1 },
+}
+
+local trainFilling = false   -- the drop-down is being set by the code: its change does nothing
+
+local function trainActionIndex(key)
+	for i, a in ipairs(TRAIN_ACTIONS) do
+		if a.key == key then return i end
+	end
+	return 1
+end
+
+-- the action chosen in the drop-down
+local function trainSelected()
+	local cb = bui("p_npc:a_train")
+	local i = (cb ~= nil and cb.selection or 0) + 1
+	return TRAIN_ACTIONS[i] or TRAIN_ACTIONS[1]
+end
+
+function game:builderTrainFillCombo()
+	local cb = bui("p_npc:a_train")
+	if cb == nil or cb:getNumTexts() == #TRAIN_ACTIONS then return end
+	trainFilling = true
+	cb:resetTexts()
+	for _, a in ipairs(TRAIN_ACTIONS) do cb:addText(a.label) end
+	cb.selection = 0
+	trainFilling = false
+end
+
+-- the section shows the training of the selected NPC (the warning: its partner is missing)
+function game:builderTrainRefresh()
+	local b = game.Builder
+	game:builderTrainFillCombo()
+	local look = b.BotLook
+	trainFilling = true
+	local cb = bui("p_npc:a_train")
+	local idx = 1
+	if b.Bot ~= nil and look ~= nil then idx = trainActionIndex(look.train) end
+	if cb ~= nil then cb.selection = idx - 1 end
+	trainFilling = false
+	local def = TRAIN_ACTIONS[idx]
+	if b.Bot ~= nil and look ~= nil and look.train ~= "" then
+		bsetInput("p_npc:e_tpartner", look.traintarget)
+		bsetInput("p_npc:e_thand", look.hand ~= "" and look.hand or def.hand)
+		local missing = (not look.targetok) and (def.partner == 2 or look.traintarget ~= "")
+		if missing and look.traintarget == "" then
+			bsetText("p_npc:t_twarn", "Partner not found: " .. def.label .. " needs a partner, pick one")
+		elseif missing then
+			bsetText("p_npc:t_twarn", "Partner not found: no bot named " .. look.traintarget .. " in its file or within 30 m")
+		else
+			bsetText("p_npc:t_twarn", "")
+		end
+	else
+		bsetInput("p_npc:e_tpartner", "")
+		bsetInput("p_npc:e_thand", def.hand)
+		bsetText("p_npc:t_twarn", "")
+	end
+end
+
+-- another action: its default item is put in the hand field, and a partner it does not take is cleared
+function game:builderTrainActionChanged()
+	if trainFilling then return end
+	local def = trainSelected()
+	bsetInput("p_npc:e_thand", def.hand)
+	if def.partner == 0 then bsetInput("p_npc:e_tpartner", "") end
+	bsetText("p_npc:t_twarn", "")
+end
+
+-- the training of the dialog: nil (the reason is shown) if it cannot be sent
+local function trainArgs()
+	local def = trainSelected()
+	local partner = trim(bgetInput("p_npc:e_tpartner"))
+	if def.partner == 0 then partner = "" end
+	if def.key ~= "" and def.partner == 2 and partner == "" then
+		bsetText("p_npc:t_twarn", "Partner not found: " .. def.label .. " needs a partner, pick one")
+		status("Pick a partner for " .. def.label)
+		return nil
+	end
+	return def, partner
+end
+
+function game:builderTrainApply()
+	if not requireBot() then return end
+	local def, partner = trainArgs()
+	if def == nil then return end
+	if def.key == "" then
+		adminCmd("builderLook", game.Builder.Bot.alias, "train=")
+		return
+	end
+	adminCmd("builderLook", game.Builder.Bot.alias, "train=" .. def.key, "traintarget=" .. partner, "hand=" .. trim(bgetInput("p_npc:e_thand")))
+end
+
+-- arm the click on the partner (Escape or a right click cancels)
+function game:builderTrainPick()
+	if not requireBot() then return end
+	local def = trainSelected()
+	if def.key == "" then status("Choose a training action first") return end
+	if def.partner == 0 then status(def.label .. " takes no partner") return end
+	if game.Builder.Bot.locked then status("Locked: unlock it first") return end
+	runCommand("builderpickpartner")
+	status("Click the partner in the world (Escape cancels)")
+end
+
+-- called by the client (commands.cpp) when the click of Pick partner hit an NPC or object: the server turns it into its name
+function game:builderTrainPicked(row, x, y, z)
+	local b = game.Builder
+	if b.Bot == nil then return end
+	local def = trainSelected()
+	if def.key == "" or def.partner == 0 then return end
+	adminCmd("builderTrainPartner", b.Bot.alias, string.format("%d", row), string.format("%.3f", x), string.format("%.3f", y), string.format("%.3f", z),
+		"train=" .. def.key, "hand=" .. trim(bgetInput("p_npc:e_thand")))
 end
 
 -- arm the click that moves the NPC (/buildermove)

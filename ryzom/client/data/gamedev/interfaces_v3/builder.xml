@@ -194,6 +194,17 @@
 <ctrl style="button_ok" id="place" posref="TL TL" x="806" y="-166" text_y="0" onclick_l="lua" params_l="game:builderPlace()" hardtext="uiBuilderPlace" fontsize="10" />
 <view type="text" id="l_alook" posref="TL TL" x="460" y="-198" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="uiBuilderTabLook" />
 <group type="combo_box" id="a_look" posref="TL TL" x="504" y="-195" w="200" h="20" linked_to_db="false"><instance template="bld_combo_box" /></group>
+<view type="text" id="t_train" posref="TL TL" x="460" y="-232" color="255 220 120 255" global_color="false" fontsize="10" shadow="true" hardtext="Training" />
+<view type="text" id="l_taction" posref="TL TL" x="460" y="-256" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Action" />
+<group type="combo_box" id="a_train" posref="TL TL" x="514" y="-253" w="190" h="20" linked_to_db="false" on_change="lua" on_change_params="game:builderTrainActionChanged()"><instance template="bld_combo_box" /></group>
+<view type="text" id="l_tpartner" posref="TL TL" x="460" y="-284" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Partner" />
+<instance template="bld_edit" id="e_tpartner" x="514" y="-281" w="190" />
+<ctrl style="button_ok" id="b_tpick" posref="TL TL" x="716" y="-280" text_y="0" onclick_l="lua" params_l="game:builderTrainPick()" hardtext="Pick partner" fontsize="10" />
+<view type="text" id="l_thand" posref="TL TL" x="460" y="-312" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Hand item" />
+<instance template="bld_edit" id="e_thand" x="514" y="-309" w="190" />
+<ctrl style="button_ok" id="b_tapply" posref="TL TL" x="716" y="-308" text_y="0" onclick_l="lua" params_l="game:builderTrainApply()" hardtext="Apply" fontsize="10" />
+<view type="text" id="t_twarn" posref="TL TL" x="460" y="-338" w="430" multi_line="true" line_maxw="430" color="255 70 70 255" global_color="false" fontsize="10" shadow="true" hardtext="" />
+<view type="text" id="t_thint" posref="TL TL" x="460" y="-358" w="430" multi_line="true" line_maxw="430" color="200 200 200 255" global_color="false" fontsize="9" shadow="true" hardtext="The NPC loops the action with its partner (a bot of its file, or one within 30 m). Pick partner: click an NPC or object in the world (Escape cancels). The hand item is put in its right hand." />
 </group>
 <group id="p_items" posref="TL TL" x="0" y="-30" w="900" h="440" active="false">
 <view type="text" id="t_items" posref="TL TL" x="6" y="0" color="255 220 120 255" global_color="false" fontsize="10" shadow="true" hardtext="uiBuilderItems" />

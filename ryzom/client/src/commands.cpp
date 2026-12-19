@@ -6303,8 +6303,39 @@ NLMISC_COMMAND(builder, "Dev builder tool: open the Builder window", "")
 	return true;
 }
 
+namespace
+{
+/// The "Pick partner" of the training editor: the next click on an NPC or object of the world is its training partner (builder.lua)
+bool BuilderPartnerArmed = false;
+bool builderPartnerPick(); // the pick code is below
+
+void builderPartnerEnd(const char *text)
+{
+	BuilderPartnerArmed = false;
+	CInterfaceManager::getInstance()->displaySystemInfo(text, "SYS");
+	CLuaManager::getInstance().executeLuaScript(std::string("game:builderDragStatus(\"") + text + "\")", 0);
+}
+} // anonymous namespace
+
+NLMISC_COMMAND(builderpickpartner, "Dev builder tool: the next click on an NPC of the world is the training partner of the selected NPC (builder.lua then sends it)", "")
+{
+	BuilderPartnerArmed = true;
+	BuilderClick.Armed = false;
+	CInterfaceManager::getInstance()->displaySystemInfo("Click the training partner (an NPC or object), right-click or Escape to cancel", "SYS");
+	return true;
+}
+
 bool builderToolClick(bool rightClick)
 {
+	if (BuilderPartnerArmed)
+	{
+		if (rightClick)
+		{
+			builderPartnerEnd("Training partner: cancelled");
+			return true;
+		}
+		return builderPartnerPick();
+	}
 	if (!BuilderClick.Armed)
 		return false;
 	if (rightClick)
@@ -6377,6 +6408,8 @@ void builderToolUpdate()
 	builderMarkerUpdate();
 	if (BuilderClick.Armed && Driver && Driver->AsyncListener.isKeyPushed(NLMISC::KeyESCAPE))
 		builderDisarm("Builder click cancelled");
+	if (BuilderPartnerArmed && Driver && Driver->AsyncListener.isKeyPushed(NLMISC::KeyESCAPE))
+		builderPartnerEnd("Training partner: cancelled");
 }
 
 //
@@ -6619,6 +6652,27 @@ bool builderCycleClick()
 	const int next = (sel + 1) % (int)picks.size();
 	builderSelectPick(picks[next]);
 	builderPickHint(picks.size(), next);
+	return true;
+}
+
+/// The click of "Pick partner": the nearest NPC or object under the cursor, other than the selected bot, is sent to builder.lua (which
+/// asks the server for its name). False if the cursor is not on the world (a click on a window goes on). An empty click stays armed.
+bool builderPartnerPick()
+{
+	std::vector<SBuilderPick> picks;
+	if (!builderPickList(picks))
+		return false;
+	for (size_t i = 0; i < picks.size(); ++i)
+	{
+		CEntityCL *e = picks[i].E;
+		if (!e || builderIsSelectedBot(e))
+			continue;
+		const NLMISC::CVectorD p = e->pos();
+		BuilderPartnerArmed = false;
+		builderDragLua(NLMISC::toString("game:builderTrainPicked(%u, %.3f, %.3f, %.3f)", (uint)e->dataSetId(), p.x, p.y, p.z));
+		return true;
+	}
+	CInterfaceManager::getInstance()->displaySystemInfo("Training partner: no other NPC or object under the cursor, click one", "SYS");
 	return true;
 }
 
@@ -6926,6 +6980,12 @@ bool builderToolDrag(bool pushed, bool down, bool released)
 	CBuilderDragState &d = BuilderDrag;
 	if (!UserEntity)
 		return false;
+	// picking the training partner: the click selects nothing and drags nothing (builderToolClick takes it)
+	if (BuilderPartnerArmed)
+	{
+		d.Phase = CBuilderDragState::Idle;
+		return false;
+	}
 	// a decoration (item model) under the cursor, or one being dragged: it is handled first
 	if (builderDecorDrag(pushed, down, released))
 		return true;
