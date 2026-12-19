@@ -1156,14 +1156,15 @@
 </group>
 
 <!-- a slot of the window to create a set: a frame (the picture piece), the slot taking an item dragged from the bag, its name.
-     Click: the pop-up of the items that fit (and the empty choice). k: slot number -->
-<template name="rs_slot" keep="true" id="" k="0" x="8">
-	<group id="#id" posref="TL TL" x="#x" y="-34" w="66" h="78">
+     Left click: the pop-up of the items that fit (and the empty choice). Right click on a filled slot: its piece is the
+     picture of the set (gold frame). The name of the piece is the tooltip. k: slot number, tx: the background of the empty slot (as the
+     equipment slots of the inventory; tx_noitem is only read from the xml, so there is a row of slots per kind) -->
+<template name="rs_slot" keep="true" id="" k="0" x="8" y="-34" tx="" tt="">
+	<group id="#id" posref="TL TL" x="#x" y="#y" w="50" h="50">
 		<view type="bitmap" id="hl" posref="TL TL" x="0" y="0" w="48" h="48" scale="true" texture="blank.tga" color="214 170 40 255" global_color="false" active="false" />
-		<ctrl type="sheet" id="s" nature="item" posref="TL TL" x="3" y="-3" value="UI:TEMP:RESALE_SET_NEW:#k" dragable="false" use_quantity="false" use_quality="true"
+		<ctrl type="sheet" id="s" nature="item" posref="TL TL" x="3" y="-3" value="UI:TEMP:RESALE_SET_NEW:#k" tx_noitem="#tx" tooltip="#tt" dragable="false" use_quantity="false" use_quality="true"
 			oncandrop="lua" params_candrop="game:rsCanDrop(#k,'%%src')" ondrop="lua" params_drop="game:rsDrop(#k,'%%src')"
-			onclick_l="lua" params_l="game:rsSlotClick(#k)" />
-		<view type="text" id="label" posref="TL TL" x="0" y="-52" fontsize="9" shadow="true" multi_line="true" multi_line_space="0" line_maxw="64" color="190 190 190 255" global_color="false" hardtext="" />
+			onclick_l="lua" params_l="game:rsSlotClick(#k)" onclick_r="lua" params_r="game:rsPickImage(#k)" />
 	</group>
 </template>
 
@@ -1187,28 +1188,36 @@
 </group>
 
 <!-- Window to create a set: type, the pieces dragged from the bag, the image, name, price -->
-<group type="container" id="resale_set_new" w="440" h="334" pop_min_w="440" pop_max_w="440" pop_min_h="334" pop_max_h="334"
+<group type="container" id="resale_set_new" w="440" h="316" pop_min_w="440" pop_max_w="440" pop_min_h="316" pop_max_h="316"
 	title="uiResaleSetNewTitle" global_color="false" line_at_bottom="false"
 	posref="TL TL" x="60" y="-70" movable="true" active="false" opened="true" openable="false" resizer="false" savable="false"
 	header_color="UI:SAVE:WIN:COLORS:BOT" escapable="true">
 	<group id="header_closed" x="0" y="0" w="440" h="24" posref="TL TL" />
 	<group id="header_opened" x="0" y="0" w="440" h="24" posref="TL TL" />
-	<group id="content" x="0" y="0" w="440" h="298" posref="TL TL">
+	<group id="content" x="0" y="0" w="440" h="280" posref="TL TL">
 		<group type="combo_box" id="type" posref="TL TL" x="8" y="-6" w="200" h="20" linked_to_db="false" on_change="lua" on_change_params="game:rsTypeChanged()"><instance template="rs_combo_box" /></group>
-		<instance template="rs_slot" id="slot0" k="0" x="8" />
-		<instance template="rs_slot" id="slot1" k="1" x="78" />
-		<instance template="rs_slot" id="slot2" k="2" x="148" />
-		<instance template="rs_slot" id="slot3" k="3" x="218" />
-		<instance template="rs_slot" id="slot4" k="4" x="288" />
-		<instance template="rs_slot" id="slot5" k="5" x="358" />
-		<view type="text" id="l_picture" posref="TL TL" x="8" y="-118" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewPicture" />
-		<group type="combo_box" id="picture" posref="TL TL" x="8" y="-130" w="200" h="20" linked_to_db="false" on_change="lua" on_change_params="game:rsPictureChanged()"><instance template="rs_combo_box" /></group>
-		<view type="text" id="l_name" posref="TL TL" x="8" y="-158" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewName" />
-		<instance template="rs_edit" id="name" x="8" y="-170" w="210" h="18" max_num_chars="30" entry_type="text" />
-		<view type="text" id="l_price" posref="TL TL" x="8" y="-194" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewPrice" />
-		<instance template="rs_edit" id="price" x="8" y="-206" w="140" h="18" max_num_chars="10" entry_type="positive_integer" />
-		<view type="bitmap" id="coin" posref="TL TL" x="154" y="-208" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
-		<view type="text" id="error" posref="TL TL" x="8" y="-232" fontsize="10" shadow="true" multi_line="true" multi_line_space="0" line_maxw="424" color="255 80 80 255" global_color="false" hardtext="" />
+		<!-- the slots are laid out as the equipment window of the inventory (inventory.xml, tinv_equip): armour (a0..a5: boots, gloves, pants,
+		     sleeves, vest, helmet): helmet, vest, pants, boots in a column, sleeves and gloves beside the vest; jewels (j0..j5: anklet, bracelet,
+		     diadem, earring, pendant, ring): earring, bracelet, ring, anklet in a column, diadem and pendant beside. One group is shown at a time;
+		     slot k of both is the DB node RESALE_SET_NEW:k. The name of the piece is the tooltip. -->
+		<instance template="rs_slot" id="a0" k="0" x="8" y="-184" tx="W_AR_botte.tga" tt="uiResaleSetPieceBoots" />
+		<instance template="rs_slot" id="a1" k="1" x="58" y="-123" tx="W_AR_hand.tga" tt="uiResaleSetPieceGloves" />
+		<instance template="rs_slot" id="a2" k="2" x="8" y="-134" tx="W_AR_pantabotte.tga" tt="uiResaleSetPiecePants" />
+		<instance template="rs_slot" id="a3" k="3" x="58" y="-73" tx="W_AR_armpad.tga" tt="uiResaleSetPieceSleeves" />
+		<instance template="rs_slot" id="a4" k="4" x="8" y="-84" tx="W_AR_gilet.tga" tt="uiResaleSetPieceVest" />
+		<instance template="rs_slot" id="a5" k="5" x="8" y="-34" tx="W_AR_helmet.tga" tt="uiResaleSetPieceHelmet" />
+		<instance template="rs_slot" id="j0" k="0" x="8" y="-184" tx="W_PA_anklet.tga" tt="uiResaleSetPieceAnklet" />
+		<instance template="rs_slot" id="j1" k="1" x="8" y="-84" tx="W_PA_bracelet.tga" tt="uiResaleSetPieceBracelet" />
+		<instance template="rs_slot" id="j2" k="2" x="58" y="-34" tx="W_PA_diadem.tga" tt="uiResaleSetPieceDiadem" />
+		<instance template="rs_slot" id="j3" k="3" x="8" y="-34" tx="W_PA_earring.tga" tt="uiResaleSetPieceEarring" />
+		<instance template="rs_slot" id="j4" k="4" x="58" y="-84" tx="W_PA_pendant.tga" tt="uiResaleSetPiecePendant" />
+		<instance template="rs_slot" id="j5" k="5" x="8" y="-134" tx="W_PA_ring.tga" tt="uiResaleSetPieceRing" />
+		<view type="text" id="l_name" posref="TL TL" x="130" y="-40" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewName" />
+		<instance template="rs_edit" id="name" x="130" y="-52" w="210" h="18" max_num_chars="30" entry_type="text" />
+		<view type="text" id="l_price" posref="TL TL" x="130" y="-82" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewPrice" />
+		<instance template="rs_edit" id="price" x="130" y="-94" w="140" h="18" max_num_chars="10" entry_type="positive_integer" />
+		<view type="bitmap" id="coin" posref="TL TL" x="276" y="-96" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
+		<view type="text" id="error" posref="TL TL" x="130" y="-126" fontsize="10" shadow="true" multi_line="true" multi_line_space="0" line_maxw="300" color="255 80 80 255" global_color="false" hardtext="" />
 		<ctrl style="text_button_16" id="sell" posref="BL BL" x="8" y="14" hardtext="uiResaleSetNewSell" onclick_l="lua" params_l="game:rsSell()" />
 		<ctrl style="text_button_16" id="close" posref="BR BR" x="-8" y="14" hardtext="uittCancel" onclick_l="lua" params_l="game:rsCloseNew()" />
 	</group>
