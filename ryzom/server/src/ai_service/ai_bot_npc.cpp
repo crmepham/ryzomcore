@@ -33,6 +33,8 @@
 #include "ais_user_models.h"
 #include "dyn_grp_inline.h"
 #include "ring_scenario_guard.h"
+#include "game_share/magic_fx.h"
+#include "game_share/hit_type.h"
 
 using namespace MULTI_LINE_FORMATER;
 
@@ -56,6 +58,10 @@ CSpawnBotNpc::CSpawnBotNpc(TDataSetRow const& row, CBot& owner, NLMISC::CEntityI
 	_FacingTick = 0;
 	_AnimNextTick = 0;
 	_AnimPlaying = false;
+	_TrainNextTick = 0;
+	_TrainStep = 0;
+	_TrainRound = 0;
+	_TrainSwingsLeft = 0;
 }
 
 bool CSpawnBotNpc::isBotAttackable() const
@@ -159,7 +165,11 @@ void CSpawnBotNpc::processEvent(CCombatInterface::CEvent const& event)
 		}
 	}
 	
-	updateAnims();
+	// A training bot does not play ANIMS: TRAIN wins when both are in the equipment (the two would fight over the bot mode and behaviour)
+	if (getPersistent()._SpawnTrain != CBotNpc::TrainNone)
+		updateTraining();
+	else
+		updateAnims();
 
 	// Bot chat and dyn chat override AI profile unless fighting
 	// The directing adjustment is done client-slide (each player sees the NPC facing him)
@@ -265,6 +275,283 @@ void CSpawnBotNpc::updateAnims()
 		setMode(anims[CAIS::rand16((uint32)anims.size())]);
 		_AnimPlaying = true;
 		_AnimNextTick = now + 10 * (5 + CAIS::rand16(6));
+	}
+}
+
+// Adds to 'best' the nearest spawned bot of the groups of a manager that has the given name (maxDist < 0: any distance)
+static void findNamedBot(CManager& mgr, std::string const& name, CSpawnBot const* self, CAIPos const& from, double maxDist, CSpawnBot*& best, double& bestDist)
+{
+	for (CCont<CGroup>::iterator itGroup = mgr.groups().begin(), itGroupEnd = mgr.groups().end(); itGroup != itGroupEnd; ++itGroup)
+	{
+		CGroup* const group = *itGroup;
+		for (CCont<CBot>::iterator itBot = group->bots().begin(), itBotEnd = group->bots().end(); itBot != itBotEnd; ++itBot)
+		{
+			CBot* const bot = *itBot;
+			if (NLMISC::nlstricmp(bot->getName(), name) != 0)
+				continue;
+			CSpawnBot* const spawn = bot->getSpawnObj();
+			if (spawn == NULL || spawn == self || !spawn->isAlive())
+				continue;
+			double const dist = from.distTo(spawn->pos());
+			if ((maxDist >= 0.0 && dist > maxDist) || (best != NULL && dist >= bestDist))
+				continue;
+			best = spawn;
+			bestDist = dist;
+		}
+	}
+}
+
+/// The spawned bot a training action is aimed at: the nearest one of the manager of this bot with the name of the equipment
+/// entry, else the nearest one with that name in the other managers of the AI instance within 30 m. NULL when none is spawned.
+CSpawnBot* CSpawnBotNpc::findTrainTarget() const
+{
+	std::string const& name = getPersistent()._SpawnTrainTarget;
+	if (name.empty())
+		return NULL;
+
+	CManager* const mgr = getPersistent().getGroup().getOwner();
+	if (mgr == NULL)
+		return NULL;
+
+	CSpawnBot* best = NULL;
+	double bestDist = 0.0;
+	CAIPos const from = CAIPos(pos());
+	findNamedBot(*mgr, name, this, from, -1.0, best, bestDist);
+	if (best != NULL)
+		return best;
+
+	CAIInstance* const instance = dynamic_cast<CAIInstance*>(mgr->getOwner());
+	if (instance == NULL)
+		return NULL;
+	for (CCont<CManager>::iterator itMgr = instance->managers().begin(), itMgrEnd = instance->managers().end(); itMgr != itMgrEnd; ++itMgr)
+	{
+		CManager* const other = *itMgr;
+		if (other != mgr)
+			findNamedBot(*other, name, this, from, 30.0, best, bestDist);
+	}
+	return best;
+}
+
+/// One step of a training action: the EGS sets the target list of this bot (the target, or the bot itself when the target is
+/// CEntityId::Unknown) and its behaviour, nothing else (no damage, no aggro, no combat state).
+void CSpawnBotNpc::sendTrainStep(NLMISC::CEntityId const& target, MBEHAV::CBehaviour const& behaviour) const
+{
+	NLMISC::CEntityId botId = getEntityId();
+	if (botId == NLMISC::CEntityId::Unknown)
+		return;
+	NLMISC::CEntityId targetId = target;
+	MBEHAV::CBehaviour bh = behaviour;
+
+	NLNET::CMessage msgout("BOT_TRAIN_ACTION");
+	msgout.serial(botId);
+	msgout.serial(targetId);
+	msgout.serial(bh);
+	NLNET::CUnifiedNetwork::getInstance()->send("EGS", msgout);
+}
+
+/**
+ * A training bot (equipment entry 'TRAIN : <action> [target]'): one action of a town training group, over and over, for show only.
+ * The first step comes 2 to 11 seconds after the spawn (the bots of a group are not in sync), then every action is
+ * followed by a pause of 3 to 8 seconds. The bot turns to its target before it acts. The steps, as a player would send them:
+ *  - cast_off / cast_heal: the bot goes to COMBAT mode (a player does the same when it casts or fights: the animation sets of
+ *    the NORMAL mode have the init and end cast animations only, the begin, loop and success ones are in the COMBAT sets, and
+ *    a state a set does not have leaves the bot frozen in the last pose it played), 1.5 seconds later the begin of a cast
+ *    (CAST_OFF / CAST_CUR), 2 to 3 seconds later the success of it (CAST_OFF_SUCCESS / CAST_CUR_SUCCESS) with the spell FX that
+ *    plays on the target (the FX rotates for cast_off), 1.5 seconds later back to the mode of the bot. The success is what ends
+ *    the cast animation on the clients; when the target is gone by then the cast ends as a failure.
+ *  - craft / repair: FABER / REPAIR, 4 to 6 seconds later FABER_END / REPAIR_END. The use animations are only in the sets of
+ *    a tool in the right hand (RI : <tool>.sitem), the NORMAL set without a tool has none.
+ *  - forage: EXTRACTING, 6 to 8 seconds later EXTRACTING_END (the prospecting states are not in the animation sets of the
+ *    NORMAL mode). With a target the bot faces it (a bot with the CLIENT_SHEET of a forage source is the node it digs at).
+ *  - melee: COMBAT mode (the attack animations are only in the COMBAT sets), 1.5 seconds later 2 to 4 swings (DEFAULT_ATTACK,
+ *    no damage) 2 to 3 seconds apart, 1.5 seconds later back to the mode of the bot.
+ * Every step changes the behaviour of the bot, and the EGS sets the time bits of it: the clients play it again.
+ */
+void CSpawnBotNpc::updateTraining()
+{
+	CBotNpc const& npc = getPersistent();
+	uint32 const now = CTimeInterface::gameCycle();
+	if (_TrainNextTick == 0)
+	{
+		_TrainNextTick = now + 10 * (2 + CAIS::rand16(10));
+		return;
+	}
+	if ((sint32)(now - _TrainNextTick) < 0)
+		return;
+
+	// pause between two actions: 3 to 8 seconds
+	uint32 const pause = 10 * (3 + CAIS::rand16(6));
+
+	// do not start an action while the bot talks to a player (one that is going on is finished)
+	if (_TrainStep == 0 && (!getActiveChats().empty() || getNbActiveDynChats() > 0 || isStuned()))
+	{
+		_TrainNextTick = now + 20;
+		return;
+	}
+
+	switch (npc._SpawnTrain)
+	{
+	case CBotNpc::TrainCastOff:
+	case CBotNpc::TrainCastHeal:
+	{
+		bool const offensive = (npc._SpawnTrain == CBotNpc::TrainCastOff);
+		bool const needTarget = !npc._SpawnTrainTarget.empty();
+		CSpawnBot* const target = needTarget ? findTrainTarget() : NULL;
+		NLMISC::CEntityId const targetId = target ? target->getEntityId() : NLMISC::CEntityId::Unknown;
+		switch (_TrainStep)
+		{
+		case 0:
+			// the target is not spawned: skip this action
+			if (needTarget && target == NULL)
+			{
+				_TrainNextTick = now + pause;
+				return;
+			}
+			if (target)
+				setTheta(pos().angleTo(target->pos()));
+			setMode(MBEHAV::COMBAT);
+			_TrainStep = 1;
+			_TrainNextTick = now + 15;
+			break;
+		case 1:
+			if (needTarget && target == NULL)
+			{
+				// the target is gone: give up this action
+				_TrainStep = 3;
+				_TrainNextTick = now;
+				break;
+			}
+			sendTrainStep(targetId, MBEHAV::CBehaviour(offensive ? MBEHAV::CAST_OFF : MBEHAV::CAST_CUR));
+			_TrainStep = 2;
+			_TrainNextTick = now + 20 + CAIS::rand16(11);
+			break;
+		case 2:
+			if (needTarget && target == NULL)
+			{
+				// the target is gone: end the cast anyway, else the clients keep the bot casting
+				sendTrainStep(NLMISC::CEntityId::Unknown, MBEHAV::CBehaviour(offensive ? MBEHAV::CAST_OFF_FAIL : MBEHAV::CAST_CUR_FAIL));
+			}
+			else
+			{
+				static MAGICFX::TMagicFx const offensiveFx[] = { MAGICFX::Fire, MAGICFX::Acid, MAGICFX::Cold, MAGICFX::Rot };
+				MBEHAV::CBehaviour bh(offensive ? MBEHAV::CAST_OFF_SUCCESS : MBEHAV::CAST_CUR_SUCCESS);
+				// the spell mode of a spell on one target (the same as the cast of a player)
+				bh.Spell.SpellMode = MAGICFX::Chain;
+				bh.Spell.SpellId = offensive ? offensiveFx[_TrainRound % (sizeof(offensiveFx) / sizeof(offensiveFx[0]))] : MAGICFX::HealHP;
+				bh.Spell.SpellIntensity = 3;
+				bh.Spell.Resist = 0;
+				// 0 = cast animation and FX on the target list (1 would skip the cast animation)
+				bh.Spell2.SelfSpell = 0;
+				sendTrainStep(targetId, bh);
+			}
+			++_TrainRound;
+			_TrainStep = 3;
+			_TrainNextTick = now + 15;
+			break;
+		default:
+			// back to the posture of the bot
+			setMode(npc._SpawnMode);
+			_TrainStep = 0;
+			_TrainNextTick = now + pause;
+			break;
+		}
+		break;
+	}
+
+	case CBotNpc::TrainCraft:
+	case CBotNpc::TrainRepair:
+	{
+		bool const craft = (npc._SpawnTrain == CBotNpc::TrainCraft);
+		if (_TrainStep == 0)
+		{
+			sendTrainStep(NLMISC::CEntityId::Unknown, MBEHAV::CBehaviour(craft ? MBEHAV::FABER : MBEHAV::REPAIR));
+			_TrainStep = 1;
+			_TrainNextTick = now + 10 * (4 + CAIS::rand16(3));
+		}
+		else
+		{
+			sendTrainStep(NLMISC::CEntityId::Unknown, MBEHAV::CBehaviour(craft ? MBEHAV::FABER_END : MBEHAV::REPAIR_END));
+			_TrainStep = 0;
+			_TrainNextTick = now + pause;
+		}
+		break;
+	}
+
+	case CBotNpc::TrainForage:
+	{
+		if (_TrainStep == 0)
+		{
+			// turn to the node: skip this action when it is not spawned
+			if (!npc._SpawnTrainTarget.empty())
+			{
+				CSpawnBot* const target = findTrainTarget();
+				if (target == NULL)
+				{
+					_TrainNextTick = now + pause;
+					return;
+				}
+				setTheta(pos().angleTo(target->pos()));
+			}
+			MBEHAV::CBehaviour bh(MBEHAV::EXTRACTING);
+			bh.ForageExtraction.Level = 3; // size of the trail of the tool
+			sendTrainStep(NLMISC::CEntityId::Unknown, bh);
+			_TrainStep = 1;
+			_TrainNextTick = now + 10 * (6 + CAIS::rand16(3));
+		}
+		else
+		{
+			sendTrainStep(NLMISC::CEntityId::Unknown, MBEHAV::CBehaviour(MBEHAV::EXTRACTING_END));
+			_TrainStep = 0;
+			_TrainNextTick = now + pause;
+		}
+		break;
+	}
+
+	case CBotNpc::TrainMelee:
+	{
+		CSpawnBot* const target = findTrainTarget();
+		if (_TrainStep == 0)
+		{
+			// the target is not spawned: skip this action
+			if (target == NULL)
+			{
+				_TrainNextTick = now + pause;
+				return;
+			}
+			setTheta(pos().angleTo(target->pos()));
+			setMode(MBEHAV::COMBAT);
+			_TrainSwingsLeft = 2 + CAIS::rand16(3);
+			_TrainStep = 1;
+			_TrainNextTick = now + 15;
+		}
+		else if (_TrainStep == 1 && target != NULL)
+		{
+			setTheta(pos().angleTo(target->pos()));
+			// a hit that does no damage (DeltaHP 0 shows no number): the swing animation and the impact FX on the target
+			MBEHAV::CBehaviour bh(MBEHAV::DEFAULT_ATTACK);
+			bh.Combat.HitType = HITTYPE::Hit;
+			bh.Combat.ImpactIntensity = 2;
+			sendTrainStep(target->getEntityId(), bh);
+			if (--_TrainSwingsLeft == 0)
+			{
+				_TrainStep = 2;
+				_TrainNextTick = now + 15;
+			}
+			else
+				_TrainNextTick = now + 20 + CAIS::rand16(11);
+		}
+		else
+		{
+			// done (or the target is gone): back to the posture of the bot
+			setMode(npc._SpawnMode);
+			_TrainStep = 0;
+			_TrainNextTick = now + pause;
+		}
+		break;
+	}
+
+	default:
+		break;
 	}
 }
 
@@ -828,6 +1115,8 @@ void CBotNpc::equipmentInit()
 	_Hat = false;
 	_SpawnMode = MBEHAV::NORMAL;
 	_SpawnAnims.clear();
+	_SpawnTrain = TrainNone;
+	_SpawnTrainTarget.clear();
 	_useVisualProperties = false;	// default is to use alternate VPA
 	_VisualPropertyA = 0;
 	_VisualPropertyB = 0;
@@ -913,7 +1202,8 @@ void CBotNpc::equipmentAdd(std::string const& input)
 	}
 	else if ( NLMISC::nlstricmp(keyword,"CLIENT_SHEET")==0  )
 	{
-		setClientSheet(tail + ".creature");
+		// a full sheet name (with its extension) is taken as it is: 'CLIENT_SHEET : 1_0.forage_source' shows the bot as a forage node
+		setClientSheet(tail.find('.') == std::string::npos ? tail + ".creature" : tail);
 	}	
 	else if (NLMISC::nlstricmp(keyword,"loot")==0)
 	{
@@ -948,6 +1238,41 @@ void CBotNpc::equipmentAdd(std::string const& input)
 				_SpawnAnims.push_back(mode);
 			else
 				nlwarning("Bot '%s'%s: unsupported equipment animation '%s' (EAT, REST, ALERT, HUNGRY or SIT)", getAliasFullName().c_str(), getAliasString().c_str(), names[i].c_str());
+		}
+	}
+	else if (NLMISC::nlstricmp(keyword,"TRAIN")==0)
+	{
+		// a training bot (see updateTraining): 'TRAIN : <action> [target bot name]', the action is one of cast_off (needs a target),
+		// cast_heal (target or self), craft, repair, forage, melee (needs a target)
+		std::string const value = NLMISC::trim(tail);
+		size_t const space = value.find_first_of(" \t");
+		std::string const action = NLMISC::toLowerAscii(value.substr(0, space));
+		std::string target = (space == std::string::npos) ? std::string() : NLMISC::trim(value.substr(space));
+		if (NLMISC::nlstricmp(target, "self") == 0)
+			target.clear();
+
+		TTrainAction train = TrainNone;
+		if (action == "cast_off")
+			train = TrainCastOff;
+		else if (action == "cast_heal")
+			train = TrainCastHeal;
+		else if (action == "craft")
+			train = TrainCraft;
+		else if (action == "repair")
+			train = TrainRepair;
+		else if (action == "forage")
+			train = TrainForage;
+		else if (action == "melee")
+			train = TrainMelee;
+
+		if (train == TrainNone)
+			nlwarning("Bot '%s'%s: unsupported training action '%s' (cast_off, cast_heal, craft, repair, forage or melee)", getAliasFullName().c_str(), getAliasString().c_str(), action.c_str());
+		else if ((train == TrainCastOff || train == TrainMelee) && target.empty())
+			nlwarning("Bot '%s'%s: training action '%s' needs a target bot name", getAliasFullName().c_str(), getAliasString().c_str(), action.c_str());
+		else
+		{
+			_SpawnTrain = train;
+			_SpawnTrainTarget = target;
 		}
 	}
 	else if (NLMISC::nlstricmp(keyword,"FAUNA_BOT_USE_BOTNAME")==0)

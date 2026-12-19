@@ -745,6 +745,10 @@ void CBot::setClientSheet(const std::string & clientSheetName)
 			return;
 		}
 
+		// A forage source sheet (a node, its FX is all the client shows) is no creature of the AIS: the bot only gets its sheet id
+		if (NLMISC::CFile::getExtension(clientSheetName) == "forage_source")
+			return;
+
 		AISHEETS::ICreatureCPtr sheet = AISHEETS::CSheets::getInstance()->lookup(NLMISC::CSheetId(clientSheetName));
 
 		if (!sheet || sheet->SheetId() == NLMISC::CSheetId::Unknown)

@@ -322,6 +322,7 @@ void CEntityBaseManager::addEntityCallback()
 
 		{ "SET_MODE",				cbChangeMode			},
 		{ "SET_BEHAVIOUR",			cbChangeBehaviour		},
+		{ "BOT_TRAIN_ACTION",		cbBotTrainAction		},
 		
 		//{ "DISENGAGE",				cbDisengage				},
 		{ "ENGAGE",					cbEngage				},

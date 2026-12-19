@@ -92,6 +92,9 @@ public:
 	/// Builder bot with animations (equipment entry 'ANIMS'): plays one of them at random now and then, see the .cpp
 	void updateAnims();
 
+	/// Training bot (equipment entry 'TRAIN'): casts, crafts, forages or swings at a target over and over, for show, see the .cpp
+	void updateTraining();
+
 	void setUserModelId(const std::string &id);
 
 	std::string getUserModelId();
@@ -117,6 +120,20 @@ private:
 	uint32	_AnimNextTick;
 	/// An animation is playing (the mode of the bot is one of CBotNpc::_SpawnAnims)
 	bool	_AnimPlaying;
+
+	/// The target of the training action, a spawned bot found by the name of CBotNpc::_SpawnTrainTarget (NULL: none, or the bot itself)
+	CSpawnBot*	findTrainTarget() const;
+	/// Send one step of the training action to the EGS (the target is CEntityId::Unknown for none or the bot itself)
+	void	sendTrainStep(NLMISC::CEntityId const& target, MBEHAV::CBehaviour const& behaviour) const;
+
+	/// Tick of the next step of the training action (0: not decided yet)
+	uint32	_TrainNextTick;
+	/// Step of the action being played (0: not started)
+	uint32	_TrainStep;
+	/// Number of actions done, selects the spell FX
+	uint32	_TrainRound;
+	/// Swings left in the action (melee)
+	uint32	_TrainSwingsLeft;
 
 	std::string	_UserModelId;
 	std::string _CustomLootTableId;
@@ -353,6 +370,11 @@ protected:
 	MBEHAV::EMode	_SpawnMode;
 	/// Modes the bot plays at random now and then (equipment entry 'ANIMS : eat,rest'): the animation sets of its creature, none by default
 	std::vector<MBEHAV::EMode>	_SpawnAnims;
+	/// What a training bot does over and over (equipment entry 'TRAIN : <action> [target]'), none by default
+	enum TTrainAction { TrainNone, TrainCastOff, TrainCastHeal, TrainCraft, TrainRepair, TrainForage, TrainMelee };
+	TTrainAction	_SpawnTrain;
+	/// Name of the bot the training action is aimed at ('self' or empty: none)
+	std::string		_SpawnTrainTarget;
 	
 	bool			_useVisualProperties; // true => use VisualPropertyA, B, C instead of alternate VPA
 	uint64			_VisualPropertyA;

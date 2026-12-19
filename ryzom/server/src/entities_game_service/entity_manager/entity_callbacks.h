@@ -163,6 +163,8 @@ void cbModifyValue( NLNET::CMessage& msgin, const std::string &serviceName, NLNE
 void cbChangeMode( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId);
 // cbChangeBehaviour
 void cbChangeBehaviour( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId);
+// cbBotTrainAction: a training bot (AIS) plays an action at a target, for show only
+void cbBotTrainAction( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId);
 // cbTarget -> entity changed his target
 void cbTarget( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId);
 

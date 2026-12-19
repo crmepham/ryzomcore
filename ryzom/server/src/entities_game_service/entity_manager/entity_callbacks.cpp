@@ -2532,6 +2532,56 @@ void cbChangeBehaviour( CMessage& msgin, const std::string &serviceName, NLNET::
 	entity->setBehaviour( behaviour );
 } // cbChangeBehaviour //
 
+//-----------------------------------------------
+// cbBotTrainAction
+// A static bot that trains in town (AIS equipment entry 'TRAIN') plays a behaviour for show: a spell cast, a swing, a craft...
+// Message: bot id, target id (Unknown: the bot itself), behaviour. It only sets the target list of the bot and its behaviour,
+// the clients play the animation and the spell FX. No damage, no HP change, no aggro, no combat state, and the target is not
+// told: nothing happens to it but the impact FX on the clients.
+//-----------------------------------------------
+void cbBotTrainAction( CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbBotTrainAction);
+
+	CEntityId botId, targetId;
+	MBEHAV::CBehaviour behaviour;
+	msgin.serial( botId );
+	msgin.serial( targetId );
+	msgin.serial( behaviour );
+
+	// never drive a player, only the bots of the AIS
+	if (botId.getType() == RYZOMID::player)
+		return;
+
+	CEntityBase* bot = CEntityBaseManager::getEntityBasePtr( botId );
+	if (bot == NULL || bot->isDead())
+		return;
+
+	// the bot itself is the target of a cure on itself, and of the other behaviours that do not need one
+	const TDataSetRow botRow = bot->getEntityRowId();
+	TDataSetRow targetRow = botRow;
+	if (targetId != CEntityId::Unknown)
+	{
+		CEntityBase* target = CEntityBaseManager::getEntityBasePtr( targetId );
+		if (target != NULL && !target->isDead())
+			targetRow = target->getEntityRowId();
+		else if (behaviour.Behaviour < MBEHAV::MAGIC_END_CASTING_BEHAVIOUR_BEGIN || behaviour.Behaviour > MBEHAV::MAGIC_END_CASTING_BEHAVIOUR_END)
+			return; // target gone: do not begin an action at it. The end of a cast is still played (on the bot), so that it does not stay casting
+	}
+
+	// the clients play the FX and the swing on what they find in the target list: it must be set before the behaviour and
+	// replaced at every step (the list of the previous action is still there otherwise)
+	if (behaviour.isMagic() || behaviour.isCombat())
+	{
+		CMirrorPropValueList<uint32> targetList( TheDataset, botRow, DSPropertyTARGET_LIST );
+		targetList.clear();
+		PHRASE_UTILITIES::updateMirrorTargetList( targetList, targetRow, (float)PHRASE_UTILITIES::getDistance( botRow, targetRow ), false );
+	}
+
+	// sets the time bits, which makes the clients play the behaviour again when it is the same as the previous one
+	PHRASE_UTILITIES::sendUpdateBehaviour( botRow, behaviour );
+} // cbBotTrainAction //
+
 //---------------------------------------------------
 // cbItemDrop :
 //---------------------------------------------------
