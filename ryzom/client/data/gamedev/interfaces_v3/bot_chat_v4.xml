@@ -1169,13 +1169,13 @@
 </template>
 
 <!-- Window of a set: its pieces placed as in the equipment window of the inventory (as the window to create a set), Buy (or Take back when it is the player's own) -->
-<group type="container" id="resale_set" w="260" h="336" pop_min_w="260" pop_max_w="260" pop_min_h="336" pop_max_h="336"
+<group type="container" id="resale_set" w="260" h="324" pop_min_w="260" pop_max_w="260" pop_min_h="324" pop_max_h="324"
 	title="uiResaleSetTitle" global_color="false" line_at_bottom="false"
 	posref="TL TL" x="80" y="-90" movable="true" active="false" opened="true" openable="false" resizer="false" savable="false"
 	header_color="UI:SAVE:WIN:COLORS:BOT" escapable="true">
 	<group id="header_closed" x="0" y="0" w="260" h="24" posref="TL TL" />
 	<group id="header_opened" x="0" y="0" w="260" h="24" posref="TL TL" />
-	<group id="content" x="0" y="0" w="260" h="300" posref="TL TL">
+	<group id="content" x="0" y="0" w="260" h="276" posref="TL TL">
 		<view type="text" id="name" posref="TL TL" x="8" y="-6" fontsize="12" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 		<view type="text" id="seller" posref="TL TL" x="8" y="-24" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
 		<view type="text" id="mine" posref="TR TR" x="-8" y="-42" fontsize="10" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
@@ -1199,7 +1199,7 @@
 </group>
 
 <!-- Window to create a set: type, the pieces dragged from the bag, the image, name, price -->
-<group type="container" id="resale_set_new" w="440" h="316" pop_min_w="440" pop_max_w="440" pop_min_h="316" pop_max_h="316"
+<group type="container" id="resale_set_new" w="440" h="328" pop_min_w="440" pop_max_w="440" pop_min_h="328" pop_max_h="328"
 	title="uiResaleSetNewTitle" global_color="false" line_at_bottom="false"
 	posref="TL TL" x="60" y="-70" movable="true" active="false" opened="true" openable="false" resizer="false" savable="false"
 	header_color="UI:SAVE:WIN:COLORS:BOT" escapable="true">
