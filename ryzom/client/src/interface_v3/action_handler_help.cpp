@@ -2540,12 +2540,12 @@ void resetSheetHelp(CSheetHelpSetup &setup)
 		listBrick->setActive(false);
 	}
 	// Hide the open mission button by default
-	CInterfaceElement	*openMission= group->getElement(group->getId()+":content:scroll_text:" INFO_OPEN_MISSION_BUTTON);
+	CInterfaceElement	*openMission= group->getElement(group->getId()+":content:scroll_text:text_list:" INFO_OPEN_MISSION_BUTTON);
 	if(openMission)
 		openMission->setActive(false);
 	// Hide the "Used in" links by default
 	{
-		const string scrollText = group->getId()+":content:scroll_text:";
+		const string scrollText = group->getId()+":content:scroll_text:text_list:";
 		CInterfaceElement *usedIn = group->getElement(scrollText + INFO_USED_IN_HEADER);
 		if(usedIn)
 			usedIn->setActive(false);
@@ -2629,7 +2629,8 @@ static void setupItemMissionButton(CSheetHelpSetup &setup)
 {
 	if (!setup.HelpWindow || !setup.SrcSheet)
 		return;
-	const string base = setup.HelpWindow->getId() + ":content:scroll_text:";
+	// the open mission button and the "Used in" links are in the scrolled text list, so a long list scrolls with the text
+	const string base = setup.HelpWindow->getId() + ":content:scroll_text:text_list:";
 
 	// scroll icon left of the title for an item only for missions
 	CInterfaceElement *titleIcon = setup.HelpWindow->getElement(setup.HelpWindow->getId() + ":header_opened:title_mission_icon");
@@ -2833,7 +2834,8 @@ static void setupItemUsedIn(CSheetHelpSetup &setup)
 {
 	if (!setup.HelpWindow || !setup.SrcSheet)
 		return;
-	const string base = setup.HelpWindow->getId() + ":content:scroll_text:";
+	// the open mission button and the "Used in" links are in the scrolled text list, so a long list scrolls with the text
+	const string base = setup.HelpWindow->getId() + ":content:scroll_text:text_list:";
 	CInterfaceElement *header = setup.HelpWindow->getElement(base + INFO_USED_IN_HEADER);
 	if (!header)
 		return;
