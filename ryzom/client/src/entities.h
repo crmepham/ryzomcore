@@ -293,6 +293,9 @@ public:
 	 *	NB: unselectable entities are not returned
 	 */
 	CEntityCL *getEntityUnderPos(float x, float y, float distSelection, bool &isPlayerUnderCursor, uint filterFlags = 0);
+	/// Every entity (but the user) whose select box the ray under the (2d) position hits, nearest first (box center depth).
+	/// depths gets the distance from the camera to each box center. Same filters and clip test as getEntityUnderPos (used by the dev Builder to cycle).
+	void getEntitiesUnderPos(float x, float y, float distSelection, uint filterFlags, std::vector<CEntityCL*> &entities, std::vector<float> &depths);
 
 	/**
 	 * Get the entity (not user) in the camera. Return NULL if not entity under this position.

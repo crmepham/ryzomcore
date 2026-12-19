@@ -19,6 +19,7 @@
 
 #include "game_share/msg_client_server.h"
 #include "nel/misc/vector.h"
+#include <vector>
 
 /**
  * Classic+ decorations on the client: static item models the server places in the world (DECOR:LIST, DECOR:SET and
@@ -53,6 +54,8 @@ namespace CDecorClient
 	void preview(const CDecorMsg::SDecor &decor);
 	/// the decoration under a ray (start, direction normalized) within maxDist meters, 0 if none. Only the decorations that have an instance
 	uint32 pick(const NLMISC::CVector &start, const NLMISC::CVector &dir, float maxDist);
+	/// every decoration under a ray within maxDist meters (same test as pick), unsorted
+	void pickAll(const NLMISC::CVector &start, const NLMISC::CVector &dir, float maxDist, std::vector<uint32> &ids);
 	/// the box of the instance of a decoration (center and half size in meters, world), false if it has none
 	bool bounds(uint32 id, NLMISC::CVector &center, NLMISC::CVector &halfSize);
 	/// the localized name of the item of a sheet ("" if unknown)

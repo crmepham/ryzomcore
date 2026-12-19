@@ -26,6 +26,7 @@
 /////////////
 #include "stdpch.h"
 // Client
+#include <algorithm>
 #include "entities.h"
 #include "entity_cl.h"
 #include "fx_cl.h"
@@ -1706,6 +1707,48 @@ CEntityCL *CEntityManager::getEntityUnderPos(float x, float y, float distSelecti
 	return	entitySelected;
 }// getEntityUnderPos //
 
+
+//-----------------------------------------------
+// getEntitiesUnderPos
+//-----------------------------------------------
+void CEntityManager::getEntitiesUnderPos(float x, float y, float distSelection, uint filterFlags, std::vector<CEntityCL*> &entities, std::vector<float> &depths)
+{
+	entities.clear();
+	depths.clear();
+	if (_Entities.empty() || !Driver)
+		return;
+	std::vector<CEntityCL*> validEntities;
+	getEntityListForSelection(validEntities, CEntityFilterFlag::NoFilter | filterFlags);
+
+	CMatrix camMatrix = MainCam.getMatrix();
+	CFrustum camFrust = MainCam.getFrustum();
+	CViewport viewport = Driver->getViewport();
+	CVector pos, dir;
+	viewport.getRayWithPoint(x, y, pos, dir, camMatrix, camFrust);
+	dir.normalize();
+
+	std::vector<CSortEntity> hits;
+	for (uint i = 0; i < validEntities.size(); i++)
+	{
+		CEntityCL *entity = validEntities[i];
+		if (entity == UserEntity || entity->getLastClip())
+			continue;
+		NLMISC::CAABBox bbox = entity->selectBox();
+		if (bbox.intersect(pos, pos + dir * distSelection))
+		{
+			CSortEntity e;
+			e.Entity = entity;
+			e.Depth = (bbox.getCenter() - pos).norm();
+			hits.push_back(e);
+		}
+	}
+	std::sort(hits.begin(), hits.end());
+	for (uint i = 0; i < hits.size(); i++)
+	{
+		entities.push_back(hits[i].Entity);
+		depths.push_back(hits[i].Depth);
+	}
+}
 
 //-----------------------------------------------
 // getEntityInCamera

@@ -6417,6 +6417,7 @@ struct CDecorDragState
 {
 	uint32 Selected = 0;
 	bool Locked = false; // the server refuses every change of the selected decoration: a drag does not start
+	bool WasSelected = false; // the press of the drag was on a decoration that already was the selection (a click then cycles)
 	enum TPhase { Idle, Pending, Active, Cancelled };
 	TPhase Phase = Idle;
 	bool Move = false, Alt = false;
@@ -6504,6 +6505,123 @@ bool builderIsSelectedBot(CEntityCL *e)
 	return d.HasBot && fabs(delta.x) < 1.5 && fabs(delta.y) < 1.5 && fabs(delta.z) < 4.0;
 }
 
+/// One thing the Builder can pick under the cursor: a bot (entity) or a decoration
+struct SBuilderPick
+{
+	CEntityCL *E = nullptr;
+	uint32 Decor = 0;
+	float Depth = 0.f;
+	bool operator<(const SBuilderPick &o) const { return Depth < o.Depth; }
+};
+
+/// Everything the Builder can pick under the cursor (bots and decorations), nearest first. False if the cursor is not on the world.
+bool builderPickList(std::vector<SBuilderPick> &out)
+{
+	out.clear();
+	if (!UserEntity || !Driver || !builderWindowActive() || CWidgetManager::getInstance()->isMouseOverWindow())
+		return false;
+	sint32 x, y;
+	uint32 w, h;
+	CViewRenderer::getInstance()->getScreenSize(w, h);
+	if (!builderPointer(x, y) || x < 0 || y < 0 || x >= (sint32)w || y >= (sint32)h)
+		return false;
+	std::vector<CEntityCL *> ents;
+	std::vector<float> depths;
+	EntitiesMngr.getEntitiesUnderPos((float)x / (float)w, (float)y / (float)h, ClientCfg.SelectionDist,
+		CEntityFilterFlag::IncludeUnselectable | CEntityFilterFlag::NonPlayer, ents, depths);
+	for (size_t i = 0; i < ents.size(); ++i)
+	{
+		if (ents[i] == UserEntity || ents[i]->isPlayer())
+			continue;
+		SBuilderPick p;
+		p.E = ents[i];
+		p.Depth = depths[i];
+		out.push_back(p);
+	}
+	NLMISC::CMatrix camMatrix = MainCam.getMatrix();
+	NL3D::CFrustum camFrust = MainCam.getFrustum();
+	NL3D::CViewport viewport = Driver->getViewport();
+	NLMISC::CVector start, dir;
+	viewport.getRayWithPoint((float)x / (float)w, (float)y / (float)h, start, dir, camMatrix, camFrust);
+	dir.normalize();
+	std::vector<uint32> ids;
+	CDecorClient::pickAll(start, dir, 150.f, ids);
+	for (size_t i = 0; i < ids.size(); ++i)
+	{
+		NLMISC::CVector c, hs;
+		if (!CDecorClient::bounds(ids[i], c, hs))
+			continue;
+		SBuilderPick p;
+		p.Decor = ids[i];
+		p.Depth = (c - start).norm();
+		out.push_back(p);
+	}
+	std::sort(out.begin(), out.end());
+	return true;
+}
+
+/// The index in the list of the selected decoration or bot, -1 if it is not under the cursor
+int builderSelectedPick(const std::vector<SBuilderPick> &picks)
+{
+	if (DecorDrag.Selected != 0)
+		for (size_t i = 0; i < picks.size(); ++i)
+			if (picks[i].Decor == DecorDrag.Selected)
+				return (int)i;
+	int best = -1;
+	double bestDist = 1e9;
+	for (size_t i = 0; i < picks.size(); ++i)
+	{
+		if (!picks[i].E || !builderIsSelectedBot(picks[i].E))
+			continue;
+		const NLMISC::CVectorD delta = picks[i].E->pos() - BuilderDrag.BotPos;
+		const double dist = delta.x * delta.x + delta.y * delta.y;
+		if (dist < bestDist)
+		{
+			bestDist = dist;
+			best = (int)i;
+		}
+	}
+	return best;
+}
+
+/// Select a pick like a click does (the server answers with its state)
+void builderSelectPick(const SBuilderPick &p)
+{
+	if (p.E)
+	{
+		DecorDrag.Selected = 0;
+		const NLMISC::CVectorD pos = p.E->pos();
+		builderDragLua(NLMISC::toString("game:builderSelectEntity(%u, %.3f, %.3f, %.3f)", (uint)p.E->dataSetId(), pos.x, pos.y, pos.z));
+	}
+	else
+	{
+		DecorDrag.Selected = p.Decor;
+		builderDragLua(NLMISC::toString("game:builderDecorPicked(%u)", (uint)p.Decor));
+	}
+}
+
+void builderPickHint(size_t count, int index)
+{
+	if (count > 1 && index >= 0)
+		CInterfaceManager::getInstance()->displaySystemInfo(NLMISC::toString("Builder: %d/%d under the cursor (click again for the next)", index + 1, (int)count), "SYS");
+}
+
+/// A click on the selected bot or decoration with others under the cursor too: selects the next one along the ray (wraps around).
+/// True if it did.
+bool builderCycleClick()
+{
+	std::vector<SBuilderPick> picks;
+	if (!builderPickList(picks) || picks.size() < 2)
+		return false;
+	const int sel = builderSelectedPick(picks);
+	if (sel < 0)
+		return false;
+	const int next = (sel + 1) % (int)picks.size();
+	builderSelectPick(picks[next]);
+	builderPickHint(picks.size(), next);
+	return true;
+}
+
 /// the drag mode chosen in the right click menu of the Builder NPC: false rotate, true move
 bool builderDragModeMove()
 {
@@ -6550,11 +6668,21 @@ void builderMarkerUpdate()
 		}
 		else
 		{
-			for (uint i = 0; i < EntitiesMngr.entities().size() && !sel; ++i)
+			double bestDist = 1e9;
+			for (uint i = 0; i < EntitiesMngr.entities().size(); ++i)
 			{
 				CEntityCL *e = EntitiesMngr.entity(i);
 				if (e && e != UserEntity && !e->isPlayer() && builderIsSelectedBot(e))
-					sel = e;
+				{
+					// several can stand within the tolerance (a barrier next to a creature): the nearest one is the selected bot
+					const NLMISC::CVectorD delta = e->pos() - d.BotPos;
+					const double dist = delta.x * delta.x + delta.y * delta.y;
+					if (dist < bestDist)
+					{
+						bestDist = dist;
+						sel = e;
+					}
+				}
 			}
 		}
 	}
@@ -6670,13 +6798,36 @@ bool builderDecorDrag(bool pushed, bool down, bool released)
 	{
 		if (!pushed || BuilderClick.Armed)
 			return false;
-		const uint32 id = builderDecorUnderCursor();
+		// the selected decoration under the cursor wins, even behind another one; the selected bot under the cursor wins over
+		// an unselected decoration (its own drag handles it); else the nearest decoration
+		std::vector<SBuilderPick> picks;
+		if (!builderPickList(picks))
+			return false;
+		uint32 id = 0;
+		int idIndex = -1;
+		const int selIndex = builderSelectedPick(picks);
+		if (selIndex >= 0 && picks[selIndex].Decor != 0)
+		{
+			id = picks[selIndex].Decor;
+			idIndex = selIndex;
+		}
+		else if (selIndex < 0)
+		{
+			for (size_t i = 0; i < picks.size() && id == 0; ++i)
+				if (picks[i].Decor != 0)
+				{
+					id = picks[i].Decor;
+					idIndex = (int)i;
+				}
+		}
 		if (id == 0)
 			return false;
+		dd.WasSelected = dd.Selected == id;
 		if (dd.Selected != id)
 		{
 			dd.Selected = id;
 			builderDragLua(NLMISC::toString("game:builderDecorPicked(%u)", (uint)id));
+			builderPickHint(picks.size(), idIndex);
 		}
 		if (!CDecorClient::get(id, dd.Start))
 			return false;
@@ -6719,6 +6870,8 @@ bool builderDecorDrag(bool pushed, bool down, bool released)
 		dd.Phase = CDecorDragState::Idle;
 		if (wasActive)
 			builderDecorDragFinish(true);
+		else if (dd.WasSelected && builderCycleClick())
+			return true;
 		return wasActive;
 	}
 	if (dd.Phase == CDecorDragState::Pending)
@@ -6782,11 +6935,26 @@ bool builderToolDrag(bool pushed, bool down, bool released)
 		if (!pushed)
 			return false;
 		sint32 x, y;
-		CEntityCL *e = builderEntityUnderCursor(x, y);
+		// the selected bot under the cursor wins for a drag, even behind another entity
+		std::vector<SBuilderPick> picks;
+		CEntityCL *e = nullptr;
+		if (builderPickList(picks))
+		{
+			const int selIndex = builderSelectedPick(picks);
+			if (selIndex >= 0 && picks[selIndex].E)
+				e = picks[selIndex].E;
+		}
+		if (e)
+			builderPointer(x, y);
+		else
+			e = builderEntityUnderCursor(x, y);
 		if (!e)
 			return false;
 		if (!builderIsSelectedBot(e))
 		{
+			for (size_t i = 0; i < picks.size(); ++i)
+				if (picks[i].E == e)
+					builderPickHint(picks.size(), (int)i);
 			// another NPC: it becomes the selected bot of the Builder (if the server finds it in a primitive file); the normal click goes on
 			// the server gets the entity itself (its dataset index and place), not the game target: a prop cannot be targeted
 			const NLMISC::CVectorD p = e->pos();
@@ -6838,7 +7006,10 @@ bool builderToolDrag(bool pushed, bool down, bool released)
 		const bool wasActive = d.Phase == CBuilderDragState::Active;
 		d.Phase = CBuilderDragState::Idle;
 		if (!wasActive)
-			return false; // a plain click on the NPC: the normal click goes on
+		{
+			// a plain click on the selected NPC: it selects the next one under the cursor if there is one, else the normal click goes on
+			return builderCycleClick();
+		}
 		const NLMISC::CVectorD p = d.Move ? d.Pos : d.StartPos;
 		const float heading = d.Move ? d.StartHeading : d.Heading;
 		const std::string where = NLMISC::toString("%.3f %.3f %.3f %.4f", p.x, p.y, p.z, heading);
