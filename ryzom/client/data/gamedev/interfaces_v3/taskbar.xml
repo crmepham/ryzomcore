@@ -77,6 +77,12 @@
 	<action handler="leave_modal" />
 </proc>
 
+<!-- Classic+: the key bindings window -->
+<proc id="quit_dialog_keys" >
+	<action handler="leave_modal" />
+	<action handler="show_hide" params="keys" />
+</proc>
+
 <proc id="quit_dialog_config" >
 	<action handler="leave_modal" />
 	<action handler="show_hide" params="game_config" />
@@ -118,16 +124,18 @@
  on_active="configure_quit_dialog_box"
  on_active_params=""
 >
-	<view type="text" id="text" posref="TM TM" color="233 197 42 255" x="10" y="-8" fontsize="14" global_color="false" shadow="true" hardtext="uiQestionQuit" />
-	<view type="bitmap" id="warning" posparent="text" posref="ML MR" y="4" x="-4" global_color="false" texture="w_warning.tga" />
+	<!-- Classic+: no title and no alert icon -->
 			
-	<group id="indent_middle" child_resize_w="true" child_resize_h="true" child_resize_hmargin="4" child_resize_wmargin="16" posref="TM TM" x="8" y="-32" >
+	<group id="indent_middle" child_resize_w="true" child_resize_h="true" child_resize_hmargin="4" child_resize_wmargin="16" posref="TM TM" x="8" y="-8" >
 	
 		<!-- NORMAL	-->
 		
 		<ctrl style="quit_button" id="cancel" posref="TL TL" hardtext="uittQuitCancel" onclick_l="proc" params_l="quit_dialog_cancel"
 			color="180 250 180 255" col_over="180 250 180 255" col_pushed="180 250 180 255" text_color_normal="180 250 180 160" />
 		<ctrl style="quit_button" id="config" posparent="cancel" posref="BL TL" y="%quit_button_delta_y" hardtext="uiMk_system1" onclick_l="proc" params_l="quit_dialog_config"
+			color="180 250 180 255" col_over="180 250 180 255" col_pushed="180 250 180 255" text_color_normal="180 250 180 160" />
+		<!-- Classic+: Keys beside Configuration, the two share the width of one button (interface_manager.cpp, configureQuitDialogBox) -->
+		<ctrl style="quit_button" id="keys" posparent="config" posref="TR TL" x="2" y="0" hardtext="uiMk_system2" onclick_l="proc" params_l="quit_dialog_keys"
 			color="180 250 180 255" col_over="180 250 180 255" col_pushed="180 250 180 255" text_color_normal="180 250 180 160" />
 		<ctrl style="quit_button" id="return_mainland" posparent="config" posref="BL TL" y="%quit_button_delta_y" hardtext="uittReturnToMainland" onclick_l="proc" params_l="quit_dialog_mainland"
 			color="180 250 180 255" col_over="110 250 125 255" col_pushed="110 250 125 255" text_color_normal="110 250 125 160" />
