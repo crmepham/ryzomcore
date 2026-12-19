@@ -2306,7 +2306,7 @@ function game:builderMobRefreshAnims()
 			local ok, _, _, anims = pcall(builderMobInfo, sheet)
 			if ok then M.Avail = splitComma(anims or "") end
 		end
-		bsetText("p_mobs:a_for", "Selected NPC: " .. M.NpcName .. " (changes are applied at once)")
+		bsetText("p_mobs:a_for", "Editing: " .. string.gsub(M.NpcName, "%$.*$", ""))
 	else
 		set = M.PickAnims
 		M.Avail = (M.Sel ~= nil) and M.Sel.anims or {}
