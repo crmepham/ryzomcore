@@ -228,6 +228,12 @@
 <view type="text" id="t_train" posref="TL TL" x="460" y="-232" color="255 220 120 255" global_color="false" fontsize="10" shadow="true" hardtext="Training" />
 <view type="text" id="l_taction" posref="TL TL" x="460" y="-256" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Action" />
 <group type="combo_box" id="a_train" posref="TL TL" x="514" y="-253" w="190" h="20" linked_to_db="false" on_change="lua" on_change_params="game:builderTrainActionChanged()"><instance template="bld_combo_box" /></group>
+<group id="c_tsilent" posref="TL TL" x="716" y="-253" w="166" h="20">
+<view type="bitmap" id="box" posref="TL TL" x="0" y="-4" w="12" h="12" scale="true" texture="blank.tga" color="90 90 90 255" global_color="false" />
+<view type="bitmap" id="tick" posref="TL TL" x="2" y="-6" w="8" h="8" scale="true" texture="blank.tga" color="120 255 120 255" global_color="false" active="false" />
+<view type="text" id="name" posref="TL TL" x="20" y="-4" color="255 255 255 255" global_color="false" fontsize="9" shadow="true" hardtext="Silent: no spell/weapon sounds" />
+<ctrl type="button" button_type="push_button" id="pick" posref="TL TL" sizeref="wh" w="0" h="0" col_over="255 255 255 40" tx_over="blank.tga" scale="true" onclick_l="lua" params_l="game:builderTrainSilentToggle()" />
+</group>
 <view type="text" id="l_tpartner" posref="TL TL" x="460" y="-284" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Partner" />
 <instance template="bld_edit" id="e_tpartner" x="514" y="-281" w="190" />
 <ctrl style="button_ok" id="b_tpick" posref="TL TL" x="716" y="-280" text_y="0" onclick_l="lua" params_l="game:builderTrainPick()" hardtext="Pick partner" fontsize="10" />
