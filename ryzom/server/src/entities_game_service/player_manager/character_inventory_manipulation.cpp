@@ -2731,6 +2731,7 @@ void CCharacter::sendItemInfos( uint16 slotId, const CGameItemPtr &itemOverride 
 			infos.CompanionBeast = item->getCompanionBeast();
 			infos.CompanionName = item->getPhraseId();
 			infos.CompanionMaxLevel = getCompanionRoleCap( infos.CompanionBeast );
+			infos.CompanionTamedDate = item->getCompanionTamedDate();
 			for( uint sk = 0; sk < CItemInfos::NbCompanionSkills; ++sk )
 			{
 				infos.CompanionLevel[ sk ] = item->getCompanionLevel( sk );

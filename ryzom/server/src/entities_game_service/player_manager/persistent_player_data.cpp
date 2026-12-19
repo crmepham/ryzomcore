@@ -1513,6 +1513,7 @@ private:
 	LPROP2(_CompanionCareLevel,			uint8,		if (_CompanionLevel[2] != 0),	_CompanionLevel[2],				_CompanionLevel[2]=val)\
 	LPROP2(_CompanionCareXp,			uint32,		if (_CompanionXp[2] != 0),	_CompanionXp[2],					_CompanionXp[2]=val)\
 	LPROP(uint32, _CompanionKills, if (_CompanionKills != 0))\
+	LPROP(uint32, _CompanionTamedDate, if (_CompanionTamedDate != 0))\
 	LPROP(bool, _Movable, if (_Movable))\
 	LPROP(bool, _UnMovable, if (_UnMovable))\
 	LPROP(bool, _LockedByOwner, if (_LockedByOwner))	/* Classic+: was "if (!...)": a lock (and Movable, UnMovable) was never saved */\

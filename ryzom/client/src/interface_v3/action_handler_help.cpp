@@ -2328,6 +2328,18 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 				}
 				else
 					roles = CI18N::get("uihelpCompanionNotCalled");
+				// the day it was tamed (dd/mm/yyyy, as the Hall of Fame), none for a companion kept before it was recorded
+				if (itemInfo.CompanionTamedDate != 0)
+				{
+					const time_t t = (time_t)itemInfo.CompanionTamedDate;
+					const struct tm *tm = localtime(&t);
+					if (tm != NULL)
+					{
+						string line = CI18N::get("uihelpCompanionTamed");
+						strFindReplace(line, "%date", toString("%02d/%02d/%04d", tm->tm_mday, tm->tm_mon + 1, tm->tm_year + 1900));
+						roles += "\n" + line;
+					}
+				}
 			}
 			strFindReplace(itemText, "%companion_species", species);
 			strFindReplace(itemText, "%companion_name", name);

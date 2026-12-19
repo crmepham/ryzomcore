@@ -81,6 +81,7 @@ CItemInfos::CItemInfos()
 	CompanionCalled = false;
 	CompanionRoles = 0;
 	CompanionMaxLevel = 0;
+	CompanionTamedDate = 0;
 
 	DesertMagicResistance = 0;
 	ForestMagicResistance = 0;
@@ -162,6 +163,7 @@ void CItemInfos::serial(NLMISC::IStream & s)
 		s.serial( CompanionCalled );
 		s.serial( CompanionRoles );
 		s.serial( CompanionMaxLevel );
+		s.serial( CompanionTamedDate );
 	}
 }
 

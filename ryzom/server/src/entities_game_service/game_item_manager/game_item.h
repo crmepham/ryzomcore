@@ -725,6 +725,9 @@ public :
 	// Classic+: creatures this companion killed (Guard hit or Killing Blow)
 	uint32 getCompanionKills() const { return _CompanionKills; }
 	void setCompanionKills(uint32 kills) { _CompanionKills = kills; }
+	// Classic+: when the beast was tamed (seconds since 1970, 0: not recorded, as for companions kept before it was)
+	uint32 getCompanionTamedDate() const { return _CompanionTamedDate; }
+	void setCompanionTamedDate(uint32 date) { _CompanionTamedDate = date; }
 	/// the roles the companion performs (a bit per skill, 1 << TCompanionSkill): only the active roles run
 	/// true if the item carries companion data (set when a beast is kept)
 	bool hasCompanionData() const { return _CompanionBeast != NLMISC::CSheetId::Unknown; }
@@ -934,6 +937,7 @@ private:
 	uint8				_CompanionLevel[NbCompanionSkills];
 	uint32				_CompanionXp[NbCompanionSkills];
 	uint32				_CompanionKills;
+	uint32				_CompanionTamedDate;
 
 	/// true if the object is destroyable
 	bool				_Destroyable;

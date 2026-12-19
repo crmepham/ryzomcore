@@ -1389,6 +1389,7 @@ void CGameItem::clear()
 		_CompanionXp[i] = 0;
 	}
 	_CompanionKills = 0;
+	_CompanionTamedDate = 0;
 }
 
 void CGameItem::setStackSize(uint32 size)

@@ -649,7 +649,10 @@ namespace TAMING
 			return BagFull;
 
 		CGameItemPtr item = player.createCompanionItem(ticket, beastSheet);
-		return item != NULL ? Granted : Failed;
+		if (item == NULL)
+			return Failed;
+		item->setCompanionTamedDate(NLMISC::CTime::getSecondsSince1970());
+		return Granted;
 	}
 
 	//-----------------------------------------------
