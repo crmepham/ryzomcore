@@ -743,12 +743,12 @@ void CCharacter::sendResaleSets(uint32 page, uint32 event)
 	std::vector<TResaleSetPtr> sets;
 	CResaleSets::getInstance()->getListFor(*this, *bot->getMerchantPtr(), sets);
 
-	// the page asked, or the last one when the list got shorter
+	// no paging: all the sets, the owner's first then the newest, up to MaxResaleSetsListed (the page of the request is ignored).
+	// One message: the front end cuts what is larger than a packet into parts and the client gets it whole.
 	uint32 total = (uint32)sets.size();
-	const uint32 nbPages = max<uint32>(1, (total + RESALE_SET::PageSize - 1) / RESALE_SET::PageSize);
-	page = min(page, nbPages - 1);
-	const uint32 begin = page * RESALE_SET::PageSize;
-	const uint32 end = min<uint32>(total, begin + RESALE_SET::PageSize);
+	page = 0;
+	const uint32 begin = 0;
+	const uint32 end = min<uint32>(total, min<uint32>((uint32)MaxResaleSetsListed, RESALE_SET::MaxListed));
 
 	CMessage msgout("IMPULSION_ID");
 	CEntityId id = _Id;

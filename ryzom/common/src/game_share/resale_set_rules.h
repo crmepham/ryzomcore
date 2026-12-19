@@ -29,8 +29,10 @@ namespace RESALE_SET
 		MinPieces = 2,
 		/// Longest name, in characters
 		MaxNameLength = 30,
-		/// Sets sent in one page
+		/// Sets sent in one page (the first page of the old paged list; the list is now sent whole)
 		PageSize = 20,
+		/// Most sets the server sends in a list (MaxResaleSetsListed caps it lower or equal)
+		MaxListed = 100,
 		/// Value of an empty bag slot field in BOTCHAT:RESALE_SET_SELL
 		NoSlot = 0xFFFF,
 		/// Slot of the item info of the pieces (inventory trading, the slots after the trade list ones, one per page set and piece)
@@ -103,6 +105,21 @@ namespace RESALE_SET
 		default:
 			return -1;
 		}
+	}
+
+	/// Item type that goes in a slot (0-based) of a set type: the inverse of pieceSlot(), UNDEFINED for a slot or a type that does not exist
+	inline ITEM_TYPE::TItemType slotItemType(sint setType, sint slot)
+	{
+		static const ITEM_TYPE::TItemType types[NbTypes][MaxPieces] =
+		{
+			{ ITEM_TYPE::ANKLET, ITEM_TYPE::BRACELET, ITEM_TYPE::DIADEM, ITEM_TYPE::EARING, ITEM_TYPE::PENDANT, ITEM_TYPE::RING },
+			{ ITEM_TYPE::LIGHT_BOOTS, ITEM_TYPE::LIGHT_GLOVES, ITEM_TYPE::LIGHT_PANTS, ITEM_TYPE::LIGHT_SLEEVES, ITEM_TYPE::LIGHT_VEST, ITEM_TYPE::UNDEFINED },
+			{ ITEM_TYPE::MEDIUM_BOOTS, ITEM_TYPE::MEDIUM_GLOVES, ITEM_TYPE::MEDIUM_PANTS, ITEM_TYPE::MEDIUM_SLEEVES, ITEM_TYPE::MEDIUM_VEST, ITEM_TYPE::UNDEFINED },
+			{ ITEM_TYPE::HEAVY_BOOTS, ITEM_TYPE::HEAVY_GLOVES, ITEM_TYPE::HEAVY_PANTS, ITEM_TYPE::HEAVY_SLEEVES, ITEM_TYPE::HEAVY_VEST, ITEM_TYPE::HEAVY_HELMET },
+		};
+		if (setType < 0 || setType >= NbTypes || slot < 0 || slot >= MaxPieces)
+			return ITEM_TYPE::UNDEFINED;
+		return types[setType][slot];
 	}
 
 	/// Number of characters of an UTF-8 string

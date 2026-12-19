@@ -558,6 +558,7 @@ CVariable<sint32> MinFameToTrade("egs","MinFameToTrade", "minimum fame value tak
 
 CVariable<NLMISC::TGameCycle> MaxGameCycleSaleStore("egs", "MaxGameCycleSaleStore", "maximum time game cycle an item stay in sale store before been destroyed", 7*24*60*60*10, 0, true );
 CVariable<NLMISC::TGameCycle> MaxGameCycleSaleSet("egs", "MaxGameCycleSaleSet", "Classic+: time in game cycles a resale set stays on sale before its pieces go back to the seller (30 days)", 30*24*60*60*10, 0, true );
+CVariable<uint32> MaxResaleSetsListed("egs", "MaxResaleSetsListed", "Classic+: most resale sets sent in the list of a merchant (the owner's first, then the newest)", 100, 0, true );
 CVariable<uint32> MaxResaleSetsPerPlayer("egs", "MaxResaleSetsPerPlayer", "Classic+: most resale sets a player can have on sale at once", 10, 0, true );
 
 CVariable<sint32>	MaxLevelNpcItemInStore("egs","MaxLevelNpcItemInStore", "Maximum level for item solded by NPC", 250, 0, true );

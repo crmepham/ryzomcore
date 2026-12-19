@@ -76,7 +76,7 @@ namespace CResaleSetsClient
 	void initDb()
 	{
 		setLeaf("UI:TEMP:RESALE_SETS:COUNT", 0);
-		for (uint i = 0; i < RESALE_SET::PageSize; ++i)
+		for (uint i = 0; i < RESALE_SET::MaxListed; ++i)
 		{
 			const string base = "UI:TEMP:RESALE_SETS:" + toString(i);
 			setLeaf(base + ":IMAGE:SHEET", 0);
@@ -115,7 +115,7 @@ namespace CResaleSetsClient
 	static void writeDb()
 	{
 		setLeaf("UI:TEMP:RESALE_SETS:COUNT", (sint32)Page.size());
-		for (uint i = 0; i < RESALE_SET::PageSize; ++i)
+		for (uint i = 0; i < RESALE_SET::MaxListed; ++i)
 		{
 			const string base = "UI:TEMP:RESALE_SETS:" + toString(i);
 			const SSet *set = i < Page.size() ? &Page[i] : NULL;
@@ -206,10 +206,11 @@ namespace CResaleSetsClient
 
 	static int luaRequest(CLuaState &ls)
 	{
-		CLuaIHM::checkArgCount(ls, "requestResaleSets", 1);
-		CLuaIHM::checkArgType(ls, "requestResaleSets", 1, LUA_TNUMBER);
-		RequestedPage = (uint32)max<sint32>(0, (sint32)ls.toNumber(1));
-		requestPage(RequestedPage);
+		// no paging: the optional argument is ignored, the server sends all the sets
+		if (ls.getTop() > 1)
+			CLuaIHM::checkArgCount(ls, "requestResaleSets", 1);
+		RequestedPage = 0;
+		requestPage(0);
 		return 0;
 	}
 
@@ -221,7 +222,7 @@ namespace CResaleSetsClient
 		t.setValue("total", (double)Total);
 		t.setValue("page", (double)PageIndex);
 		t.setValue("count", (double)Page.size());
-		t.setValue("hasNext", (bool)((PageIndex + 1) * RESALE_SET::PageSize < Total));
+		t.setValue("hasNext", (bool)(Total > Page.size()));
 		t.push();
 		return 1;
 	}
@@ -307,6 +308,56 @@ namespace CResaleSetsClient
 		return 2;
 	}
 
+	// the item sheet of a bag slot when the item can be put in a set (unlocked, not equipped, sellable by players), else NULL
+	static const CItemSheet *usableBagItem(sint32 slot)
+	{
+		if (slot < 0)
+			return NULL;
+		CCDBNodeLeaf *sheetLeaf = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:BAG:" + toString(slot) + ":SHEET", false);
+		if (!sheetLeaf || sheetLeaf->getValue32() == 0)
+			return NULL;
+		const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(CSheetId((uint32)sheetLeaf->getValue32())));
+		if (!item)
+			return NULL;
+		CCDBNodeLeaf *locked = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:BAG:" + toString(slot) + ":LOCKED", false);
+		if (locked && locked->getValue32() != 0)
+			return NULL;
+		if (CInventoryManager::getInstance()->isBagItemWeared(slot))
+			return NULL;
+		if (item->Family == ITEMFAMILY::TELEPORT || item->ItemType == ITEM_TYPE::COMPANION_TICKET || !item->DropOrSell || !ITEMFAMILY::isSellableByPlayer(item->Family))
+			return NULL;
+		return item;
+	}
+
+	// game.getResaleSetSlotItems(type, slot): the bag slots (1-based Lua array) of the items that fit a slot of a set
+	static int luaSlotItems(CLuaState &ls)
+	{
+		CLuaIHM::checkArgCount(ls, "getResaleSetSlotItems", 2);
+		CLuaIHM::checkArgType(ls, "getResaleSetSlotItems", 1, LUA_TNUMBER);
+		CLuaIHM::checkArgType(ls, "getResaleSetSlotItems", 2, LUA_TNUMBER);
+		const ITEM_TYPE::TItemType wanted = RESALE_SET::slotItemType((sint32)ls.toNumber(1), (sint32)ls.toNumber(2));
+
+		ls.newTable();
+		CLuaObject t(ls);
+		if (wanted != ITEM_TYPE::UNDEFINED)
+		{
+			uint n = 0;
+			for (uint slot = 0; slot < MAX_BAGINV_ENTRIES; ++slot)
+			{
+				const CItemSheet *item = usableBagItem(slot);
+				if (!item || item->ItemType != wanted)
+					continue;
+				t.push();
+				ls.push((double)++n);
+				ls.push((double)slot);
+				ls.setTable(-3);
+				ls.pop(1);
+			}
+		}
+		t.push();
+		return 1;
+	}
+
 	static int luaSell(CLuaState &ls)
 	{
 		const char *fn = "sellResaleSet";
@@ -331,10 +382,7 @@ namespace CResaleSetsClient
 			if (!v.isNumber())
 				break;
 			const sint32 slot = (sint32)v.toNumber();
-			CCDBNodeLeaf *sheetLeaf = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:BAG:" + toString(slot) + ":SHEET", false);
-			const CItemSheet *item = NULL;
-			if (slot >= 0 && sheetLeaf && sheetLeaf->getValue32() != 0)
-				item = dynamic_cast<const CItemSheet *>(SheetMngr.get(CSheetId((uint32)sheetLeaf->getValue32())));
+			const CItemSheet *item = usableBagItem(slot);
 			if (!item)
 				return refuse(ls, "uiResaleSetErrSlot");
 			for (uint j = 0; j < bagSlots.size(); ++j)
@@ -428,6 +476,7 @@ namespace CResaleSetsClient
 		ls.registerFunc("__resaleSetsBuy", luaBuy);
 		ls.registerFunc("__resaleSetsSell", luaSell);
 		ls.registerFunc("__resaleSetsOpenPiece", luaOpenPiece);
+		ls.registerFunc("__resaleSetsSlotItems", luaSlotItems);
 		ls.executeScript(
 			"if game == nil then game = {} end\n"
 			"game.requestResaleSets = __resaleSetsRequest; __resaleSetsRequest = nil\n"
@@ -435,6 +484,7 @@ namespace CResaleSetsClient
 			"game.getResaleSet = __resaleSetsGet; __resaleSetsGet = nil\n"
 			"game.buyResaleSet = __resaleSetsBuy; __resaleSetsBuy = nil\n"
 			"game.sellResaleSet = __resaleSetsSell; __resaleSetsSell = nil\n"
-			"game.openResaleSetPiece = __resaleSetsOpenPiece; __resaleSetsOpenPiece = nil\n");
+			"game.openResaleSetPiece = __resaleSetsOpenPiece; __resaleSetsOpenPiece = nil\n"
+			"game.getResaleSetSlotItems = __resaleSetsSlotItems; __resaleSetsSlotItems = nil\n");
 	}
 }
