@@ -4143,6 +4143,7 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("MAP_MARKS:SET",			impulseMapMarksSet);
 	GenericMsgHeaderMngr.setCallback("MISSION:ITEM_USED_IN_RESULT",	impulseItemUsedInResult);
 	GenericMsgHeaderMngr.setCallback("BOTCHAT:RESALE_SETS",	CResaleSetsClient::impulseResaleSets);
+	GenericMsgHeaderMngr.setCallback("BOTCHAT:RESALE_SET_TYPES",	CResaleSetsClient::impulseResaleSetTypes);
 	GenericMsgHeaderMngr.setCallback("MISSION:GIVERS_RESULT",	impulseMissionGiversResult);
 	GenericMsgHeaderMngr.setCallback("TARGET_WEAKNESS:SET",		impulseTargetWeaknessSet);
 	GenericMsgHeaderMngr.setCallback("BUILDER:STATE",			impulseBuilderState);

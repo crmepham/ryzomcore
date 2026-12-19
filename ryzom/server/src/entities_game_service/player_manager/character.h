@@ -1922,6 +1922,8 @@ public:
 	void buyResaleSet( uint32 id );
 	// send a page of the resale sets of the merchant the character talks to (event: 0 reply to a list request, 1 a set was just put on sale)
 	void sendResaleSets( uint32 page, uint32 event );
+	/// BOTCHAT:RESALE_SET_TYPES: the set kinds a merchant trades, sent when the player targets it (so the trade window knows them when it opens)
+	void sendResaleSetTypes( CCreature &merchant );
 	// send the item info of a piece of a set (slotId: the trading slot the client waits the info on)
 	void sendResaleSetPieceInfo( uint32 setId, uint32 pieceIndex, uint32 slotId );
 	// a set of the character was bought (the seller gets the price)

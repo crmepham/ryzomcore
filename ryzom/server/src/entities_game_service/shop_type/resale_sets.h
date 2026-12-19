@@ -81,7 +81,8 @@ public:
 	CResaleSet * find( uint32 id );
 
 	/// number of sets of a character on sale
-	uint32 countOfOwner( const NLMISC::CEntityId &owner ) const;
+	/// sets of that owner on sale, of one type (RESALE_SET::TType)
+	uint32 countOfOwner( const NLMISC::CEntityId &owner, uint32 type ) const;
 
 	/// adds a set (its pieces now belong to the store), gives it its id, saves the store
 	void add( TResaleSetPtr set );

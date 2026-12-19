@@ -269,11 +269,11 @@ CResaleSet * CResaleSets::find(uint32 id)
 	return NULL;
 }
 
-uint32 CResaleSets::countOfOwner(const NLMISC::CEntityId &owner) const
+uint32 CResaleSets::countOfOwner(const NLMISC::CEntityId &owner, uint32 type) const
 {
 	uint32 n = 0;
 	for (uint i = 0; i < _Sets.size(); ++i)
-		if (_Sets[i]->_Owner == owner)
+		if (_Sets[i]->_Owner == owner && _Sets[i]->_Type == type)
 			++n;
 	return n;
 }
@@ -550,7 +550,7 @@ void CCharacter::sellResaleSet(uint32 type, const ucstring &nameIn, uint32 image
 		return;
 	}
 
-	if (CResaleSets::getInstance()->countOfOwner(_Id) >= MaxResaleSetsPerPlayer)
+	if (CResaleSets::getInstance()->countOfOwner(_Id, type) >= MaxResaleSetsPerPlayer)
 	{
 		SM_STATIC_PARAMS_1(params, STRING_MANAGER::integer);
 		params[0].Int = MaxResaleSetsPerPlayer;
@@ -767,6 +767,26 @@ void CCharacter::resaleSetReturn(uint32 setId)
 }
 
 //-----------------------------------------------------------------------------
+void CCharacter::sendResaleSetTypes(CCreature &merchant)
+{
+	CMerchant *m = merchant.getMerchantPtr();
+	const bool tradesItems = (merchant.getBotChatProgram() & (1 << BOTCHATTYPE::TradeItemFlag)) != 0;
+	uint8 types = (tradesItems && m != NULL && m->sellPlayerItem()) ? CResaleSets::setTypesOf(*m) : 0;
+
+	CMessage msgout("IMPULSION_ID");
+	CEntityId id = _Id;
+	msgout.serial(id);
+	CBitMemStream bms;
+	if (!GenericMsgManager.pushNameToStream("BOTCHAT:RESALE_SET_TYPES", bms))
+	{
+		nlwarning("<CCharacter::sendResaleSetTypes> Msg name BOTCHAT:RESALE_SET_TYPES not found");
+		return;
+	}
+	bms.serial(types);
+	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
+	CUnifiedNetwork::getInstance()->send(NLNET::TServiceId(id.getDynamicId()), msgout);
+}
+
 void CCharacter::sendResaleSets(uint32 page, uint32 event)
 {
 	if (!CResaleSets::getInstance()->isInit())

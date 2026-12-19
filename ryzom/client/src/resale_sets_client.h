@@ -19,6 +19,8 @@ namespace CResaleSetsClient
 	void registerLua(NLGUI::CLuaState &ls);
 	/// BOTCHAT:RESALE_SETS
 	void impulseResaleSets(NLMISC::CBitMemStream &impulse);
+	/// BOTCHAT:RESALE_SET_TYPES (the merchant just targeted)
+	void impulseResaleSetTypes(NLMISC::CBitMemStream &impulse);
 	/// forget the page (leaving the game)
 	void clear();
 	/// once a frame, outside Lua: opens the item window of a clicked piece

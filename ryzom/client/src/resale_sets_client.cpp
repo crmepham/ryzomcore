@@ -140,6 +140,11 @@ namespace CResaleSetsClient
 		CLuaManager::getInstance().executeLuaScript(script, false);
 	}
 
+	void impulseResaleSetTypes(CBitMemStream &impulse)
+	{
+		impulse.serial(SetTypes);
+	}
+
 	void impulseResaleSets(CBitMemStream &impulse)
 	{
 		uint8 event = 0, count = 0;

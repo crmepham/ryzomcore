@@ -3986,6 +3986,8 @@ void CCharacter::setTargetBotchatProgramm( CEntityBase * target, const CEntityId
 		{
 			enableAppropriateFiltersForSeller( c );
 		}
+		// Classic+: the resale set kinds of this NPC (none when it does not trade items), before the player opens a trade window
+		sendResaleSetTypes( *c );
 
 		// guild special features
 		if (_GuildId != 0)
