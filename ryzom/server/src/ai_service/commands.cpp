@@ -3083,6 +3083,10 @@ void cbBuilderSetTrain(NLNET::CMessage &msgin, const std::string &serviceName, N
 	msgin.serial(action);
 	msgin.serial(target);
 	msgin.serial(hand);
+	// 5th field, silent (a message of an older EGS has none: not silent)
+	bool silent = false;
+	if (msgin.getPos() < (sint32)msgin.length())
+		msgin.serial(silent);
 
 	NLMISC::CConfigFile::CVar *enabled = NLNET::IService::getInstance()->ConfigFile.getVarPtr("BuilderEnabled");
 	if (!enabled || enabled->asInt() == 0)
@@ -3098,7 +3102,7 @@ void cbBuilderSetTrain(NLNET::CMessage &msgin, const std::string &serviceName, N
 		return;
 	}
 	nlinfo("BUILDER: training of bot '%s' %s: '%s' target '%s' hand '%s'", bot->getAliasFullName().c_str(), bot->getAliasString().c_str(), action.c_str(), target.c_str(), hand.c_str());
-	bot->setTraining(action, target, hand);
+	bot->setTraining(action, target, hand, silent);
 }
 
 /* Dev builder tool: the EGS renamed one bot of an original primitive file (see builder_tool.cpp): the bot shows the new

@@ -339,6 +339,11 @@ public:
 	bool isSwimming() const {return (_Mode == MBEHAV::SWIM || _Mode == MBEHAV::SWIM_DEATH || _Mode == MBEHAV::MOUNT_SWIM);}
 	/// Return true if the character is riding.
 	bool isRiding() const {return (_Mode == MBEHAV::MOUNT_NORMAL || _Mode == MBEHAV::MOUNT_SWIM);}
+	/// True when the clients play no sound for this entity: a training bot muted by the builder says so in every behaviour it
+	/// receives (bit 7 of Data2, MBEHAV::CBehaviour::isSilent), or the entity takes the impact of such a bot (silenceFor)
+	bool isSilent() const;
+	/// No sound for this entity during the next seconds (the impact animation a silent bot causes on its target)
+	void silenceFor(float seconds);
 	/// Is the entity in combat.
 	bool isFighting() const {return (_Mode == MBEHAV::COMBAT || _Mode == MBEHAV::COMBAT_FLOAT);}
 	/// Return true if the character is currently dead.
@@ -498,7 +503,7 @@ protected:
 		/** trigger fxs associated with an attack
 		  * \param intensity in [1, 5]
 		  */
-		void startAttackFX(NL3D::USkeleton skeleton, uint intensity, SLOTTYPE::EVisualSlot visualSlot, bool activateTrail);
+		void startAttackFX(NL3D::USkeleton skeleton, uint intensity, SLOTTYPE::EVisualSlot visualSlot, bool activateTrail, bool silent = false);
 		// stop attack fx
 		void stopAttackFX();
 		// start/stop the advantage fx (advantage fx appears on a weapon that is mastered by user)
@@ -525,6 +530,10 @@ protected:
 
 	/// Sound ids of the current animations (-1 if none set)
 	std::vector<NLSOUND::TSoundAnimId>			_SoundId;
+	/// Set from every behaviour received: the entity is silent (see isSilent)
+	bool										_Silent;
+	/// Date until which the entity is silent whatever its behaviour says
+	double										_SilentUntil;
 	/// The sound context for animation for this character
 	NLSOUND::CSoundContext						_SoundContext;
 

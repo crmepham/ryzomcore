@@ -124,6 +124,13 @@ void CAttachedFX::create(CCharacterCL					 &parent,
 		instance.setClusterSystem(parent.getClusterSystem());
 		instance.setTransformMode(NL3D::UTransformable::DirectMatrix);
 		instance.show();
+		// No sound for the FX of a silent entity (a muted training bot): the FX of its own casts and animations, and, when it
+		// is the caster (the targeter), the projectile and the impact on the target
+		const CCharacterCL *source = &parent;
+		if (targeterInfo.Slot != CLFECOMMON::INVALID_SLOT)
+			source = dynamic_cast<const CCharacterCL *>(EntitiesMngr.entity(targeterInfo.Slot));
+		if (source && source->isSilent())
+			instance.stopSound();
 	}
 	FX = instance;
 	AniFX = buildInfo.Sheet;

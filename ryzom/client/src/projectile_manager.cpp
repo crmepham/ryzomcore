@@ -139,6 +139,9 @@ void CProjectileManager::addProjectile(const CProjectileBuild &pb)
 					proj.FX[k] = sheet.createMatchingInstance(ProjectileUserParams[pb.AttackInfo.Intensity - 1]);
 					if (!proj.FX[k].empty())
 					{
+						// no sound for the projectile of a silent caster
+						if (casterEntity && casterEntity->isSilent())
+							proj.FX[k].stopSound();
 						// Force transform to be linked to the root, and not clusterized
 						// This is because we don't compute the cluster system the projectile is in, and as a result,
 						// projectile can't be seen when player is in a cluster system.
@@ -288,10 +291,16 @@ void CProjectileManager::update()
 
 			static std::vector<NL3D::UParticleSystemInstance> fxInstances;
 			fxInstances.clear();
+			// the impact of a silent caster makes no sound: its FX are created silent (CAttachedFX::create), the target plays no
+			// animation sound for a while (its impact animation) and the melee impact FX is silent
+			const CCharacterCL *silentCaster = dynamic_cast<const CCharacterCL *>(EntitiesMngr.entity(proj.TargeterInfo.Slot));
+			const bool casterSilent = silentCaster && silentCaster->isSilent();
 			// play impact on the target instantly
 			if (target)
 			{
 				CCharacterCL *ccl = dynamic_cast<CCharacterCL *>(target);
+				if (ccl && casterSilent)
+					ccl->silenceFor(2.f);
 				if (ccl)
 				{
 					if (proj.AttackInfo.Intensity >= 1 && proj.AttackInfo.Intensity <= MAGICFX::NUM_SPELL_POWER)
@@ -383,6 +392,8 @@ void CProjectileManager::update()
 								NL3D::UParticleSystemInstance ps = proj.ImpactAspect->FX[k].createMatchingInstance(ImpactUserParams[proj.AttackInfo.Intensity - 1]);
 								if (!ps.empty())
 								{
+									if (casterSilent)
+										ps.stopSound();
 									ps.forceInstanciate();
 									ps.setPos(impactPos);
 									// add to fx manager for fx to be removed when finished
@@ -396,6 +407,8 @@ void CProjectileManager::update()
 						NL3D::UParticleSystemInstance ps = getResistFX(proj.AttackInfo.Intensity)->createMatchingInstance();
 						if (!ps.empty())
 						{
+							if (casterSilent)
+								ps.stopSound();
 							ps.forceInstanciate(); // TODO : resist can be can be quite short, so may be not useful to force its instanciation ?
 							ps.setPos(impactPos);
 							// add to fx manager for fx to be removed when finished

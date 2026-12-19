@@ -351,8 +351,8 @@ public:
 	/// The training action of the 'TRAIN' equipment entry ("cast_off Dexos"; empty: none), see updateTraining. False if refused (warned)
 	bool setTrainFromText(const std::string &value);
 	/// Builder: the training action, its target and the right hand item of the bot (empty action: no training; empty hand: kept),
-	/// shown at once when the bot is spawned
-	void setTraining(const std::string &action, const std::string &target, const std::string &hand);
+	/// and whether the clients play no sound for it (silent), shown at once when the bot is spawned
+	void setTraining(const std::string &action, const std::string &target, const std::string &hand, bool silent);
 	
 protected:
 	virtual void sheetChanged() NL_OVERRIDE;
@@ -388,6 +388,8 @@ protected:
 	TTrainAction	_SpawnTrain;
 	/// Name of the bot the training action is aimed at ('self' or empty: none)
 	std::string		_SpawnTrainTarget;
+	/// The clients play no sound for the bot (equipment entry 'TRAIN : <action> [target] | silent')
+	bool			_SpawnTrainSilent;
 	/// Seconds the bot stands between two animations (min, max) and seconds each animation lasts (min, max): 'ANIMS : eat | wait 20-40 | hold 5-10'
 	uint32			_AnimWaitMin, _AnimWaitMax, _AnimHoldMin, _AnimHoldMax;
 	

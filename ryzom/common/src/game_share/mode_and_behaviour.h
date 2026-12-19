@@ -481,6 +481,12 @@ namespace MBEHAV
 			*this = rawdata;
 		}
 
+		/// Bit 7 of Data2: the clients play no sound for the entity that sends this behaviour (a training bot muted by the
+		/// builder). No member struct of Data2 uses it (Combat2, Spell2 and CreatureAttack2 stop below bit 6).
+		static const uint8 SilentBit = 0x80;
+		inline bool isSilent() const { return (Data2 & SilentBit) != 0; }
+		inline void setSilent(bool silent) { Data2 = silent ? (uint8)(Data2 | SilentBit) : (uint8)(Data2 & ~SilentBit); }
+
 		/// Cast operator (uint64).
 		inline operator uint64() const
 		{

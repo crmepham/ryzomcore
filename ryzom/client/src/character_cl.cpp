@@ -252,6 +252,8 @@ CCharacterCL::CCharacterCL()
 	_AnimIndex.resize(animTypeCount, CAnimation::UnknownAnim);
 	// ID of the current sound animation for each slot.
 	_SoundId.resize(animTypeCount, -1);
+	_Silent = false;
+	_SilentUntil = 0.0;
 	// ID of the current animation state for each slot.
 	_AnimState.resize(animTypeCount, CAnimationStateSheet::Idle);
 	// Time offest in the current animation for each slot.
@@ -3296,6 +3298,22 @@ KeyChosen:
 
 
 //-----------------------------------------------
+// isSilent
+//-----------------------------------------------
+bool CCharacterCL::isSilent() const
+{
+	return _Silent || TimeInSec < _SilentUntil;
+}
+
+//-----------------------------------------------
+// silenceFor
+//-----------------------------------------------
+void CCharacterCL::silenceFor(float seconds)
+{
+	_SilentUntil = std::max(_SilentUntil, TimeInSec + (double)seconds);
+}
+
+//-----------------------------------------------
 // playCastFX
 //-----------------------------------------------
 void CCharacterCL::playCastFX(const CAnimationFXSet *afs, uint power)
@@ -4824,6 +4842,10 @@ void CCharacterCL::applyBehaviour(const CBehaviourContext &bc)	// virtual
 	_CurrentBehaviour = bc.Behav;
 	const CBehaviour &behaviour = bc.Behav;
 
+	// A muted training bot flags all its behaviours: it follows the builder live, and has to be set before any FX or animation
+	// of this behaviour is created
+	_Silent = behaviour.isSilent();
+
 	// check if self-target
 	bool selfSpell = false;
 	if (bc.Targets.Targets.size() == 1)
@@ -5318,6 +5340,9 @@ void CCharacterCL::meleeImpact(const CAttackInfo &attack)
 	impact.setUserParam(1, intensityUP[attack.PhysicalImpactIntensity - 1][1]);
 	impact.setUserParam(2, (attack.HitType == HITTYPE::CriticalHit || attack.HitType == HITTYPE::CriticalHitResidual) ? 1.f : 0.f);
 	impact.setUserParam(3, (attack.HitType == HITTYPE::HitResidual || attack.HitType == HITTYPE::CriticalHitResidual) ? 1.f : 0.f);
+	// the impact of a silent bot makes no sound (silenceFor, set by the projectile manager)
+	if (isSilent())
+		impact.stopSound();
 	//
 	_Skeleton.stickObject(impact, boneId);
 	// delegate managment of the impact to the fx manager
@@ -6078,7 +6103,8 @@ void CCharacterCL::animEventsProcessing(double startTime, double stopTime)
 		}
 		// Sound Process.
 		CSoundAnimManager* sndMngr = CSoundAnimManager::instance();
-		if(sndMngr && (_SoundId[MOVE] != CSoundAnimationNoId))
+		// a silent entity plays no animation sound (swings, steps...), its FX stay
+		if(sndMngr && (_SoundId[MOVE] != CSoundAnimationNoId) && !isSilent())
 		{
 			_SoundContext.Position = pos();
 			// Look for the cluster(s) containing this character...
@@ -9414,7 +9440,7 @@ void CCharacterCL::startItemAttackFXs(bool activateTrails, uint intensity)
 	forceEvalAnim(); // force to eval bones at least once when fx are created
 	for(uint k = 0; k < numItems; ++k)
 	{
-		_Items[k].startAttackFX(_Skeleton, intensity, (SLOTTYPE::EVisualSlot) k, activateTrails);
+		_Items[k].startAttackFX(_Skeleton, intensity, (SLOTTYPE::EVisualSlot) k, activateTrails, isSilent());
 	}
 }
 
@@ -9539,7 +9565,7 @@ void	CCharacterCL::resetAllSoundAnimId()
 
 
 // ***********************************************************************************************************************
-void CCharacterCL::CWornItem::startAttackFX(NL3D::USkeleton skeleton, uint intensity, SLOTTYPE::EVisualSlot visualSlot, bool activateTrail)
+void CCharacterCL::CWornItem::startAttackFX(NL3D::USkeleton skeleton, uint intensity, SLOTTYPE::EVisualSlot visualSlot, bool activateTrail, bool silent)
 {
 	if (intensity < 1 || intensity > 5) return;
 	// activate trail
@@ -9604,6 +9630,9 @@ void CCharacterCL::CWornItem::startAttackFX(NL3D::USkeleton skeleton, uint inten
 							{
 								atk.setUserParam(k, up[intensity - 1][k]);
 							}
+							// the weapon FX of a silent bot makes no sound
+							if (silent)
+								atk.stopSound();
 							atk.setTransformMode(UTransform::RotEuler);
 							atk.setPos(fxSheet.AttackFXOffset);
 							const float degreeToRad = (float) Pi / 180.f;

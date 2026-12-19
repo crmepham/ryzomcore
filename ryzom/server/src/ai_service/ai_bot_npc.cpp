@@ -342,6 +342,8 @@ void CSpawnBotNpc::sendTrainStep(NLMISC::CEntityId const& target, MBEHAV::CBehav
 		return;
 	NLMISC::CEntityId targetId = target;
 	MBEHAV::CBehaviour bh = behaviour;
+	// the clients play no sound for a silent bot (bit 7 of Data2, read by the client on every behaviour)
+	bh.setSilent(getPersistent()._SpawnTrainSilent);
 
 	NLNET::CMessage msgout("BOT_TRAIN_ACTION");
 	msgout.serial(botId);
@@ -1133,6 +1135,7 @@ void CBotNpc::equipmentInit()
 	_SpawnAnims.clear();
 	_SpawnTrain = TrainNone;
 	_SpawnTrainTarget.clear();
+	_SpawnTrainSilent = false;
 	_AnimWaitMin = 6;
 	_AnimWaitMax = 15;
 	_AnimHoldMin = 5;
@@ -1144,11 +1147,21 @@ void CBotNpc::equipmentInit()
 	_FaunaBotUseBotName = false;
 }
 
-// 'TRAIN : <action> [target bot name]': the action is one of cast_off (needs a target), cast_heal (target or self), craft, repair,
+// 'TRAIN : <action> [target bot name] [| silent]': the action is one of cast_off (needs a target), cast_heal (target or self), craft, repair,
 // forage, melee (needs a target). The target is the full bot name of the primitive ("Name$title$").
+// The optional suffix '| silent' makes the clients play no sound for the bot while it trains.
 bool CBotNpc::setTrainFromText(const std::string &text)
 {
-	std::string const value = NLMISC::trim(text);
+	std::string value = NLMISC::trim(text);
+	bool silent = false;
+	size_t const bar = value.find('|');
+	if (bar != std::string::npos)
+	{
+		silent = (NLMISC::nlstricmp(NLMISC::trim(value.substr(bar + 1)), "silent") == 0);
+		if (!silent)
+			nlwarning("Bot '%s'%s: unknown training option '%s' (silent)", getAliasFullName().c_str(), getAliasString().c_str(), NLMISC::trim(value.substr(bar + 1)).c_str());
+		value = NLMISC::trim(value.substr(0, bar));
+	}
 	size_t const space = value.find_first_of(" \t");
 	std::string const action = NLMISC::toLowerAscii(value.substr(0, space));
 	std::string target = (space == std::string::npos) ? std::string() : NLMISC::trim(value.substr(space));
@@ -1181,18 +1194,22 @@ bool CBotNpc::setTrainFromText(const std::string &text)
 	}
 	_SpawnTrain = train;
 	_SpawnTrainTarget = target;
+	_SpawnTrainSilent = silent;
 	return true;
 }
 
-void CBotNpc::setTraining(const std::string &action, const std::string &target, const std::string &hand)
+void CBotNpc::setTraining(const std::string &action, const std::string &target, const std::string &hand, bool silent)
 {
 	if (action.empty())
 	{
 		_SpawnTrain = TrainNone;
 		_SpawnTrainTarget.clear();
+		_SpawnTrainSilent = false;
 	}
 	else if (!setTrainFromText(action + " " + target))
 		return;
+	else
+		_SpawnTrainSilent = silent;
 
 	if (!hand.empty())
 	{
