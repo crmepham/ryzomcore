@@ -202,7 +202,9 @@ local function rsFillView()
 	if st == nil or win == nil then return end
 	local c = RS_VIEW .. ":content"
 	getUI(c .. ":name").hardtext = st.name
-	getUI(c .. ":seller").hardtext = rsFormat("uiResaleSetSeller", st.seller or "")
+	-- the name without its home shard: "Xymoros(mainland)" -> "Xymoros"
+	local seller = string.gsub(st.seller or "", "%s*%(.-%)%s*$", "")
+	getUI(c .. ":seller").hardtext = rsFormat("uiResaleSetSeller", seller)
 	if st.mine then getUI(c .. ":mine").hardtext = i18n.get("uiResaleSetMine") else getUI(c .. ":mine").hardtext = "" end
 	getUI(c .. ":price").hardtext = rsPriceText(st.price)
 	if st.mine then getUI(c .. ":buy").hardtext = "uiResaleSetTakeBack" else getUI(c .. ":buy").hardtext = "uiResaleSetBuy" end
