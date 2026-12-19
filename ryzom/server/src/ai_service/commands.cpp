@@ -3071,6 +3071,36 @@ void cbBuilderSetAnims(NLNET::CMessage &msgin, const std::string &serviceName, N
 		bot->getSpawn()->restartAnims();
 }
 
+/* Dev builder tool: the EGS changed the training action (equipment entries 'TRAIN' and 'RI') of one bot (see builder_tool.cpp,
+ * it wrote the bot's file): the bot takes it at once. Fields: alias, action (empty: no training), target bot name (may be
+ * empty, or 'self' for cast_heal), right hand item sheet (empty: kept). Only on a shard whose config has BuilderEnabled = 1.
+ */
+void cbBuilderSetTrain(NLNET::CMessage &msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
+{
+	uint32 alias;
+	std::string action, target, hand;
+	msgin.serial(alias);
+	msgin.serial(action);
+	msgin.serial(target);
+	msgin.serial(hand);
+
+	NLMISC::CConfigFile::CVar *enabled = NLNET::IService::getInstance()->ConfigFile.getVarPtr("BuilderEnabled");
+	if (!enabled || enabled->asInt() == 0)
+	{
+		nlwarning("BUILDER: training of bot %s refused, BuilderEnabled is not set", LigoConfig.aliasToString(alias).c_str());
+		return;
+	}
+
+	CBotNpc *bot = dynamic_cast<CBotNpc *>(CAliasTreeOwnerLocator::getInstance()->getEntity(alias));
+	if (!bot)
+	{
+		nldebug("BUILDER: no npc bot %s in this AIS", LigoConfig.aliasToString(alias).c_str());
+		return;
+	}
+	nlinfo("BUILDER: training of bot '%s' %s: '%s' target '%s' hand '%s'", bot->getAliasFullName().c_str(), bot->getAliasString().c_str(), action.c_str(), target.c_str(), hand.c_str());
+	bot->setTraining(action, target, hand);
+}
+
 /* Dev builder tool: the EGS renamed one bot of an original primitive file (see builder_tool.cpp): the bot shows the new
  * name to every client at once. The name is the text of the file ("Name$title$"). The name of a bot whose creature sheet
  * forces the display of the sheet name (a mektoub...) is shown too (the bot name takes precedence).

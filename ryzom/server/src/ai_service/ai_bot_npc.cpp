@@ -556,6 +556,14 @@ void CSpawnBotNpc::updateTraining()
 	}
 }
 
+void CSpawnBotNpc::restartTraining()
+{
+	_TrainStep = 0;
+	_TrainSwingsLeft = 0;
+	_TrainNextTick = 0; // decided again at the next update, a few seconds later
+	setMode(getPersistent()._SpawnMode);
+}
+
 void CSpawnBotNpc::restartAnims()
 {
 	_AnimPlaying = false;
@@ -1136,6 +1144,73 @@ void CBotNpc::equipmentInit()
 	_FaunaBotUseBotName = false;
 }
 
+// 'TRAIN : <action> [target bot name]': the action is one of cast_off (needs a target), cast_heal (target or self), craft, repair,
+// forage, melee (needs a target). The target is the full bot name of the primitive ("Name$title$").
+bool CBotNpc::setTrainFromText(const std::string &text)
+{
+	std::string const value = NLMISC::trim(text);
+	size_t const space = value.find_first_of(" \t");
+	std::string const action = NLMISC::toLowerAscii(value.substr(0, space));
+	std::string target = (space == std::string::npos) ? std::string() : NLMISC::trim(value.substr(space));
+	if (NLMISC::nlstricmp(target, "self") == 0)
+		target.clear();
+
+	TTrainAction train = TrainNone;
+	if (action == "cast_off")
+		train = TrainCastOff;
+	else if (action == "cast_heal")
+		train = TrainCastHeal;
+	else if (action == "craft")
+		train = TrainCraft;
+	else if (action == "repair")
+		train = TrainRepair;
+	else if (action == "forage")
+		train = TrainForage;
+	else if (action == "melee")
+		train = TrainMelee;
+
+	if (train == TrainNone)
+	{
+		nlwarning("Bot '%s'%s: unsupported training action '%s' (cast_off, cast_heal, craft, repair, forage or melee)", getAliasFullName().c_str(), getAliasString().c_str(), action.c_str());
+		return false;
+	}
+	if ((train == TrainCastOff || train == TrainMelee) && target.empty())
+	{
+		nlwarning("Bot '%s'%s: training action '%s' needs a target bot name", getAliasFullName().c_str(), getAliasString().c_str(), action.c_str());
+		return false;
+	}
+	_SpawnTrain = train;
+	_SpawnTrainTarget = target;
+	return true;
+}
+
+void CBotNpc::setTraining(const std::string &action, const std::string &target, const std::string &hand)
+{
+	if (action.empty())
+	{
+		_SpawnTrain = TrainNone;
+		_SpawnTrainTarget.clear();
+	}
+	else if (!setTrainFromText(action + " " + target))
+		return;
+
+	if (!hand.empty())
+	{
+		_Sheet->setRightItem(NLMISC::nlstricmp(hand, "none") == 0 ? NLMISC::CSheetId::Unknown : NLMISC::CSheetId(hand));
+		if (isSpawned() && getSpawn() && !_useVisualProperties)
+			sendVPA();
+	}
+
+	if (isSpawned() && getSpawn())
+	{
+		// a bot that no longer trains goes back to its animations (or its posture)
+		if (_SpawnTrain == TrainNone)
+			getSpawn()->restartAnims();
+		else
+			getSpawn()->restartTraining();
+	}
+}
+
 void CBotNpc::setAnimsFromText(const std::string &text)
 {
 	_SpawnAnims.clear();
@@ -1296,38 +1371,8 @@ void CBotNpc::equipmentAdd(std::string const& input)
 	}
 	else if (NLMISC::nlstricmp(keyword,"TRAIN")==0)
 	{
-		// a training bot (see updateTraining): 'TRAIN : <action> [target bot name]', the action is one of cast_off (needs a target),
-		// cast_heal (target or self), craft, repair, forage, melee (needs a target)
-		std::string const value = NLMISC::trim(tail);
-		size_t const space = value.find_first_of(" \t");
-		std::string const action = NLMISC::toLowerAscii(value.substr(0, space));
-		std::string target = (space == std::string::npos) ? std::string() : NLMISC::trim(value.substr(space));
-		if (NLMISC::nlstricmp(target, "self") == 0)
-			target.clear();
-
-		TTrainAction train = TrainNone;
-		if (action == "cast_off")
-			train = TrainCastOff;
-		else if (action == "cast_heal")
-			train = TrainCastHeal;
-		else if (action == "craft")
-			train = TrainCraft;
-		else if (action == "repair")
-			train = TrainRepair;
-		else if (action == "forage")
-			train = TrainForage;
-		else if (action == "melee")
-			train = TrainMelee;
-
-		if (train == TrainNone)
-			nlwarning("Bot '%s'%s: unsupported training action '%s' (cast_off, cast_heal, craft, repair, forage or melee)", getAliasFullName().c_str(), getAliasString().c_str(), action.c_str());
-		else if ((train == TrainCastOff || train == TrainMelee) && target.empty())
-			nlwarning("Bot '%s'%s: training action '%s' needs a target bot name", getAliasFullName().c_str(), getAliasString().c_str(), action.c_str());
-		else
-		{
-			_SpawnTrain = train;
-			_SpawnTrainTarget = target;
-		}
+		// a training bot (see updateTraining)
+		setTrainFromText(tail);
 	}
 	else if (NLMISC::nlstricmp(keyword,"FAUNA_BOT_USE_BOTNAME")==0)
 	{

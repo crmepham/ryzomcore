@@ -93,6 +93,8 @@ public:
 	void updateAnims();
 	/// The animations of the bot changed (builder tool): back to its posture, the next one is decided again in a few seconds
 	void restartAnims();
+	/// The training action starts again from its first step (its action, target or item changed)
+	void restartTraining();
 
 	/// Training bot (equipment entry 'TRAIN'): casts, crafts, forages or swings at a target over and over, for show, see the .cpp
 	void updateTraining();
@@ -346,6 +348,11 @@ public:
 	void setUseBotName(bool use) { _FaunaBotUseBotName = use; }
 	/// The modes of the 'ANIMS' equipment entry ("eat,rest"; empty: none), see updateAnims
 	void setAnimsFromText(const std::string &tail);
+	/// The training action of the 'TRAIN' equipment entry ("cast_off Dexos"; empty: none), see updateTraining. False if refused (warned)
+	bool setTrainFromText(const std::string &value);
+	/// Builder: the training action, its target and the right hand item of the bot (empty action: no training; empty hand: kept),
+	/// shown at once when the bot is spawned
+	void setTraining(const std::string &action, const std::string &target, const std::string &hand);
 	
 protected:
 	virtual void sheetChanged() NL_OVERRIDE;
