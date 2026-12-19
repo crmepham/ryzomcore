@@ -227,7 +227,7 @@ local function hofCollect()
 			if #data.champions > 0 and data.championMonthName ~= "" then
 				champs = hofFormat("uiHofChampions", data.championMonthName)
 				for _, r in ipairs(data.champions) do
-					champs = champs .. "   " .. r.rank .. ". " .. r.name .. " (" .. value(r.value) .. ")"
+					champs = champs .. "   " .. hofNum(r.rank) .. " " .. r.name .. " (" .. value(r.value) .. ")"
 				end
 			end
 		end
@@ -278,7 +278,7 @@ function game:hofRefresh()
 		if i % 2 == 0 then bg = "255 255 255 14" end
 		local g = createGroupInstance("hof_row", HOF_CONTENT .. ":entries", { id = "r" .. i, w = tostring(w), bg = bg })
 		if g ~= nil then
-			g.rank.hardtext = tostring(r.rank)
+			g.rank.hardtext = hofNum(r.rank)
 			g.name.hardtext = r.name
 			g.race.hardtext = r.raceName
 			g.cult.hardtext = r.cultName
