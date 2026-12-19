@@ -585,5 +585,9 @@
   <branch name="HALL_OF_FAME">
     <leaf name="LIST" format="" description="server sends a list of records (CHallOfFameListMsg)" />
     <leaf name="REQUEST" sendto="EGS" format="s u8 u8 u8 u8" description="client asks for a list: skill name, race, cult, level, kind" />
+    <leaf name="POINTS_LIST" format="" description="server sends the achievement points list the window asked for (CHallOfFamePointsListMsg)" />
+    <leaf name="MONTHLY_LIST" format="" description="server sends the monthly list the window asked for (CHallOfFameMonthlyListMsg)" />
+    <leaf name="REQUEST_POINTS" sendto="EGS" format="u8 u8 u8 u16" description="client asks for an achievement points list: race, cult, kind (0 ranking, 1 first to reach, 2 fastest to reach), level (500, 1000, 2000, 3000; 0 for the ranking)" />
+    <leaf name="REQUEST_MONTHLY" sendto="EGS" format="u8 u8 u8" description="client asks for a monthly list: race, cult, list (0 kills, 1 crafts, 2 missions, 3 digs, 4 played time)" />
   </branch>
 </client_messages_description>

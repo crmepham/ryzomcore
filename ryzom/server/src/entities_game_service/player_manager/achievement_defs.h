@@ -119,6 +119,7 @@ struct CAchievementDef
 	uint16		Title;		///< CHARACTER_TITLE::ECharacterTitle, NB_CHARACTER_TITLE for none
 	std::vector<uint32> Members;	///< meta: indexes in CAchievementDefs::Achievements of the ones it counts
 	bool		Hidden;		///< tracked and saved, but not sent to the client: a step of a meta (a region of a continent)
+	uint32		Points;		///< achievement points the account gets when it is done (points=<n>, 0 if absent)
 
 	CAchievementDef();
 };

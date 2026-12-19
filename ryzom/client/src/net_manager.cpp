@@ -3396,6 +3396,25 @@ void impulseHallOfFameList(NLMISC::CBitMemStream &impulse)
 }
 
 //-----------------------------------------------
+// impulseHallOfFamePointsList / impulseHallOfFameMonthlyList : the Points and Monthly lists of the Hall of Fame window
+//-----------------------------------------------
+void impulseHallOfFamePointsList(NLMISC::CBitMemStream &impulse)
+{
+	CHallOfFamePointsListMsg msg;
+	impulse.serial(msg);
+	if (PermanentlyBanned) return;
+	CHallOfFame::setPointsList(msg);
+}
+
+void impulseHallOfFameMonthlyList(NLMISC::CBitMemStream &impulse)
+{
+	CHallOfFameMonthlyListMsg msg;
+	impulse.serial(msg);
+	if (PermanentlyBanned) return;
+	CHallOfFame::setMonthlyList(msg);
+}
+
+//-----------------------------------------------
 // impulseDecorList / impulseDecorSet / impulseDecorRemove : Classic+ decorations (static item models, see decor_manager.h)
 //-----------------------------------------------
 void impulseDecorList(NLMISC::CBitMemStream &impulse)
@@ -4184,6 +4203,8 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("TELEPORTER:LIST", impulseTeleporterList);
 	GenericMsgHeaderMngr.setCallback("ACHIEVEMENTS:LIST", impulseAchievementsList);
 	GenericMsgHeaderMngr.setCallback("HALL_OF_FAME:LIST", impulseHallOfFameList);
+	GenericMsgHeaderMngr.setCallback("HALL_OF_FAME:POINTS_LIST", impulseHallOfFamePointsList);
+	GenericMsgHeaderMngr.setCallback("HALL_OF_FAME:MONTHLY_LIST", impulseHallOfFameMonthlyList);
 	GenericMsgHeaderMngr.setCallback("DECOR:LIST", impulseDecorList);
 	GenericMsgHeaderMngr.setCallback("DECOR:SET", impulseDecorSet);
 	GenericMsgHeaderMngr.setCallback("DECOR:REMOVE", impulseDecorRemove);

@@ -3212,6 +3212,41 @@ void cbClientHallOfFameRequest( NLNET::CMessage& msgin, const std::string & serv
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
+//		CLIENT:HALL_OF_FAME:REQUEST_POINTS (race, cult, kind, level) and REQUEST_MONTHLY (race, cult, list)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+void cbClientHallOfFameRequestPoints( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	uint8		race, cult, kind;
+	uint16		level;
+	msgin.serial(userId);
+	msgin.serial(race);
+	msgin.serial(cult);
+	msgin.serial(kind);
+	msgin.serial(level);
+
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( user && user->getEnterFlag() )
+		CHallOfFame::getInstance().sendPointsList( *user, race, cult, kind, level );
+}
+
+void cbClientHallOfFameRequestMonthly( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	uint8		race, cult, list;
+	msgin.serial(userId);
+	msgin.serial(race);
+	msgin.serial(cult);
+	msgin.serial(list);
+
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( user && user->getEnterFlag() )
+		CHallOfFame::getInstance().sendMonthlyList( *user, race, cult, list );
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
 //		CLIENT:FABER:XP_PREVIEW_ASK (Classic+: the craft window asks the XP a successful craft would give)
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -4075,6 +4110,8 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:ACHIEVEMENTS:REQUEST",			cbClientAchievementsRequest },
 	// Classic+ Hall of Fame window
 	{ "CLIENT:HALL_OF_FAME:REQUEST",			cbClientHallOfFameRequest },
+	{ "CLIENT:HALL_OF_FAME:REQUEST_POINTS",		cbClientHallOfFameRequestPoints },
+	{ "CLIENT:HALL_OF_FAME:REQUEST_MONTHLY",	cbClientHallOfFameRequestMonthly },
 
 	// Classic+ craft window: XP a successful craft would give
 	{ "CLIENT:FABER:XP_PREVIEW_ASK",			cbClientFaberXpPreviewAsk },

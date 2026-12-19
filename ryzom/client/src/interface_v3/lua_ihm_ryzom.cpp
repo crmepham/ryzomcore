@@ -514,6 +514,8 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 	ls.registerFunc("getCompleteIslands", getCompleteIslands);
 	ls.registerFunc("getAchievements", getAchievements);
 	ls.registerFunc("getHallOfFame", getHallOfFame);
+	ls.registerFunc("getHallOfFamePoints", getHallOfFamePoints);
+	ls.registerFunc("getHallOfFameMonthly", getHallOfFameMonthly);
 	ls.registerFunc("displayBubble", displayBubble);
 	ls.registerFunc("getIslandId", getIslandId);
 	ls.registerFunc("getClientCfgVar", getClientCfgVar);
@@ -626,6 +628,8 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 		LUABIND_FUNC(sendMsgToServer),
 		LUABIND_FUNC(sendMsgToServerPvpTag),
 		LUABIND_FUNC(sendHallOfFameRequest),
+		LUABIND_FUNC(sendHallOfFamePointsRequest),
+		LUABIND_FUNC(sendHallOfFameMonthlyRequest),
 		LUABIND_FUNC(sendMsgToServerUseItem),
 		LUABIND_FUNC(isGuildQuitAvailable),
 		LUABIND_FUNC(sortGuildMembers),
@@ -2881,6 +2885,7 @@ int CLuaIHMRyzom::getAchievements(CLuaState &ls)
 		t.setValue("share", e.State.Permille == CAchievementMsg::SProgress::NoShare ? -1.0 : (double)e.State.Permille);
 		t.setValue("title", (double)e.Title);
 		t.setValue("titleName", CAchievements::titleName(e.Title));
+		t.setValue("points", (double)e.Points);
 		ls.push((double)(i + 1));
 		t.push();
 		ls.setTable(-3);
@@ -2972,6 +2977,126 @@ int CLuaIHMRyzom::getHallOfFame(CLuaState &ls)
 		ls.setTable(-3);
 	}
 	ls.setTable(-3);
+	return 1;
+}
+
+// ***************************************************************************
+// Classic+ Hall of Fame, achievement points: the last list the server sent, { kind, level, race, cult, ownRank, ownPoints,
+// rows = { {rank, name, race, raceName, cult, cultName, points, date, dateText, played}, ... } }
+int CLuaIHMRyzom::getHallOfFamePoints(CLuaState &ls)
+{
+	//H_AUTO(Lua_CLuaIHM_getHallOfFamePoints)
+	CLuaIHM::checkArgCount(ls, "getHallOfFamePoints", 0);
+
+	const CHallOfFamePointsListMsg &list = CHallOfFame::getPointsList();
+
+	ls.newTable();
+	ls.push("kind");
+	ls.push((double)list.Kind);
+	ls.setTable(-3);
+	ls.push("level");
+	ls.push((double)list.Level);
+	ls.setTable(-3);
+	ls.push("race");
+	ls.push((double)list.Race);
+	ls.setTable(-3);
+	ls.push("cult");
+	ls.push((double)list.Cult);
+	ls.setTable(-3);
+	ls.push("ownRank");
+	ls.push((double)list.OwnRank);
+	ls.setTable(-3);
+	ls.push("ownPoints");
+	ls.push((double)list.OwnPoints);
+	ls.setTable(-3);
+
+	ls.push("rows");
+	ls.newTable();
+	for (uint i = 0; i < list.Rows.size(); ++i)
+	{
+		const CHallOfFamePointsListMsg::SRow &r = list.Rows[i];
+		ls.newTable();
+		CLuaObject t(ls);
+		t.setValue("rank", (double)(i + 1));
+		t.setValue("name", r.Name);
+		t.setValue("race", (double)r.Race);
+		t.setValue("raceName", CHallOfFame::raceName(r.Race));
+		t.setValue("cult", (double)r.Cult);
+		t.setValue("cultName", CHallOfFame::cultName(r.Cult));
+		t.setValue("points", (double)r.Points);
+		t.setValue("date", (double)r.Date);
+		t.setValue("dateText", CAchievements::dateText(r.Date));
+		t.setValue("played", (double)r.Played);
+		ls.push((double)(i + 1));
+		t.push();
+		ls.setTable(-3);
+	}
+	ls.setTable(-3);
+	return 1;
+}
+
+// ***************************************************************************
+// Classic+ Hall of Fame, monthly totals: the last list the server sent, { list, race, cult, month, monthName, ownRank, ownValue,
+// championMonth, championMonthName, rows = { {rank, name, race, raceName, cult, cultName, value}, ... }, champions = { the same, 3 at most } }
+int CLuaIHMRyzom::getHallOfFameMonthly(CLuaState &ls)
+{
+	//H_AUTO(Lua_CLuaIHM_getHallOfFameMonthly)
+	CLuaIHM::checkArgCount(ls, "getHallOfFameMonthly", 0);
+
+	const CHallOfFameMonthlyListMsg &list = CHallOfFame::getMonthlyList();
+
+	ls.newTable();
+	ls.push("list");
+	ls.push((double)list.List);
+	ls.setTable(-3);
+	ls.push("race");
+	ls.push((double)list.Race);
+	ls.setTable(-3);
+	ls.push("cult");
+	ls.push((double)list.Cult);
+	ls.setTable(-3);
+	ls.push("month");
+	ls.push((double)list.Month);
+	ls.setTable(-3);
+	ls.push("monthName");
+	ls.push(CHallOfFame::monthName(list.Month).c_str());
+	ls.setTable(-3);
+	ls.push("ownRank");
+	ls.push((double)list.OwnRank);
+	ls.setTable(-3);
+	ls.push("ownValue");
+	ls.push((double)list.OwnValue);
+	ls.setTable(-3);
+	ls.push("championMonth");
+	ls.push((double)list.ChampionMonth);
+	ls.setTable(-3);
+	ls.push("championMonthName");
+	ls.push(CHallOfFame::monthName(list.ChampionMonth).c_str());
+	ls.setTable(-3);
+
+	for (uint pass = 0; pass < 2; ++pass)
+	{
+		const std::vector<CHallOfFameMonthlyListMsg::SRow> &rows = pass == 0 ? list.Rows : list.Champions;
+		ls.push(pass == 0 ? "rows" : "champions");
+		ls.newTable();
+		for (uint i = 0; i < rows.size(); ++i)
+		{
+			const CHallOfFameMonthlyListMsg::SRow &r = rows[i];
+			ls.newTable();
+			CLuaObject t(ls);
+			t.setValue("rank", (double)(i + 1));
+			t.setValue("name", r.Name);
+			t.setValue("race", (double)r.Race);
+			t.setValue("raceName", CHallOfFame::raceName(r.Race));
+			t.setValue("cult", (double)r.Cult);
+			t.setValue("cultName", CHallOfFame::cultName(r.Cult));
+			t.setValue("value", (double)r.Value);
+			ls.push((double)(i + 1));
+			t.push();
+			ls.setTable(-3);
+		}
+		ls.setTable(-3);
+	}
 	return 1;
 }
 
@@ -4433,6 +4558,20 @@ void CLuaIHMRyzom::sendHallOfFameRequest(const std::string &skill, sint32 race, 
 {
 	//H_AUTO(Lua_CLuaIHM_sendHallOfFameRequest)
 	CHallOfFame::request(skill, (uint32)std::max<sint32>(0, race), (uint32)std::max<sint32>(0, cult), (uint32)std::max<sint32>(0, level), (uint32)std::max<sint32>(0, kind));
+}
+
+// ***************************************************************************
+void CLuaIHMRyzom::sendHallOfFamePointsRequest(sint32 race, sint32 cult, sint32 kind, sint32 level)
+{
+	//H_AUTO(Lua_CLuaIHM_sendHallOfFamePointsRequest)
+	CHallOfFame::requestPoints((uint32)std::max<sint32>(0, race), (uint32)std::max<sint32>(0, cult), (uint32)std::max<sint32>(0, kind), (uint32)std::max<sint32>(0, level));
+}
+
+// ***************************************************************************
+void CLuaIHMRyzom::sendHallOfFameMonthlyRequest(sint32 race, sint32 cult, sint32 list)
+{
+	//H_AUTO(Lua_CLuaIHM_sendHallOfFameMonthlyRequest)
+	CHallOfFame::requestMonthly((uint32)std::max<sint32>(0, race), (uint32)std::max<sint32>(0, cult), (uint32)std::max<sint32>(0, list));
 }
 
 // ***************************************************************************
