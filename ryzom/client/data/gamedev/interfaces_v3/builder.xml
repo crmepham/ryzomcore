@@ -930,7 +930,24 @@
 <ctrl style="button_ok" id="delete" posref="TL TL" x="240" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorDelete()" hardtext="Delete" fontsize="10" />
 <ctrl style="button_ok" id="confirm_delete" posref="TL TL" x="310" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorConfirmDelete()" hardtext="Confirm delete" fontsize="10" active="false" />
 <ctrl style="button_ok" id="lock" posref="TL TL" x="430" y="-304" text_y="0" onclick_l="lua" params_l="game:builderDecorToggleLock()" hardtext="[ ] Lock" fontsize="10" />
-<view type="text" id="hint" posref="TL TL" x="6" y="-344" w="860" multi_line="true" line_maxw="860" color="200 200 200 255" global_color="false" fontsize="9" shadow="true" hardtext="With this window open: click a decoration in the world to select it. Drag it to move it over the ground; right click for Move / Rotate / Duplicate / Delete. Shift or Ctrl while pressing does the other mode. Alt: Move changes the height, Rotate changes roll (left-right) and pitch (up-down). Escape cancels a drag. Place items from the Items tab." />
+<view type="text" id="t_light" posref="TL TL" x="420" y="-52" color="255 220 120 255" global_color="false" fontsize="10" shadow="true" hardtext="Light (selected light)" />
+<view type="text" id="l_lr" posref="TL TL" x="420" y="-73" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="R" />
+<instance template="bld_edit" id="e_lr" x="436" y="-70" w="40" />
+<view type="text" id="l_lg" posref="TL TL" x="484" y="-73" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="G" />
+<instance template="bld_edit" id="e_lg" x="500" y="-70" w="40" />
+<view type="text" id="l_lb" posref="TL TL" x="548" y="-73" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="B" />
+<instance template="bld_edit" id="e_lb" x="564" y="-70" w="40" />
+<view type="text" id="l_lradius" posref="TL TL" x="420" y="-99" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Radius (m)" />
+<instance template="bld_edit" id="e_lradius" x="492" y="-96" w="50" />
+<view type="text" id="l_lintensity" posref="TL TL" x="552" y="-99" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Intensity" />
+<instance template="bld_edit" id="e_lintensity" x="608" y="-96" w="50" />
+<view type="text" id="l_lflicker" posref="TL TL" x="420" y="-125" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Flicker" />
+<instance template="bld_edit" id="e_lflicker" x="468" y="-122" w="70" />
+<ctrl style="button_ok" id="light_night" posref="TL TL" x="548" y="-121" text_y="0" onclick_l="lua" params_l="game:builderLightToggleNight()" hardtext="[x] Night only" fontsize="10" />
+<ctrl style="button_ok" id="light_apply" posref="TL TL" x="420" y="-161" text_y="0" onclick_l="lua" params_l="game:builderLightApply()" hardtext="Apply light" fontsize="10" />
+<ctrl style="button_ok" id="light_add" posref="TL TL" x="420" y="-199" text_y="0" onclick_l="lua" params_l="game:builderLightAdd()" hardtext="Add light (click ground)" fontsize="10" />
+<view type="text" id="l_lighthint" posref="TL TL" x="420" y="-229" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="Flicker: none, candle or fire. Colour 0-255, radius 1-30 m." />
+<view type="text" id="hint" posref="TL TL" x="6" y="-344" w="860" multi_line="true" line_maxw="860" color="200 200 200 255" global_color="false" fontsize="9" shadow="true" hardtext="With this window open: click a decoration in the world to select it. Drag it to move it over the ground; right click for Move / Rotate / Duplicate / Delete. Shift or Ctrl while pressing does the other mode. Alt: Move changes the height, Rotate changes roll (left-right) and pitch (up-down). Escape cancels a drag. Place items from the Items tab. Lights are invisible: a marker shows them while this window is open; place one with Add light." />
 </group>
 <view type="text" id="status" posref="BL BL" x="6" y="6" color="255 255 255 255" global_color="false" fontsize="10" shadow="true" hardtext="" multi_line="true" line_maxw="886" />
 </group>

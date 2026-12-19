@@ -219,6 +219,8 @@ AdminCommandsInit[] =
 		"builderTarget",				true,
 		"builderDuplicate",				true,
 		"builderDecorAdd",				true,
+		"builderDecorAddLight",			true,
+		"builderDecorLight",			true,
 		"builderDecorMove",				true,
 		"builderDecorDelete",			true,
 		"builderDecorInfo",				true,

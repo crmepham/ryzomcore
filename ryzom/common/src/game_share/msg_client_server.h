@@ -916,6 +916,8 @@ public:
  * Classic+ decorations (DECOR:LIST, DECOR:SET and DECOR:REMOVE): static item models placed in the world with the dev Builder
  * (EGS builder_decor.cpp), shown by every client. Positions are in meters, angles in degrees, Color is the item colour index
  * (0..7) or -1 for the default one of the shape.
+ * A light (Kind 1, no Sheet) is a point light that lights the ground, buildings and characters: R G B colour, Radius in meters,
+ * Intensity (1 = the colour as it is), Flicker 0 none 1 candle 2 fire, NightOnly: shines only at night.
  */
 class CDecorMsg
 {
@@ -928,8 +930,17 @@ public:
 		float Yaw, Pitch, Roll;
 		float Scale;
 		sint8 Color;
+		uint8 Kind; // 0 item model, 1 point light
+		uint8 R, G, B;
+		float Radius, Intensity;
+		uint8 Flicker;
+		bool NightOnly;
 
-		SDecor() : Id(0), X(0.f), Y(0.f), Z(0.f), Yaw(0.f), Pitch(0.f), Roll(0.f), Scale(1.f), Color(-1) {}
+		SDecor()
+			: Id(0), X(0.f), Y(0.f), Z(0.f), Yaw(0.f), Pitch(0.f), Roll(0.f), Scale(1.f), Color(-1), Kind(0), R(255), G(200), B(140),
+			  Radius(8.f), Intensity(1.f), Flicker(0), NightOnly(true)
+		{
+		}
 
 		void serial(NLMISC::IStream &f)
 		{
@@ -943,6 +954,14 @@ public:
 			f.serial(Roll);
 			f.serial(Scale);
 			f.serial(Color);
+			f.serial(Kind);
+			f.serial(R);
+			f.serial(G);
+			f.serial(B);
+			f.serial(Radius);
+			f.serial(Intensity);
+			f.serial(Flicker);
+			f.serial(NightOnly);
 		}
 	};
 };

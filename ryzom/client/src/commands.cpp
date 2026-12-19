@@ -6141,10 +6141,10 @@ struct CBuilderClickState
 	std::string Look; // the look arguments (key=value) of the placement, sent as they are after the heading
 	bool HasHeading = false; // heading=<degrees> was given: it replaces the one that faces the player
 	float Heading = 0.f;     // in radians
-	// a decoration (an item model, see decor_manager.h): 0 none, 1 place the item Sheet, 2 move the decoration DecorId
+	// a decoration (an item model, see decor_manager.h): 0 none, 1 place the item Sheet, 2 move the decoration DecorId, 3 place a light
 	int Decor = 0;
 	uint32 DecorId = 0;
-	std::string DecorExtra; // " pitch roll scale color" sent after the yaw when placing
+	std::string DecorExtra; // " pitch roll scale color" sent after the yaw when placing; for a light " r g b radius intensity flicker night"
 };
 CBuilderClickState BuilderClick;
 
@@ -6201,6 +6201,7 @@ void builderArm(bool move, const std::string &sheet, const std::string &name, co
 {
 	BuilderClick.Armed = true;
 	BuilderClick.Decor = 0;
+	BuilderClick.DecorExtra.clear();
 	BuilderClick.Move = move;
 	BuilderClick.Sheet = sheet;
 	BuilderClick.Name = name;
@@ -6274,6 +6275,17 @@ NLMISC_COMMAND(builderdecorclick, "Dev builder tool: arm the placement of a deco
 	return true;
 }
 
+NLMISC_COMMAND(builderlightclick, "Dev builder tool: arm the placement of a point light, the next click on the ground places it", "[<r> <g> <b> <radius> <intensity> <flicker none|candle|fire> [<night only 0|1>]]")
+{
+	if (!args.empty() && args.size() != 6 && args.size() != 7)
+		return false;
+	builderArm(false, "light", "light");
+	BuilderClick.Decor = 3;
+	for (uint i = 0; i < args.size(); ++i)
+		BuilderClick.DecorExtra += " " + args[i];
+	return true;
+}
+
 NLMISC_COMMAND(builderdecormove, "Dev builder tool: arm the move of a decoration, the next click on the ground moves it", "<decoration id>")
 {
 	uint32 id = 0;
@@ -6327,6 +6339,15 @@ bool builderToolClick(bool rightClick)
 		BuilderClick.Armed = false;
 		BuilderClick.Decor = 0;
 		CInterfaceManager::getInstance()->displaySystemInfo("Builder: decoration placement sent at " + where, "SYS");
+		return true;
+	}
+	if (BuilderClick.Decor == 3)
+	{
+		// a light 1 m above the ground: the default of the server for the colour when none was given
+		builderSendAdmin("builderDecorAddLight", NLMISC::toString("%.3f %.3f %.3f", hit.x, hit.y, hit.z + 1.f) + BuilderClick.DecorExtra);
+		BuilderClick.Armed = false;
+		BuilderClick.Decor = 0;
+		CInterfaceManager::getInstance()->displaySystemInfo("Builder: light placement sent at " + where, "SYS");
 		return true;
 	}
 	if (BuilderClick.Decor == 2)
@@ -6513,6 +6534,8 @@ void builderMarkerHide()
 
 void builderMarkerUpdate()
 {
+	// the lights are invisible: they show a marker while the window is open
+	CDecorClient::setBuilderMarkers(UserEntity && Scene && builderWindowActive());
 	const CBuilderDragState &d = BuilderDrag;
 	CEntityCL *sel = nullptr;
 	// a selected decoration has the marker too, around its box

@@ -18,6 +18,8 @@
 #include "decor_manager.h"
 
 #include "nel/3d/u_instance.h"
+#include "nel/3d/u_particle_system_instance.h"
+#include "nel/3d/u_point_light.h"
 #include "nel/3d/u_scene.h"
 #include "nel/misc/aabbox.h"
 #include "nel/misc/command.h"
@@ -29,8 +31,14 @@
 #include "string_manager_client.h"
 #include "user_entity.h"
 #include "character_cl.h"
+#include "client_cfg.h"
+#include "global.h"
+#include "weather.h"
+#include "light_cycle_manager.h"
 
+#include <algorithm>
 #include <map>
+#include <vector>
 
 using namespace NLMISC;
 
@@ -45,15 +53,26 @@ namespace CDecorClient
 		const uint MaxCreatePerFrame = 4;
 		/// the smallest half size of a pick box: tiny items can still be clicked
 		const float MinPickHalf = 0.15f;
+		/// the lights: at most this many have a dynamic light at once (the nearest to the camera), within this distance (meters)
+		const uint MaxActiveLights = 8;
+		const float LightDistance = 90.f;
+		/// the markers of the lights (Builder window open): at most this many, within this distance
+		const uint MaxMarkers = 24;
+		const float MarkerDistance = 60.f;
+		/// the radius of the pick sphere of a light in the Builder (meters)
+		const float LightPickRadius = 0.5f;
 
 		struct SItem
 		{
 			CDecorMsg::SDecor Data;
 			NL3D::UInstance Instance;
 			bool NoShape = false; // the sheet has no shape that loads: nothing to show
+			NL3D::UPointLight Light;              // a light (Data.Kind 1): its dynamic light, empty when it is not one of the nearest
+			NL3D::UParticleSystemInstance Marker; // a light: its marker in the Builder
 		};
 
 		std::map<uint32, SItem> Items;
+		bool BuilderMarkers = false;
 		NL3D::UScene *InstanceScene = nullptr; // the scene the instances belong to
 
 		/// the instances are gone with their scene (relog): forget the handles
@@ -62,7 +81,11 @@ namespace CDecorClient
 			if (InstanceScene != Scene)
 			{
 				for (std::map<uint32, SItem>::iterator it = Items.begin(); it != Items.end(); ++it)
+				{
 					it->second.Instance = nullptr;
+					it->second.Light = nullptr;
+					it->second.Marker = nullptr;
+				}
 				InstanceScene = Scene;
 			}
 		}
@@ -74,6 +97,144 @@ namespace CDecorClient
 				if (Scene && Scene == InstanceScene)
 					Scene->deleteInstance(item.Instance);
 				item.Instance = nullptr;
+			}
+		}
+
+		void deleteLight(SItem &item)
+		{
+			const bool sceneOk = Scene && Scene == InstanceScene;
+			if (!item.Light.empty())
+			{
+				if (sceneOk)
+					Scene->deletePointLight(item.Light);
+				item.Light = nullptr;
+			}
+			if (!item.Marker.empty())
+			{
+				if (sceneOk)
+					Scene->deleteInstance(item.Marker);
+				item.Marker = nullptr;
+			}
+		}
+
+		bool isLight(const SItem &item)
+		{
+			return item.Data.Kind == 1;
+		}
+
+		/// a smooth pseudo random value in -1..1 that changes about freq times per second
+		float flickerNoise(double seconds, float freq, float phase)
+		{
+			const double t = seconds * freq + phase;
+			return 0.5f * sinf((float)(t * 6.2832)) + 0.3f * sinf((float)(t * 6.2832 * 2.3 + 1.7)) + 0.2f * sinf((float)(t * 6.2832 * 4.1 + 0.4));
+		}
+
+		/// the brightness (0..1) of a light now: its flicker, and the night level of the light cycle when it is for the night only
+		float lightFactor(const SItem &item, double seconds)
+		{
+			float f = 1.f;
+			const float phase = (float)(item.Data.Id % 97) * 0.37f;
+			if (item.Data.Flicker == 1) // candle: slow, shallow
+				f = 1.f - 0.25f * (0.5f - 0.5f * flickerNoise(seconds, 1.3f, phase));
+			else if (item.Data.Flicker == 2) // fire: faster, deeper
+				f = 1.f - 0.45f * (0.5f - 0.5f * flickerNoise(seconds, 2.6f, phase));
+			if (item.Data.NightOnly)
+				f *= LightCycleManager.getLightLevel(); // 0 day, 1 night
+			return f;
+		}
+
+		void setupLight(SItem &item, double seconds)
+		{
+			const CDecorMsg::SDecor &d = item.Data;
+			const float f = lightFactor(item, seconds) * d.Intensity;
+			NLMISC::CRGBA color;
+			color.R = (uint8)std::min(255.f, d.R * f);
+			color.G = (uint8)std::min(255.f, d.G * f);
+			color.B = (uint8)std::min(255.f, d.B * f);
+			color.A = 255;
+			if (color.R == 0 && color.G == 0 && color.B == 0)
+			{
+				// a light that gives nothing costs nothing (a hidden light is not in the lists of the engine)
+				if (!item.Light.empty())
+					item.Light.hide();
+				return;
+			}
+			if (item.Light.empty())
+			{
+				item.Light = Scene->createPointLight();
+				if (item.Light.empty())
+					return;
+				item.Light.setInfluenceLightMap(false);
+			}
+			item.Light.show();
+			item.Light.setPos(NLMISC::CVector(d.X, d.Y, d.Z));
+			item.Light.setColor(color);
+			item.Light.setupAttenuation(d.Radius * 0.35f, d.Radius);
+		}
+
+		void setupMarker(SItem &item)
+		{
+			if (item.Marker.empty())
+			{
+				NL3D::UInstance instance = Scene->createInstance(ClientCfg.SelectionFX);
+				if (instance.empty())
+					return;
+				item.Marker.cast(instance);
+				if (item.Marker.empty())
+				{
+					Scene->deleteInstance(instance);
+					return;
+				}
+			}
+			NLMISC::CMatrix m;
+			m.identity();
+			m.setPos(NLMISC::CVector(item.Data.X, item.Data.Y, item.Data.Z));
+			m.setScale(LightPickRadius * 2.f);
+			item.Marker.setTransformMode(NL3D::UTransformable::DirectMatrix);
+			item.Marker.setMatrix(m);
+			// a colour of the gradient of the FX that the targets and the selection of the Builder do not use
+			item.Marker.setUserParam(0, 0.62f);
+		}
+
+		void updateLights()
+		{
+			// the nearest ones to the camera get a dynamic light and a marker
+			const NLMISC::CVector cam = MainCam.getMatrix().getPos();
+			std::vector<std::pair<float, SItem *> > closest;
+			for (std::map<uint32, SItem>::iterator it = Items.begin(); it != Items.end(); ++it)
+			{
+				SItem &item = it->second;
+				if (!isLight(item))
+					continue;
+				const float dist = (NLMISC::CVector(item.Data.X, item.Data.Y, item.Data.Z) - cam).norm();
+				if (dist <= LightDistance + item.Data.Radius)
+					closest.push_back(std::make_pair(dist, &item));
+				else
+					deleteLight(item);
+			}
+			std::sort(closest.begin(), closest.end());
+			const double seconds = (double)NLMISC::CTime::getLocalTime() * 0.001;
+			for (size_t i = 0; i < closest.size(); ++i)
+			{
+				SItem &item = *closest[i].second;
+				if (i < MaxActiveLights)
+				{
+					setupLight(item, seconds);
+				}
+				else if (!item.Light.empty())
+				{
+					Scene->deletePointLight(item.Light);
+					item.Light = nullptr;
+				}
+				if (BuilderMarkers && i < MaxMarkers && closest[i].first <= MarkerDistance)
+				{
+					setupMarker(item);
+				}
+				else if (!item.Marker.empty())
+				{
+					Scene->deleteInstance(item.Marker);
+					item.Marker = nullptr;
+				}
 			}
 		}
 
@@ -126,7 +287,9 @@ namespace CDecorClient
 		void setItem(const CDecorMsg::SDecor &d)
 		{
 			SItem &item = Items[d.Id];
-			const bool sheetChanged = item.Data.Sheet != d.Sheet;
+			const bool sheetChanged = item.Data.Sheet != d.Sheet || item.Data.Kind != d.Kind;
+			if (item.Data.Kind != d.Kind)
+				deleteLight(item);
 			const bool colorChanged = item.Data.Color != d.Color;
 			item.Data = d;
 			if (sheetChanged)
@@ -165,6 +328,7 @@ namespace CDecorClient
 		if (it == Items.end())
 			return;
 		deleteInstance(it->second);
+		deleteLight(it->second);
 		Items.erase(it);
 	}
 
@@ -172,7 +336,10 @@ namespace CDecorClient
 	{
 		checkScene();
 		for (std::map<uint32, SItem>::iterator it = Items.begin(); it != Items.end(); ++it)
+		{
 			deleteInstance(it->second);
+			deleteLight(it->second);
+		}
 		Items.clear();
 	}
 
@@ -181,11 +348,14 @@ namespace CDecorClient
 		checkScene();
 		if (Items.empty() || !Scene || !UserEntity)
 			return;
+		updateLights();
 		const NLMISC::CVector player = UserEntity->pos().asVector();
 		uint created = 0;
 		for (std::map<uint32, SItem>::iterator it = Items.begin(); it != Items.end(); ++it)
 		{
 			SItem &item = it->second;
+			if (isLight(item))
+				continue;
 			const float dx = item.Data.X - player.x;
 			const float dy = item.Data.Y - player.y;
 			const float dist2 = dx * dx + dy * dy;
@@ -277,12 +447,38 @@ namespace CDecorClient
 		return tmin;
 	}
 
+	/// the distance along the ray at which it enters the sphere, < 0 if it misses
+	static float raySphere(const NLMISC::CVector &center, float radius, const NLMISC::CVector &start, const NLMISC::CVector &dir)
+	{
+		const NLMISC::CVector oc = start - center;
+		const float b = oc * dir;
+		const float c = oc * oc - radius * radius;
+		const float disc = b * b - c;
+		if (disc < 0.f)
+			return -1.f;
+		const float t = -b - sqrtf(disc);
+		return t >= 0.f ? t : (c <= 0.f ? 0.f : -1.f);
+	}
+
 	uint32 pick(const NLMISC::CVector &start, const NLMISC::CVector &dir, float maxDist)
 	{
 		uint32 best = 0;
 		float bestT = maxDist;
 		for (std::map<uint32, SItem>::const_iterator it = Items.begin(); it != Items.end(); ++it)
 		{
+			if (isLight(it->second))
+			{
+				// the lights are invisible: only the ones with a marker (Builder window open) can be picked
+				if (!BuilderMarkers || it->second.Marker.empty())
+					continue;
+				const float t = raySphere(NLMISC::CVector(it->second.Data.X, it->second.Data.Y, it->second.Data.Z), LightPickRadius, start, dir);
+				if (t >= 0.f && t <= bestT)
+				{
+					bestT = t;
+					best = it->first;
+				}
+				continue;
+			}
 			NLMISC::CAABBox box;
 			if (!localBox(it->second, box))
 				continue;
@@ -301,6 +497,12 @@ namespace CDecorClient
 		std::map<uint32, SItem>::const_iterator it = Items.find(id);
 		if (it == Items.end())
 			return false;
+		if (isLight(it->second))
+		{
+			center = NLMISC::CVector(it->second.Data.X, it->second.Data.Y, it->second.Data.Z);
+			halfSize = NLMISC::CVector(LightPickRadius, LightPickRadius, LightPickRadius);
+			return true;
+		}
 		NLMISC::CAABBox box;
 		if (!localBox(it->second, box))
 			return false;
@@ -336,12 +538,45 @@ namespace CDecorClient
 			if (!it->second.Instance.empty())
 				++shown;
 	}
+
+	void setBuilderMarkers(bool on)
+	{
+		if (BuilderMarkers == on)
+			return;
+		BuilderMarkers = on;
+		if (!on)
+		{
+			checkScene();
+			for (std::map<uint32, SItem>::iterator it = Items.begin(); it != Items.end(); ++it)
+			{
+				if (!it->second.Marker.empty() && Scene && Scene == InstanceScene)
+					Scene->deleteInstance(it->second.Marker);
+				it->second.Marker = nullptr;
+			}
+		}
+	}
+
+	void lightCounts(size_t &known, size_t &active)
+	{
+		known = 0;
+		active = 0;
+		for (std::map<uint32, SItem>::const_iterator it = Items.begin(); it != Items.end(); ++it)
+		{
+			if (!isLight(it->second))
+				continue;
+			++known;
+			if (!it->second.Light.empty())
+				++active;
+		}
+	}
 }
 
 NLMISC_COMMAND(decorInfo, "Classic+ decorations: how many the client knows and shows", "")
 {
 	size_t known = 0, shown = 0;
 	CDecorClient::counts(known, shown);
-	log.displayNL("%u decorations known, %u with an instance", (uint)known, (uint)shown);
+	size_t lights = 0, activeLights = 0;
+	CDecorClient::lightCounts(lights, activeLights);
+	log.displayNL("%u decorations known, %u with an instance; %u lights, %u with a dynamic light", (uint)known, (uint)shown, (uint)lights, (uint)activeLights);
 	return true;
 }

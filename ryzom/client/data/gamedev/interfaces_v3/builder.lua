@@ -10,7 +10,8 @@
 --   chat <index> <text>                                        a chat parameter of that bot (index from 0)
 --   look <sheet> <vpa> <vpb> <vpc> <ri> <li> <mode>            the look of that bot (decimal visual properties, "" if unset; mode SIT, REST or "")
 --   gone <alias>                                               the bot was deleted
---   decor <id> <sheet> <x> <y> <z> <yaw> <pitch> <roll> <scale> <color> <region> <locked>   the selected decoration (item model, Decor tab)
+--   decor <id> <sheet> <x> <y> <z> <yaw> <pitch> <roll> <scale> <color> <region> <locked> <islight> <r> <g> <b> <radius> <intensity> <flicker> <night>
+--                                                              the selected decoration (item model or point light, Decor tab; a light has the sheet "light")
 --   decorgone <id>                                             the decoration was deleted
 --   nearbegin / near <alias> <name> <sheet> <distance> <orig> <file> <locked>   the list of nearby bots, nearest first (orig 1: a bot of an
 --                                                              original primitive file, file is its primitive file)
@@ -22,7 +23,8 @@
 game.Builder =
 {
 	Bot = nil,            -- the selected bot: { alias, name, sheet, x, y, z, heading, file, warn }
-	Decor = nil,          -- the selected decoration: { id, sheet, name, x, y, z, yaw, pitch, roll, scale, color, region }
+	Decor = nil,          -- the selected decoration: { id, sheet, name, x, y, z, yaw, pitch, roll, scale, color, region, locked, light (boolean), r, g, b, radius, intensity, flicker, night (boolean) }
+	LightNight = true,    -- the state of the "Night only" button of the Decor tab
 	PendingDecorDelete = false,
 	Chat = {},            -- its chat parameters as sent by the server (1 based here, the server index is i - 1)
 	Near = {},            -- the nearby bots: { alias, name, sheet, dist, orig (boolean), file, locked (boolean) }
@@ -621,7 +623,10 @@ function game:builderState(text)
 			elseif kind == "decor" then
 				local sheet = f[3] or ""
 				local name = builderDecorInfo(sheet)
-				b.Decor = { id = tonumber(f[2]) or 0, sheet = sheet, name = (name ~= nil and name ~= "") and name or sheet,
+				local isLight = (f[14] == "1")
+				if isLight then name = "Light" end
+				b.Decor = { light = isLight, r = tonumber(f[15]) or 255, g = tonumber(f[16]) or 200, b = tonumber(f[17]) or 140,
+					radius = tonumber(f[18]) or 8, intensity = tonumber(f[19]) or 1, flicker = f[20] or "none", night = (f[21] ~= "0"), id = tonumber(f[2]) or 0, sheet = sheet, name = (name ~= nil and name ~= "") and name or sheet,
 					x = tonumber(f[4]) or 0, y = tonumber(f[5]) or 0, z = tonumber(f[6]) or 0, yaw = tonumber(f[7]) or 0,
 					pitch = tonumber(f[8]) or 0, roll = tonumber(f[9]) or 0, scale = tonumber(f[10]) or 1, color = tonumber(f[11]) or -1,
 					region = f[12] or "", locked = (f[13] == "1") }
@@ -2313,14 +2318,29 @@ function game:builderDecorRefresh()
 	local d = game.Builder.Decor
 	if d == nil then
 		bsetText("p_decor:sel_info", "No decoration selected")
-		local fields = { "x", "y", "z", "yaw", "pitch", "roll", "scale", "color" }
+		local fields = { "x", "y", "z", "yaw", "pitch", "roll", "scale", "color", "lr", "lg", "lb", "lradius", "lintensity", "lflicker" }
 		for _, k in ipairs(fields) do bsetInput("p_decor:e_" .. k, "") end
 		bshow("p_decor:confirm_delete", false)
 		game:builderRefreshLock()
 		return
 	end
-	bsetText("p_decor:sel_info", string.format("%s\n%s   id %d   %s\n(%.2f, %.2f, %.2f)  yaw %.1f  pitch %.1f  roll %.1f  scale %.2f  color %d",
-		d.name, d.sheet, d.id, d.region, d.x, d.y, d.z, d.yaw, d.pitch, d.roll, d.scale, d.color) .. (d.locked and "\n[LOCKED]" or ""))
+	if d.light then
+		bsetText("p_decor:sel_info", string.format("Light   id %d   %s\n(%.2f, %.2f, %.2f)\ncolour %d %d %d  radius %.1f m  intensity %.2f  flicker %s  %s",
+			d.id, d.region, d.x, d.y, d.z, d.r, d.g, d.b, d.radius, d.intensity, d.flicker, d.night and "night only" or "day and night") .. (d.locked and "\n[LOCKED]" or ""))
+		bsetInput("p_decor:e_lr", tostring(d.r))
+		bsetInput("p_decor:e_lg", tostring(d.g))
+		bsetInput("p_decor:e_lb", tostring(d.b))
+		bsetInput("p_decor:e_lradius", decorNum(d.radius))
+		bsetInput("p_decor:e_lintensity", decorNum(d.intensity))
+		bsetInput("p_decor:e_lflicker", d.flicker)
+		game.Builder.LightNight = d.night
+		game:builderLightRefreshNight()
+	else
+		bsetText("p_decor:sel_info", string.format("%s\n%s   id %d   %s\n(%.2f, %.2f, %.2f)  yaw %.1f  pitch %.1f  roll %.1f  scale %.2f  color %d",
+			d.name, d.sheet, d.id, d.region, d.x, d.y, d.z, d.yaw, d.pitch, d.roll, d.scale, d.color) .. (d.locked and "\n[LOCKED]" or ""))
+		local fields = { "lr", "lg", "lb", "lradius", "lintensity", "lflicker" }
+		for _, k in ipairs(fields) do bsetInput("p_decor:e_" .. k, "") end
+	end
 	game:builderRefreshLock()
 	bsetInput("p_decor:e_x", decorNum(d.x))
 	bsetInput("p_decor:e_y", decorNum(d.y))
@@ -2347,7 +2367,8 @@ local function decorSend(d)
 end
 
 local function decorCopy(d)
-	return { id = d.id, sheet = d.sheet, x = d.x, y = d.y, z = d.z, yaw = d.yaw, pitch = d.pitch, roll = d.roll, scale = d.scale, color = d.color }
+	return { light = d.light, r = d.r, g = d.g, b = d.b, radius = d.radius, intensity = d.intensity, flicker = d.flicker, night = d.night,
+		id = d.id, sheet = d.sheet, x = d.x, y = d.y, z = d.z, yaw = d.yaw, pitch = d.pitch, roll = d.roll, scale = d.scale, color = d.color }
 end
 
 -- the values of the boxes
@@ -2390,6 +2411,12 @@ end
 function game:builderDecorDuplicate()
 	if not decorRequire() then return end
 	local d = game.Builder.Decor
+	if d.light then
+		adminCmd("builderDecorAddLight", string.format("%.3f", d.x + 1), string.format("%.3f", d.y), string.format("%.3f", d.z),
+			string.format("%d", d.r), string.format("%d", d.g), string.format("%d", d.b), string.format("%.2f", d.radius),
+			string.format("%.3f", d.intensity), d.flicker, d.night and "1" or "0")
+		return
+	end
 	adminCmd("builderDecorAdd", d.sheet, string.format("%.3f", d.x + 1), string.format("%.3f", d.y), string.format("%.3f", d.z),
 		string.format("%.2f", d.yaw), string.format("%.2f", d.pitch), string.format("%.2f", d.roll), string.format("%.3f", d.scale),
 		string.format("%d", d.color))
@@ -2438,6 +2465,43 @@ function game:builderDecorMenu()
 		root:addLine("Delete", "lua", "game:builderDecorDelete()", "delete")
 	end
 	runAH(nil, "active_menu", "menu=ui:interface:builder_drag_menu")
+end
+
+-- Lights (Decor tab): point lights placed like decorations. "Add light" arms the click on the ground; the boxes of the selected light
+-- (colour 0-255, radius 1-30 m, intensity 0-4, flicker none/candle/fire, night only) are sent by "Apply light".
+local LIGHT_DEFAULT = { "255", "200", "140", "8", "1", "fire", "1" }
+
+function game:builderLightAdd()
+	runCommand("builderlightclick", LIGHT_DEFAULT[1], LIGHT_DEFAULT[2], LIGHT_DEFAULT[3], LIGHT_DEFAULT[4], LIGHT_DEFAULT[5], LIGHT_DEFAULT[6], LIGHT_DEFAULT[7])
+end
+
+function game:builderLightRefreshNight()
+	bsetText("p_decor:light_night", game.Builder.LightNight and "[x] Night only" or "[ ] Night only")
+end
+
+function game:builderLightToggleNight()
+	game.Builder.LightNight = not game.Builder.LightNight
+	game:builderLightRefreshNight()
+end
+
+function game:builderLightApply()
+	if not decorRequire() then return end
+	local d = game.Builder.Decor
+	if not d.light then status("The selected decoration is not a light") return end
+	if d.locked then status("Locked: unlock it first") return end
+	local r = tonumber(trim(bgetInput("p_decor:e_lr")))
+	local g = tonumber(trim(bgetInput("p_decor:e_lg")))
+	local b = tonumber(trim(bgetInput("p_decor:e_lb")))
+	if r == nil or g == nil or b == nil or r < 0 or r > 255 or g < 0 or g > 255 or b < 0 or b > 255 then status("The colour is 3 numbers from 0 to 255") return end
+	local radius = tonumber(trim(bgetInput("p_decor:e_lradius")))
+	if radius == nil or radius < 1 or radius > 30 then status("The radius is 1 to 30 meters") return end
+	local intensity = tonumber(trim(bgetInput("p_decor:e_lintensity")))
+	if intensity == nil or intensity < 0 or intensity > 4 then status("The intensity is 0 to 4") return end
+	local flicker = string.lower(trim(bgetInput("p_decor:e_lflicker")))
+	if flicker ~= "none" and flicker ~= "candle" and flicker ~= "fire" then status("The flicker is none, candle or fire") return end
+	adminCmd("builderDecorLight", string.format("%d", d.id), string.format("%d", math.floor(r + 0.5)), string.format("%d", math.floor(g + 0.5)),
+		string.format("%d", math.floor(b + 0.5)), string.format("%.2f", radius), string.format("%.3f", intensity), flicker,
+		game.Builder.LightNight and "1" or "0")
 end
 
 -- Items tab: the picked item is placed as a decoration with the next click on the ground

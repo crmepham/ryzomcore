@@ -96,6 +96,14 @@ CDecorMsg::SDecor toMsg(const SEntry &e)
 	d.Roll = e.Roll;
 	d.Scale = e.Scale;
 	d.Color = (sint8)e.Color;
+	d.Kind = e.IsLight ? 1 : 0;
+	d.R = (uint8)e.R;
+	d.G = (uint8)e.G;
+	d.B = (uint8)e.B;
+	d.Radius = e.Radius;
+	d.Intensity = e.Intensity;
+	d.Flicker = (uint8)e.Flicker;
+	d.NightOnly = e.NightOnly;
 	return d;
 }
 

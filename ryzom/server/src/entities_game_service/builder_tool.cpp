@@ -57,7 +57,8 @@
  *                                                              file of the place (orig 0) and the bots of the original files
  *                                                              that stand near the player (orig 1, at most BuilderMaxOriginalNear),
  *                                                              file is the primitive file of the bot
- *   decor <id> <sheet> <x> <y> <z> <yaw> <pitch> <roll> <scale> <color> <region> <locked>   the selected decoration (see builder_decor.h);
+ *   decor <id> <sheet> <x> <y> <z> <yaw> <pitch> <roll> <scale> <color> <region> <locked> <islight> <r> <g> <b> <radius> <intensity> <flicker> <night>
+ *                                                              the selected decoration (see builder_decor.h; a light has the sheet "light");
  *                                                              starts a new selection, replaces a selected bot
  *   decorgone <id>                                             the decoration was deleted
  *   msg <text>                                                 a status or error line
@@ -1565,8 +1566,11 @@ public:
 	/// The decoration becomes the selection of the window
 	void addDecor(const BuilderDecorFile::SEntry &e, const string &region)
 	{
-		_Text += NLMISC::toString("decor\t%u\t%s\t%.3f\t%.3f\t%.3f\t%.2f\t%.2f\t%.2f\t%.3f\t%d\t%s\t%d\n", (uint)e.Id, e.Sheet.c_str(), e.X, e.Y, e.Z,
-			e.Yaw, e.Pitch, e.Roll, e.Scale, e.Color, region.c_str(), CBuilderLocks::instance().isDecor(e.Id) ? 1 : 0);
+		// the fields after the lock flag are the light ones (sheet is "light" for a light)
+		_Text += NLMISC::toString("decor\t%u\t%s\t%.3f\t%.3f\t%.3f\t%.2f\t%.2f\t%.2f\t%.3f\t%d\t%s\t%d\t%d\t%d\t%d\t%d\t%.2f\t%.3f\t%s\t%d\n",
+			(uint)e.Id, e.IsLight ? "light" : e.Sheet.c_str(), e.X, e.Y, e.Z, e.Yaw, e.Pitch, e.Roll, e.Scale, e.Color, region.c_str(),
+			CBuilderLocks::instance().isDecor(e.Id) ? 1 : 0, e.IsLight ? 1 : 0, e.R, e.G, e.B, e.Radius, e.Intensity,
+			BuilderDecorFile::flickerName(e.Flicker), e.NightOnly ? 1 : 0);
 	}
 
 	void addDecorGone(uint32 id)
@@ -2504,6 +2508,12 @@ const BuilderDecorFile::SEntry *findDecorInRegion(CBuilderSession &session, cons
 
 void describeDecor(CLog &log, const BuilderDecorFile::SEntry &e, const char *prefix)
 {
+	if (e.IsLight)
+	{
+		log.displayNL("%slight %u at %.2f %.2f %.2f colour %d %d %d radius %.1f intensity %.2f flicker %s night only %d", prefix, (uint)e.Id, e.X, e.Y,
+			e.Z, e.R, e.G, e.B, e.Radius, e.Intensity, BuilderDecorFile::flickerName(e.Flicker), e.NightOnly ? 1 : 0);
+		return;
+	}
 	log.displayNL("%sdecoration %u %s at %.2f %.2f %.2f yaw %.1f pitch %.1f roll %.1f scale %.2f color %d", prefix, (uint)e.Id, e.Sheet.c_str(), e.X,
 		e.Y, e.Z, e.Yaw, e.Pitch, e.Roll, e.Scale, e.Color);
 }
@@ -2538,6 +2548,110 @@ NLMISC_COMMAND(builderDecorAdd, "Place a decoration (a static item model, shown 
 		return true;
 	}
 	describeDecor(log, e, "Builder: placed ");
+	reply.addDecor(e, session.region());
+	return true;
+}
+
+/// Read r g b radius intensity flicker [night] from args[first...] into a light
+bool parseLightParams(const vector<string> &args, uint first, BuilderDecorFile::SEntry &e, CLog &log)
+{
+	if (args.size() < first + 6 || args.size() > first + 7)
+	{
+		log.displayNL("Builder: expected r g b radius intensity flicker [night]");
+		return false;
+	}
+	float r, g, b, night = 1.f;
+	if (!parseDecorNumber(args[first], "red", 0.f, 255.f, r, log) || !parseDecorNumber(args[first + 1], "green", 0.f, 255.f, g, log)
+		|| !parseDecorNumber(args[first + 2], "blue", 0.f, 255.f, b, log) || !parseDecorNumber(args[first + 3], "radius", 1.f, 30.f, e.Radius, log)
+		|| !parseDecorNumber(args[first + 4], "intensity", 0.f, 4.f, e.Intensity, log))
+		return false;
+	const int flicker = BuilderDecorFile::flickerFromName(toLower(args[first + 5]));
+	if (flicker < 0)
+	{
+		log.displayNL("Builder: bad flicker '%s' (none, candle or fire)", args[first + 5].c_str());
+		return false;
+	}
+	if (args.size() > first + 6 && !parseDecorNumber(args[first + 6], "night only", 0.f, 1.f, night, log))
+		return false;
+	e.R = (int)(r + 0.5f);
+	e.G = (int)(g + 0.5f);
+	e.B = (int)(b + 0.5f);
+	e.Flicker = flicker;
+	e.NightOnly = night >= 0.5f;
+	return true;
+}
+
+NLMISC_COMMAND(builderDecorAddLight, "Place a point light (a decoration that lights the ground, buildings and characters) in the world (dev builder tool)",
+	"<player eid> <x> <y> <z> [<r> <g> <b> <radius m 1..30> <intensity 0..4> <flicker none|candle|fire> [<night only 0|1>]]")
+{
+	if (args.size() != 4 && args.size() != 10 && args.size() != 11)
+		return false;
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	if (!session.beginDecor(args))
+		return true;
+
+	BuilderDecorFile::SEntry e;
+	e.IsLight = true;
+	float *pos[3] = { &e.X, &e.Y, &e.Z };
+	static const char *names[3] = { "x", "y", "z" };
+	for (uint i = 0; i < 3; ++i)
+		if (!parseDecorNumber(args[1 + i], names[i], -1e6f, 1e6f, *pos[i], log))
+			return true;
+	if (args.size() > 4 && !parseLightParams(args, 4, e, log))
+		return true;
+	CDecorManager &manager = CDecorManager::instance();
+	if (manager.count(session.region()) >= DecorMaxPerRegion)
+	{
+		log.displayNL("Builder: %s has %u decorations already", session.region().c_str(), (uint)DecorMaxPerRegion);
+		return true;
+	}
+	string error;
+	if (!manager.add(session.region(), e, error))
+	{
+		log.displayNL("Builder: %s", error.c_str());
+		return true;
+	}
+	describeDecor(log, e, "Builder: placed ");
+	reply.addDecor(e, session.region());
+	return true;
+}
+
+NLMISC_COMMAND(builderDecorLight, "Change the colour, radius, intensity, flicker and night flag of a light (dev builder tool)",
+	"<player eid> <id> <r> <g> <b> <radius m 1..30> <intensity 0..4> <flicker none|candle|fire> [<night only 0|1>]")
+{
+	if (args.size() != 8 && args.size() != 9)
+		return false;
+
+	CBuilderReply reply(log, args);
+	CBuilderSession session(log);
+	if (!session.beginDecor(args))
+		return true;
+	const BuilderDecorFile::SEntry *found = findDecorInRegion(session, args[1], log);
+	if (!found)
+		return true;
+	if (!found->IsLight)
+	{
+		log.displayNL("Builder: decoration %u is not a light", (uint)found->Id);
+		return true;
+	}
+	if (CBuilderLocks::instance().isDecor(found->Id))
+	{
+		logLocked(log, "decoration " + NLMISC::toString("%u", (uint)found->Id));
+		reply.addDecor(*found, session.region());
+		return true;
+	}
+	BuilderDecorFile::SEntry e = *found;
+	if (!parseLightParams(args, 2, e, log))
+		return true;
+	string error;
+	if (!CDecorManager::instance().update(e, error))
+	{
+		log.displayNL("Builder: %s", error.c_str());
+		return true;
+	}
+	describeDecor(log, e, "Builder: changed ");
 	reply.addDecor(e, session.region());
 	return true;
 }
@@ -2593,7 +2707,7 @@ NLMISC_COMMAND(builderDecorDelete, "Delete a decoration (dev builder tool)", "<p
 		logLocked(log, "decoration " + NLMISC::toString("%u", (uint)id));
 		return true;
 	}
-	const string what = found->Sheet;
+	const string what = found->IsLight ? string("light") : found->Sheet;
 	string error;
 	if (!CDecorManager::instance().remove(id, error))
 	{

@@ -26,6 +26,13 @@
  * its position with its yaw, pitch, roll (degrees) and scale. They are not entities: nothing selects, targets or collides with them.
  * The instances are made for the decorations near the player only (a region can have thousands) and deleted when it goes far.
  * The dev Builder picks them with a ray (pick) while its window is open.
+ *
+ * A decoration of Kind 1 is a point light, not a model: a NL3D::UPointLight (the dynamic light of the engine, the one of the
+ * torch of the player) that lights the landscape (landscape dynamic lighting, 30 m at most), the instances (buildings, props)
+ * and the characters. The engine mixes at most 3 lights per object (the best ones) and tests every visible dynamic light against
+ * the landscape patches, so only the MaxActiveLights nearest to the camera (within LightDistance) have a UPointLight, the others
+ * have none. The colour is the one of the light times its intensity, a flicker and (NightOnly) the night level of the light cycle.
+ * Lights are invisible: while the Builder window is open (setBuilderMarkers) each one shows a small marker FX so it can be clicked.
  */
 namespace CDecorClient
 {
@@ -52,6 +59,10 @@ namespace CDecorClient
 	std::string itemName(const std::string &sheet);
 	/// the number of decorations known and with an instance
 	void counts(size_t &known, size_t &shown);
+	/// the Builder window is open: lights get a marker and can be picked
+	void setBuilderMarkers(bool on);
+	/// the number of lights known and with a dynamic light
+	void lightCounts(size_t &known, size_t &active);
 }
 
 #endif // CL_DECOR_MANAGER_H
