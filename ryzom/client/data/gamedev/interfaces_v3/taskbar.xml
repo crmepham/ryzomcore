@@ -132,7 +132,7 @@
 		
 		<ctrl style="quit_button" id="cancel" posref="TL TL" hardtext="uittQuitCancel" onclick_l="proc" params_l="quit_dialog_cancel"
 			color="180 250 180 255" col_over="180 250 180 255" col_pushed="180 250 180 255" text_color_normal="180 250 180 160" />
-		<ctrl style="quit_button" id="config" posparent="cancel" posref="BL TL" y="%quit_button_delta_y" hardtext="uiMk_system1" onclick_l="proc" params_l="quit_dialog_config"
+		<ctrl style="quit_button" id="config" posparent="cancel" posref="BL TL" y="%quit_button_delta_y" hardtext="uiQuitConf" onclick_l="proc" params_l="quit_dialog_config"
 			color="180 250 180 255" col_over="180 250 180 255" col_pushed="180 250 180 255" text_color_normal="180 250 180 160" />
 		<!-- Classic+: Keys beside Configuration, the two share the width of one button (interface_manager.cpp, configureQuitDialogBox) -->
 		<ctrl style="quit_button" id="keys" posparent="config" posref="TR TL" x="2" y="0" hardtext="uiMk_system2" onclick_l="proc" params_l="quit_dialog_keys"
