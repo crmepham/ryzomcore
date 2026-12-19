@@ -280,8 +280,18 @@ local function rsSlotDb(k, leaf)
 	return RS_NEW_DB .. ":" .. k .. ":" .. leaf
 end
 
--- show the state: the slots of the type, their names, the item in each, the image piece
+-- the image is the first filled slot when the one chosen is empty
+local function rsNewFixImage()
+	if rs.new.image ~= nil and rs.new.bag[rs.new.image] ~= nil then return end
+	rs.new.image = nil
+	for k = 1, rsNewSlotCount() do
+		if rs.new.bag[k] ~= nil then rs.new.image = k; break end
+	end
+end
+
+-- show the state: the slots of the type, their names, the item in each, the picture piece (frame and drop-down)
 local function rsNewUpdate()
+	rsNewFixImage()
 	local n = rsNewSlotCount()
 	for k = 0, 5 do
 		local slot = getUI(RS_NEW .. ":content:slot" .. k)
@@ -293,21 +303,29 @@ local function rsNewUpdate()
 			end
 		end
 	end
+	-- the picture drop-down lists the filled pieces by their slot name
+	local combo = getUI(RS_NEW .. ":content:picture")
+	if combo ~= nil then
+		rs.setting = true
+		combo:resetTexts()
+		rs.new.pictureSlots = {}
+		local sel = 0
+		for k = 1, n do
+			if rs.new.bag[k] ~= nil then
+				rs.new.pictureSlots[#rs.new.pictureSlots + 1] = k
+				combo:addText(i18n.get("uiResaleSetPiece" .. RS_PIECES[rs.new.type][k]))
+				if rs.new.image == k then sel = #rs.new.pictureSlots - 1 end
+			end
+		end
+		combo.selection = sel
+		rs.setting = false
+	end
 end
 
 local function rsNewClearSlot(k)
 	rs.new.bag[k + 1] = nil
 	setDbProp64(rsSlotDb(k, "SHEET"), 0)
 	setDbProp64(rsSlotDb(k, "QUALITY"), 0)
-end
-
--- the image is the first filled slot when the one chosen is empty
-local function rsNewFixImage()
-	if rs.new.image ~= nil and rs.new.bag[rs.new.image] ~= nil then return end
-	rs.new.image = nil
-	for k = 1, rsNewSlotCount() do
-		if rs.new.bag[k] ~= nil then rs.new.image = k; break end
-	end
 end
 
 local function rsNewError(text)
@@ -426,20 +444,24 @@ local function rsChooseOpen(k)
 	local list = getUI(RS_CHOOSE .. ":list")
 	list:clear()
 	rs.choosing = k
-	local rows = math.floor((#items + 3) / 4)
+	-- the first cell is the empty choice, then the items, 4 cells a row
+	local cells = { -1 }
+	for i = 1, #items do cells[#cells + 1] = items[i] end
+	local rows = math.floor((#cells + 3) / 4)
 	for r = 0, rows - 1 do
 		local args = { id = "r" .. r }
-		for c = 0, 3 do args["n" .. c] = rsStr(items[r * 4 + c + 1] or 0) end
-		local g = createGroupInstance("rs_choice_row", RS_CHOOSE .. ":list", args)
+		for c = 0, 3 do args["n" .. c] = rsStr(cells[r * 4 + c + 1] or 0) end
+		local g = createGroupInstance(r == 0 and "rs_choice_row0" or "rs_choice_row", RS_CHOOSE .. ":list", args)
 		if g ~= nil then
-			for c = 0, 3 do g["c" .. c].active = (items[r * 4 + c + 1] ~= nil) end
+			for c = 0, 3 do
+				if not (r == 0 and c == 0) then g["c" .. c].active = (cells[r * 4 + c + 1] ~= nil) end
+			end
 			list:addChild(g)
 		end
 	end
-	local shown = math.min(math.max(rows, 1), 6)
+	local shown = math.min(rows, 6)
 	list.h = shown * 44
 	getUI(RS_CHOOSE).h = shown * 44 + 8
-	getUI(RS_CHOOSE .. ":empty").active = (#items == 0)
 	getUI(RS_CHOOSE .. ":scroll_list").active = (rows > 6)
 	runAH(getUI(RS_NEW .. ":content:slot" .. k .. ":s"), "enter_modal", "group=" .. RS_CHOOSE)
 end
@@ -450,28 +472,33 @@ function game:rsChoose(bag)
 	runAH(nil, "leave_modal", "")
 	rs.choosing = nil
 	if k == nil or k >= rsNewSlotCount() then return end
+	if bag == -1 then
+		-- the empty choice
+		rsNewClearSlot(k)
+		rsNewUpdate()
+		return
+	end
 	if bag == nil or getDbProp64(RS_BAG .. ":" .. bag .. ":SHEET") == 0 then return end
 	rsFill(k, bag, RS_BAG .. ":" .. bag)
 end
 
--- left click on a slot: an empty slot offers the items, a filled one becomes the image
+-- click on a slot, empty or filled: the pop-up (its first choice empties the slot)
 function game:rsSlotClick(k)
 	if k >= rsNewSlotCount() then return end
-	if rs.new.bag[k + 1] == nil then rsChooseOpen(k) else game:rsPickImage(k) end
+	rsChooseOpen(k)
 end
 
--- right click: empties the slot
-function game:rsClear(k)
-	rsNewClearSlot(k)
-	rsNewFixImage()
-	rsNewUpdate()
-end
-
--- left click on a filled slot: this piece is the image of the set
-function game:rsPickImage(k)
-	if rs.new.bag[k + 1] == nil then return end
-	rs.new.image = k + 1
-	rsNewUpdate()
+-- the picture drop-down changed: the piece chosen is the picture of the set
+function game:rsPictureChanged()
+	if rs.setting then return end
+	local k = (rs.new.pictureSlots or {})[getUI(RS_NEW .. ":content:picture").selection + 1]
+	if k == nil or rs.new.bag[k] == nil then return end
+	rs.new.image = k
+	local n = rsNewSlotCount()
+	for j = 0, 5 do
+		local slot = getUI(RS_NEW .. ":content:slot" .. j)
+		if slot ~= nil and j < n then slot.hl.active = (rs.new.image == j + 1 and rs.new.bag[j + 1] ~= nil) end
+	end
 end
 
 function game:rsSell()
