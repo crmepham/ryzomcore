@@ -1215,8 +1215,8 @@
 		<view type="text" id="l_name" posref="TL TL" x="130" y="-40" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewName" />
 		<instance template="rs_edit" id="name" x="130" y="-52" w="210" h="18" max_num_chars="30" entry_type="text" />
 		<view type="text" id="l_price" posref="TL TL" x="130" y="-82" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiResaleSetNewPrice" />
-		<instance template="rs_edit" id="price" x="130" y="-94" w="140" h="18" max_num_chars="10" entry_type="positive_integer" />
-		<view type="bitmap" id="coin" posref="TL TL" x="276" y="-96" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
+		<instance template="rs_edit" id="price" x="148" y="-94" w="140" h="18" max_num_chars="10" entry_type="positive_integer" />
+		<view type="bitmap" id="coin" posref="TL TL" x="130" y="-97" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
 		<view type="text" id="error" posref="TL TL" x="130" y="-152" fontsize="10" shadow="true" multi_line="true" multi_line_space="0" line_maxw="300" color="255 80 80 255" global_color="false" hardtext="" />
 		<ctrl style="text_button_16" id="sell" posref="TL TL" x="130" y="-122" hardtext="uiResaleSetNewSell" onclick_l="lua" params_l="game:rsSell()" />
 	</group>
