@@ -211,6 +211,7 @@ AdminCommandsInit[] =
 		"builderMove",					true,
 		"builderDelete",					true,
 		"builderName",					true,
+		"builderTitle",				true,
 		"builderSheet",					true,
 		"builderLook",					true,
 		"builderChat",					true,

@@ -2311,6 +2311,12 @@ void CEntityCL::onStringAvailable(uint /* stringId */, const std::string &value)
 
 	_HasReservedTitle = false;
 
+	// Classic+: a new name without $title$ (the dev builder removes the title of an NPC) must not keep the old title
+	_NameEx.clear();
+	_TitleRaw.clear();
+	_Tags.clear();
+	_GMTitle = _InvalidGMTitleCode;
+
 	// check if there is any replacement tag in the string
 	string::size_type p1 = _EntityName.find('$');
 	if (p1 != string::npos)

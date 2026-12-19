@@ -532,6 +532,7 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 	ls.registerFunc("builderDecorSelect",  builderDecorSelect);
 	ls.registerFunc("builderDecorInfo",  builderDecorInfo);
 	ls.registerFunc("builderItemList",  builderItemList);
+	ls.registerFunc("builderTitleList", builderTitleList);
 	ls.registerFunc("builderItemInfo",  builderItemInfo);
 	ls.registerFunc("builderObjectInfo",  builderObjectInfo);
 	ls.registerFunc("builderMobInfo",  builderMobInfo);
@@ -2131,6 +2132,54 @@ int CLuaIHMRyzom::builderItemList(CLuaState &ls)
 	std::string out;
 	for (size_t i = 0; i < found.size() && (sint)i < maxCount; ++i)
 		out += NLMISC::toString("%s\t%s\t%u\t%s\n", found[i].Sheet.c_str(), found[i].Name.c_str(), (uint)found[i].Id, found[i].Category.c_str());
+	ls.push(out);
+	ls.push((double)found.size());
+	return 2;
+}
+
+// builderTitleList(filter, max): the NPC title ids of the client (title_words_<language>.txt) whose id or localized text contains
+//   the filter (case-insensitive for ASCII letters, "" matches all), as the lines "<id>TAB<localized text>" sorted by text (at most
+//   max), and the number of matches. Dev builder tool, NPC tab.
+struct CBuilderTitleEntry
+{
+	std::string Id, Name, LowerName;
+	bool operator<(const CBuilderTitleEntry &o) const
+	{
+		if (LowerName != o.LowerName)
+			return LowerName < o.LowerName;
+		return Id < o.Id;
+	}
+};
+
+int CLuaIHMRyzom::builderTitleList(CLuaState &ls)
+{
+	const char *funcName = "builderTitleList";
+	CLuaIHM::checkArgCount(ls, funcName, 2);
+	CLuaIHM::checkArgType(ls, funcName, 1, LUA_TSTRING);
+	CLuaIHM::checkArgType(ls, funcName, 2, LUA_TNUMBER);
+
+	const std::string filter = NLMISC::toLowerAscii(std::string(ls.toString(1)));
+	const sint maxCount = (sint)ls.toInteger(2);
+
+	std::vector<std::string> ids;
+	STRING_MANAGER::CStringManagerClient::getTitleIds(ClientCfg.LanguageCode, ids);
+
+	std::vector<CBuilderTitleEntry> found;
+	for (size_t i = 0; i < ids.size(); ++i)
+	{
+		CBuilderTitleEntry e;
+		e.Id = ids[i];
+		e.Name = STRING_MANAGER::CStringManagerClient::getTitleLocalizedName(e.Id, false);
+		e.LowerName = NLMISC::toLowerAscii(e.Name);
+		if (!filter.empty() && NLMISC::toLowerAscii(e.Id).find(filter) == std::string::npos && e.LowerName.find(filter) == std::string::npos)
+			continue;
+		found.push_back(e);
+	}
+	std::sort(found.begin(), found.end());
+
+	std::string out;
+	for (size_t i = 0; i < found.size() && (sint)i < maxCount; ++i)
+		out += NLMISC::toString("%s\t%s\n", found[i].Id.c_str(), found[i].Name.c_str());
 	ls.push(out);
 	ls.push((double)found.size());
 	return 2;

@@ -109,6 +109,7 @@ private:
 	static int  builderDecorSelect(CLuaState &ls);
 	static int  builderDecorInfo(CLuaState &ls);
 	static int  builderItemList(CLuaState &ls);
+	static int  builderTitleList(CLuaState &ls);
 	static int  builderItemInfo(CLuaState &ls);
 	static int  builderObjectInfo(CLuaState &ls);
 	static int  builderMobInfo(CLuaState &ls);

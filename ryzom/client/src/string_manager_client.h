@@ -82,6 +82,8 @@ public:
 	// Yoyo: Append to the I18N some words (skills, bricks...)
 	static void				initI18NSpecialWords(const std::string &languageCode);
 	static void				specialWordsMemoryCompress();
+	/// Classic+ dev builder: the title ids of the title words file of the language
+	static void				getTitleIds(const std::string &languageCode, std::vector<std::string> &ids);
 	// Yoyo: Replace the Brick Name with Filled stats (CSBrickManager work). No-Op if not found
 	static void				replaceSBrickName(NLMISC::CSheetId id, const std::string &name, const std::string &desc, const std::string &desc2);
 	static void				replaceDynString(const std::string &name, const std::string &text);
