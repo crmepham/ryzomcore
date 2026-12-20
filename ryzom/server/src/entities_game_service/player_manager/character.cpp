@@ -8700,7 +8700,7 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 // of getCompanionGuardDamage). The companion is hurt by creatures only; at 0 hp it is knocked out: it goes back to its item
 // (clearCompanionPet) and cannot be called again before CompanionKnockoutSeconds.
 //-----------------------------------------------
-CVariable<float> CompanionGuardChaseMeters( "egs", "CompanionGuardChaseMeters", "Meters from its owner up to which a Guard companion goes after a creature that hurt the owner (it stops the fight when the creature is farther than this from the owner)", 30.0f, 0, true );
+CVariable<float> CompanionGuardChaseMeters( "egs", "CompanionGuardChaseMeters", "Meters from its owner up to which a Guard companion goes after a creature that hurt the owner (it stops the fight when the creature is farther than this from the owner)", 60.0f, 0, true );
 CVariable<float> CompanionGuardDamageFactor( "egs", "CompanionGuardDamageFactor", "Damage of a hit of a Guard companion at the maximum Guard level, as a multiple of the damage a melee player of its owner's level does with an average weapon (1: the same)", 1.0f, 0, true );
 CVariable<float> CompanionGuardMinFraction( "egs", "CompanionGuardMinFraction", "Share (0 to 1) of that damage a Guard companion of level 0 does: the Guard level raises it up to 1 at the cap of its beast (so it earns its first xp)", 0.1f, 0, true );
 CVariable<uint32> CompanionKnockoutSeconds( "egs", "CompanionKnockoutSeconds", "Seconds a companion that was knocked out (0 hp) cannot be called again (not saved: a relog clears it)", 180, 0, true );
@@ -9815,14 +9815,15 @@ void CCharacter::stopCompanionFetch( bool follow, NLMISC::TGameCycle retryDelay 
 // CCharacter::updateCompanionLoot
 // The companion runs (pet goto command) to a corpse of its owner's kills that is within the loot range of the OWNER,
 // takes the loot once it is within 2.5 m of it, then goes on to the next corpse or follows its owner again.
-// It gives up (follow again) after 10 s without reaching the corpse, or when the owner is more than 30 m away.
+// It gives up (follow again) after 20 s without reaching the corpse, or when the owner is more than CompanionLootRangeMeters + 15 m away.
 //-----------------------------------------------
+CVariable<float> CompanionLootRangeMeters( "egs", "CompanionLootRangeMeters", "Meters from its owner within which a Loot companion goes to the corpses of its owner's kills (a maxed Loot role adds 5 m)", 50.0f, 0, true );
 // the companion takes from a corpse when this close to it (mm); the AIS goto order ends about 3 m from the point
 static const sint32 CompanionFetchArriveMm = 4000;
 
 float CCharacter::getCompanionLootRange( uint8 level, const CPetAnimal& pet )
 {
-	return 15.f + 5.f * getCompanionRoleFractionOf( level, pet );
+	return std::max( 0.f, CompanionLootRangeMeters.get() ) + 5.f * getCompanionRoleFractionOf( level, pet );
 }
 
 // CompanionLootPickSecondsMax (level 0) to CompanionLootPickSecondsMin (maxed role, whatever the beast); a stronger beast
@@ -9896,7 +9897,8 @@ void CCharacter::updateCompanionLoot()
 	{
 		const sint64 odx = (sint64)getState().X() - cx;
 		const sint64 ody = (sint64)getState().Y() - cy;
-		if( odx * odx + ody * ody > (sint64)30000 * 30000 )
+		const sint64 awayMm = (sint64)( ( std::max( 0.f, CompanionLootRangeMeters.get() ) + 15.f ) * 1000.f );
+		if( odx * odx + ody * ody > awayMm * awayMm )
 		{
 			stopCompanionFetch( true, 50 );
 			return;
@@ -10033,9 +10035,9 @@ void CCharacter::updateCompanionLoot()
 				const COfflineEntityState targetState = corpses[ (uint)targetIdx ].Creature->getState();
 				sendPetCommand( CPetCommandMsg::GOTO_POINT, CompanionPetIndex, true, &targetState );
 			}
-			if( now - _CompanionFetchStartCycle > 100 )
+			if( now - _CompanionFetchStartCycle > 200 )
 			{
-				// not reached in 10 s (blocked, unreachable): forget this corpse, go back to the owner
+				// not reached in 20 s (blocked, unreachable): forget this corpse, go back to the owner
 				const TDataSetRow row = corpses[ (uint)targetIdx ].Creature->getEntityRowId();
 				for( uint i = 0; i < _CompanionLootCorpses.size(); ++i )
 				{
@@ -10418,7 +10420,8 @@ const char * CCharacter::commandCompanionRest()
 		return NULL;
 	if( isCompanionOwnerInFight() )
 		return "COMPANION_REST_IN_FIGHT";
-	if( _CompanionEnergy >= 100.f )
+	// fully rested: full energy, and full hp for a predator (the only companions that lose hp and regenerate)
+	if( _CompanionEnergy >= 100.f && ( !isCompanionPredator() || pet->isDead() || pet->currentHp() >= pet->maxHp() ) )
 		return "COMPANION_REST_FULL";
 	if( pet->getInstanceNumber() != getInstanceNumber() || !isCreatureNear( *this, *pet, (double)CompanionCommandRestMeters.get() ) )
 		return "COMPANION_ORDER_TOO_FAR";
@@ -10474,7 +10477,9 @@ void CCharacter::updateCompanionCommandRest()
 		stopCompanionCommandRest( false );
 		return;
 	}
-	if( _CompanionEnergy >= 100.f || isDead() || currentHp() <= 0 || !getEnterFlag() || isTeleporting() || teleportInProgress()
+	// it gets up once fully rested: full energy, and full hp for a predator
+	const bool rested = _CompanionEnergy >= 100.f && ( !isCompanionPredator() || pet->isDead() || pet->currentHp() >= pet->maxHp() );
+	if( rested || isDead() || currentHp() <= 0 || !getEnterFlag() || isTeleporting() || teleportInProgress()
 		|| pet->getInstanceNumber() != getInstanceNumber() || !isCreatureNear( *this, *pet, (double)CompanionCommandRestMeters.get() )
 		|| isCompanionOwnerInFight() )
 	{

@@ -850,9 +850,11 @@ void CCharacter::sendResaleSets(uint32 page, uint32 event)
 			uint32 sheet = set._Pieces[k]->getSheetId().asInt();
 			uint16 quality = (uint16)set._Pieces[k]->quality();
 			uint32 weight = set._Pieces[k]->weight() / 10; // the scale of the inventory database
+			uint8 buffs = set._Pieces[k]->buffFlags(); // the HP/Sap/Stamina/Focus bonus icons of the slot
 			bms.serial(sheet);
 			bms.serial(quality);
 			bms.serial(weight);
+			bms.serial(buffs);
 		}
 	}
 	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
