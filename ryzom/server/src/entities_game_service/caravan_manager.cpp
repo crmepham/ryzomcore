@@ -36,8 +36,6 @@ static uint32 sitBlessingStepSeconds()
 {
 	return (uint32)max(0.0, (double)CaravanSitSeconds.get() * (double)CaravanBlessingPerSitMinute.get());
 }
-// a phase that began less than this many seconds ago is announced to the players (an older one is a resume after a restart)
-static const uint32 CaravanAnnounceWindow = 15;
 // riders: seconds after the spawn of a procession when the pairing of riders and mounts starts and stops being tried
 // (the bots spawn a moment after the event; later the mounts have walked away from the places the riders stand on)
 static const uint32 CaravanRideFrom = 2;
@@ -274,21 +272,8 @@ void CCaravanManager::sendGroupEvent(const CCamp &camp, TPhase phase, uint8 even
 }
 
 //-----------------------------------------------------------------------------
-void CCaravanManager::broadcast(const string &msgName)
-{
-	const CPlayerManager::TMapPlayers &players = PlayerManager.getPlayers();
-	for (CPlayerManager::TMapPlayers::const_iterator it = players.begin(); it != players.end(); ++it)
-	{
-		CPlayer *p = it->second.Player;
-		CCharacter *c = p ? p->getActiveCharacter() : NULL;
-		if (c && c->getEnterFlag())
-			CCharacter::sendDynamicSystemMessage(c->getEntityRowId(), msgName);
-	}
-}
-
-//-----------------------------------------------------------------------------
 // change the phase of the visit: the groups of the old phase go away, those of the new one come
-void CCaravanManager::enterPhase(CRunning &visit, TPhase phase, bool announce)
+void CCaravanManager::enterPhase(CRunning &visit, TPhase phase)
 {
 	if (phase == visit.Phase)
 		return;
@@ -305,20 +290,6 @@ void CCaravanManager::enterPhase(CRunning &visit, TPhase phase, bool announce)
 		const uint32 now = CTime::getSecondsSince1970();
 		visit.PairFrom = now + CaravanRideFrom;
 		visit.PairUntil = now + CaravanRideUntil;
-	}
-
-	if (announce)
-	{
-		string campKey = visit.Camp.Id;
-		for (uint i = 0; i < campKey.size(); ++i)
-			campKey[i] = (char)toupper(campKey[i]);
-		switch (phase)
-		{
-		case PhaseArrive:	broadcast("CARAVAN_COMING_" + campKey); break;
-		case PhaseCamp:		broadcast("CARAVAN_ARRIVED_" + campKey); break;
-		case PhaseDepart:	broadcast("CARAVAN_LEAVING_" + campKey); break;
-		default:;
-		}
 	}
 }
 
@@ -557,7 +528,7 @@ void CCaravanManager::updateRides(CRunning &visit, uint32 now)
 // the groups go away and the riders get off; the caller removes the visit from the list
 void CCaravanManager::endVisit(CRunning &visit)
 {
-	enterPhase(visit, PhaseNone, false);
+	enterPhase(visit, PhaseNone);
 }
 
 //-----------------------------------------------------------------------------
@@ -1005,7 +976,7 @@ void CCaravanManager::tickUpdate()
 			_Visits.erase(_Visits.begin() + i);
 			continue;
 		}
-		enterPhase(v, phase, now - phaseStart < CaravanAnnounceWindow);
+		enterPhase(v, phase);
 		updateRides(v, now);
 		++i;
 	}
