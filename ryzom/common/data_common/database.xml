@@ -1238,5 +1238,11 @@
   <!-- Classic+: caravan camp. BLESSING_END: server tick at which the Caravan Blessing ends, 0 when there is none (the client draws the countdown on the blessing icon of MODIFIERS:BONUS) -->
   <branch name="CARAVAN" bank="PLR">
     <leaf name="BLESSING_END" type="I32" />
+    <!-- Classic+: the caravan on the map (every player). STATE: 0 = none, 1 = travelling in (arrive phase), 2 = camped, 3 = travelling out (depart phase).
+         POS: the procession (STATE 1, 3) or the fire (STATE 2), X uint32 << 32 | Y uint32 (millimeters, like PACK_ANIMAL POS), 0 = unknown.
+         END: server tick at which the current phase ends. -->
+    <leaf name="STATE" type="I2" />
+    <leaf name="POS" type="I64" />
+    <leaf name="END" type="I32" />
   </branch>
 </database_description>

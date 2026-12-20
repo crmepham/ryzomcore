@@ -13999,6 +13999,9 @@ void CCharacter::startTradeItemSession(uint16 session, bool reportRestrictions)
 	{
 		fameFactor += CShopTypeManager::getFamePriceFactor( fame );
 	}
+	// Classic+: the Caravan Blessing gives better prices
+	if( hasCaravanBlessing() )
+		fameFactor *= 1.0f - CaravanBlessingMerchantBonus.get();
 
 	_ShoppingList = new CCharacterShoppingList( bot->getMerchantPtr(), *this, fameFactor );
 	// Classic+: the fame with the merchant's faction also gives the high fame price of the capital tickets
@@ -15114,6 +15117,10 @@ void CCharacter::sellItem( INVENTORIES::TInventory inv, uint32 slot, uint32 quan
 			// if return false, addItemForSale delete item by IITemTrade destructor!
 			if( sellPrice == 0 || _ItemsInShopStore->addItemForSale( sellPrice, basePrice, item, quantity ) )
 			{
+				// Classic+: the Caravan Blessing gives better prices (what the merchant pays now; the resale margin is unchanged)
+				const uint32 resaleBase = basePrice;
+				if( hasCaravanBlessing() )
+					basePrice = uint32( basePrice * ( 1.0f + CaravanBlessingMerchantBonus.get() ) );
 				giveMoney( basePrice * quantity );
 
 				//output stats
@@ -15141,7 +15148,7 @@ void CCharacter::sellItem( INVENTORIES::TInventory inv, uint32 slot, uint32 quan
 					params[0].SheetId = item->getSheetId();
 					params[1].Int = quantity;
 					params[2].Int = basePrice * quantity;
-					params[3].Int = sellPrice * quantity - basePrice * quantity;
+					params[3].Int = sellPrice * quantity - resaleBase * quantity;
 					sendDynamicSystemMessage( _Id, "ITEM_PUT_IN_RESELLER", params );
 				}
 			}
@@ -19243,11 +19250,23 @@ void CCharacter::caravanBlessingToDatabase()
 }
 
 //-----------------------------------------------
+// caravanMapToDatabase
+//-----------------------------------------------
+void CCharacter::caravanMapToDatabase(uint8 state, uint64 pos, uint32 endTick)
+{
+	CBankAccessor_PLR::TCARAVAN &caravan = CBankAccessor_PLR::getCARAVAN();
+	caravan.setSTATE(_PropertyDatabase, state);
+	caravan.setPOS(_PropertyDatabase, pos);
+	caravan.setEND(_PropertyDatabase, endTick);
+}
+
+//-----------------------------------------------
 // caravanGrantBlessing
 //-----------------------------------------------
 void CCharacter::caravanGrantBlessing(uint32 seconds)
 {
-	if (seconds == 0)
+	// never shortens the blessing the player already has
+	if (seconds <= _CaravanBlessingSeconds)
 		return;
 	_CaravanBlessingSeconds = seconds;
 	caravanBlessingToDatabase();
@@ -19280,6 +19299,12 @@ void CCharacter::caravanBlessingSecondTick()
 {
 	if (_CaravanBlessingSeconds == 0)
 		return;
+	// the blessing does not run out while the player sits by a caravan camp fire: its end moves on with the time
+	if (CaravanSitCount > 0)
+	{
+		caravanBlessingToDatabase();
+		return;
+	}
 	if (--_CaravanBlessingSeconds == 0)
 	{
 		_CaravanBlessingSeconds = 1;	// caravanClearBlessing does the end

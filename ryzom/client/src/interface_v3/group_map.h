@@ -639,6 +639,11 @@ private:
 		TLandMarkButtonVect	_AnimalLM;
 		// landmark for teammates
 		TLandMarkButtonVect	_TeammateLM;
+		// Classic+: landmark of the caravan (SERVER:CARAVAN:STATE / POS / END), hidden while there is no caravan
+		CLandMarkButton		*_CaravanLM;
+		NLMISC::CCDBNodeLeaf *_CaravanStateDB, *_CaravanPosDB, *_CaravanEndDB;
+		sint32				_CaravanShownState;		// state the icon and the tooltip were set for (-1: none yet)
+		std::string			_CaravanShownTime;		// time text the tooltip was set for
 		// landmarks for the apartments and the guild hall of the player (Classic+, one for each MapBuildingMarks entry)
 		TLandMarkButtonVect	_BuildingLM;
 		uint32				_BuildingMarksGeneration;
@@ -666,6 +671,8 @@ private:
 		CLandMarkOptions    _AnimalLMOptions;
 		CLandMarkOptions    _AnimalStableLMOptions;
 		CLandMarkOptions    _AnimalDeadLMOptions;
+		CLandMarkOptions    _CaravanLMOptions;
+		CLandMarkOptions    _CaravanCampLMOptions;
 		CLandMarkOptions    _TeammateLMOptions;
 
 		//
@@ -826,6 +833,8 @@ private:
 	// Classic+: ask the server for the bots that have a mission for the player (when the map opens, then every 30 s) and
 	// create / move / name their landmarks (MapGiverMarks)
 	void updateGiverMarks();
+	// Classic+: place the caravan landmark (SERVER:CARAVAN:*): its icon (travelling / camped) and its tooltip with the time left
+	void updateCaravanMark();
 	// compute uv rect for current map (not including cropping)
 	void computeUVRect(float &minU, float &minV, float &maxU, float &maxV) const;
 

@@ -4381,6 +4381,18 @@ void CBankAccessor_PLR::TCARAVAN::init(ICDBStructNode *parent)
 	nlassert(node != NULL);
 	_BLESSING_END = node;
 	
+	node  = parent->getNode( ICDBStructNode::CTextId("STATE"), false );
+	nlassert(node != NULL);
+	_STATE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("POS"), false );
+	nlassert(node != NULL);
+	_POS = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("END"), false );
+	nlassert(node != NULL);
+	_END = node;
+
 
 	// branch init
 	

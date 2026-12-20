@@ -19,6 +19,7 @@
 #ifndef AI_PROFILE_NPC_H
 #define AI_PROFILE_NPC_H
 
+#include <memory>
 #include "profile.h"
 #include "ai_bot_npc.h"
 #include "ai_grp_npc.h"
@@ -91,6 +92,8 @@ public:
 
 	void setMaxSpeeds(float walkSpeed, float runSpeed);
 	void setStop(bool stop);
+	/// run (at most the max run speed) whatever the group's "running" parameter says
+	void setForceRun(bool run) { _ForceRun = run; }
 
 	CFollowPath::TFollowStatus	_Status;
 	CPathPosition		_PathPos;
@@ -107,6 +110,9 @@ private:
 
 	// flag to stop temporary stop the movement
 	bool	_Stop;
+
+	// run even without the group's "running" parameter
+	bool	_ForceRun;
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -393,6 +399,7 @@ public:
 	{
 		SHAPE_NOTHING,
 			SHAPE_RECTANGLE,
+			SHAPE_COLUMN,
 	};
 
 	class CBotFollower
@@ -402,6 +409,12 @@ public:
 		virtual ~CBotFollower();
 		void setBotAtDest(bool atDest = true);
 		const bool& isBotAtDest() const;
+
+		// column shape only: the bot's own path container, and the last target set on it
+		std::shared_ptr<CPathCont> _ColumnPathCont;
+		bool		_ColumnHasTarget;
+		double		_ColumnTargetX;
+		double		_ColumnTargetY;
 
 	private:
 		bool _BotAtDest;
@@ -438,6 +451,8 @@ public:
 
 private:
 	void assignGeometryFromState();
+	/// update of the "column" shape: one leader, the others in single file behind it along the route
+	void updateColumn(uint ticksSinceLastUpdate);
 
 	typedef	std::map<CBot*, CBotFollower>	TBotFollowerMap;
 	TBotFollowerMap	_NpcList;
@@ -456,6 +471,8 @@ private:
 	float	_YSize;
 	float	_Ratio;
 	double	_Cx, _Cy;
+	// column shape: distance of the head along the route (metres)
+	double	_ColumnHeadDist;
 	uint32	_NbRange;
 	uint32	_NbLines;
 	uint32	_NbBotInNormalShape;

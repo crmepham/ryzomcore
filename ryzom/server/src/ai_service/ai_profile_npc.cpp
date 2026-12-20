@@ -1768,12 +1768,22 @@ void	CGrpProfileFollowRoute::assignGeometryFromState()
 	{
 		_Shape = SHAPE_RECTANGLE;
 	}
+	else if (_Grp->getProfileParameter("shape", shape)
+		&&	shape=="column")
+	{
+		// single file along the route, ysize is the distance between two bots
+		_Shape = SHAPE_COLUMN;
+		_YSize = 3.5f;
+	}
 	
 	_Grp->getProfileParameter("ratio", _Ratio);
 	_Grp->getProfileParameter("xsize", _XSize);
 	_Grp->getProfileParameter("ysize", _YSize);
 
 	_GeomIndex=0;
+	_ColumnHeadDist=0;
+	FOREACH(itCol, TBotFollowerMap, _NpcList)
+		itCol->second._ColumnHasTarget=false;
 	{
 		CGroup	&persGrp=NLMISC::safe_cast<CSpawnGroup*>(_Grp.ptr())->getPersistent();
 		// R2_PRIMITIVE_LAXITY
@@ -1989,6 +1999,12 @@ void CGrpProfileFollowRoute::updateProfile(uint ticksSinceLastUpdate)
 	//	Calcs the correct gravity grid position (must be done only when bot are removed or add to the group.
 	if (_MustCalcRatios)
 		calcRatios	();
+
+	if (_Shape==SHAPE_COLUMN)
+	{
+		updateColumn(ticksSinceLastUpdate);
+		return;
+	}
 	
 
 	FOREACH(it, TBotFollowerMap, _NpcList)
@@ -2131,6 +2147,178 @@ void CGrpProfileFollowRoute::updateProfile(uint ticksSinceLastUpdate)
 	}
 }
 	
+// Column shape: a head distance runs along the route, the bot of slot k aims at the route point k*spacing behind it
+// (before the start of the route: on the line extended backwards from the first point).
+static void columnPointAt(const std::vector<double> &px, const std::vector<double> &py, const std::vector<double> &cum, double dist, double &x, double &y)
+{
+	const size_t nb = px.size();
+	if (dist <= 0.0)
+	{
+		x = px[0];
+		y = py[0];
+		for (size_t i = 0; i+1 < nb; ++i)
+		{
+			const double len = cum[i+1]-cum[i];
+			if (len > 0.0)
+			{
+				x += (px[i+1]-px[i])/len*dist;
+				y += (py[i+1]-py[i])/len*dist;
+				break;
+			}
+		}
+		return;
+	}
+	if (dist >= cum[nb-1])
+	{
+		x = px[nb-1];
+		y = py[nb-1];
+		return;
+	}
+	size_t i = 0;
+	while (i+2 < nb && cum[i+1] <= dist)
+		++i;
+	const double len = cum[i+1]-cum[i];
+	const double t = len > 0.0 ? (dist-cum[i])/len : 0.0;
+	x = px[i]+(px[i+1]-px[i])*t;
+	y = py[i]+(py[i+1]-py[i])*t;
+}
+
+void CGrpProfileFollowRoute::updateColumn(uint ticksSinceLastUpdate)
+{
+	if (_ProfileTerminated || !_Geometry || _Geometry->empty() || _NpcList.empty())
+		return;
+
+	CSpawnGroupNpc	*npcGrp=NLMISC::safe_cast<CSpawnGroupNpc*>(_Grp.ptr());
+	CGroupNpc		&persGrp=npcGrp->getPersistent();
+
+	// the route, in the direction followed
+	const size_t nbPts = _Geometry->size();
+	std::vector<double> px(nbPts), py(nbPts), cum(nbPts);
+	for (size_t i = 0; i < nbPts; ++i)
+	{
+		const size_t index = getDirection() ? i : nbPts-i-1;
+		const CAIVector pt = (*_Geometry)[index].toAIVector();
+		px[i] = pt.x().asDouble();
+		py[i] = pt.y().asDouble();
+		cum[i] = i == 0 ? 0.0 : cum[i-1]+sqrt((px[i]-px[i-1])*(px[i]-px[i-1])+(py[i]-py[i-1])*(py[i]-py[i-1]));
+	}
+	const double routeLength = cum[nbPts-1];
+
+	const double spacing = std::max(double(_YSize), 0.5);
+	const double retargetDist = 1.0;
+	const double catchUpDist = 2.0*spacing;
+
+	// the slots: the order of the bots in the group, a dead or despawned bot keeps its own
+	typedef std::map<uint32, TBotFollowerMap::iterator> TSlotMap;
+	TSlotMap slots;
+	for (TBotFollowerMap::iterator itBot = _NpcList.begin(); itBot != _NpcList.end(); ++itBot)
+		slots[itBot->first->getChildIndex()] = itBot;
+
+	// the head runs along the route, unless the leading bot is too far behind its own place
+	if (!_StopNpc && _MaxWalkSpeed != FLT_MAX)
+	{
+		size_t headSlot = 0;
+		for (TSlotMap::iterator itSlot = slots.begin(); itSlot != slots.end(); ++itSlot, ++headSlot)
+		{
+			CSpawnBot *sbot = itSlot->second->first->getSpawnObj();
+			if (!sbot || !sbot->isAlive())
+				continue;
+			double tx, ty;
+			columnPointAt(px, py, cum, std::min(_ColumnHeadDist-double(headSlot)*spacing, routeLength), tx, ty);
+			const CAIVector bp(sbot->pos());
+			const double dx = bp.x().asDouble()-tx, dy = bp.y().asDouble()-ty;
+			// the head stops on the end of the route and the column queues up behind it
+			if (sqrt(dx*dx+dy*dy) <= catchUpDist)
+				_ColumnHeadDist = std::min(_ColumnHeadDist+double(_MaxWalkSpeed)*double(ticksSinceLastUpdate), routeLength);
+			break;
+		}
+	}
+
+	// the end: the head is on the end of the route and every bot stands on its place in the queue behind it
+	bool allInPlace = _ColumnHeadDist >= routeLength;
+	if (allInPlace)
+	{
+		size_t slot = 0;
+		for (TSlotMap::iterator itSlot = slots.begin(); itSlot != slots.end(); ++itSlot, ++slot)
+		{
+			CSpawnBot *sbot = itSlot->second->first->getSpawnObj();
+			if (!sbot || !sbot->isAlive())
+				continue;
+			double tx, ty;
+			columnPointAt(px, py, cum, _ColumnHeadDist-double(slot)*spacing, tx, ty);
+			const CAIVector bp(sbot->pos());
+			const double dx = bp.x().asDouble()-tx, dy = bp.y().asDouble()-ty;
+			if (sqrt(dx*dx+dy*dy) > 2.0)
+			{
+				allInPlace = false;
+				break;
+			}
+		}
+	}
+	if (allInPlace)
+	{
+		for (TBotFollowerMap::iterator itBot = _NpcList.begin(); itBot != _NpcList.end(); ++itBot)
+		{
+			CSpawnBot *sbot = itBot->first->getSpawnObj();
+			if (sbot && sbot->isAlive() && sbot->getAIProfileType() == BOT_FOLLOW_POS)
+				sbot->setAIProfile(new CBotProfileStandAtPos(sbot));
+		}
+		if (!_DontSendEvent)
+		{
+			persGrp.processStateEvent(persGrp.mgr().EventDestinationReachedFirst);
+			persGrp.processStateEvent(persGrp.mgr().EventDestinationReachedAll);
+		}
+		_ProfileTerminated = true;
+		return;
+	}
+
+	size_t botSlot = 0;
+	for (TSlotMap::iterator itSlot = slots.begin(); itSlot != slots.end(); ++itSlot, ++botSlot)
+	{
+		CBot *bot = itSlot->second->first;
+		CBotFollower &follower = itSlot->second->second;
+		CSpawnBot *sbot = bot->getSpawnObj();
+		if (!sbot || !sbot->isAlive())
+			continue;
+
+		if (!follower._ColumnPathCont)
+			follower._ColumnPathCont.reset(new CPathCont(persGrp.getAStarFlag()));
+
+		const double botDist = std::min(_ColumnHeadDist-double(botSlot)*spacing, routeLength);
+		double tx, ty;
+		columnPointAt(px, py, cum, botDist, tx, ty);
+
+		CBotProfileFollowPos *prof;
+		if (sbot->getAIProfileType() == BOT_FOLLOW_POS)
+			prof = NLMISC::safe_cast<CBotProfileFollowPos*>(sbot->getAIProfile());
+		else
+		{
+			prof = new CBotProfileFollowPos(follower._ColumnPathCont.get(), sbot);
+			sbot->setAIProfile(prof);
+			follower._ColumnHasTarget = false;
+		}
+		prof->setStop(_StopNpc);
+		prof->setMaxSpeeds(_MaxWalkSpeed, _MaxRunSpeed);
+
+		// a new place for the bot when its target has moved enough, the path finder walks it round the corners
+		const double mx = tx-follower._ColumnTargetX, my = ty-follower._ColumnTargetY;
+		const bool atEnd = botDist >= routeLength;
+		if (!follower._ColumnHasTarget || sqrt(mx*mx+my*my) > retargetDist || (atEnd && (mx != 0.0 || my != 0.0)))
+		{
+			follower._ColumnPathCont->setDestination(_VerticalPos, CAIVector(tx, ty));
+			follower._ColumnHasTarget = true;
+			follower._ColumnTargetX = tx;
+			follower._ColumnTargetY = ty;
+			prof->_Status = CFollowPath::FOLLOWING;
+		}
+
+		// the bot far behind its place runs to catch up
+		const CAIVector bp(sbot->pos());
+		const double bx = bp.x().asDouble()-tx, by = bp.y().asDouble()-ty;
+		prof->setForceRun(sqrt(bx*bx+by*by) > catchUpDist);
+	}
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // CGrpProfileStandOnVertices                                          //
 //////////////////////////////////////////////////////////////////////////////
@@ -4256,6 +4444,7 @@ CBotProfileFollowPos::CBotProfileFollowPos(CBotProfileFollowPos const& other)
 , _MaxWalkSpeed(FLT_MAX)
 , _MaxRunSpeed(FLT_MAX)
 , _Stop(false)
+, _ForceRun(false)
 {
 	PROFILE_LOG("bot", "follow_pos", "ctor", "");
 #ifdef NL_DEBUG_PTR
@@ -4271,6 +4460,7 @@ CBotProfileFollowPos::CBotProfileFollowPos(CPathCont* pathCont, CProfileOwner* o
 , _MaxWalkSpeed(FLT_MAX)
 , _MaxRunSpeed(FLT_MAX)
 , _Stop(false)
+, _ForceRun(false)
 {
 	PROFILE_LOG("bot", "follow_pos", "ctor", "");
 #ifdef NL_DEBUG
@@ -4300,7 +4490,7 @@ void CBotProfileFollowPos::updateProfile(uint ticksSinceLastUpdate)
 	static const std::string runParameter("running");
 	float	dist;
 	float	speed;
-	if (_Bot->getPersistent().getOwner()->getSpawnObj()->checkProfileParameter(runParameter))
+	if (_ForceRun || _Bot->getPersistent().getOwner()->getSpawnObj()->checkProfileParameter(runParameter))
 		speed = std::min(_Bot->runSpeed(), _MaxRunSpeed);
 	else
 		speed = std::min(_Bot->walkSpeed(), _MaxWalkSpeed);
@@ -4629,7 +4819,10 @@ CGrpProfileFollowRoute::~CGrpProfileFollowRoute()
 }
 
 CGrpProfileFollowRoute::CBotFollower::CBotFollower()
-: _BotAtDest(false)
+: _ColumnHasTarget(false)
+, _ColumnTargetX(0)
+, _ColumnTargetY(0)
+, _BotAtDest(false)
 {
 }
 
@@ -4655,6 +4848,17 @@ bool CGrpProfileFollowRoute::getDirection()
 
 CPathCont* CGrpProfileFollowRoute::getPathCont(CBot const* bot)
 {
+	if (_Shape==SHAPE_COLUMN)
+	{
+		// every bot of a column has its own destination
+		TBotFollowerMap::iterator it=_NpcList.find(const_cast<CBot*>(bot));
+		if (it==_NpcList.end())
+			return NULL;
+		CBotFollower &follower=it->second;
+		if (!follower._ColumnPathCont)
+			follower._ColumnPathCont.reset(new CPathCont(NLMISC::safe_cast<CSpawnGroup*>(_Grp.ptr())->getPersistent().getAStarFlag()));
+		return follower._ColumnPathCont.get();
+	}
 	return &_PathCont;
 }
 

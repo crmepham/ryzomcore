@@ -2222,13 +2222,18 @@ CVariable<float> CompanionHealKillXpCut( "egs", "CompanionHealKillXpCut", "Part 
 
 CVariable<float> CompanionHealXpCutWindowSeconds( "egs", "CompanionHealXpCutWindowSeconds", "Seconds after the Heal role of the companion last worked (companion out, following, in range) during which the kill xp cut applies", 30.0f, 0, true );
 
+// Classic+: the Caravan Blessing covers the kill xp cut of a healing companion
+CVariable<bool> CaravanBlessingCoversHealXpCut( "egs", "CaravanBlessingCoversHealXpCut", "Classic+: no CompanionHealKillXpCut while the player has the Caravan Blessing", true, 0, true );
+
 bool CSkillProgress::applyXp( CCharacter * c, float xpGainPerOpponent )
 {
 	TLogContext_Character_SkillProgress logContext(c->getId());
 
 	// only if the Heal role was able to work lately (out, following, in range of its owner): not while it is hidden by PvP,
 	// waiting to respawn or stopped; turning the role off just before the kill does not save the cut (the window counts from the last time it worked)
+	// (none while the Caravan Blessing covers it)
 	if( c != NULL && c->getCompanionHealActiveCycle() != 0
+		&& !( CaravanBlessingCoversHealXpCut.get() && c->getCaravanBlessingSeconds() != 0 )
 		&& CTickEventHandler::getGameCycle() - c->getCompanionHealActiveCycle()
 			< (NLMISC::TGameCycle)( std::max( 0.f, CompanionHealXpCutWindowSeconds.get() ) / CTickEventHandler::getGameTimeStep() ) )
 		xpGainPerOpponent *= std::max( 0.f, 1.f - std::min( 1.f, CompanionHealKillXpCut.get() ) );

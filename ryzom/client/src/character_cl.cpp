@@ -1767,6 +1767,8 @@ void CCharacterCL::updateVisualPropertyEntityMounted(const NLMISC::TGameCycle &g
 
 	// Add in right stage.
 	_Stages.addStage(gameCycle, CLFECOMMON::PROPERTY_ENTITY_MOUNTED_ID, prop);
+	tellMountItsRider();
+	mountNowIfWaiting();
 }// updateVisualPropertyEntityMounted //
 
 //-----------------------------------------------
@@ -1783,7 +1785,82 @@ void CCharacterCL::updateVisualPropertyRiderEntity(const NLMISC::TGameCycle &gam
 
 	// Add in right stage.
 	_Stages.addStage(gameCycle, CLFECOMMON::PROPERTY_RIDER_ENTITY_ID, prop);
+	mountNowIfWaiting();
+	// the rider may have been waiting for its mount to come into vision
+	if (_TheoreticalRider != CLFECOMMON::INVALID_SLOT)
+	{
+		CCharacterCL *rider = dynamic_cast<CCharacterCL *>(EntitiesMngr.entity(_TheoreticalRider));
+		if (rider)
+			rider->mountNowIfWaiting();
+	}
 }// updateVisualPropertyRiderEntity //
+
+//-----------------------------------------------
+// tellMountItsRider :
+// Classic+: the front-end never sends the RIDER_ENTITY_ID of an NPC (a caravan mount ridden by an NPC). The rider tells its
+// mount, which would otherwise never take the mode MOUNT_NORMAL (and its rider waits for that).
+//-----------------------------------------------
+void CCharacterCL::tellMountItsRider()
+{
+	if(_TheoreticalMount == CLFECOMMON::INVALID_SLOT)
+		return;
+	CCharacterCL *mount = dynamic_cast<CCharacterCL *>(EntitiesMngr.entity(_TheoreticalMount));
+	if(mount == NULL || mount->_TheoreticalRider != CLFECOMMON::INVALID_SLOT)
+		return;
+	mount->_TheoreticalRider = _Slot;
+	mount->_Rider = _Slot;
+	mount->mountNowIfWaiting();
+}// tellMountItsRider //
+
+//-----------------------------------------------
+// npcRidingPair :
+// Classic+: true for an NPC rider and for the mount of an NPC rider (not for a player and its mount)
+//-----------------------------------------------
+bool CCharacterCL::npcRidingPair() const
+{
+	if(_TheoreticalMount != CLFECOMMON::INVALID_SLOT)
+		return dynamic_cast<const CPlayerCL *>(this) == NULL;
+	if(_TheoreticalRider != CLFECOMMON::INVALID_SLOT)
+	{
+		CEntityCL *rider = EntitiesMngr.entity(_TheoreticalRider);
+		return rider != NULL && dynamic_cast<CPlayerCL *>(rider) == NULL;
+	}
+	return false;
+}// npcRidingPair //
+
+//-----------------------------------------------
+// mountNowIfWaiting :
+// Classic+: an entity that comes into vision already riding (or carrying a rider) gets its first mode MOUNT_NORMAL only as
+// a mode wanted (updateVisualPropertyMode), and a mode wanted is only reached while it stands still: a rider or mount met
+// on the move (an NPC of a caravan procession walks for minutes) would stay unmounted. Once the other entity of the pair is
+// known, mount at once, without the mounting animation.
+//-----------------------------------------------
+void CCharacterCL::mountNowIfWaiting()
+{
+	if (_Slot == 0 || _ModeWanted != MBEHAV::MOUNT_NORMAL || _Mode == MBEHAV::MOUNT_NORMAL)
+		return;
+	if (_TheoreticalRider != CLFECOMMON::INVALID_SLOT)
+	{
+		// the mount
+		_Rider = _TheoreticalRider;
+	}
+	else if (_TheoreticalMount != CLFECOMMON::INVALID_SLOT)
+	{
+		// the rider
+		if (dynamic_cast<CCharacterCL *>(EntitiesMngr.entity(_TheoreticalMount)) == NULL)
+			return;
+		_Mount = _TheoreticalMount;
+		parent(_Mount);
+		if (_Primitive)
+			_Primitive->setOcclusionMask(MaskColNone);
+	}
+	else
+		return;
+	_Mode = MBEHAV::MOUNT_NORMAL;
+	computeAutomaton();
+	computeAnimSet();
+	setAnim(CAnimationStateSheet::Idle);
+}// mountNowIfWaiting //
 
 //-----------------------------------------------
 // updateVisualPropertyBars :
@@ -3704,6 +3781,18 @@ ADD_METHOD(void CCharacterCL::updateAnimationState())
 	// Last animation not finished check for some chances to break current animation.
 	else
 	{
+		// Classic+: a rider whose mount came into vision after it tells it now; a rider or mount on the move never reaches the
+		// mode wanted below (only while it stands still), and an NPC pair (a caravan) does not have the mounting transition at all
+		if((_ModeWanted == MBEHAV::MOUNT_NORMAL) && (_Mode != MBEHAV::MOUNT_NORMAL))
+		{
+			tellMountItsRider();
+			if(dist2Dest()!=INVALID_DIST || npcRidingPair())
+			{
+				mountNowIfWaiting();
+				if(_Mode == MBEHAV::MOUNT_NORMAL)
+					return;
+			}
+		}
 		// Check Modes.
 //		if(_IsThereAMode && (dist2Dest()==INVALID_DIST))
 		{

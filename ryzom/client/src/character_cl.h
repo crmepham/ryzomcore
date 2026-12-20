@@ -339,6 +339,12 @@ public:
 	bool isSwimming() const {return (_Mode == MBEHAV::SWIM || _Mode == MBEHAV::SWIM_DEATH || _Mode == MBEHAV::MOUNT_SWIM);}
 	/// Return true if the character is riding.
 	bool isRiding() const {return (_Mode == MBEHAV::MOUNT_NORMAL || _Mode == MBEHAV::MOUNT_SWIM);}
+	/// Classic+: mount at once when the first mode was MOUNT_NORMAL and the other entity of the pair is now known
+	void mountNowIfWaiting();
+	/// Classic+: an NPC rider tells its mount (the front-end does not send the rider of an NPC)
+	void tellMountItsRider();
+	/// Classic+: an NPC rider or the mount of one
+	bool npcRidingPair() const;
 	/// True when the clients play no sound for this entity: a training bot muted by the builder says so in every behaviour it
 	/// receives (bit 7 of Data2, MBEHAV::CBehaviour::isSilent), or the entity takes the impact of such a bot (silenceFor)
 	bool isSilent() const;

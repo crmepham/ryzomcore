@@ -2337,6 +2337,8 @@ public:
 	void caravanClearBlessing(bool message);
 	/// show the blessing in the bonus window and in CARAVAN:BLESSING_END (login)
 	void caravanBlessingToDatabase();
+	/// Classic+: the caravan marker of the map (CARAVAN:STATE/POS/END), written once a second by CCaravanManager (the DB only sends changes)
+	void caravanMapToDatabase(uint8 state, uint64 pos, uint32 endTick);
 	/// seconds the player has sat by the camp fire (0 = not counting), only used by the caravan manager
 	uint32	CaravanSitCount;
 

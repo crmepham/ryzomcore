@@ -729,15 +729,20 @@ CVariable<float> CompanionXpSlopeAbove50( "egs", "CompanionXpSlopeAbove50", "Com
 CVariable<float> CompanionXpSlopeAbove80( "egs", "CompanionXpSlopeAbove80", "Companion role xp curve: from level 80 the multiplier is 1 + CompanionXpSlopeAbove50 * 30 + slope * (level - 80), this is the slope for levels 80 to 99", 0.0012881f, 0, true );
 
 // Classic+: caravan camp (see caravan_manager.h)
-CVariable<bool>			CaravanEnabled( "egs", "CaravanEnabled", "Classic+: the caravan camp visits happen on the real-clock schedule", true, 0, true );
-CVariable<std::string>	CaravanSlotHoursUtc( "egs", "CaravanSlotHoursUtc", "Classic+: UTC hours (0-23, separated by spaces) at which the caravan camp is up; slot n visits camp n mod camp count", std::string("10 22"), 0, true );
-CVariable<std::string>	CaravanCamps( "egs", "CaravanCamps", "Classic+: caravan camps and their fire position in metres: id x y id x y ...", std::string("fyros_1 19750 -26120 fyros_2 18447 -24520"), 0, true );
-CVariable<uint32>		CaravanTravelMinutes( "egs", "CaravanTravelMinutes", "Classic+: minutes the caravan walks in before the camp is up (and walks out after it leaves)", 5, 0, true );
-CVariable<uint32>		CaravanStayMinutes( "egs", "CaravanStayMinutes", "Classic+: minutes the caravan stays in the camp", 60, 0, true );
+CVariable<bool>			CaravanEnabled( "egs", "CaravanEnabled", "Classic+: the caravan camp visits happen on the real-clock schedule (a new visit every CaravanStayMinutes, so a camp is always up); false: no new visit begins, those under way finish", true, 0, true );
+CVariable<std::string>	CaravanCamps( "egs", "CaravanCamps", "Classic+: caravan camps and their fire position in metres: id x y id x y ...", std::string("fyros_midpeaks 17771.7 -25121.6 tryker_fairhaven 17464 -32234 tryker_enchantedisle 17862 -34358 tryker_fount 15308 -34074 tryker_loria 19320 -30818 tryker_muse 16484 -29950 zorai_knot 7810 -1980 matis_majesticgarden 4158.3 -3508.4"), 0, true );
+CVariable<uint32>		CaravanTravelMinutes( "egs", "CaravanTravelMinutes", "Classic+: minutes the caravan walks in before its camp phase begins (during the camp before it) and walks out after it ends", 5, 0, true );
+CVariable<uint32>		CaravanStayMinutes( "egs", "CaravanStayMinutes", "Classic+: minutes the caravan stays in the camp; also the period of the schedule (visit n has its camp up from n * this to (n+1) * this, counted from 1970 UTC)", 60, 0, true );
+CVariable<float>		CaravanArriveRadius( "egs", "CaravanArriveRadius", "Classic+: a creature of the procession closer than this to the camp fire (metres) has arrived", 120.0f, 0, true );
+CVariable<uint32>		CaravanArrivePercent( "egs", "CaravanArrivePercent", "Classic+: the camp is up once this share (%) of the procession has arrived, at the latest CaravanTravelMinutes after the planned arrival", 75, 0, true );
 CVariable<float>		CaravanFireRadius( "egs", "CaravanFireRadius", "Classic+: radius in metres around the camp fire where sitting counts", 12.0f, 0, true );
 CVariable<uint32>		CaravanSitSeconds( "egs", "CaravanSitSeconds", "Classic+: seconds a player must sit by the camp fire to get the Caravan Blessing", 300, 0, true );
-CVariable<uint32>		CaravanBlessingMinutes( "egs", "CaravanBlessingMinutes", "Classic+: minutes the Caravan Blessing lasts (counted while online)", 90, 0, true );
-CVariable<float>		CaravanBlessingForageFactor( "egs", "CaravanBlessingForageFactor", "Classic+: Caravan Blessing, multiplier of the raw materials obtained by forage extraction", 1.25f, 0, true );
-CVariable<float>		CaravanBlessingRegenFactor( "egs", "CaravanBlessingRegenFactor", "Classic+: Caravan Blessing, multiplier of the HP, Sap and Stamina regeneration", 1.5f, 0, true );
-CVariable<float>		CaravanBlessingAuraFactor( "egs", "CaravanBlessingAuraFactor", "Classic+: Caravan Blessing, multiplier of the time an aura user cannot use auras after using one", 0.75f, 0, true );
-CVariable<float>		CaravanBlessingFameFactor( "egs", "CaravanBlessingFameFactor", "Classic+: Caravan Blessing, multiplier of the positive fame gains of the player", 1.25f, 0, true );
+CVariable<float>		CaravanBlessingPerSitMinute( "egs", "CaravanBlessingPerSitMinute", "Classic+: minutes of Caravan Blessing (counted while online) per minute spent sitting by the fire, added after every full CaravanSitSeconds", 6.0f, 0, true );
+CVariable<uint32>		CaravanBlessingMaxMinutes( "egs", "CaravanBlessingMaxMinutes", "Classic+: maximum minutes of Caravan Blessing a player can have", 120, 0, true );
+CVariable<uint32>		CaravanBlessingFxSeconds( "egs", "CaravanBlessingFxSeconds", "Classic+: seconds the aura is shown on a player who just received the Atys Gift Blessing (0 = none)", 8, 0, true );
+CVariable<uint32>		CaravanBlessingFxAura( "egs", "CaravanBlessingFxAura", "Classic+: the aura (MAGICFX::TAuraFX) shown on a player who just received the Atys Gift Blessing", 1, 0, true );
+CVariable<float>		CaravanBlessingForageFactor( "egs", "CaravanBlessingForageFactor", "Classic+: Caravan Blessing, multiplier of the raw materials obtained by forage extraction", 1.10f, 0, true );
+CVariable<float>		CaravanBlessingRegenFactor( "egs", "CaravanBlessingRegenFactor", "Classic+: Caravan Blessing, multiplier of the HP, Sap and Stamina regeneration", 1.15f, 0, true );
+CVariable<float>		CaravanBlessingAuraFactor( "egs", "CaravanBlessingAuraFactor", "Classic+: Caravan Blessing, multiplier of the time an aura user cannot use auras after using one", 0.85f, 0, true );
+CVariable<float>		CaravanBlessingMerchantBonus( "egs", "CaravanBlessingMerchantBonus", "Classic+: Caravan Blessing, share by which NPC merchant prices are better (lower to buy, higher to sell)", 0.05f, 0, true );
+CVariable<float>		CaravanBlessingFameFactor( "egs", "CaravanBlessingFameFactor", "Classic+: Caravan Blessing, multiplier of the positive fame gains of the player", 1.10f, 0, true );
