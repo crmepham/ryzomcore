@@ -1454,6 +1454,26 @@ NLMISC_COMMAND(mapFogReset, "forget the explored map of a character and send it 
 	return true;
 }
 
+NLMISC_COMMAND(mapFogRevealAll, "Classic+: explore the whole mainland map of a character (clears all the map fog)", "<entity id(id:type:crea:dyn)>")
+{
+	if( args.size() != 1 )
+		return false;
+
+	CEntityId id;
+	id.fromString( args[0].c_str() );
+	CCharacter *c = (id.getType() == 0) ? PlayerManager.getChar(id) : NULL;
+	if (c == NULL)
+	{
+		log.displayNL("Unknown character %s", id.toString().c_str());
+		return true;
+	}
+	const uint32 added = c->revealAllMapFog();
+	uint32 chunks, cells;
+	c->getMapFogInfo(chunks, cells);
+	log.displayNL("Character %s map fog cleared: %u cells added, %u chunks, %u explored cells", id.toString().c_str(), added, chunks, cells);
+	return true;
+}
+
 NLMISC_COMMAND(mapFogInfo, "display the number of map fog chunks and explored cells of a character", "<entity id(id:type:crea:dyn)>")
 {
 	if( args.size() != 1 )

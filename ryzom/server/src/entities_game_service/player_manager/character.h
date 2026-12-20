@@ -2321,6 +2321,27 @@ public:
 	// Classic+: remove the goo entry of the malus window now (death...)
 	void clearGooModifier();
 
+	// Classic+: Caravan Blessing (given by sitting at the fire of a caravan camp, see caravan_manager.h)
+	enum TCaravanKind { CaravanForage, CaravanRegen, CaravanAura, CaravanFame };
+	/// true while the blessing is active
+	bool hasCaravanBlessing() const { return _CaravanBlessingSeconds != 0; }
+	/// multiplier of that kind of effect: the CVariable factor while the blessing is active, else 1
+	float caravanBlessingFactor(TCaravanKind kind) const;
+	/// remaining seconds of the blessing (counted while online), 0 = none
+	uint32 getCaravanBlessingSeconds() const { return _CaravanBlessingSeconds; }
+	/// give the blessing for that many seconds (replaces what is left: no stacking)
+	void caravanGrantBlessing(uint32 seconds);
+	/// once a second: count the blessing down, end it with a message at 0
+	void caravanBlessingSecondTick();
+	/// end the blessing now (message or not)
+	void caravanClearBlessing(bool message);
+	/// show the blessing in the bonus window and in CARAVAN:BLESSING_END (login)
+	void caravanBlessingToDatabase();
+	/// Classic+: the caravan marker of the map (CARAVAN:STATE/POS/END), written once a second by CCaravanManager (the DB only sends changes)
+	void caravanMapToDatabase(uint8 state, uint64 pos, uint32 endTick);
+	/// seconds the player has sat by the camp fire (0 = not counting), only used by the caravan manager
+	uint32	CaravanSitCount;
+
 	/**
 	 * apply the effect of the armor/shield on damage. Update the armor items if necessary
 	 * \return the remaining damages
@@ -2551,6 +2572,8 @@ public:
 		void sendTargetWeaknesses(const CCreature *creature);
 		/// forget the explored map, then send it again with the starting areas (GM command)
 		void resetMapFog();
+		/// Classic+: explore every cell inside the mainland continents and send the whole map (GM/dev)
+		uint32 revealAllMapFog();
 		/// number of chunks and of explored cells
 		void getMapFogInfo(uint32 &chunks, uint32 &cells) const;
 
@@ -4219,6 +4242,10 @@ private:
 
 	// date the coma began, in seconds since 1970, 0 when the character is not dead; saved with the character
 	uint32						m_ComaStartDate;
+
+	// Classic+: Caravan Blessing, remaining seconds (saved when not 0), bonus window slot (-1 = not shown)
+	uint32						_CaravanBlessingSeconds;
+	sint8						_CaravanBlessingSlot;
 
 	// Aggroable override (-1=computed, 0=not aggroable, 1=aggroable)
 	sint8							_AggroableOverride;

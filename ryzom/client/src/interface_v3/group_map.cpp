@@ -1235,6 +1235,9 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 	//
 	_TargetLM = nullptr;
 	_HomeLM = nullptr;
+	_CaravanLM = nullptr;
+	_CaravanStateDB = _CaravanPosDB = _CaravanEndDB = nullptr;
+	_CaravanShownState = -1;
 	_BuildingMarksGeneration = ~0u;
 	_GiverMarksGeneration = ~0u;
 	_GiverAskTime = 0;
@@ -1498,6 +1501,9 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 	// bots that have a mission for the player (Classic+)
 	loadLandmarkInfo(cur, "giver", _GiverLMOptions);
 	loadLandmarkInfo(cur, "rite", _RiteLMOptions);
+	// Classic+: the caravan, travelling and camped
+	loadLandmarkInfo(cur, "caravan", _CaravanLMOptions);
+	loadLandmarkInfo(cur, "caravan_camp", _CaravanCampLMOptions);
 
 	// player pos
 	ptr = (char*) xmlGetProp( cur, (xmlChar*)"player_pos_tex" );
@@ -1534,6 +1540,18 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 				addCtrl(_AnimalLM[i]);
 				_AnimalLM[i]->setDefaultContextHelp(NLMISC::CI18N::get(NLMISC::toString("uiPATitleMount%d", i+1)));
 			}
+		}
+
+		// Classic+: the caravan (hidden until the server sends a caravan)
+		_CaravanLM = createLandMarkButton(_CaravanLMOptions);
+		if (_CaravanLM)
+		{
+			_CaravanLM->setScale(true);
+			_CaravanLM->setW(32); // the procession is shown at full size, the camp at half size
+			_CaravanLM->setH(32);
+			_CaravanLM->setActive(false);
+			_CaravanLM->setParent(this);
+			addCtrl(_CaravanLM);
 		}
 
 		// create teammates Landmark
@@ -1781,6 +1799,8 @@ void CGroupMap::updateCoords()
 		if (_HomeLM && _HomeLM->getActive()) updateButtonPos(*_HomeLM);
 		// animals
 		updateLandMarkList(_AnimalLM);
+		// caravan (Classic+)
+		if (_CaravanLM && _CaravanLM->getActive()) updateButtonPos(*_CaravanLM);
 		// teammates
 		updateLandMarkList(_TeammateLM);
 		// apartments and guild hall (never fogged)
@@ -1961,6 +1981,94 @@ void CGroupMap::updateBuildingMarks()
 		}
 		updateLMPosFromDBPos(_BuildingLM[i], mark.X, mark.Y);
 	}
+}
+
+//============================================================================================================
+// Classic+: "52m" / "4m 10s" / "30s" / "1h 05m"
+static std::string caravanTimeText(sint32 seconds)
+{
+	if (seconds < 0)
+		seconds = 0;
+	if (seconds >= 3600)
+		return NLMISC::toString("%dh %02dm", seconds / 3600, (seconds % 3600) / 60);
+	if (seconds >= 600)
+		return NLMISC::toString("%dm", seconds / 60);
+	if (seconds >= 60)
+		return NLMISC::toString("%dm %02ds", seconds / 60, seconds % 60);
+	return NLMISC::toString("%ds", seconds);
+}
+
+//============================================================================================================
+// Classic+: the caravan on the map. STATE: 0 none, 1 arriving, 2 camped, 3 leaving; POS: X << 32 | Y in millimeters (like the pack
+// animals); END: server tick the phase ends at. Hidden when there is none or when it is outside the map shown (another continent).
+void CGroupMap::updateCaravanMark()
+{
+	if (_CaravanLM == nullptr)
+		return;
+	if (_CaravanStateDB == nullptr || _CaravanPosDB == nullptr || _CaravanEndDB == nullptr)
+	{
+		_CaravanStateDB = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:CARAVAN:STATE", false);
+		_CaravanPosDB = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:CARAVAN:POS", false);
+		_CaravanEndDB = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:CARAVAN:END", false);
+		if (_CaravanStateDB == nullptr || _CaravanPosDB == nullptr || _CaravanEndDB == nullptr)
+			return;
+	}
+
+	const sint32 state = _CaravanStateDB->getValue32();
+	sint32 px = 0, py = 0;
+	if (state != 0 && !_IsIsland)
+	{
+		const sint64 pos = _CaravanPosDB->getValue64();
+		px = (sint32)(pos >> 32);
+		py = (sint32)pos;
+		NLMISC::CVector2f mapPos;
+		worldToMap(mapPos, NLMISC::CVector2f(px * 0.001f, py * 0.001f));
+		if (mapPos.x < 0.f || mapPos.x > 1.f || mapPos.y < 0.f || mapPos.y > 1.f)
+			px = py = 0;
+		// the camp shows through the map fog (everyone hears where it is); the walking procession only where the map is explored
+		else if (state != 2 && _CurContinent != nullptr && _CurContinent->FoW.fogActive() && !isAreaExplored(mapPos, 10.f))
+			px = py = 0;
+	}
+	updateLMPosFromDBPos(_CaravanLM, px, py);
+	if (!_CaravanLM->getActive())
+	{
+		// back to the procession icon for the next time
+		if (_CaravanShownState == 2)
+		{
+			_CaravanLM->setTexture(_CaravanLMOptions.LandMarkTexNormal);
+			_CaravanLM->setTexturePushed(_CaravanLMOptions.LandMarkTexPushed);
+			_CaravanLM->setW(32);
+			_CaravanLM->setH(32);
+		}
+		_CaravanShownState = -1;
+		return;
+	}
+
+	// the icon (camp fire / procession) and the tooltip (what it is and the time left), set when one of them changes
+	const bool camped = (state == 2);
+	std::string timeText;
+	if (state != 3)
+	{
+		NLMISC::CCDBNodeLeaf *tick = NLGUI::CDBManager::getInstance()->getDbProp("UI:VARIABLES:CURRENT_SERVER_TICK", false);
+		const sint64 left = _CaravanEndDB->getValue64() - (tick ? tick->getValue64() : 0);
+		timeText = caravanTimeText((sint32)(left / 10));
+	}
+	if (state == _CaravanShownState && timeText == _CaravanShownTime)
+		return;
+	if ((state == 2) != (_CaravanShownState == 2))
+	{
+		const CLandMarkOptions &options = camped ? _CaravanCampLMOptions : _CaravanLMOptions;
+		_CaravanLM->setTexture(options.LandMarkTexNormal);
+		_CaravanLM->setTexturePushed(options.LandMarkTexPushed);
+		_CaravanLM->setW(camped ? 16 : 32);
+		_CaravanLM->setH(camped ? 16 : 32);
+		_CaravanLM->invalidateCoords();
+	}
+	_CaravanShownState = state;
+	_CaravanShownTime = timeText;
+	std::string tooltip = CI18N::get(camped ? "uiCaravanMapCamp" : (state == 3 ? "uiCaravanMapLeave" : "uiCaravanMapArrive"));
+	strFindReplace(tooltip, "%time", timeText);
+	_CaravanLM->setDefaultContextHelp(tooltip);
 }
 
 //============================================================================================================
@@ -2437,6 +2545,9 @@ void CGroupMap::checkCoords()
 		}
 	}
 
+	// **** Classic+: Caravan Landmark
+	updateCaravanMark();
+
 	// **** Teammate Landmarks
 	// initialize DB if not done
 	if(_TeammatePosStates.empty() && !_TeammateLM.empty())
@@ -2795,6 +2906,23 @@ void CGroupMap::draw()
 	}
 
 	//Driver->setScissor(oldScissor);
+	// Classic+: a soft glow fading in and out behind the caravan camp pin, so it stands out on the map
+	if (_CaravanLM && _CaravanLM->getActive() && _CaravanShownState == 2)
+	{
+		static sint32 glowTex = -2;
+		if (glowTex == -2)
+			glowTex = vr.getTextureIdFromName("caravan_map_glow.tga");
+		if (glowTex >= 0)
+		{
+			const double t = double(NLMISC::CTime::getLocalTime()) * 0.001;
+			const float k = 0.5f + 0.5f * (float)sin(t * 2.0 * NLMISC::Pi / 1.6);
+			const sint32 size = 44;
+			const sint32 gx = _CaravanLM->getXReal() + _CaravanLM->getWReal() / 2 - size / 2;
+			const sint32 gy = _CaravanLM->getYReal() + _CaravanLM->getHReal() / 2 - size / 2;
+			vr.drawRotFlipBitmap(_RenderLayer, gx, gy, size, size, 0, false, glowTex,
+				NLMISC::CRGBA(255, 255, 255, (uint8)((40.f + 200.f * k) * alpha / 255.f)));
+		}
+	}
 	// let parent view draw continent, mission and user locations
 	CInterfaceGroup::draw();
 	// force the flush

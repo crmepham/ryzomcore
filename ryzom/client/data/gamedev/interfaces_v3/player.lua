@@ -474,15 +474,24 @@ end
 
 
 ------------------------------------------------------------------------------------------------------------
--- Classic+: time left of the Caravan Blessing under its icon (SERVER:CARAVAN:BLESSING_END is the server tick it ends at)
+-- Classic+: time left of the Caravan Blessing under its icon (SERVER:CARAVAN:BLESSING_END is the server tick it ends at,
+-- or minus the seconds left while the blessing is paused: the player sits by a caravan camp fire)
 function game:caravanUpdateBlessingTimer(textSlot, ui)
 	if(ui==nil) then
 		ui= getUICaller();
 	end
 	local	endTick= getDbProp('SERVER:CARAVAN:BLESSING_END');
 	local	text= "";
-	if(endTick>0) then
-		local	sec= math.floor((endTick - getDbPropU('UI:VARIABLES:CURRENT_SERVER_TICK')) / 10);
+	if(endTick~=0) then
+		-- a paused blessing arrives as minus its seconds (getDbProp reads it as a signed 32-bit value; 2^32 minus them if not)
+		local	sec;
+		if(endTick<0) then
+			sec= -endTick;
+		elseif(endTick>=2147483648) then
+			sec= 4294967296 - endTick;
+		else
+			sec= math.floor((endTick - getDbPropU('UI:VARIABLES:CURRENT_SERVER_TICK')) / 10);
+		end
 		if(sec<0) then sec= 0; end
 		if(sec>=3600) then
 			text= string.format("%dh %02dm", math.floor(sec/3600), math.floor((sec%3600)/60));

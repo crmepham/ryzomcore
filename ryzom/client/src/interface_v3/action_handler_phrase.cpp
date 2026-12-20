@@ -1393,6 +1393,11 @@ public:
 			if( rootBrick->isForageExtraction() )
 				cyclic= true;
 
+			// Classic+: the server runs only combat and forage extraction as cyclic actions (CPhraseManager::executePhrase);
+			// any other (e.g. a double-clicked Tame) would stay displayed as the next action forever, its cycle never ending
+			if( !rootBrick->isCombat() && !rootBrick->isForageExtraction() )
+				cyclic= false;
+
 			// even for extraction, if AvoidCyclic in any bricks, no cyclic!
 			// Classic+: except for forage extraction: the server always runs it as the cyclic action (it repeats and
 			// replaces any combat cycle), so the client must too, else the replaced combat cycle stays displayed as

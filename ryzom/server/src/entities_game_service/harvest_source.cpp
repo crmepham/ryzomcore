@@ -786,6 +786,9 @@ void CHarvestSource::extractMaterial( float *reqPosProps, float *absPosProps, fl
 			}
 			results[A] *= 1.0f + (float)addedQty;
 		}
+		// Classic+: Caravan Blessing, more raw materials obtained (the deposit and the source are charged the base quantity)
+		if ( player )
+			results[A] *= player->caravanBlessingFactor( CCharacter::CaravanForage );
 	}
 //	else
 //	{

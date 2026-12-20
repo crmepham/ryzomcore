@@ -676,6 +676,9 @@ CCharacter::CCharacter():	CEntityBase(false),
 
 	_IsInAComa				= false;
 	m_ComaStartDate			= 0;
+	_CaravanBlessingSeconds	= 0;
+	_CaravanBlessingSlot	= -1;
+	CaravanSitCount			= 0;
 	_IntangibleEndDate		= 0;
 	uint64 NOT_TELEPORTING_FLAG= (((uint64)0x12345678)<<32)| (uint64)0x87654321;
 	_WhoSeesMeBeforeTP		= 	NOT_TELEPORTING_FLAG;
@@ -888,6 +891,9 @@ void CCharacter::clear()
 	_IneffectiveAuras.clear();
 	_ConsumableOverdoseEndDates.clear();
 	_ModifiersInDB.clear();
+	_CaravanBlessingSeconds = 0;
+	_CaravanBlessingSlot = -1;
+	CaravanSitCount = 0;
 	_LinkModifierSheets.clear();
 	_GooModifierIndex = -1;
 	_GooModifierEndCycle = 0;
@@ -2697,6 +2703,9 @@ void CCharacter::applyRegenAndClipCurrentValue()
 		{
 			currentRegen = 0;
 		}
+		// Classic+: Caravan Blessing, faster HP, Sap and Stamina regeneration
+		if ( i != SCORES::focus )
+			currentRegen *= caravanBlessingFactor(CaravanRegen);
 		if( currentRegen != _PhysScores._PhysicalScores[ i ].CurrentRegenerate )
 		{
 //			_PropertyDatabase.setProp( _DataIndexReminder->CHARACTER_INFO.SCORES.BaseRegen[i], (uint32)(baseRegen * 10.0f), true );
@@ -3387,6 +3396,8 @@ void CCharacter::postLoadTreatment()
 		setAuraFlagDates();
 		updateBrickFlagsDBEntry();
 		_ModifiersInDB.writeInDatabase(_PropertyDatabase);
+		// Classic+: the Caravan Blessing is not in the saved modifiers (its seconds are saved): show it again
+		caravanBlessingToDatabase();
 	}
 
 	{
@@ -8345,8 +8356,6 @@ void CCharacter::updateCompanionHeal()
 	CCreature * creature = NULL;
 	if( !getActiveCompanion( petIndex, companion, &creature ) || companion == NULL || creature == NULL )
 		return;
-	if( !isCompanionRoleActive( CompanionHeal ) )
-		return;
 	// Classic+ Prime Roots: a companion that bolted does nothing until it has run off and calmed down
 	if( isCompanionBolting() )
 		return;
@@ -8355,6 +8364,14 @@ void CCharacter::updateCompanionHeal()
 	const double dx = (double)getState().X() - (double)creature->getState().X();
 	const double dy = (double)getState().Y() - (double)creature->getState().Y();
 	if( dx * dx + dy * dy > 30000.0 * 30000.0 )
+		return;
+
+	// a predator companion out with its owner stands in for a fighting teammate: the same kill xp cut as a healing one
+	// (one cut, not two, for a predator that also heals; see CSkillProgress::applyXp)
+	if( isCompanionPredator() )
+		_CompanionHealActiveCycle = now;
+
+	if( !isCompanionRoleActive( CompanionHeal ) )
 		return;
 
 	// the Heal role is able to work now (out, following, in range): the kill xp cut counts it (see CSkillProgress::applyXp)
@@ -13993,6 +14010,9 @@ void CCharacter::startTradeItemSession(uint16 session, bool reportRestrictions)
 	{
 		fameFactor += CShopTypeManager::getFamePriceFactor( fame );
 	}
+	// Classic+: the Caravan Blessing gives better prices
+	if( hasCaravanBlessing() )
+		fameFactor *= 1.0f - CaravanBlessingMerchantBonus.get();
 
 	_ShoppingList = new CCharacterShoppingList( bot->getMerchantPtr(), *this, fameFactor );
 	// Classic+: the fame with the merchant's faction also gives the high fame price of the capital tickets
@@ -15108,6 +15128,10 @@ void CCharacter::sellItem( INVENTORIES::TInventory inv, uint32 slot, uint32 quan
 			// if return false, addItemForSale delete item by IITemTrade destructor!
 			if( sellPrice == 0 || _ItemsInShopStore->addItemForSale( sellPrice, basePrice, item, quantity ) )
 			{
+				// Classic+: the Caravan Blessing gives better prices (what the merchant pays now; the resale margin is unchanged)
+				const uint32 resaleBase = basePrice;
+				if( hasCaravanBlessing() )
+					basePrice = uint32( basePrice * ( 1.0f + CaravanBlessingMerchantBonus.get() ) );
 				giveMoney( basePrice * quantity );
 
 				//output stats
@@ -15135,7 +15159,7 @@ void CCharacter::sellItem( INVENTORIES::TInventory inv, uint32 slot, uint32 quan
 					params[0].SheetId = item->getSheetId();
 					params[1].Int = quantity;
 					params[2].Int = basePrice * quantity;
-					params[3].Int = sellPrice * quantity - basePrice * quantity;
+					params[3].Int = sellPrice * quantity - resaleBase * quantity;
 					sendDynamicSystemMessage( _Id, "ITEM_PUT_IN_RESELLER", params );
 				}
 			}
@@ -19200,6 +19224,110 @@ void CCharacter::clearGooModifier()
 }
 
 //-----------------------------------------------
+// caravanBlessingFactor
+//-----------------------------------------------
+float CCharacter::caravanBlessingFactor(TCaravanKind kind) const
+{
+	if (_CaravanBlessingSeconds == 0)
+		return 1.0f;
+	switch (kind)
+	{
+	case CaravanForage:	return CaravanBlessingForageFactor.get();
+	case CaravanRegen:	return CaravanBlessingRegenFactor.get();
+	case CaravanAura:	return CaravanBlessingAuraFactor.get();
+	case CaravanFame:	return CaravanBlessingFameFactor.get();
+	}
+	return 1.0f;
+}
+
+//-----------------------------------------------
+// caravanBlessingToDatabase
+//-----------------------------------------------
+void CCharacter::caravanBlessingToDatabase()
+{
+	if (_CaravanBlessingSeconds == 0)
+	{
+		CBankAccessor_PLR::getCARAVAN().setBLESSING_END(_PropertyDatabase, 0);
+		return;
+	}
+	// caravan_blessing.sbrick may be missing from the sheet ids until the sheets are rebuilt: Unknown shows nothing (addEffectInDB returns -1)
+	static const CSheetId blessingSheet("caravan_blessing.sbrick");
+	// a blessing given again keeps its slot (only its end changes)
+	const bool shown = _CaravanBlessingSlot >= 0 && _CaravanBlessingSlot < (sint)_ModifiersInDB.Bonus.size()
+		&& _ModifiersInDB.Bonus[_CaravanBlessingSlot].SheetId == blessingSheet;
+	if (blessingSheet != CSheetId::Unknown && !shown)
+		_CaravanBlessingSlot = addEffectInDB(blessingSheet, true);
+	// while the player sits by a camp fire the blessing is paused: minus the seconds left, so the client shows a still time
+	if (CaravanSitCount > 0)
+		CBankAccessor_PLR::getCARAVAN().setBLESSING_END(_PropertyDatabase, (uint32)(-(sint32)_CaravanBlessingSeconds));
+	else
+		CBankAccessor_PLR::getCARAVAN().setBLESSING_END(_PropertyDatabase, (uint32)(CTickEventHandler::getGameCycle() + _CaravanBlessingSeconds / CTickEventHandler::getGameTimeStep()));
+}
+
+//-----------------------------------------------
+// caravanMapToDatabase
+//-----------------------------------------------
+void CCharacter::caravanMapToDatabase(uint8 state, uint64 pos, uint32 endTick)
+{
+	CBankAccessor_PLR::TCARAVAN &caravan = CBankAccessor_PLR::getCARAVAN();
+	caravan.setSTATE(_PropertyDatabase, state);
+	caravan.setPOS(_PropertyDatabase, pos);
+	caravan.setEND(_PropertyDatabase, endTick);
+}
+
+//-----------------------------------------------
+// caravanGrantBlessing
+//-----------------------------------------------
+void CCharacter::caravanGrantBlessing(uint32 seconds)
+{
+	// never shortens the blessing the player already has
+	if (seconds <= _CaravanBlessingSeconds)
+		return;
+	_CaravanBlessingSeconds = seconds;
+	caravanBlessingToDatabase();
+}
+
+//-----------------------------------------------
+// caravanClearBlessing
+//-----------------------------------------------
+void CCharacter::caravanClearBlessing(bool message)
+{
+	if (_CaravanBlessingSeconds == 0)
+		return;
+	_CaravanBlessingSeconds = 0;
+	if (_CaravanBlessingSlot >= 0)
+	{
+		static const CSheetId blessingSheet("caravan_blessing.sbrick");
+		if (_CaravanBlessingSlot < (sint)_ModifiersInDB.Bonus.size() && _ModifiersInDB.Bonus[_CaravanBlessingSlot].SheetId == blessingSheet)
+			removeEffectInDB((uint8)_CaravanBlessingSlot, true);
+	}
+	_CaravanBlessingSlot = -1;
+	CBankAccessor_PLR::getCARAVAN().setBLESSING_END(_PropertyDatabase, 0);
+	if (message)
+		sendDynamicSystemMessage(_EntityRowId, "CARAVAN_BLESSING_ENDED");
+}
+
+//-----------------------------------------------
+// caravanBlessingSecondTick
+//-----------------------------------------------
+void CCharacter::caravanBlessingSecondTick()
+{
+	if (_CaravanBlessingSeconds == 0)
+		return;
+	// the blessing does not run out while the player sits by a caravan camp fire: its end moves on with the time
+	if (CaravanSitCount > 0)
+	{
+		caravanBlessingToDatabase();
+		return;
+	}
+	if (--_CaravanBlessingSeconds == 0)
+	{
+		_CaravanBlessingSeconds = 1;	// caravanClearBlessing does the end
+		caravanClearBlessing(true);
+	}
+}
+
+//-----------------------------------------------
 // applyDamageOnArmor
 //-----------------------------------------------
 inline sint32 CCharacter::applyDamageOnArmor( DMGTYPE::EDamageType dmgType, sint32 damage, SLOT_EQUIPMENT::TSlotEquipment forcedSlot)
@@ -22531,6 +22659,50 @@ void CCharacter::resetMapFog()
 	_MapFog.clear();
 	_MapFogStarted = false;
 	sendMapFogInit();
+}
+
+uint32 CCharacter::revealAllMapFog()
+{
+	// every cell whose centre lies inside a continent zone, as the mainland map fog covers (x > 0, y < 0)
+	std::set<uint32> changed;
+	uint32 cells = 0;
+	const std::vector<CContinent> &continents = CZoneManager::getInstance().getContinents();
+	for (uint i = 0; i < continents.size(); ++i)
+	{
+		const CContinent &cont = continents[i];
+		if (cont.VPoints.empty())
+			continue;
+		float minX = cont.VPoints[0].x, maxX = minX, minY = cont.VPoints[0].y, maxY = minY;
+		for (uint j = 1; j < cont.VPoints.size(); ++j)
+		{
+			minX = std::min(minX, cont.VPoints[j].x); maxX = std::max(maxX, cont.VPoints[j].x);
+			minY = std::min(minY, cont.VPoints[j].y); maxY = std::max(maxY, cont.VPoints[j].y);
+		}
+		if (maxX <= 0.f || minY >= 0.f)
+			continue;
+		for (sint32 cy = mapFogCell(minY); cy <= mapFogCell(maxY); ++cy)
+		{
+			for (sint32 cx = mapFogCell(minX); cx <= mapFogCell(maxX); ++cx)
+			{
+				const CVector centre((cx + 0.5f) * MAP_FOG_CELL_SIZE, (cy + 0.5f) * MAP_FOG_CELL_SIZE, 0.f);
+				if (centre.x <= 0.f || centre.y >= 0.f || !const_cast<CContinent &>(cont).contains(centre))
+					continue;
+				const uint32 key = mapFogChunkKey(mapFogChunkOfCell(cx), mapFogChunkOfCell(cy));
+				const uint32 bit = mapFogBitIndex(cx, cy);
+				uint64 &word = _MapFog[key].Bits[bit / 64];
+				const uint64 mask = uint64(1) << (bit % 64);
+				if (!(word & mask))
+				{
+					word |= mask;
+					changed.insert(key);
+					++cells;
+				}
+			}
+		}
+	}
+	_MapFogStarted = true;
+	sendMapFogInit();
+	return cells;
 }
 
 void CCharacter::getMapFogInfo(uint32 &chunks, uint32 &cells) const

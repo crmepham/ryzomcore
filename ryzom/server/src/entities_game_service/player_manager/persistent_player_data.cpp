@@ -455,6 +455,9 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 	/* date the coma of a dead character began, so that a login does not start the coma again */\
 	PROP2(ComaStartDate, uint32, m_ComaStartDate, m_ComaStartDate = val)\
 \
+	/* Classic+: seconds left of the Caravan Blessing (counted while online), saved only when not 0 */\
+	LPROP(uint32, _CaravanBlessingSeconds, if (_CaravanBlessingSeconds != 0))\
+\
 	LPROP_MAP2(FactionPoints, string, uint32,\
 	for(uint32 i = 0; i < (PVP_CLAN::EndClans-PVP_CLAN::BeginClans+1); ++i),\
 	PVP_CLAN::toString((PVP_CLAN::TPVPClan)(i+PVP_CLAN::BeginClans)),\

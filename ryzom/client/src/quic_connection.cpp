@@ -38,6 +38,39 @@
 #pragma warning(pop)
 #endif
 
+#ifndef NL_OS_WINDOWS
+#include <stdlib.h>
+#include <unistd.h>
+
+namespace {
+// Classic+: the OpenSSL inside libmsquic looks for the trusted certificates where it was built (Ubuntu: /usr/lib/ssl), which other
+// distributions don't have, so it rejects every server. Unless the player set it, point SSL_CERT_FILE at the distribution's bundle.
+void setQuicCertificateBundle()
+{
+	if (getenv("SSL_CERT_FILE") || getenv("SSL_CERT_DIR"))
+		return;
+	static const char *const bundles[] = {
+		"/etc/ssl/certs/ca-certificates.crt",	// Debian, Ubuntu, Arch, Gentoo
+		"/etc/pki/tls/certs/ca-bundle.crt",		// Fedora, RHEL
+		"/etc/ssl/ca-bundle.pem",				// openSUSE
+		"/etc/pki/tls/cacert.pem",				// OpenELEC
+		"/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",	// CentOS, RHEL 7+
+		"/etc/ssl/cert.pem",					// Alpine, Void, macOS-like layouts
+	};
+	for (size_t i = 0; i < sizeof(bundles) / sizeof(bundles[0]); ++i)
+	{
+		if (access(bundles[i], R_OK) == 0)
+		{
+			setenv("SSL_CERT_FILE", bundles[i], 0);
+			nlinfo("QUIC: trusted certificates from %s", bundles[i]);
+			return;
+		}
+	}
+	nlwarning("QUIC: no certificate bundle found, the server certificate may be rejected (set SSL_CERT_FILE)");
+}
+}
+#endif
+
 #define MsQuic m->Api
 
 using namespace NLMISC;
@@ -319,6 +352,9 @@ void CQuicConnectionImpl::init()
 	m->SendBusy.clear(); // release order
 
 	// Open library
+#ifndef NL_OS_WINDOWS
+	setQuicCertificateBundle();
+#endif
 	QUIC_STATUS status = MsQuicOpenVersion(QUIC_API_VERSION_2, (const void **)&MsQuic);
 	if (QUIC_FAILED(status))
 	{

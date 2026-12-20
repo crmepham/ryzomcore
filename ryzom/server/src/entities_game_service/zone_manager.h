@@ -357,6 +357,8 @@ public:
 	 * \return a pointer on the continent
 	 */
 	inline bool getRegion( CEntityBase * entity, const CRegion ** region, const CContinent ** continent = NULL);
+	/// Classic+: the continents (map fog reveal)
+	const std::vector< CContinent > & getContinents() const { return _Continents; }
 
 	/**
 	 * get the place where an entity is

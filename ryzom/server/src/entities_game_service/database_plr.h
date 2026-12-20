@@ -12656,6 +12656,115 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		
 	};
 		
+	class TCARAVAN
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_BLESSING_END;
+		ICDBStructNode	*_STATE;
+		ICDBStructNode	*_POS;
+		ICDBStructNode	*_END;
+
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setBLESSING_END(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _BLESSING_END, value, forceSending);
+		}
+
+		uint32 getBLESSING_END(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _BLESSING_END, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getBLESSING_ENDCDBNode()
+		{
+			return _BLESSING_END;
+		}
+	
+		void setSTATE(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+			// Check that the value is not out of database precision
+			STOP_IF(value > (1<<2)-1, "setSTATE : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 2 bits");
+				
+
+			_setProp(dbGroup, _STATE, value, forceSending);
+		}
+
+		uint8 getSTATE(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _STATE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSTATECDBNode()
+		{
+			return _STATE;
+		}
+	
+		void setPOS(CCDBSynchronised &dbGroup, uint64 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _POS, value, forceSending);
+		}
+
+		uint64 getPOS(const CCDBSynchronised &dbGroup)
+		{
+			uint64 value;
+			_getProp(dbGroup, _POS, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getPOSCDBNode()
+		{
+			return _POS;
+		}
+	
+		void setEND(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _END, value, forceSending);
+		}
+
+		uint32 getEND(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _END, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getENDCDBNode()
+		{
+			return _END;
+		}
+
+	};
+		
 		static TGameTime	_GameTime;
 
 		static TINTERFACES	_INTERFACES;
@@ -12715,6 +12824,8 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		static TWEATHER	_WEATHER;
 
 		static TCOMPANION	_COMPANION;
+
+		static TCARAVAN	_CARAVAN;
 
 
 	public:
@@ -12851,6 +12962,10 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		static TCOMPANION &getCOMPANION()
 		{
 			return _COMPANION;
+		}
+		static TCARAVAN &getCARAVAN()
+		{
+			return _CARAVAN;
 		}
 		
 
