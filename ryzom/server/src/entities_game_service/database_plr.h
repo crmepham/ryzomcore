@@ -12656,6 +12656,49 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		
 	};
 		
+	class TCARAVAN
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_BLESSING_END;
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setBLESSING_END(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _BLESSING_END, value, forceSending);
+		}
+
+		uint32 getBLESSING_END(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _BLESSING_END, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getBLESSING_ENDCDBNode()
+		{
+			return _BLESSING_END;
+		}
+	
+	};
+		
 		static TGameTime	_GameTime;
 
 		static TINTERFACES	_INTERFACES;
@@ -12715,6 +12758,8 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		static TWEATHER	_WEATHER;
 
 		static TCOMPANION	_COMPANION;
+
+		static TCARAVAN	_CARAVAN;
 
 
 	public:
@@ -12851,6 +12896,10 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		static TCOMPANION &getCOMPANION()
 		{
 			return _COMPANION;
+		}
+		static TCARAVAN &getCARAVAN()
+		{
+			return _CARAVAN;
 		}
 		
 

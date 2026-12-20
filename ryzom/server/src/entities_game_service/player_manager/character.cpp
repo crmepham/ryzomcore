@@ -676,6 +676,9 @@ CCharacter::CCharacter():	CEntityBase(false),
 
 	_IsInAComa				= false;
 	m_ComaStartDate			= 0;
+	_CaravanBlessingSeconds	= 0;
+	_CaravanBlessingSlot	= -1;
+	CaravanSitCount			= 0;
 	_IntangibleEndDate		= 0;
 	uint64 NOT_TELEPORTING_FLAG= (((uint64)0x12345678)<<32)| (uint64)0x87654321;
 	_WhoSeesMeBeforeTP		= 	NOT_TELEPORTING_FLAG;
@@ -888,6 +891,9 @@ void CCharacter::clear()
 	_IneffectiveAuras.clear();
 	_ConsumableOverdoseEndDates.clear();
 	_ModifiersInDB.clear();
+	_CaravanBlessingSeconds = 0;
+	_CaravanBlessingSlot = -1;
+	CaravanSitCount = 0;
 	_LinkModifierSheets.clear();
 	_GooModifierIndex = -1;
 	_GooModifierEndCycle = 0;
@@ -2697,6 +2703,9 @@ void CCharacter::applyRegenAndClipCurrentValue()
 		{
 			currentRegen = 0;
 		}
+		// Classic+: Caravan Blessing, faster HP, Sap and Stamina regeneration
+		if ( i != SCORES::focus )
+			currentRegen *= caravanBlessingFactor(CaravanRegen);
 		if( currentRegen != _PhysScores._PhysicalScores[ i ].CurrentRegenerate )
 		{
 //			_PropertyDatabase.setProp( _DataIndexReminder->CHARACTER_INFO.SCORES.BaseRegen[i], (uint32)(baseRegen * 10.0f), true );
@@ -3387,6 +3396,8 @@ void CCharacter::postLoadTreatment()
 		setAuraFlagDates();
 		updateBrickFlagsDBEntry();
 		_ModifiersInDB.writeInDatabase(_PropertyDatabase);
+		// Classic+: the Caravan Blessing is not in the saved modifiers (its seconds are saved): show it again
+		caravanBlessingToDatabase();
 	}
 
 	{
@@ -19192,6 +19203,88 @@ void CCharacter::clearGooModifier()
 	if (_GooModifierIndex >= 0)
 		removeEffectInDB((uint8)_GooModifierIndex, false);
 	_GooModifierIndex = -1;
+}
+
+//-----------------------------------------------
+// caravanBlessingFactor
+//-----------------------------------------------
+float CCharacter::caravanBlessingFactor(TCaravanKind kind) const
+{
+	if (_CaravanBlessingSeconds == 0)
+		return 1.0f;
+	switch (kind)
+	{
+	case CaravanForage:	return CaravanBlessingForageFactor.get();
+	case CaravanRegen:	return CaravanBlessingRegenFactor.get();
+	case CaravanAura:	return CaravanBlessingAuraFactor.get();
+	case CaravanFame:	return CaravanBlessingFameFactor.get();
+	}
+	return 1.0f;
+}
+
+//-----------------------------------------------
+// caravanBlessingToDatabase
+//-----------------------------------------------
+void CCharacter::caravanBlessingToDatabase()
+{
+	if (_CaravanBlessingSeconds == 0)
+	{
+		CBankAccessor_PLR::getCARAVAN().setBLESSING_END(_PropertyDatabase, 0);
+		return;
+	}
+	// caravan_blessing.sbrick may be missing from the sheet ids until the sheets are rebuilt: Unknown shows nothing (addEffectInDB returns -1)
+	static const CSheetId blessingSheet("caravan_blessing.sbrick");
+	// a blessing given again keeps its slot (only its end changes)
+	const bool shown = _CaravanBlessingSlot >= 0 && _CaravanBlessingSlot < (sint)_ModifiersInDB.Bonus.size()
+		&& _ModifiersInDB.Bonus[_CaravanBlessingSlot].SheetId == blessingSheet;
+	if (blessingSheet != CSheetId::Unknown && !shown)
+		_CaravanBlessingSlot = addEffectInDB(blessingSheet, true);
+	CBankAccessor_PLR::getCARAVAN().setBLESSING_END(_PropertyDatabase, (uint32)(CTickEventHandler::getGameCycle() + _CaravanBlessingSeconds / CTickEventHandler::getGameTimeStep()));
+}
+
+//-----------------------------------------------
+// caravanGrantBlessing
+//-----------------------------------------------
+void CCharacter::caravanGrantBlessing(uint32 seconds)
+{
+	if (seconds == 0)
+		return;
+	_CaravanBlessingSeconds = seconds;
+	caravanBlessingToDatabase();
+}
+
+//-----------------------------------------------
+// caravanClearBlessing
+//-----------------------------------------------
+void CCharacter::caravanClearBlessing(bool message)
+{
+	if (_CaravanBlessingSeconds == 0)
+		return;
+	_CaravanBlessingSeconds = 0;
+	if (_CaravanBlessingSlot >= 0)
+	{
+		static const CSheetId blessingSheet("caravan_blessing.sbrick");
+		if (_CaravanBlessingSlot < (sint)_ModifiersInDB.Bonus.size() && _ModifiersInDB.Bonus[_CaravanBlessingSlot].SheetId == blessingSheet)
+			removeEffectInDB((uint8)_CaravanBlessingSlot, true);
+	}
+	_CaravanBlessingSlot = -1;
+	CBankAccessor_PLR::getCARAVAN().setBLESSING_END(_PropertyDatabase, 0);
+	if (message)
+		sendDynamicSystemMessage(_EntityRowId, "CARAVAN_BLESSING_ENDED");
+}
+
+//-----------------------------------------------
+// caravanBlessingSecondTick
+//-----------------------------------------------
+void CCharacter::caravanBlessingSecondTick()
+{
+	if (_CaravanBlessingSeconds == 0)
+		return;
+	if (--_CaravanBlessingSeconds == 0)
+	{
+		_CaravanBlessingSeconds = 1;	// caravanClearBlessing does the end
+		caravanClearBlessing(true);
+	}
 }
 
 //-----------------------------------------------

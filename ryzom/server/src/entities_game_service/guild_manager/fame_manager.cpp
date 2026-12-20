@@ -806,6 +806,15 @@ void CFameManager::addFameIndexed(const CEntityId &entityId, uint32 faction, sin
 	// static string manager param table
 	SM_STATIC_PARAMS_2(fameMsgParams, STRING_MANAGER::faction, STRING_MANAGER::integer);
 
+	// Classic+: Caravan Blessing, the positive fame gains of a player are multiplied (the guild share is of the unmultiplied gain)
+	const sint32 guildDeltaFame = deltaFame;
+	if (deltaFame > 0 && entityId.getType() == RYZOMID::player)
+	{
+		const CCharacter *blessed = PlayerManager.getChar(entityId);
+		if (blessed && blessed->hasCaravanBlessing())
+			deltaFame = std::max(deltaFame, sint32(float(deltaFame) * blessed->caravanBlessingFactor(CCharacter::CaravanFame) + 0.5f));
+	}
+
 	const TDataSetRow entityIndex = TheFameDataset.getDataSetRow(entityId);
 	TFameContainer::iterator	it(_FamesOwners.find(entityIndex));
 
@@ -910,7 +919,7 @@ void CFameManager::addFameIndexed(const CEntityId &entityId, uint32 faction, sin
 			if( pGuild != 0 )
 			{
 				if( pGuild->getMemberCount() > 0 ) // guild with zero members must never occurs
-					addFameIndexed( pGuild->getEId(), faction, deltaFame / pGuild->getMemberCount(), serviceName, propagate, propagationType );
+					addFameIndexed( pGuild->getEId(), faction, guildDeltaFame / pGuild->getMemberCount(), serviceName, propagate, propagationType );
 				else
 					nlwarning("Guild %d have no member (getMemberCount() return 0)", c->getGuildId());
 			}

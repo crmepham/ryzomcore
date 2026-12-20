@@ -1235,4 +1235,8 @@
       <leaf name="BEST" type="I7" />
     </branch>
   </branch>
+  <!-- Classic+: caravan camp. BLESSING_END: server tick at which the Caravan Blessing ends, 0 when there is none (the client draws the countdown on the blessing icon of MODIFIERS:BONUS) -->
+  <branch name="CARAVAN" bank="PLR">
+    <leaf name="BLESSING_END" type="I32" />
+  </branch>
 </database_description>

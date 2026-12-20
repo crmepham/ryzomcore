@@ -56,6 +56,7 @@ CBankAccessor_PLR::TDYN_CHAT	CBankAccessor_PLR::_DYN_CHAT;
 CBankAccessor_PLR::TPVP_EFFECTS	CBankAccessor_PLR::_PVP_EFFECTS;
 CBankAccessor_PLR::TWEATHER	CBankAccessor_PLR::_WEATHER;
 CBankAccessor_PLR::TCOMPANION	CBankAccessor_PLR::_COMPANION;
+CBankAccessor_PLR::TCARAVAN	CBankAccessor_PLR::_CARAVAN;
 
 void CBankAccessor_PLR::init()
 {
@@ -219,6 +220,11 @@ void CBankAccessor_PLR::init()
 		nlassert(node != NULL);
 		// call sub branch init
 		_COMPANION.init(node);
+		
+		node  = bank->getICDBStructNodeFromName( BankTag, "CARAVAN" );
+		nlassert(node != NULL);
+		// call sub branch init
+		_CARAVAN.init(node);
 		
 
 		inited = true;
@@ -4356,6 +4362,24 @@ void CBankAccessor_PLR::TCOMPANION::TSKILL::init(ICDBStructNode *parent, uint in
 	node  = parent->getNode( ICDBStructNode::CTextId("BEST"), false );
 	nlassert(node != NULL);
 	_BEST = node;
+	
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TCARAVAN::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("BLESSING_END"), false );
+	nlassert(node != NULL);
+	_BLESSING_END = node;
 	
 
 	// branch init

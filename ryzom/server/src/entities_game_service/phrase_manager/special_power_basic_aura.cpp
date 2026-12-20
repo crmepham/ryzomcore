@@ -56,7 +56,8 @@ void CSpecialPowerBasicAura::apply()
 	// disable auras
 	if (!_ByPassTargetsDisableAuraTime)
 	{
-		actor->setForbidAuraUseDates(CTickEventHandler::getGameCycle(), CTickEventHandler::getGameCycle() + _DisablePowerTime);
+		// Classic+: Caravan Blessing shortens the time the aura user cannot use auras
+		actor->setForbidAuraUseDates(CTickEventHandler::getGameCycle(), CTickEventHandler::getGameCycle() + (NLMISC::TGameCycle)(_DisablePowerTime * actor->caravanBlessingFactor(CCharacter::CaravanAura)));
 	}
 
 	const TGameCycle endDate = _Duration + CTickEventHandler::getGameCycle();

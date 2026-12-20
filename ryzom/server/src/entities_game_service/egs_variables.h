@@ -523,6 +523,20 @@ extern NLMISC::CVariable<float>				TamePrimeRootsPenalty;
 extern NLMISC::CVariable<float>				CompanionXpSlopeAbove50;
 extern NLMISC::CVariable<float>				CompanionXpSlopeAbove80;
 
+// Classic+: caravan camp (see caravan_manager.h)
+extern NLMISC::CVariable<bool>				CaravanEnabled;
+extern NLMISC::CVariable<std::string>		CaravanSlotHoursUtc;
+extern NLMISC::CVariable<std::string>		CaravanCamps;
+extern NLMISC::CVariable<uint32>			CaravanTravelMinutes;
+extern NLMISC::CVariable<uint32>			CaravanStayMinutes;
+extern NLMISC::CVariable<float>				CaravanFireRadius;
+extern NLMISC::CVariable<uint32>			CaravanSitSeconds;
+extern NLMISC::CVariable<uint32>			CaravanBlessingMinutes;
+extern NLMISC::CVariable<float>				CaravanBlessingForageFactor;
+extern NLMISC::CVariable<float>				CaravanBlessingRegenFactor;
+extern NLMISC::CVariable<float>				CaravanBlessingAuraFactor;
+extern NLMISC::CVariable<float>				CaravanBlessingFameFactor;
+
 #endif // RY_EGS_VARIABLES_H
 
 /* End of egs_variables.h */
