@@ -1083,6 +1083,13 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 		}
 	}
 		
+	// Classic+: player resale (dynamic) units ignore the merchant's level selector, like its origin and quality ones,
+	// so every merchant of a category shows player items of every quality (a q50 town no longer hides q51+ sales);
+	// the selectors only shape the NPC stock. Items and raw materials add their dynamic units once, below.
+	const bool addDynamic = ( shopTypeSelected == DynamicShopSelected || shopTypeSelected == AllShopSelected );
+	const TShopTypeSelected staticSelected = ( shopTypeSelected == StaticShopSelected || shopTypeSelected == AllShopSelected ) ? StaticShopSelected : InvalidShopSelected;
+	const uint32 nbLevels = min( (uint32)NUM_LEVEL, (uint32)(_LevelEnd - _LevelStart - 1) );
+
 	if( shopCategoryNumber < _CategoryNumberToShopCategory.size() )
 	{
 		if( _CategoryNumberToShopCategory [ shopCategoryNumber ] < INVALID_SHOP_INDEX )
@@ -1108,7 +1115,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// All level selected
 									for( uint16 l = 0; l < min((uint)NUM_LEVEL, (uint)(_LevelEnd - _LevelStart - 1)); ++l )
 									{
-										addItemShopBase( shopCategoryNumber, origin, q, l, shopTypeSelected, merchant);
+										addItemShopBase( shopCategoryNumber, origin, q, l, staticSelected, merchant);
 									}
 								}
 								else
@@ -1116,7 +1123,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// Some level selected
 									for( vector< uint32 >::const_iterator itLevel = levelSelector.begin(); itLevel != levelSelector.end(); ++itLevel )
 									{
-										addItemShopBase( shopCategoryNumber, origin, q, *itLevel - _LevelStart - 1, shopTypeSelected, merchant );
+										addItemShopBase( shopCategoryNumber, origin, q, *itLevel - _LevelStart - 1, staticSelected, merchant );
 									}
 								}
 							}
@@ -1131,7 +1138,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// All level selected
 									for( uint16 l = 0; l < min((uint)NUM_LEVEL, (uint)(_LevelEnd - _LevelStart - 1)); ++l )
 									{
-										addItemShopBase( shopCategoryNumber, origin, *itQuality - _QualityStart - 1, l, shopTypeSelected, merchant);
+										addItemShopBase( shopCategoryNumber, origin, *itQuality - _QualityStart - 1, l, staticSelected, merchant);
 									}
 								}
 								else
@@ -1139,7 +1146,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// Some level selected
 									for( vector< uint32 >::const_iterator itLevel = levelSelector.begin(); itLevel != levelSelector.end(); ++itLevel )
 									{
-										addItemShopBase( shopCategoryNumber, origin, *itQuality - _QualityStart - 1, *itLevel - _LevelStart - 1, shopTypeSelected, merchant );
+										addItemShopBase( shopCategoryNumber, origin, *itQuality - _QualityStart - 1, *itLevel - _LevelStart - 1, staticSelected, merchant );
 									}
 								}
 							}
@@ -1162,7 +1169,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// All level selected
 									for( uint16 l = 0; l < min((uint)NUM_LEVEL, (uint)(_LevelEnd - _LevelStart - 1)); ++l )
 									{
-										addItemShopBase( shopCategoryNumber, ITEM_ORIGIN::stringToEnum( _CategoryName[ *itOrigin ] ), q, l, shopTypeSelected, merchant );
+										addItemShopBase( shopCategoryNumber, ITEM_ORIGIN::stringToEnum( _CategoryName[ *itOrigin ] ), q, l, staticSelected, merchant );
 									}
 								}
 								else
@@ -1170,7 +1177,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// Some level selected
 									for( vector< uint32 >::const_iterator itLevel = levelSelector.begin(); itLevel != levelSelector.end(); ++itLevel )
 									{
-										addItemShopBase( shopCategoryNumber, ITEM_ORIGIN::stringToEnum( _CategoryName[ *itOrigin ] ), q, *itLevel - _LevelStart - 1, shopTypeSelected, merchant );
+										addItemShopBase( shopCategoryNumber, ITEM_ORIGIN::stringToEnum( _CategoryName[ *itOrigin ] ), q, *itLevel - _LevelStart - 1, staticSelected, merchant );
 									}
 								}
 							}
@@ -1185,7 +1192,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// All level selected
 									for( uint16 l = 0; l < min((uint)NUM_LEVEL, (uint)(_LevelEnd - _LevelStart - 1)); ++l )
 									{
-										addItemShopBase( shopCategoryNumber, ITEM_ORIGIN::stringToEnum( _CategoryName[ *itOrigin ] ), *itQuality - _QualityStart - 1, l, shopTypeSelected, merchant );
+										addItemShopBase( shopCategoryNumber, ITEM_ORIGIN::stringToEnum( _CategoryName[ *itOrigin ] ), *itQuality - _QualityStart - 1, l, staticSelected, merchant );
 									}
 								}
 								else
@@ -1193,12 +1200,17 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// Some level selected
 									for( vector< uint32 >::const_iterator itLevel = levelSelector.begin(); itLevel != levelSelector.end(); ++itLevel )
 									{
-										addItemShopBase( shopCategoryNumber, ITEM_ORIGIN::stringToEnum( _CategoryName[ *itOrigin ] ), *itQuality - _QualityStart - 1, *itLevel - _LevelStart - 1, shopTypeSelected, merchant );
+										addItemShopBase( shopCategoryNumber, ITEM_ORIGIN::stringToEnum( _CategoryName[ *itOrigin ] ), *itQuality - _QualityStart - 1, *itLevel - _LevelStart - 1, staticSelected, merchant );
 									}
 								}
 							}
 						}
 					}						
+				}
+				if( addDynamic )
+				{
+					for( uint32 l = 0; l < nbLevels; ++l )
+						addItemShopBase( shopCategoryNumber, 0, 0, l, DynamicShopSelected, merchant );
 				}
 			}
 			//***  Raw materials Shop base ***//
@@ -1227,7 +1239,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// All level selected
 									for( uint16 l = 0; l < min((uint)NUM_LEVEL, (uint)(_LevelEnd - _LevelStart - 1)); ++l )
 									{
-										addRmShopBase( shopCategoryNumber, eco, q, l, shopTypeSelected, merchant );
+										addRmShopBase( shopCategoryNumber, eco, q, l, staticSelected, merchant );
 									}
 								}
 								else
@@ -1235,7 +1247,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// Some level selected
 									for( vector< uint32 >::const_iterator itLevel = levelSelector.begin(); itLevel != levelSelector.end(); ++itLevel )
 									{
-										addRmShopBase( shopCategoryNumber, eco, q, *itLevel - _LevelStart - 1, shopTypeSelected, merchant );
+										addRmShopBase( shopCategoryNumber, eco, q, *itLevel - _LevelStart - 1, staticSelected, merchant );
 									}
 								}
 							}
@@ -1250,7 +1262,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// All level selected
 									for( uint16 l = 0; l < min((uint)NUM_LEVEL, (uint)(_LevelEnd - _LevelStart - 1)); ++l )
 									{
-										addRmShopBase( shopCategoryNumber, eco, *itQuality - _QualityStart - 1, l, shopTypeSelected, merchant );
+										addRmShopBase( shopCategoryNumber, eco, *itQuality - _QualityStart - 1, l, staticSelected, merchant );
 									}
 								}
 								else
@@ -1258,7 +1270,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// Some level selected
 									for( vector< uint32 >::const_iterator itLevel = levelSelector.begin(); itLevel != levelSelector.end(); ++itLevel )
 									{
-										addRmShopBase( shopCategoryNumber, eco, *itQuality - _QualityStart - 1, *itLevel - _LevelStart - 1, shopTypeSelected, merchant );
+										addRmShopBase( shopCategoryNumber, eco, *itQuality - _QualityStart - 1, *itLevel - _LevelStart - 1, staticSelected, merchant );
 									}
 								}
 							}	
@@ -1281,7 +1293,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// All level selected
 									for( uint16 l = 0; l < min((uint)NUM_LEVEL, (uint)(_LevelEnd - _LevelStart - 1)); ++l )
 									{
-										addRmShopBase( shopCategoryNumber, ECOSYSTEM::stringToEcosystem( _CategoryName[ *itRm ] ), q, l, shopTypeSelected, merchant );
+										addRmShopBase( shopCategoryNumber, ECOSYSTEM::stringToEcosystem( _CategoryName[ *itRm ] ), q, l, staticSelected, merchant );
 									}
 								}
 								else
@@ -1289,7 +1301,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// Some level selected
 									for( vector< uint32 >::const_iterator itLevel = levelSelector.begin(); itLevel != levelSelector.end(); ++itLevel )
 									{
-										addRmShopBase( shopCategoryNumber, ECOSYSTEM::stringToEcosystem( _CategoryName[ *itRm ] ), q, *itLevel - _LevelStart - 1, shopTypeSelected, merchant );
+										addRmShopBase( shopCategoryNumber, ECOSYSTEM::stringToEcosystem( _CategoryName[ *itRm ] ), q, *itLevel - _LevelStart - 1, staticSelected, merchant );
 									}
 								}
 							}
@@ -1304,7 +1316,7 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// All level selected
 									for( uint16 l = 0; l < min((uint)NUM_LEVEL, (uint)(_LevelEnd - _LevelStart - 1)); ++l )
 									{
-										addRmShopBase( shopCategoryNumber, ECOSYSTEM::stringToEcosystem( _CategoryName[ *itRm ] ), *itQuality - _QualityStart - 1, l, shopTypeSelected, merchant );
+										addRmShopBase( shopCategoryNumber, ECOSYSTEM::stringToEcosystem( _CategoryName[ *itRm ] ), *itQuality - _QualityStart - 1, l, staticSelected, merchant );
 									}
 								}
 								else
@@ -1312,12 +1324,17 @@ void CShopTypeManager::addShopBase( uint32 shopCategoryNumber, CMerchant& mercha
 									// Some level selected
 									for( vector< uint32 >::const_iterator itLevel = levelSelector.begin(); itLevel != levelSelector.end(); ++itLevel )
 									{
-										addRmShopBase( shopCategoryNumber, ECOSYSTEM::stringToEcosystem( _CategoryName[ *itRm ] ), *itQuality - _QualityStart - 1, *itLevel - _LevelStart - 1, shopTypeSelected, merchant );
+										addRmShopBase( shopCategoryNumber, ECOSYSTEM::stringToEcosystem( _CategoryName[ *itRm ] ), *itQuality - _QualityStart - 1, *itLevel - _LevelStart - 1, staticSelected, merchant );
 									}
 								}
 							}	
 						}
 					}
+				}
+				if( addDynamic )
+				{
+					for( uint32 l = 0; l < nbLevels; ++l )
+						addRmShopBase( shopCategoryNumber, 0, 0, l, DynamicShopSelected, merchant );
 				}
 			}
 			//***  Teleport Shop base ***//

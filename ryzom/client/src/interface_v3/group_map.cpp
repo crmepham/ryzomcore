@@ -2025,6 +2025,9 @@ void CGroupMap::updateCaravanMark()
 		worldToMap(mapPos, NLMISC::CVector2f(px * 0.001f, py * 0.001f));
 		if (mapPos.x < 0.f || mapPos.x > 1.f || mapPos.y < 0.f || mapPos.y > 1.f)
 			px = py = 0;
+		// the camp shows through the map fog (everyone hears where it is); the walking procession only where the map is explored
+		else if (state != 2 && _CurContinent != nullptr && _CurContinent->FoW.fogActive() && !isAreaExplored(mapPos, 10.f))
+			px = py = 0;
 	}
 	updateLMPosFromDBPos(_CaravanLM, px, py);
 	if (!_CaravanLM->getActive())

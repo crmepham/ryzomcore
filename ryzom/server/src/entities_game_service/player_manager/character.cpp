@@ -19246,7 +19246,11 @@ void CCharacter::caravanBlessingToDatabase()
 		&& _ModifiersInDB.Bonus[_CaravanBlessingSlot].SheetId == blessingSheet;
 	if (blessingSheet != CSheetId::Unknown && !shown)
 		_CaravanBlessingSlot = addEffectInDB(blessingSheet, true);
-	CBankAccessor_PLR::getCARAVAN().setBLESSING_END(_PropertyDatabase, (uint32)(CTickEventHandler::getGameCycle() + _CaravanBlessingSeconds / CTickEventHandler::getGameTimeStep()));
+	// while the player sits by a camp fire the blessing is paused: minus the seconds left, so the client shows a still time
+	if (CaravanSitCount > 0)
+		CBankAccessor_PLR::getCARAVAN().setBLESSING_END(_PropertyDatabase, (uint32)(-(sint32)_CaravanBlessingSeconds));
+	else
+		CBankAccessor_PLR::getCARAVAN().setBLESSING_END(_PropertyDatabase, (uint32)(CTickEventHandler::getGameCycle() + _CaravanBlessingSeconds / CTickEventHandler::getGameTimeStep()));
 }
 
 //-----------------------------------------------
