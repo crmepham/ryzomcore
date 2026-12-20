@@ -731,7 +731,7 @@ CVariable<float> CompanionXpSlopeAbove80( "egs", "CompanionXpSlopeAbove80", "Com
 // Classic+: caravan camp (see caravan_manager.h)
 CVariable<bool>			CaravanEnabled( "egs", "CaravanEnabled", "Classic+: the caravan camp visits happen on the real-clock schedule", true, 0, true );
 CVariable<std::string>	CaravanSlotHoursUtc( "egs", "CaravanSlotHoursUtc", "Classic+: UTC hours (0-23, separated by spaces) at which the caravan camp is up; slot n visits camp n mod camp count", std::string("10 22"), 0, true );
-CVariable<std::string>	CaravanCamps( "egs", "CaravanCamps", "Classic+: caravan camps and their fire position in metres: id x y id x y ...", std::string("fyros_1 19750 -26120 fyros_2 18455 -24520"), 0, true );
+CVariable<std::string>	CaravanCamps( "egs", "CaravanCamps", "Classic+: caravan camps and their fire position in metres: id x y id x y ...", std::string("fyros_1 19750 -26120 fyros_2 18447 -24520"), 0, true );
 CVariable<uint32>		CaravanTravelMinutes( "egs", "CaravanTravelMinutes", "Classic+: minutes the caravan walks in before the camp is up (and walks out after it leaves)", 5, 0, true );
 CVariable<uint32>		CaravanStayMinutes( "egs", "CaravanStayMinutes", "Classic+: minutes the caravan stays in the camp", 60, 0, true );
 CVariable<float>		CaravanFireRadius( "egs", "CaravanFireRadius", "Classic+: radius in metres around the camp fire where sitting counts", 12.0f, 0, true );
