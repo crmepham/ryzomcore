@@ -8356,8 +8356,6 @@ void CCharacter::updateCompanionHeal()
 	CCreature * creature = NULL;
 	if( !getActiveCompanion( petIndex, companion, &creature ) || companion == NULL || creature == NULL )
 		return;
-	if( !isCompanionRoleActive( CompanionHeal ) )
-		return;
 	// Classic+ Prime Roots: a companion that bolted does nothing until it has run off and calmed down
 	if( isCompanionBolting() )
 		return;
@@ -8366,6 +8364,14 @@ void CCharacter::updateCompanionHeal()
 	const double dx = (double)getState().X() - (double)creature->getState().X();
 	const double dy = (double)getState().Y() - (double)creature->getState().Y();
 	if( dx * dx + dy * dy > 30000.0 * 30000.0 )
+		return;
+
+	// a predator companion out with its owner stands in for a fighting teammate: the same kill xp cut as a healing one
+	// (one cut, not two, for a predator that also heals; see CSkillProgress::applyXp)
+	if( isCompanionPredator() )
+		_CompanionHealActiveCycle = now;
+
+	if( !isCompanionRoleActive( CompanionHeal ) )
 		return;
 
 	// the Heal role is able to work now (out, following, in range): the kill xp cut counts it (see CSkillProgress::applyXp)
@@ -22648,6 +22654,50 @@ void CCharacter::resetMapFog()
 	_MapFog.clear();
 	_MapFogStarted = false;
 	sendMapFogInit();
+}
+
+uint32 CCharacter::revealAllMapFog()
+{
+	// every cell whose centre lies inside a continent zone, as the mainland map fog covers (x > 0, y < 0)
+	std::set<uint32> changed;
+	uint32 cells = 0;
+	const std::vector<CContinent> &continents = CZoneManager::getInstance().getContinents();
+	for (uint i = 0; i < continents.size(); ++i)
+	{
+		const CContinent &cont = continents[i];
+		if (cont.VPoints.empty())
+			continue;
+		float minX = cont.VPoints[0].x, maxX = minX, minY = cont.VPoints[0].y, maxY = minY;
+		for (uint j = 1; j < cont.VPoints.size(); ++j)
+		{
+			minX = std::min(minX, cont.VPoints[j].x); maxX = std::max(maxX, cont.VPoints[j].x);
+			minY = std::min(minY, cont.VPoints[j].y); maxY = std::max(maxY, cont.VPoints[j].y);
+		}
+		if (maxX <= 0.f || minY >= 0.f)
+			continue;
+		for (sint32 cy = mapFogCell(minY); cy <= mapFogCell(maxY); ++cy)
+		{
+			for (sint32 cx = mapFogCell(minX); cx <= mapFogCell(maxX); ++cx)
+			{
+				const CVector centre((cx + 0.5f) * MAP_FOG_CELL_SIZE, (cy + 0.5f) * MAP_FOG_CELL_SIZE, 0.f);
+				if (centre.x <= 0.f || centre.y >= 0.f || !const_cast<CContinent &>(cont).contains(centre))
+					continue;
+				const uint32 key = mapFogChunkKey(mapFogChunkOfCell(cx), mapFogChunkOfCell(cy));
+				const uint32 bit = mapFogBitIndex(cx, cy);
+				uint64 &word = _MapFog[key].Bits[bit / 64];
+				const uint64 mask = uint64(1) << (bit % 64);
+				if (!(word & mask))
+				{
+					word |= mask;
+					changed.insert(key);
+					++cells;
+				}
+			}
+		}
+	}
+	_MapFogStarted = true;
+	sendMapFogInit();
+	return cells;
 }
 
 void CCharacter::getMapFogInfo(uint32 &chunks, uint32 &cells) const

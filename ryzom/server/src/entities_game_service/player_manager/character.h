@@ -2572,6 +2572,8 @@ public:
 		void sendTargetWeaknesses(const CCreature *creature);
 		/// forget the explored map, then send it again with the starting areas (GM command)
 		void resetMapFog();
+		/// Classic+: explore every cell inside the mainland continents and send the whole map (GM/dev)
+		uint32 revealAllMapFog();
 		/// number of chunks and of explored cells
 		void getMapFogInfo(uint32 &chunks, uint32 &cells) const;
 

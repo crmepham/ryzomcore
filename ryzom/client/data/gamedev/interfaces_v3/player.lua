@@ -483,9 +483,13 @@ function game:caravanUpdateBlessingTimer(textSlot, ui)
 	local	endTick= getDbProp('SERVER:CARAVAN:BLESSING_END');
 	local	text= "";
 	if(endTick~=0) then
-		-- the leaf is unsigned: a paused blessing arrives as 2^32 minus its seconds
-		local	sec= 4294967296 - endTick;
-		if(endTick<2147483648) then
+		-- a paused blessing arrives as minus its seconds (getDbProp reads it as a signed 32-bit value; 2^32 minus them if not)
+		local	sec;
+		if(endTick<0) then
+			sec= -endTick;
+		elseif(endTick>=2147483648) then
+			sec= 4294967296 - endTick;
+		else
 			sec= math.floor((endTick - getDbPropU('UI:VARIABLES:CURRENT_SERVER_TICK')) / 10);
 		end
 		if(sec<0) then sec= 0; end
