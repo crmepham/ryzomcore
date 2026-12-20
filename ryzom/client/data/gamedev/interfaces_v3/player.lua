@@ -38,6 +38,8 @@ if (game.BonusMalus == nil) then
 	game.BonusMalus.RingXPCatSlotAfter = -1;
 	game.BonusMalus.OutpostSlotBefore = -1;
 	game.BonusMalus.OutpostSlotAfter = -1;
+	game.BonusMalus.CaravanSlotBefore = -1;
+	game.BonusMalus.CaravanSlotAfter = -1;
 	game.BonusMalus.BonusAHList= {};
 	game.BonusMalus.MalusAHList= {};
 end
@@ -472,6 +474,26 @@ end
 
 
 ------------------------------------------------------------------------------------------------------------
+-- Classic+: time left of the Caravan Blessing under its icon (SERVER:CARAVAN:BLESSING_END is the server tick it ends at)
+function game:caravanUpdateBlessingTimer(textSlot, ui)
+	if(ui==nil) then
+		ui= getUICaller();
+	end
+	local	endTick= getDbProp('SERVER:CARAVAN:BLESSING_END');
+	local	text= "";
+	if(endTick>0) then
+		local	sec= math.floor((endTick - getDbPropU('UI:VARIABLES:CURRENT_SERVER_TICK')) / 10);
+		if(sec<0) then sec= 0; end
+		if(sec>=3600) then
+			text= string.format("%dh %02dm", math.floor(sec/3600), math.floor((sec%3600)/60));
+		else
+			text= string.format("%d:%02d", math.floor(sec/60), sec%60);
+		end
+	end
+	self:bonusMalusSetText(ui, textSlot, "@{FF6F}" .. text);
+end
+
+------------------------------------------------------------------------------------------------------------
 function game:deathPenaltyUpdateXPMalus()
 end
 
@@ -505,6 +527,7 @@ function game:updateBonusMalusTextSetup()
 	local	dbXpCat= "@SERVER:CHARACTER_INFO:XP_CATALYSER:Count";
 	local	dbRingXpCat= "@SERVER:CHARACTER_INFO:RING_XP_CATALYSER:Count";
 	local	dbOutpost= "@SERVER:CHARACTER_INFO:PVP_OUTPOST, @UI:VARIABLES:CURRENT_SERVER_TICK";
+	local	dbCaravan= "@SERVER:CARAVAN:BLESSING_END, @UI:VARIABLES:CURRENT_SERVER_TICK";
 	local	dbDeathPenalty= "@SERVER:USER:DEATH_XP_MALUS";
 
 
@@ -513,6 +536,7 @@ function game:updateBonusMalusTextSetup()
 	self.BonusMalus.XPCatSlotBefore= self.BonusMalus.XPCatSlotAfter;
 	self.BonusMalus.RingXPCatSlotBefore= self.BonusMalus.RingXPCatSlotAfter;
 	self.BonusMalus.OutpostSlotBefore= self.BonusMalus.OutpostSlotAfter;
+	self.BonusMalus.CaravanSlotBefore= self.BonusMalus.CaravanSlotAfter;
 
 
 	-- *** remove and hide any preceding
@@ -532,6 +556,7 @@ function game:updateBonusMalusTextSetup()
 	removeOnDbChange(uiBonus, dbXpCat);
 	removeOnDbChange(uiBonus, dbRingXpCat);
 	removeOnDbChange(uiBonus, dbOutpost);
+	removeOnDbChange(uiBonus, dbCaravan);
 
 
 	-- *** set new XPCat setup
@@ -573,6 +598,15 @@ function game:updateBonusMalusTextSetup()
 		-- show text
 		self:bonusMalusActiveText(uiBonus, slot, true);
 		-- don't set the tooltip here, because redone after return
+	end
+
+
+	-- *** set new Caravan Blessing setup
+	local	slot= self.BonusMalus.CaravanSlotAfter;
+	if(slot~=-1) then
+		addOnDbChange(uiBonus, dbCaravan, formatUI("game:caravanUpdateBlessingTimer(#1, nil)", slot) );
+		self:caravanUpdateBlessingTimer(slot, uiBonus);
+		self:bonusMalusActiveText(uiBonus, slot, true);
 	end
 
 
@@ -690,8 +724,35 @@ function game:updatePlayerBonusMalus()
 	end
 
 
+	-- *** Classic+: then the Caravan Blessing (a server bonus), moved up so it gets one of the 4 texts (its time left)
+	local	caravanSheet= getSheetId('caravan_blessing.sbrick');
+	local	caravanServerSlot= -1;
+	if(caravanSheet~=nil and caravanSheet~=0 and caravanSheet~=-1) then
+		for i=0,numServerBonusMalus-1 do
+			if(getDbProp(dbServerBonusBase .. tostring(i) .. ":SHEET" )==caravanSheet) then
+				caravanServerSlot= i;
+				break;
+			end
+		end
+	end
+	if(caravanServerSlot~=-1) then
+		mustShowBonus= true;
+		setDbProp(dbLocalBonusBase .. tostring(destIndex) .. ":SHEET", caravanSheet );
+		setDbProp(dbLocalBonusBase  .. tostring(destIndex) .. ":DISABLED", 0 );
+		setDbProp(dbLocalBonusBase .. tostring(destIndex) .. ":DISABLED_TIME", 0 );
+		self.BonusMalus.CaravanSlotAfter = destIndex;
+		destIndex= destIndex+1;
+	else
+		self.BonusMalus.CaravanSlotAfter = -1;
+	end
+	if(self.BonusMalus.CaravanSlotAfter ~= self.BonusMalus.CaravanSlotBefore) then
+		mustUpdateTextSetup= true;
+	end
+
+
 	-- *** Insert standard Bonus
 	for i=0,numServerBonusMalus-1 do
+		if(i~=caravanServerSlot) then
 		-- get
 		local	sheet= getDbProp(dbServerBonusBase .. tostring(i) .. ":SHEET" );
 		local	disabled= getDbProp(dbServerBonusBase .. tostring(i) .. ":DISABLED" );
@@ -704,6 +765,7 @@ function game:updatePlayerBonusMalus()
 		setDbProp(dbLocalBonusBase  .. tostring(destIndex) .. ":DISABLED", disabled );
 		setDbProp(dbLocalBonusBase .. tostring(destIndex) .. ":DISABLED_TIME", timer);
 		destIndex= destIndex+1;
+		end
 	end
 	if(mustShowBonus) then
 		setDbProp("UI:VARIABLES:SHOW_BONUS", 1);
