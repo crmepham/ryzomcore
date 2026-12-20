@@ -467,4 +467,11 @@ void CDynamicItems::getItemsOfCharacter( const NLMISC::CEntityId& charId, std::v
 	}
 }
 
+//-----------------------------------------------------------------------------
+void CDynamicItems::getAllItems( std::vector< TItemTradePtr >& items ) const
+{
+	for( uint v = 0; v < NUM_SUB_VECTORS; ++v )
+		items.insert( items.end(), _DynamicItems[v].begin(), _DynamicItems[v].end() );
+}
+
 
