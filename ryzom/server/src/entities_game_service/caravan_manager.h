@@ -102,7 +102,7 @@ private:
 	void loadCamps();
 	CRunning *findRunning(const std::string &campId);
 	TPhase phaseOf(const CRunning &visit, uint32 now, uint32 &phaseStart) const;
-	void enterPhase(CRunning &visit, TPhase phase, bool announce);
+	void enterPhase(CRunning &visit, TPhase phase);
 	/// the living creatures of the procession of the phase of the visit (leader, column, riders) and how many are within CaravanArriveRadius of the fire
 	void countProcession(const CRunning &visit, uint32 &total, uint32 &arrived) const;
 	void endVisit(CRunning &visit);
@@ -111,7 +111,6 @@ private:
 	/// begins the scheduled visits whose window holds that time
 	void beginScheduled(uint32 now);
 	void sendGroupEvent(const CCamp &camp, TPhase phase, uint8 eventId);
-	void broadcast(const std::string &msgName);
 	void updatePlayers();
 	/// the aura shown on a player who just received the blessing (not when it is extended), cleared after CaravanBlessingFxSeconds
 	void startBlessingFx(CCharacter &c, uint32 now);
