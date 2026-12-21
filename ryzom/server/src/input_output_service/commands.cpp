@@ -54,25 +54,7 @@ NLMISC_COMMAND(smReload, "reload all translation files in string manager", "")
 	return true;
 }
 
-static const char *translationReasonName(TRANSLATION::CResult::TReason reason)
-{
-	switch (reason)
-	{
-	case TRANSLATION::CResult::None: return "none";
-	case TRANSLATION::CResult::Disabled: return "disabled";
-	case TRANSLATION::CResult::NotInitialised: return "not-initialised";
-	case TRANSLATION::CResult::Unsupported: return "unsupported";
-	case TRANSLATION::CResult::Unparsed: return "unparsed";
-	case TRANSLATION::CResult::Empty: return "empty";
-	case TRANSLATION::CResult::TooLong: return "too-long";
-	case TRANSLATION::CResult::Transport: return "transport";
-	case TRANSLATION::CResult::HttpError: return "http-error";
-	case TRANSLATION::CResult::BadEnvelope: return "bad-envelope";
-	}
-	return "unknown";
-}
-
-NLMISC_COMMAND(translateTest, "translate one line through the chat translation provider directly", "<targetLang> <text...>")
+NLMISC_COMMAND(translateTest, "queue one line through the chat translation worker queue (the result is written to the log)", "<targetLang> <text...>")
 {
 	if (args.size() < 2)
 		return false;
@@ -85,15 +67,24 @@ NLMISC_COMMAND(translateTest, "translate one line through the chat translation p
 		text += args[i];
 	}
 
-	const TRANSLATION::CResult result = CChatTranslator::translateDirect(TRANSLATION::CRequest(text, args[0]));
-	const char *status = result.Status == TRANSLATION::CResult::Ok ? "ok" : (result.Status == TRANSLATION::CResult::Skipped ? "skipped" : "failed");
-	log.displayNL("translateTest: status=%s reason=%s source=%s elapsedMs=%u text=%s error=%s",
-	    status,
-	    translationReasonName(result.Reason),
-	    result.SourceLanguage.empty() ? "-" : result.SourceLanguage.c_str(),
-	    (uint)result.ElapsedMs,
-	    result.Text.c_str(),
-	    result.Error.c_str());
+	// never blocks the service: the worker answers later, onChatTranslationResult logs it
+	if (CChatTranslator::enqueueTest(text, args[0]))
+		log.displayNL("translateTest: queued, the answer appears in the ios log as 'translateTest: ...'");
+	else
+		log.displayNL("translateTest: not queued (translator off, queue full or limit reached)");
+	return true;
+}
+
+NLMISC_COMMAND(chatTranslationUsage, "show the chat translation spend of the month and the counters", "")
+{
+	const CChatTranslationUsageSnapshot usage = CChatTranslator::getUsage();
+	const CChatTranslatorStats stats = CChatTranslator::getStats();
+	log.displayNL("chatTranslationUsage: month=%s requests=%u inputTokens=%u outputTokens=%u usd=%.4f budgetUsd=%.2f",
+	    usage.Month.c_str(), (uint)usage.Requests, (uint)usage.InputTokens, (uint)usage.OutputTokens, usage.Usd, ChatTranslationMonthlyBudgetUsd.get());
+	log.displayNL("chatTranslationUsage: translated=%u throttledPerPlayer=%u budgetBlocked=%u failed=%u refused=%u (skippedTrivial=%u guarded=%u detectedSameLanguage=%u batchedRequests=%u queueThrottled=%u breakerOpen=%u stale=%u unparsed=%u sameLanguage=%u)",
+	    (uint)stats.Translated, (uint)stats.PlayerThrottled, (uint)stats.BudgetBlocked, (uint)stats.Failed, (uint)stats.Refused,
+	    (uint)stats.Trivial, (uint)stats.Guarded, (uint)stats.DetectedLocal, (uint)stats.BatchRequests,
+	    (uint)stats.Throttled, (uint)stats.BreakerOpen, (uint)stats.Stale, (uint)stats.Unparsed, (uint)stats.SameLanguage);
 	return true;
 }
 

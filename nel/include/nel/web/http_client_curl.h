@@ -55,6 +55,9 @@ public:
 	/// Adds a request header ("Name: value") sent with every request until disconnect; connect() first
 	bool addHeader(const std::string &header);
 
+	/// Drops the headers added with addHeader() so a connected client can be reused for a request with other headers
+	void clearHeaders();
+
 	/// For a https server, call this with true to check for server certificate and host
 	bool verifyServer(bool verify);
 

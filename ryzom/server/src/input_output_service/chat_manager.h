@@ -41,7 +41,10 @@
 
 
 // std
+#include "chat_translation_hold.h"
+
 #include <map>
+#include <set>
 #include <string>
 
 
@@ -350,6 +353,9 @@ private :
 	/// client infos
 	TClientInfoCont	_Clients;
 
+	/// chat lines held for their translation, see queueChatTranslation
+	CChatHoldTable	_HeldLines;
+
 	/// chat groups
 	std::map< TGroupId, CChatGroup > _Groups;
 
@@ -428,20 +434,27 @@ public:
 	 */
 	void sendChat2Ex( CChatGroup::TGroupType senderChatMode, const TDataSetRow &receiver, uint32 phraseId, const TDataSetRow &sender = TDataSetRow(), ucstring customTxt = ucstring());
 
-	/**
-	 * Send one chat translation to one client (STRING:CHAT_TRANSLATION), same recipient checks and
-	 * frontend path as sendChat2Ex. The original line travels separately, unchanged.
-	 * \param receiver is the id of the receiver
-	 * \param translation is the translation payload (hash-matched by the client)
-	 */
-	void sendChatTranslation( const TDataSetRow &receiver, const CChatTranslationMsg &translation );
+	/// Writes one delivered translation to the chat log, next to the original line
+	void logChatTranslation( const std::string &senderName, uint8 chatMode, const std::string &sourceLang, const std::string &targetLang, const std::string &text );
 
 	/**
-	 * Queue the translation of one chat line for its audience: group the receivers by target
-	 * language (enabled, supported, not opted out), cap the distinct targets, one job per target.
-	 * The original line has already been sent unchanged by the caller.
+	 * Hold-and-deliver-once. Called BEFORE the original is sent to the audience: the receivers
+	 * who are going to get a translation (enabled, supported target, line not already in their
+	 * language, not trivial) are returned and must NOT get the original now. The line waits in
+	 * the held table until the translator answers (onChatTranslationResult) or
+	 * ChatTranslationTimeoutMs + 3000 ms pass (releaseExpiredHeldLines); each held receiver then
+	 * gets the translation or the original, once. Empty result: send to everyone as usual.
 	 */
-	void queueChatTranslation( const TDataSetRow &sender, CChatGroup::TGroupType mode, TChanID dynChanID, const ucstring &content, const std::vector<TDataSetRow> &receivers );
+	std::set<TDataSetRow> queueChatTranslation( const TDataSetRow &sender, CChatGroup::TGroupType mode, TChanID dynChanID, const ucstring &content, const std::vector<TDataSetRow> &receivers );
+
+	/// A translator result (main thread): sends the held line to its receivers
+	void onChatTranslationResult( const CTranslationResult &result );
+
+	/// Sends a released held line: the translation or the original, once per receiver
+	void deliverHeldLine( const CHeldRelease &release );
+
+	/// Safety net, called every tick: a held line the translator never answered goes out as original
+	void releaseExpiredHeldLines();
 
 	/**
 	 * Send a custom emote chat message

@@ -27,7 +27,8 @@
 extern NLMISC::CVariable<std::string> ChatTranslationProvider;
 extern NLMISC::CVariable<std::string> ChatTranslationBaseUrl;
 extern NLMISC::CVariable<std::string> ChatTranslationModel;
-extern NLMISC::CVariable<std::string> ChatTranslationApiKey;
+extern NLMISC::CVariable<std::string> ChatTranslationApiKey; // openai provider only, ChatTranslationApiKeyFile wins when it holds a key
+extern NLMISC::CVariable<std::string> ChatTranslationApiKeyFile;
 extern NLMISC::CVariable<std::string> ChatTranslationExtraHeader;
 extern NLMISC::CVariable<std::string> ChatTranslationKeepFile;
 extern NLMISC::CVariable<uint32> ChatTranslationTimeoutMs;

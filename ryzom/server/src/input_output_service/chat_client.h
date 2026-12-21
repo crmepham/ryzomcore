@@ -130,6 +130,8 @@ public :
 	void setChatTranslationSettings(const CChatTranslationSettingsState &state);
 
 	bool chatTranslationEnabled() const { return _TranslationEnabled; }
+	/// true once the client sent its settings since the last initChatTranslationSettings (its login send)
+	bool chatTranslationSettingsSeen() const { return _TranslationSettingsSeen; }
 	const std::string &chatTranslationTargetLanguage() const { return _TranslationTargetLanguage; }
 	const std::vector<std::string> &chatTranslationOptOut() const { return _TranslationOptOut; }
 
@@ -284,6 +286,7 @@ private :
 
 	/// chat translation settings for the session (memory-only, like the ignore list)
 	bool						_TranslationEnabled;
+	bool						_TranslationSettingsSeen;
 	std::string					_TranslationTargetLanguage;
 	std::vector<std::string>	_TranslationOptOut;
 

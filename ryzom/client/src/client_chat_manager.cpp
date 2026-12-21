@@ -38,6 +38,7 @@
 #include "nel/gui/group_editbox.h"
 #include "permanent_ban.h"
 #include "global.h"
+#include "client_cfg.h"
 #include "nel/gui/ctrl_text_button.h"
 #include "nel/gui/group_tab.h"
 #include "string_manager_client.h"
@@ -65,7 +66,7 @@ extern CLog					g_log;
 extern CEntityManager		EntitiesMngr;
 
 // clang-format off
-CVariable<uint32>	ChatTranslationDisplayMode("client", "ChatTranslationDisplayMode", "Chat translation display: 0 replace the line content, 1 append the translation, 2 show the translation only", 0, 0, true);
+CVariable<uint32>	ChatTranslationDisplayMode("client", "ChatTranslationDisplayMode", "Chat translation display: 0 replace the line content, 1 append the translation", 0, 0, true);
 // clang-format on
 
 
@@ -458,6 +459,7 @@ void CClientChatManager::resetChatMode()
 void CClientChatManager::setTranslationSettings(const CChatTranslationSettingsMsg &settings)
 {
 	_TranslationSettings = settings;
+	saveTranslationSettings(settings);
 
 	CBitMemStream bms;
 	const char *msgType = "STRING:CHAT_TRANSLATION_SETTINGS";
@@ -474,11 +476,122 @@ void CClientChatManager::setTranslationSettings(const CChatTranslationSettingsMs
 }
 
 //-----------------------------------------------
+//	translation preference, saved per character in the interface config (UI:SAVE:TRANSLATION_*)
+//-----------------------------------------------
+static const char *TranslationLanguages[] = { "en", "fr", "de", "es", "ru", "ja" };
+static const uint NbTranslationLanguages = sizeof(TranslationLanguages) / sizeof(TranslationLanguages[0]);
+
+static sint32 translationLanguageIndex(const std::string &code)
+{
+	const std::string clean = normaliseChatTranslationLanguageCode(code);
+	for (uint i = 0; i < NbTranslationLanguages; ++i)
+		if (clean == TranslationLanguages[i])
+			return (sint32)i;
+	return -1;
+}
+
+static CCDBNodeLeaf *translationSaveLeaf(const char *name)
+{
+	return NLGUI::CDBManager::getInstance()->getDbProp(std::string("UI:SAVE:TRANSLATION_") + name, false);
+}
+
+std::string CClientChatManager::getDefaultTranslationLanguage()
+{
+	// the client language when translation supports it, else English
+	return translationLanguageIndex(ClientCfg.LanguageCode) >= 0 ? normaliseChatTranslationLanguageCode(ClientCfg.LanguageCode) : std::string("en");
+}
+
+void CClientChatManager::saveTranslationSettings(const CChatTranslationSettingsMsg &settings)
+{
+	CCDBNodeLeaf *on = translationSaveLeaf("ON");
+	CCDBNodeLeaf *lang = translationSaveLeaf("LANG");
+	CCDBNodeLeaf *ignore = translationSaveLeaf("IGNORE");
+	if (on)
+		on->setValue32(settings.Enabled ? 1 : 0);
+	if (lang)
+	{
+		// 0 = the client language
+		const sint32 idx = translationLanguageIndex(settings.TargetLanguage);
+		lang->setValue32(idx >= 0 && settings.TargetLanguage != getDefaultTranslationLanguage() ? idx + 1 : 0);
+	}
+	if (ignore)
+	{
+		sint32 mask = 0;
+		for (uint i = 0; i < settings.OptOut.size(); ++i)
+		{
+			const sint32 idx = translationLanguageIndex(settings.OptOut[i]);
+			if (idx >= 0)
+				mask |= (1 << idx);
+		}
+		ignore->setValue32(mask);
+	}
+}
+
+CChatTranslationSettingsMsg CClientChatManager::loadTranslationSettings()
+{
+	// translation is on by default (ON is 1 until the player turns it off)
+	CChatTranslationSettingsMsg settings;
+	settings.Enabled = true;
+	settings.TargetLanguage = getDefaultTranslationLanguage();
+
+	CCDBNodeLeaf *on = translationSaveLeaf("ON");
+	CCDBNodeLeaf *lang = translationSaveLeaf("LANG");
+	CCDBNodeLeaf *ignore = translationSaveLeaf("IGNORE");
+	if (on)
+		settings.Enabled = (on->getValue32() != 0);
+	if (lang)
+	{
+		const sint32 v = lang->getValue32();
+		if (v >= 1 && v <= (sint32)NbTranslationLanguages)
+			settings.TargetLanguage = TranslationLanguages[v - 1];
+	}
+	if (ignore)
+	{
+		const sint32 mask = ignore->getValue32();
+		for (uint i = 0; i < NbTranslationLanguages && settings.OptOut.size() < 6; ++i)
+			if (mask & (1 << i))
+				settings.OptOut.push_back(TranslationLanguages[i]);
+	}
+	return settings;
+}
+
+// Sends the new state when the player ticks "Translate chat" (game config, UI:SAVE:TRANSLATION_ON).
+// Only registered once the connection is ready, so loading the saved config never sends anything.
+class CTranslationOnObserver : public ICDBNode::IPropertyObserver
+{
+public:
+	virtual void update(ICDBNode *node)
+	{
+		CChatTranslationSettingsMsg settings = CClientChatManager::loadTranslationSettings();
+		// the save of setTranslationSettings writes the same value back: nothing to send then
+		if (settings.Enabled == ChatMngr.getTranslationSettings().Enabled)
+			return;
+		ChatMngr.setTranslationSettings(settings);
+	}
+};
+static CTranslationOnObserver TranslationOnObserver;
+
+void CClientChatManager::sendSavedTranslationSettings()
+{
+	setTranslationSettings(loadTranslationSettings());
+
+	// the interface database can be rebuilt on a character change: remove first so it is never added twice
+	CCDBNodeLeaf *on = translationSaveLeaf("ON");
+	if (on)
+	{
+		ICDBNode::CTextId textId;
+		on->removeObserver(&TranslationOnObserver, textId);
+		on->addObserver(&TranslationOnObserver, textId);
+	}
+}
+
+//-----------------------------------------------
 //	resetTranslationSettings
 //
 //-----------------------------------------------
 void CClientChatManager::resetTranslationSettings()
 {
+	// the saved preference stays: it is sent again by the next login/far TP
 	_TranslationSettings = CChatTranslationSettingsMsg();
 }
 
@@ -595,6 +708,11 @@ void CClientChatManager::processChatTranslationString( NLMISC::CBitMemStream& bm
 	bms.serial( translationMsg );
 
 	const CChatGroup::TGroupType type = static_cast<CChatGroup::TGroupType>(translationMsg.ChatMode);
+
+	// only these channels are translated: never touch a line of another one
+	if (type != CChatGroup::universe && type != CChatGroup::guild && type != CChatGroup::team
+		&& type != CChatGroup::region && type != CChatGroup::say && type != CChatGroup::shout)
+		return;
 
 	// the translated content goes through the same display transforms as the original content did
 	string translated = translationMsg.Translated.toUtf8();

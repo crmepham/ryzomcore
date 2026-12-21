@@ -245,11 +245,11 @@ static bool isKnownLanguageCode(const std::string &code)
 
 NLMISC_COMMAND(translation, "Chat translation on/off, target language and opt-out languages (server answers with the stored state)", "[status|on|off|lang <code>|ignore <codes|none>]")
 {
-	CChatTranslationSettingsMsg settings = ChatMngr.getTranslationSettings();
+	CChatTranslationSettingsMsg settings = CClientChatManager::loadTranslationSettings(); // the saved state, always current
 
 	if (args.empty() || (args.size() == 1 && args[0] == "status"))
 	{
-		// push the cached state unchanged; the server answers it as one system line
+		// push the saved state unchanged; the server answers with it as one system line (in the player's language)
 	}
 	else if (args.size() == 1 && args[0] == "on")
 	{

@@ -60,6 +60,7 @@ CChatClient::CChatClient( const TDataSetRow& index )
 	m_ChatLineRefused = false;
 
 	_TranslationEnabled = false;
+	_TranslationSettingsSeen = false;
 	_TranslationTargetLanguage = "en";
 
 } // CChatClient //
@@ -555,6 +556,7 @@ void CChatClient::unsubscribeAllChatGroup()
 void CChatClient::initChatTranslationSettings(const std::string &loginLanguage)
 {
 	_TranslationEnabled = false;
+	_TranslationSettingsSeen = false;
 	std::string code = normaliseChatTranslationLanguageCode(loginLanguage);
 	if (!isSupportedChatTranslationLanguage(code) && code.size() > 2)
 		code = code.substr(0, 2); // a locale form like fr_FR still seeds its language
@@ -565,6 +567,7 @@ void CChatClient::initChatTranslationSettings(const std::string &loginLanguage)
 void CChatClient::setChatTranslationSettings(const CChatTranslationSettingsState &state)
 {
 	_TranslationEnabled = state.Enabled;
+	_TranslationSettingsSeen = true;
 	_TranslationTargetLanguage = state.TargetLanguage;
 	_TranslationOptOut = state.OptOut;
 }

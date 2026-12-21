@@ -120,6 +120,18 @@ bool CCurlHttpClient::addHeader(const std::string &header)
 	return true;
 }
 
+// ***************************************************************************
+void CCurlHttpClient::clearHeaders()
+{
+	if (_Curl)
+		curl_easy_setopt(_Curl, CURLOPT_HTTPHEADER, nullptr);
+	if (_Headers)
+	{
+		curl_slist_free_all(static_cast<curl_slist *>(_Headers));
+		_Headers = nullptr;
+	}
+}
+
 static const std::string CAFilename = "cacert.pem"; // https://curl.haxx.se/docs/caextract.html
 
 // ***************************************************************************

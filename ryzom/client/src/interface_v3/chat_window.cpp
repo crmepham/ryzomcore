@@ -350,8 +350,6 @@ bool CChatWindow::rewriteChatLine(CChatLineRecord &record, uint32 displayMode, c
 	string newFinalString;
 	if (displayMode == 1)
 		newFinalString = record.FinalString + " " + translated;
-	else if (displayMode == 2)
-		newFinalString = translated;
 	else
 		newFinalString = record.FinalString.substr(0, contentPos) + translated + record.FinalString.substr(contentPos + record.DisplayContent.size());
 

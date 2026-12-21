@@ -225,6 +225,16 @@ public :
 	/// the new IOS starts from its defaults until the next /translation command.
 	void resetTranslationSettings();
 
+	/// Load the saved preference (per character, UI:SAVE:TRANSLATION_*; default: on, client language,
+	/// nothing ignored) and send it to IOS. Called once the connection is ready, at every login.
+	void sendSavedTranslationSettings();
+
+	/// The saved preference, or the defaults when nothing was saved
+	static CChatTranslationSettingsMsg loadTranslationSettings();
+
+	/// Language code the translation targets by default: the client language if supported, else "en"
+	static std::string getDefaultTranslationLanguage();
+
 	/**
 	 * update chat mode button
      */
@@ -256,7 +266,10 @@ public :
 	/// original-line and translation paths cannot drift apart.
 	void stripChatDisplayTokens(std::string &text);
 
-	/// How a translation is shown: 0 = replace the content, 1 = append it, 2 = translation only (client cvar)
+	/// Write the preference into the saved interface config (UI:SAVE:TRANSLATION_*)
+	static void saveTranslationSettings(const CChatTranslationSettingsMsg &settings);
+
+	/// How a translation is shown: 0 = replace the content, 1 = append it (client cvar)
 	uint32 getTranslationDisplayMode() const;
 
 	/**

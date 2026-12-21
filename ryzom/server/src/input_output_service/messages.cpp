@@ -357,6 +357,10 @@ void cbImpulsionFilter( CMessage& msgin, const string &serviceName, TServiceId s
 } // impulsionFilter //
 
 
+// chat translation settings received before the character was registered (see cbImpulsionTranslationSettings)
+static std::map<CEntityId, CChatTranslationSettingsMsg> PendingChatTranslationSettings;
+void applyChatTranslationSettings( const CEntityId &sender, const CChatTranslationSettingsMsg &settings );
+
 //-----------------------------------------------
 //	cbImpulsionTranslationSettings :
 //
@@ -383,21 +387,35 @@ void cbImpulsionTranslationSettings( CMessage& msgin, const string &serviceName,
 		return;
 	}
 
+	// The client sends its saved preference right after CONNECTION:READY, which can arrive before the EGS
+	// has registered the character here (cbCharacterNameAndLang). Keep it until then: that callback seeds
+	// the default state and applies the pending settings over it.
 	CCharacterInfos * charInfos = IOS->getCharInfos( sender );
-	if( charInfos == NULL )
+	if( charInfos == NULL || !IOS->getChatManager().checkClient( TheDataset.getDataSetRow(sender) ) )
 	{
-		nlwarning("<cbImpulsionTranslationSettings>The character %s doesn't have infos",sender.toString().c_str());
+		PendingChatTranslationSettings[sender] = settings;
 		return;
 	}
 
+	applyChatTranslationSettings( sender, settings );
+} // cbImpulsionTranslationSettings //
+
+
+//-----------------------------------------------
+//	applyChatTranslationSettings :
+//	validate and store one settings message; a message that leaves the stored state unchanged is a status
+//	query (/translation status) and is answered, a change (login send, checkbox) stays silent
+//-----------------------------------------------
+void applyChatTranslationSettings( const CEntityId &sender, const CChatTranslationSettingsMsg &settings )
+{
 	CChatTranslationSettingsState state;
 	string error;
 	TDataSetRow receiver;
+	bool unchanged = false;
 	try
 	{
 		receiver = TheDataset.getDataSetRow(sender);
-		// getClient() throws EChatClient when the row has no chat client yet (hand-written clients
-		// can send this at any time); like cbImpulsionFilter, never let it escape the callback
+		// getClient() throws EChatClient when the row has no chat client yet; never let it escape
 		CChatClient &client = IOS->getChatManager().getClient(receiver);
 
 		if( !validateChatTranslationSettings( settings, client.chatTranslationTargetLanguage(), state, error ) )
@@ -408,6 +426,11 @@ void cbImpulsionTranslationSettings( CMessage& msgin, const string &serviceName,
 			return;
 		}
 
+		// the first message after login is the client's own send, never a query
+		unchanged = client.chatTranslationSettingsSeen()
+			&& client.chatTranslationEnabled() == state.Enabled
+			&& client.chatTranslationTargetLanguage() == state.TargetLanguage
+			&& client.chatTranslationOptOut() == state.OptOut;
 		client.setChatTranslationSettings( state );
 	}
 	catch(const Exception &e)
@@ -416,7 +439,10 @@ void cbImpulsionTranslationSettings( CMessage& msgin, const string &serviceName,
 		return;
 	}
 
-	// answer with the stored state as one system line, like the /who answer
+	if( !unchanged )
+		return;
+
+	// answer the status query with the stored state as one system line, like the /who answer
 	SM_STATIC_PARAMS_3( params, STRING_MANAGER::literal, STRING_MANAGER::literal, STRING_MANAGER::literal );
 	params[0] = STRING_MANAGER::TParam( STRING_MANAGER::literal, ucstring( state.Enabled ? "on" : "off" ) );
 	params[1] = STRING_MANAGER::TParam( STRING_MANAGER::literal, ucstring::makeFromUtf8( state.TargetLanguage ) );
@@ -430,7 +456,7 @@ void cbImpulsionTranslationSettings( CMessage& msgin, const string &serviceName,
 	params[2] = STRING_MANAGER::TParam( STRING_MANAGER::literal, ucstring::makeFromUtf8( optOut.empty() ? std::string("none") : optOut ) );
 	uint32 phraseId = STRING_MANAGER::sendStringToClient( receiver, "CHAT_TRANSLATION_STATUS", params, &IosLocalSender );
 	IOS->getChatManager().sendChat2Ex( CChatGroup::system, receiver, phraseId );
-} // cbImpulsionTranslationSettings //
+} // applyChatTranslationSettings //
 
 
 static const char* DebugChatModeName[] =
@@ -777,6 +803,14 @@ static void cbCharacterNameAndLang(CMessage& msgin, const string &serviceName, T
 		ci->HavePrivilege = havePrivilege;
 		IOS->getChatManager().getClient(chId).setIgnoreList(ignoreList);
 		IOS->getChatManager().getClient(chId).initChatTranslationSettings(language);
+		// the client's saved preference may have arrived first
+		std::map<CEntityId, CChatTranslationSettingsMsg>::iterator itPending = PendingChatTranslationSettings.find( TheDataset.getEntityId(chId) );
+		if( itPending != PendingChatTranslationSettings.end() )
+		{
+			const CChatTranslationSettingsMsg pending = itPending->second;
+			PendingChatTranslationSettings.erase( itPending );
+			applyChatTranslationSettings( TheDataset.getEntityId(chId), pending );
+		}
 	}
 
 } // cbCharacterNameAndLang //

@@ -286,6 +286,7 @@ bool CInputOutputService::update()
 {
 	// drain finished translations on the main thread
 	CChatTranslator::update();
+	IOS->getChatManager().releaseExpiredHeldLines();
 
 	// clear old charactere names
 	NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
@@ -313,29 +314,28 @@ bool CInputOutputService::update()
 
 
 /*
- * Chat translation delivery: one finished result becomes one STRING:CHAT_TRANSLATION per receiver.
+ * Chat translation delivery: a finished line is sent by the chat manager to the readers who
+ * were holding for it, translated or as written, and a translation is logged.
  */
 static void onChatTranslationResult(const CTranslationResult &result)
 {
-	nldebug("ChatTranslation: status %d, reason %d, '%s' -> '%s', %u receiver(s), %u ms, hash %016llx%s%s",
-		(int)result.Status, (int)result.Reason, result.SourceLanguage.c_str(), result.TargetLang.c_str(),
-		(uint)result.Receivers.size(), result.ElapsedMs, (unsigned long long)result.TextHash,
+	nldebug("ChatTranslation: status %d, reason %d, source '%s', %u delivery(ies), %u ms, hash %016llx%s%s",
+		(int)result.Status, (int)result.Reason, result.SourceLanguage.c_str(),
+		(uint)result.Deliveries.size(), (uint)result.ElapsedMs, (unsigned long long)result.TextHash,
 		result.Error.empty() ? "" : ", error: ", result.Error.c_str());
 
-	if (result.Status != CTranslationResult::Ok || result.Receivers.empty())
+	// the translateTest admin command goes through the queue and answers here
+	if (result.SenderKey == "translateTest")
+	{
+		if (result.Deliveries.empty())
+			nlinfo("translateTest: status=%d reason=%d source=%s elapsedMs=%u error=%s", (int)result.Status, (int)result.Reason, result.SourceLanguage.c_str(), (uint)result.ElapsedMs, result.Error.c_str());
+		for (std::vector<CTranslationDelivery>::const_iterator it = result.Deliveries.begin(); it != result.Deliveries.end(); ++it)
+			nlinfo("translateTest: %s->%s elapsedMs=%u text=%s", result.SourceLanguage.c_str(), it->TargetLang.c_str(), (uint)result.ElapsedMs, it->Text.c_str());
 		return;
+	}
 
-	CChatTranslationMsg msg;
-	msg.CompressedIndex = result.CompressedIndex;
-	msg.ChatMode = result.ChatMode;
-	msg.TargetLanguage = result.TargetLang;
-	msg.SourceLanguage = result.SourceLanguage;
-	msg.DynChatChanID = result.DynChatChanID;
-	msg.TextHash = result.TextHash;
-	msg.Translated.fromUtf8(result.Text);
-
-	for (std::vector<TDataSetRow>::const_iterator it = result.Receivers.begin(); it != result.Receivers.end(); ++it)
-		IOS->getChatManager().sendChatTranslation(*it, msg);
+	// the held chat line of this job is delivered, translated or as written
+	IOS->getChatManager().onChatTranslationResult(result);
 }
 
 

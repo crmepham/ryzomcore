@@ -4,6 +4,8 @@
 add_test_executable(ryzom_chat_translation_test
         chat_translation.test.cpp
         ../chat_translator.cpp
+        ../chat_translation_filter.cpp
+        ../chat_translation_hold.cpp
 )
 target_link_libraries(ryzom_chat_translation_test
         PRIVATE

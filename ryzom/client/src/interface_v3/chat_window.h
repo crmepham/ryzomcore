@@ -133,7 +133,7 @@ public:
 	virtual NLGUI::CViewBase *displayMessage(const std::string &msg, NLMISC::CRGBA col, CChatGroup::TGroupType gt, uint32 dynamicChatDbIndex, uint numBlinks = 0, bool *windowVisible = nullptr, const CChatLineRecordContext *recordContext = nullptr);
 
 	// Rewrite the newest unclaimed displayed line matching the translation (same line copies in
-	// this window included). displayMode: 0 = replace the content, 1 = append, 2 = translation only.
+	// this window included). displayMode: 0 = replace the content, 1 = append.
 	// Returns false when nothing matched.
 	virtual bool applyChatTranslation(const CChatTranslationMsg &msg, uint32 displayMode, const std::string &translatedDisplayContent);
 	virtual void displayTellMessage(const std::string &/* msg */, NLMISC::CRGBA /* col */, const std::string &/* sender */) {}

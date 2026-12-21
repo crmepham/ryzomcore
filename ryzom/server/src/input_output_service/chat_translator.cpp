@@ -14,8 +14,10 @@
 
 #include "chat_translator.h"
 #include "chat_client.h"
+#include "chat_translation_filter.h"
 #include "server_share/chat_translation_cvars.h"
 
+#include "nel/misc/path.h"
 #include "nel/misc/thread.h"
 #include "nel/misc/ucstring.h"
 #include "nel/misc/variable.h"
@@ -27,11 +29,15 @@
 #include <cctype>
 #include <memory>
 #include <chrono>
+#include <condition_variable>
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <fstream>
 #include <list>
 #include <map>
 #include <regex>
+#include <sstream>
 #include <utility>
 
 using namespace std;
@@ -43,17 +49,25 @@ using namespace NLMISC;
 
 // clang-format off
 CVariable<bool>		EnableChatTranslation("ios", "EnableChatTranslation", "Enable chat translation (default off: no behaviour change)", false, 0, true);
-CVariable<uint32>	ChatTranslationQueueSize("ios", "ChatTranslationQueueSize", "Bounded translator queue size in jobs", 64, 0, true);
+CVariable<uint32>	ChatTranslationQueueSize("ios", "ChatTranslationQueueSize", "Bounded translator queue size in jobs (one job is one chat line)", 64, 0, true);
 CVariable<uint32>	ChatTranslationMaxQueueAgeMs("ios", "ChatTranslationMaxQueueAgeMs", "A job older than this (ms) is dropped as Stale at dequeue", 20000, 0, true);
-CVariable<uint32>	ChatTranslationCacheSize("ios", "ChatTranslationCacheSize", "LRU cache entries keyed on (masked text, target language), 0 disables", 1024, 0, true);
+CVariable<uint32>	ChatTranslationCacheSize("ios", "ChatTranslationCacheSize", "LRU cache entries keyed on (masked text, target languages), 0 disables", 1024, 0, true);
 CVariable<uint32>	ChatTranslationMinLength("ios", "ChatTranslationMinLength", "Shorter lines are not translated (bytes of the trimmed UTF-8 line)", 2, 0, true);
-CVariable<uint32>	ChatTranslationMaxJobsPerSender("ios", "ChatTranslationMaxJobsPerSender", "Max queued or running jobs per sender, 0 is no limit", 2, 0, true);
+CVariable<uint32>	ChatTranslationMaxJobsPerSender("ios", "ChatTranslationMaxJobsPerSender", "Max queued or running lines per sender, 0 is no limit", 4, 0, true);
 CVariable<uint32>	ChatTranslationMaxErrors("ios", "ChatTranslationMaxErrors", "Consecutive provider failures that open the breaker, 0 disables the breaker", 5, 0, true);
 CVariable<uint32>	ChatTranslationCooldownSec("ios", "ChatTranslationCooldownSec", "Breaker cooldown in seconds before the next probe", 30, 0, true);
 CVariable<uint32>	ChatTranslationMaxTargetLangs("ios", "ChatTranslationMaxTargetLangs", "Max distinct target languages translated for one line (most receivers win), 0 is no limit", 4, 0, true);
+CVariable<std::string>	ChatTranslationModes("ios", "ChatTranslationModes", "Comma list of chat modes that are translated: universe, guild, team, region, say, shout, civilization, territory, dyn_chat (others are never translated)", "universe,guild,team,region,say,shout", 0, true);
+CVariable<uint32>	ChatTranslationWorkers("ios", "ChatTranslationWorkers", "Worker threads sending translation requests (read at start, 1 to 16)", 4, 0, true);
+CVariable<uint32>	ChatTranslationMaxLinesPerPlayerPerMinute("ios", "ChatTranslationMaxLinesPerPlayerPerMinute", "Lines of one sender translated per sliding 60 s, 0 is unlimited; more stay untranslated", 20, 0, true);
+CVariable<float>	ChatTranslationMonthlyBudgetUsd("ios", "ChatTranslationMonthlyBudgetUsd", "Spending cap per UTC calendar month in USD; reached: no more requests until the month changes, 0 means no translation", 20.0f, 0, true);
+CVariable<float>	ChatTranslationInputUsdPerMTok("ios", "ChatTranslationInputUsdPerMTok", "Price of one million input tokens in USD, for the spending cap", 0.10f, 0, true);
+CVariable<float>	ChatTranslationOutputUsdPerMTok("ios", "ChatTranslationOutputUsdPerMTok", "Price of one million output tokens in USD, for the spending cap", 0.50f, 0, true);
+CVariable<uint32>	ChatTranslationBatchMax("ios", "ChatTranslationBatchMax", "Max lines a worker sends in one request when the provider can batch (1 = no batching)", 8, 0, true);
+CVariable<uint32>	ChatTranslationBatchWindowMs("ios", "ChatTranslationBatchWindowMs", "After taking a line a worker waits this long (ms) for more lines to send together, 0 = no batching", 150, 0, true);
+CVariable<std::string>	ChatTranslationUsageFile("ios", "ChatTranslationUsageFile", "File that keeps the month's spend (month, input tokens, output tokens, usd, requests), relative to the service working directory", "chat_translation_usage.txt", 0, true);
 // clang-format on
 
-// defined in server_share/chat_translation_provider.cpp
 // provider cvars are declared in server_share/chat_translation_cvars.h (included above)
 
 namespace /* anonymous */ {
@@ -74,7 +88,7 @@ std::string trimText(const std::string &text)
 	return text.substr(begin, end - begin);
 }
 
-std::string toLowerAscii(const std::string &text)
+std::string lowerAsciiText(const std::string &text)
 {
 	std::string result = text;
 	for (std::string::iterator it = result.begin(); it != result.end(); ++it)
@@ -136,6 +150,8 @@ CTranslationResult::TReason mapProviderReason(TRANSLATION::CResult::TReason reas
 	case TRANSLATION::CResult::TooLong: return CTranslationResult::TooLong;
 	case TRANSLATION::CResult::Unsupported: return CTranslationResult::Unsupported;
 	case TRANSLATION::CResult::Disabled: return CTranslationResult::Disabled;
+	case TRANSLATION::CResult::Refused: return CTranslationResult::Refused;
+	case TRANSLATION::CResult::Truncated: return CTranslationResult::Refused;
 	default: return CTranslationResult::Unparsed;
 	}
 }
@@ -155,11 +171,16 @@ TRANSLATION::IProvider *_TestProvider = 0;
 bool _TestProviderSet = false;
 bool _ProviderFromTest = false; // a test provider stays owned by the test
 bool _Initialised = false;
-std::atomic<bool> _StopWorker { false }; // written by release() on the main thread, read by the worker loop
-IThread *_WorkerThread = 0;
+std::atomic<bool> _StopWorker { false }; // written by release() on the main thread, read by the worker loops
+std::vector<IThread *> _WorkerThreads;
 CChatTranslator::TResultCallback _ResultCallback = 0;
 
-CMutex _Mutex;
+// _Mutex guards the queue, the results, the in-flight and rate-limit maps and the stats; the condition
+// variable wakes an idle worker when a job arrives or a stop is requested.
+std::mutex _Mutex;
+std::condition_variable _QueueCv; // idle workers
+std::condition_variable _BatchCv; // a worker that is collecting a batch: new lines go to it first
+uint32 _Collecting = 0; // workers waiting in _BatchCv (under _Mutex)
 CMutex _ProviderMutex; // guards only the _Provider shared_ptr assignment/copy, never held across translate()
 
 // The current provider as a shared copy: callers use it without holding _ProviderMutex, so a swap
@@ -172,19 +193,22 @@ std::shared_ptr<TRANSLATION::IProvider> currentProvider()
 std::deque<CQueueEntry> _Queue;
 std::deque<CTranslationResult> _Results;
 std::map<std::string, uint32> _InFlightBySender;
+CSlidingWindowLimiter _PlayerLimiter;
 CChatTranslatorStats _Stats;
+CChatTranslationUsage _Usage;
 
-// LRU cache and breaker are worker-thread state only (Step 4's direct calls included: they run on the
-// caller's thread through the same processJob(), which is why the tests keep it single-threaded there).
+// LRU cache and breaker are shared by the workers and guarded by _StateMutex (never held across a
+// provider call, and never taken together with _Mutex).
 struct CCacheEntry
 {
 	TRANSLATION::CResult::TStatus ProviderStatus;
 	CTranslationResult::TReason Reason; // for a cached Skipped
 	std::string SourceLanguage;
-	std::string MaskedText; // masked translation for a cached Ok
+	std::map<std::string, std::string> MaskedTexts; // target -> masked translation for a cached Ok
 };
 
-typedef std::pair<std::string, std::string> CCacheKey; // (target language, masked text)
+typedef std::pair<std::string, std::string> CCacheKey; // (target languages joined, masked text)
+std::mutex _StateMutex;
 std::list<CCacheKey> _CacheOrder; // front: most recently used
 std::map<CCacheKey, std::pair<CCacheEntry, std::list<CCacheKey>::iterator>> _Cache;
 
@@ -196,7 +220,7 @@ std::string _ProviderKindSnapshot;
 std::string _ProviderBaseUrlSnapshot;
 std::string _ProviderModelSnapshot;
 std::string _ProviderKeepFileSnapshot;
-bool _ProviderResetPending = false; // set at swap, consumed by the worker (cache + breaker are worker state)
+bool _ProviderResetPending = false; // set at swap, consumed by a worker (cache + breaker are shared state)
 
 void countReasonLocked(CTranslationResult::TReason reason)
 {
@@ -204,6 +228,7 @@ void countReasonLocked(CTranslationResult::TReason reason)
 	{
 	case CTranslationResult::Disabled: ++_Stats.Disabled; break;
 	case CTranslationResult::Guarded: ++_Stats.Guarded; break;
+	case CTranslationResult::Trivial: ++_Stats.Trivial; break;
 	case CTranslationResult::Throttled: ++_Stats.Throttled; break;
 	case CTranslationResult::Stale: ++_Stats.Stale; break;
 	case CTranslationResult::BreakerOpen: ++_Stats.BreakerOpen; break;
@@ -213,17 +238,20 @@ void countReasonLocked(CTranslationResult::TReason reason)
 	case CTranslationResult::TooLong: ++_Stats.TooLong; break;
 	case CTranslationResult::SameLanguage: ++_Stats.SameLanguage; break;
 	case CTranslationResult::ProviderFailed: ++_Stats.Failed; break;
+	case CTranslationResult::BudgetBlocked: ++_Stats.BudgetBlocked; break;
+	case CTranslationResult::Refused: ++_Stats.Refused; break;
 	case CTranslationResult::None: break;
 	}
 }
 
 void incStat(uint32 &counter)
 {
-	CAutoMutex<CMutex> lock(_Mutex);
+	std::lock_guard<std::mutex> lock(_Mutex);
 	++counter;
 }
 
-void cacheStore(const CCacheKey &key, const CCacheEntry &entry)
+// caller holds _StateMutex
+void cacheStoreLocked(const CCacheKey &key, const CCacheEntry &entry)
 {
 	const uint32 cacheSize = ChatTranslationCacheSize.get();
 	if (cacheSize == 0)
@@ -245,89 +273,158 @@ void cacheStore(const CCacheKey &key, const CCacheEntry &entry)
 	}
 }
 
-CTranslationResult processJob(const CTranslationJob &job, uint64 enqueueMs)
+void cacheStore(const CCacheKey &key, const CCacheEntry &entry)
 {
-	const uint64 startMs = nowMs();
+	std::lock_guard<std::mutex> lock(_StateMutex);
+	cacheStoreLocked(key, entry);
+}
+
+CTranslationResult makeResult(const CTranslationJob &job)
+{
 	CTranslationResult result;
 	result.SenderKey = job.SenderKey;
-	result.TargetLang = job.TargetLang;
+	result.SenderName = job.SenderName;
 	result.CompressedIndex = job.CompressedIndex;
 	result.ChatMode = job.ChatMode;
 	result.DynChatChanID = job.DynChatChanID;
 	result.TextHash = job.TextHash;
-	result.Receivers = job.Receivers;
+	result.JobId = job.JobId;
+	return result;
+}
 
-	const std::string target = normaliseTargetLang(job.TargetLang);
-	const std::string trimmed = trimText(job.Text);
+void finishSkipped(CTranslationResult &result, CTranslationResult::TReason reason, const char *error, uint64 startMs)
+{
+	result.Status = CTranslationResult::Skipped;
+	result.Reason = reason;
+	result.Error = error;
+	result.ElapsedMs = nowMs() - startMs;
+}
+
+// The breaker after a provider answer; takes _StateMutex itself. Returns true when it opened.
+bool noteProviderFailure(const TRANSLATION::CResult &providerResult, bool probing)
+{
+	std::lock_guard<std::mutex> lock(_StateMutex);
+	const uint64 cooldownMs = providerResult.RetryAfterSec != 0 ? (uint64)providerResult.RetryAfterSec * 1000 : (uint64)ChatTranslationCooldownSec.get() * 1000;
+	// a refused key and an explicit retry-after open the breaker at once; a probe failure reopens it
+	const bool openNow = probing || providerResult.Fatal || providerResult.RetryAfterSec != 0;
+	if (openNow)
+	{
+		_BreakerOpenUntilMs = nowMs() + cooldownMs;
+		_ConsecutiveFailures = 0;
+		return true;
+	}
+	if (ChatTranslationMaxErrors.get() != 0)
+	{
+		++_ConsecutiveFailures;
+		if (_ConsecutiveFailures >= ChatTranslationMaxErrors.get())
+		{
+			_BreakerOpenUntilMs = nowMs() + cooldownMs;
+			_ConsecutiveFailures = 0;
+			return true;
+		}
+	}
+	return false;
+}
+
+// One job on its way through the three stages: prepare (guards, filters, cache), the provider request
+// (alone or batched with others), finalize (output guards, deliveries).
+struct CJobState
+{
+	CQueueEntry Entry;
+	CTranslationResult Result;
+	uint64 StartMs;
+	bool Done; // Result is final
+	bool HaveTemplate; // masked translations are known (cache hit or provider answer)
+	std::string Trimmed;
+	std::string Masked;
+	std::vector<std::string> Tags;
+	std::vector<std::string> Targets; // whitelisted, distinct, without the language the line is detected in
+	std::string Detected; // local guess of the source language, empty when unsure
+	CCacheKey Key;
+	std::map<std::string, std::string> MaskedTranslations;
+	std::string SourceLanguage; // the model's, empty when it named none
+
+	CJobState()
+	    : StartMs(0)
+	    , Done(false)
+	    , HaveTemplate(false)
+	{
+	}
+};
+
+void skipJob(CJobState &st, CTranslationResult::TReason reason, const char *error)
+{
+	finishSkipped(st.Result, reason, error, st.StartMs);
+	st.Done = true;
+}
+
+void prepareJob(CJobState &st, const std::shared_ptr<TRANSLATION::IProvider> &provider)
+{
+	const CTranslationJob &job = st.Entry.Job;
+	st.StartMs = nowMs();
+	st.Result = makeResult(job);
+	st.Trimmed = trimText(job.Text);
+
+	// the whitelisted, distinct targets of the line, in the order given
+	std::vector<std::string> targets;
+	for (std::vector<CTranslationTarget>::const_iterator it = job.Targets.begin(); it != job.Targets.end(); ++it)
+	{
+		const std::string code = normaliseTargetLang(it->Lang);
+		if (isSupportedTargetLang(code) && std::find(targets.begin(), targets.end(), code) == targets.end())
+			targets.push_back(code);
+	}
 
 	// queue age first: a late line is worthless, whoever would translate it
 	const uint32 maxQueueAgeMs = ChatTranslationMaxQueueAgeMs.get();
+	const uint64 enqueueMs = st.Entry.EnqueueMs;
 	if (maxQueueAgeMs != 0 && enqueueMs != 0 && nowMs() > enqueueMs && nowMs() - enqueueMs > maxQueueAgeMs)
-	{
-		result.Status = CTranslationResult::Skipped;
-		result.Reason = CTranslationResult::Stale;
-		result.ElapsedMs = nowMs() - startMs;
-		return result;
-	}
-	// own a copy of the current provider for the rest of this job: a swap on the main thread can
-	// replace _Provider at any time without waiting for this call to finish (or freeing it under us)
-	std::shared_ptr<TRANSLATION::IProvider> provider = currentProvider();
+		return skipJob(st, CTranslationResult::Stale, "");
 	if (!EnableChatTranslation.get() || !provider || dynamic_cast<TRANSLATION::CNullProvider *>(provider.get()))
-	{
-		result.Status = CTranslationResult::Skipped;
-		result.Reason = CTranslationResult::Disabled;
-		result.Error = "chat translation is not enabled";
-		result.ElapsedMs = nowMs() - startMs;
-		return result;
-	}
-	if (!isSupportedTargetLang(job.TargetLang))
-	{
-		result.Status = CTranslationResult::Skipped;
-		result.Reason = CTranslationResult::Unsupported;
-		result.Error = "unsupported target language";
-		result.ElapsedMs = nowMs() - startMs;
-		return result;
-	}
+		return skipJob(st, CTranslationResult::Disabled, "chat translation is not enabled");
+	if (targets.empty())
+		return skipJob(st, CTranslationResult::Unsupported, "unsupported target language");
 
 	const TRANSLATION::CCapabilities capabilities = provider->capabilities();
 	if (capabilities.MaxTextLength != 0 && job.Text.size() > capabilities.MaxTextLength)
-	{
-		result.Status = CTranslationResult::Skipped;
-		result.Reason = CTranslationResult::TooLong;
-		result.Error = "line over provider limit";
-		result.ElapsedMs = nowMs() - startMs;
-		return result;
-	}
-	if (trimmed.size() < ChatTranslationMinLength.get() || !hasLetter(trimmed) || isForgeryShape(job.Text))
-	{
-		result.Status = CTranslationResult::Skipped;
-		result.Reason = CTranslationResult::Guarded;
-		result.Error = "line is guarded";
-		result.ElapsedMs = nowMs() - startMs;
-		return result;
-	}
+		return skipJob(st, CTranslationResult::TooLong, "line over provider limit");
+	if (st.Trimmed.size() < ChatTranslationMinLength.get() || !hasLetter(st.Trimmed) || isForgeryShape(job.Text))
+		return skipJob(st, CTranslationResult::Guarded, "line is guarded");
 
-	std::string masked;
-	std::vector<std::string> tags;
-	if (!maskTranslationTags(job.Text, masked, tags) || isOnlyPlaceholders(masked, tags))
+	if (!maskTranslationTags(job.Text, st.Masked, st.Tags) || isOnlyPlaceholders(st.Masked, st.Tags))
+		return skipJob(st, CTranslationResult::Guarded, "line is markup only");
+
+	// nothing to translate in "gg", "lol", a name of the keep list or a bare item link
+	if (isTrivialChatLine(st.Masked, TRANSLATION::currentKeepWords()))
+		return skipJob(st, CTranslationResult::Trivial, "line is a common chat token");
+
+	// local language guess: a line already in a target language needs no request for that target
+	st.Detected = detectChatLanguage(st.Masked, normaliseTargetLang(job.SenderLanguage));
+	if (!st.Detected.empty())
+		targets.erase(std::remove(targets.begin(), targets.end(), st.Detected), targets.end());
+	if (targets.empty())
 	{
-		result.Status = CTranslationResult::Skipped;
-		result.Reason = CTranslationResult::Guarded;
-		result.Error = "line is markup only";
-		result.ElapsedMs = nowMs() - startMs;
-		return result;
+		st.Result.SourceLanguage = st.Detected;
+		incStat(_Stats.DetectedLocal);
+		return skipJob(st, CTranslationResult::SameLanguage, "line is already in every target language");
 	}
+	st.Targets = targets;
+
+	std::string targetsKey;
+	for (std::vector<std::string>::const_iterator it = targets.begin(); it != targets.end(); ++it)
+		targetsKey += (targetsKey.empty() ? "" : ",") + *it;
+	st.Key = std::make_pair(targetsKey, st.Masked);
 
 	// a provider swap since the last job: drop cache and breaker state from the old provider
 	{
 		bool resetPending = false;
 		{
-			CAutoMutex<CMutex> lock(_Mutex);
+			std::lock_guard<std::mutex> lock(_Mutex);
 			resetPending = _ProviderResetPending;
 			_ProviderResetPending = false;
 		}
 		if (resetPending)
 		{
+			std::lock_guard<std::mutex> lock(_StateMutex);
 			_Cache.clear();
 			_CacheOrder.clear();
 			_ConsecutiveFailures = 0;
@@ -335,237 +432,385 @@ CTranslationResult processJob(const CTranslationJob &job, uint64 enqueueMs)
 		}
 	}
 
-	const CCacheKey cacheKey = std::make_pair(target, masked);
-	std::string maskedTranslation;
-	std::string sourceLanguage;
-	bool haveTemplate = false;
-
-	std::map<CCacheKey, std::pair<CCacheEntry, std::list<CCacheKey>::iterator>>::iterator cacheIt = _Cache.find(cacheKey);
-	if (cacheIt != _Cache.end() && ChatTranslationCacheSize.get() != 0)
+	bool hit = false;
+	bool skippedHit = false;
+	CTranslationResult::TReason skipReason = CTranslationResult::None;
+	std::string cachedSource;
 	{
-		incStat(_Stats.CacheHits);
-		_CacheOrder.splice(_CacheOrder.begin(), _CacheOrder, cacheIt->second.second);
-		const CCacheEntry &entry = cacheIt->second.first;
-		if (entry.ProviderStatus == TRANSLATION::CResult::Skipped)
+		std::lock_guard<std::mutex> lock(_StateMutex);
+		std::map<CCacheKey, std::pair<CCacheEntry, std::list<CCacheKey>::iterator>>::iterator cacheIt = _Cache.find(st.Key);
+		if (cacheIt != _Cache.end() && ChatTranslationCacheSize.get() != 0)
 		{
-			result.Status = CTranslationResult::Skipped;
-			result.Reason = entry.Reason;
-			result.SourceLanguage = entry.SourceLanguage;
-			result.Error = "cached provider skip";
-			result.ElapsedMs = nowMs() - startMs;
-			return result;
+			hit = true;
+			_CacheOrder.splice(_CacheOrder.begin(), _CacheOrder, cacheIt->second.second);
+			const CCacheEntry &entry = cacheIt->second.first;
+			cachedSource = entry.SourceLanguage;
+			if (entry.ProviderStatus == TRANSLATION::CResult::Skipped)
+			{
+				skippedHit = true;
+				skipReason = entry.Reason;
+			}
+			else
+			{
+				st.MaskedTranslations = entry.MaskedTexts;
+				st.SourceLanguage = entry.SourceLanguage;
+				st.HaveTemplate = true;
+			}
 		}
-		maskedTranslation = entry.MaskedText;
-		sourceLanguage = entry.SourceLanguage;
-		haveTemplate = true;
+	}
+	if (hit)
+		incStat(_Stats.CacheHits);
+	else
+		incStat(_Stats.CacheMisses);
+	if (skippedHit)
+	{
+		st.Result.SourceLanguage = cachedSource;
+		skipJob(st, skipReason, "cached provider skip");
+	}
+}
+
+// The answer of one line of a request that went through: markup guard, cache, then finalize.
+void applyLineResult(CJobState &st, const TRANSLATION::CResult &line, bool cacheSkips)
+{
+	if (line.Status == TRANSLATION::CResult::Skipped)
+	{
+		CTranslationResult::TReason reason = mapProviderReason(line.Reason);
+		CCacheEntry entry;
+		entry.ProviderStatus = TRANSLATION::CResult::Skipped;
+		entry.Reason = reason;
+		entry.SourceLanguage = line.SourceLanguage;
+		// a refusal is about this model run, and a line missing from a batch about this batch: neither is remembered
+		if (cacheSkips && reason != CTranslationResult::Refused)
+		{
+			std::lock_guard<std::mutex> lock(_StateMutex);
+			cacheStoreLocked(st.Key, entry);
+		}
+		st.Result.SourceLanguage = line.SourceLanguage;
+		skipJob(st, reason, line.Error.c_str());
+		return;
+	}
+
+	// provider Ok: markup guard on every masked answer before it may enter cache or screen
+	st.SourceLanguage = line.SourceLanguage;
+	for (std::map<std::string, std::string>::const_iterator it = line.Translations.begin(); it != line.Translations.end(); ++it)
+	{
+		if (!hasForbiddenTranslationMarkup(it->second))
+			st.MaskedTranslations[it->first] = it->second;
+	}
+	if (st.MaskedTranslations.empty())
+	{
+		CCacheEntry entry;
+		entry.ProviderStatus = TRANSLATION::CResult::Skipped;
+		entry.Reason = CTranslationResult::Unparsed;
+		entry.SourceLanguage = line.SourceLanguage;
+		cacheStore(st.Key, entry);
+		st.Result.SourceLanguage = line.SourceLanguage;
+		skipJob(st, CTranslationResult::Unparsed, "model answer carries markup");
+		return;
+	}
+
+	CCacheEntry entry;
+	entry.ProviderStatus = TRANSLATION::CResult::Ok;
+	entry.Reason = CTranslationResult::None;
+	entry.SourceLanguage = line.SourceLanguage;
+	entry.MaskedTexts = st.MaskedTranslations;
+	cacheStore(st.Key, entry);
+	st.HaveTemplate = true;
+}
+
+// Output guards and deliveries from the masked translations of a job.
+void finalizeJob(CJobState &st)
+{
+	const CTranslationJob &job = st.Entry.Job;
+	CTranslationResult &result = st.Result;
+
+	// Source: the model's own report wins, then the local guess, then the sender's login language.
+	std::string sourceLanguage = st.SourceLanguage;
+	if (sourceLanguage.empty())
+		sourceLanguage = st.Detected;
+	if (sourceLanguage.empty())
+		sourceLanguage = isSupportedTargetLang(job.SenderLanguage) ? normaliseTargetLang(job.SenderLanguage) : "en";
+	result.SourceLanguage = sourceLanguage;
+
+	// one delivery per target; a target that fails a check is left out, the others still go out
+	CTranslationResult::TReason lastSkip = CTranslationResult::SameLanguage;
+	const char *lastError = "source equals target or original";
+	for (std::vector<std::string>::const_iterator it = st.Targets.begin(); it != st.Targets.end(); ++it)
+	{
+		const std::string &target = *it;
+		if (target == sourceLanguage)
+			continue; // the line is already in this language
+
+		std::map<std::string, std::string>::const_iterator found = st.MaskedTranslations.find(target);
+		if (found == st.MaskedTranslations.end())
+		{
+			lastSkip = CTranslationResult::Unparsed;
+			lastError = "no usable translation for this target";
+			continue;
+		}
+		std::string restored;
+		if (!restoreTranslationTags(found->second, st.Tags, restored))
+		{
+			lastSkip = CTranslationResult::Unparsed;
+			lastError = "placeholder lost or invented";
+			continue;
+		}
+		if (lowerAsciiText(trimText(restored)) == lowerAsciiText(st.Trimmed))
+			continue; // echoes the original
+		if (!translationPassesOutputGuard(job.Text, found->second, restored))
+		{
+			lastSkip = CTranslationResult::Unparsed;
+			lastError = "translation failed the output guard";
+			continue;
+		}
+		ucstring unicode;
+		unicode.fromUtf8(restored);
+		if (unicode.toUtf8() != restored)
+		{
+			lastSkip = CTranslationResult::Empty;
+			lastError = "translation is not valid UTF-8";
+			continue;
+		}
+		if (unicode.size() > CChatGroup::MaxClientTextLength)
+		{
+			lastSkip = CTranslationResult::TooLong;
+			lastError = "translation over 255 UTF-16 units";
+			continue;
+		}
+
+		CTranslationDelivery delivery;
+		delivery.TargetLang = target;
+		delivery.Text = restored;
+		for (std::vector<CTranslationTarget>::const_iterator jt = job.Targets.begin(); jt != job.Targets.end(); ++jt)
+		{
+			if (normaliseTargetLang(jt->Lang) == target)
+				delivery.Receivers.insert(delivery.Receivers.end(), jt->Receivers.begin(), jt->Receivers.end());
+		}
+		result.Deliveries.push_back(delivery);
+	}
+
+	st.Done = true;
+	if (result.Deliveries.empty())
+	{
+		finishSkipped(result, lastSkip, lastError, st.StartMs);
+		return;
+	}
+	result.Status = CTranslationResult::Ok;
+	result.Reason = CTranslationResult::None;
+	result.ElapsedMs = nowMs() - st.StartMs;
+}
+
+// Sends the jobs that still need the provider: one line alone, several as one batched request.
+void sendRequest(std::vector<CJobState *> &pending, const std::shared_ptr<TRANSLATION::IProvider> &provider)
+{
+	// breaker and spending cap are checked once per request
+	bool breakerOpen = false;
+	bool probing = false;
+	{
+		std::lock_guard<std::mutex> lock(_StateMutex);
+		if (_BreakerOpenUntilMs != 0 && nowMs() < _BreakerOpenUntilMs)
+			breakerOpen = true;
+		// reaching here with a past open-until means this call is the half-open probe:
+		// its failure reopens immediately, its success (below) closes the breaker again
+		probing = _BreakerOpenUntilMs != 0 && !breakerOpen;
+	}
+	if (breakerOpen)
+	{
+		for (size_t i = 0; i < pending.size(); ++i)
+			skipJob(*pending[i], CTranslationResult::BreakerOpen, "provider breaker is open");
+		return;
+	}
+	// the spending cap: lines stay untranslated for the rest of the month
+	if (!_Usage.allow(time(0)))
+	{
+		for (size_t i = 0; i < pending.size(); ++i)
+			skipJob(*pending[i], CTranslationResult::BudgetBlocked, "monthly translation budget reached");
+		return;
+	}
+
+	incStat(_Stats.ProviderCalls);
+	TRANSLATION::CResult request;
+	std::vector<TRANSLATION::CResult> lines;
+	const bool batch = pending.size() > 1;
+	if (!batch)
+	{
+		request = provider->translate(TRANSLATION::CRequest(pending[0]->Masked, pending[0]->Targets));
+		lines.push_back(request);
 	}
 	else
 	{
-		incStat(_Stats.CacheMisses);
+		incStat(_Stats.BatchRequests);
+		std::vector<TRANSLATION::CRequest> requests;
+		for (size_t i = 0; i < pending.size(); ++i)
+			requests.push_back(TRANSLATION::CRequest(pending[i]->Masked, pending[i]->Targets));
+		TRANSLATION::CBatchResult batchResult;
+		provider->translateBatch(requests, batchResult);
+		request = batchResult.Request;
+		lines = batchResult.Lines;
+		lines.resize(pending.size()); // a provider that answered fewer lines leaves the rest untranslated
 	}
+	if (request.Charged)
+		_Usage.record(time(0), request.InputTokens, request.OutputTokens);
 
-	if (!haveTemplate)
+	if (request.Status == TRANSLATION::CResult::Failed)
 	{
-		if (_BreakerOpenUntilMs != 0 && nowMs() < _BreakerOpenUntilMs)
+		incStat(_Stats.ProviderFailures);
+		if (noteProviderFailure(request, probing))
+			incStat(_Stats.BreakerOpens);
+		for (size_t i = 0; i < pending.size(); ++i)
 		{
-			result.Status = CTranslationResult::Skipped;
-			result.Reason = CTranslationResult::BreakerOpen;
-			result.Error = "provider breaker is open";
-			result.ElapsedMs = nowMs() - startMs;
-			return result;
-		}
-
-		// reaching here with a past open-until means this call is the half-open probe:
-		// its failure reopens immediately, its success (below) closes the breaker again
-		const bool probing = _BreakerOpenUntilMs != 0;
-		incStat(_Stats.ProviderCalls);
-		const TRANSLATION::CResult providerResult = provider->translate(TRANSLATION::CRequest(masked, target));
-
-		if (providerResult.Status == TRANSLATION::CResult::Failed)
-		{
-			incStat(_Stats.ProviderFailures);
-			if (probing)
-			{
-				_BreakerOpenUntilMs = nowMs() + (uint64)ChatTranslationCooldownSec.get() * 1000;
-				_ConsecutiveFailures = 0;
-				incStat(_Stats.BreakerOpens);
-			}
-			else if (ChatTranslationMaxErrors.get() != 0)
-			{
-				++_ConsecutiveFailures;
-				if (_ConsecutiveFailures >= ChatTranslationMaxErrors.get())
-				{
-					_BreakerOpenUntilMs = nowMs() + (uint64)ChatTranslationCooldownSec.get() * 1000;
-					_ConsecutiveFailures = 0;
-					incStat(_Stats.BreakerOpens);
-				}
-			}
+			CTranslationResult &result = pending[i]->Result;
 			result.Status = CTranslationResult::Failed;
 			result.Reason = CTranslationResult::ProviderFailed;
-			result.Error = providerResult.Error;
-			result.ElapsedMs = nowMs() - startMs;
-			return result;
+			result.Error = request.Error;
+			result.ElapsedMs = nowMs() - pending[i]->StartMs;
+			pending[i]->Done = true;
 		}
+		return;
+	}
 
+	{
+		std::lock_guard<std::mutex> lock(_StateMutex);
 		_ConsecutiveFailures = 0;
 		_BreakerOpenUntilMs = 0; // an answered probe (Ok or Skipped) closes the breaker
+	}
 
-		if (providerResult.Status == TRANSLATION::CResult::Skipped)
+	for (size_t i = 0; i < pending.size(); ++i)
+	{
+		if (lines[i].Status == TRANSLATION::CResult::Failed)
 		{
-			CCacheEntry entry;
-			entry.ProviderStatus = TRANSLATION::CResult::Skipped;
-			entry.Reason = mapProviderReason(providerResult.Reason);
-			entry.SourceLanguage = providerResult.SourceLanguage;
-			cacheStore(cacheKey, entry);
-			result.Status = CTranslationResult::Skipped;
-			result.Reason = entry.Reason;
-			result.SourceLanguage = providerResult.SourceLanguage;
-			result.Error = providerResult.Error;
-			result.ElapsedMs = nowMs() - startMs;
-			return result;
+			CTranslationResult &result = pending[i]->Result;
+			result.Status = CTranslationResult::Failed;
+			result.Reason = CTranslationResult::ProviderFailed;
+			result.Error = lines[i].Error;
+			result.ElapsedMs = nowMs() - pending[i]->StartMs;
+			pending[i]->Done = true;
+			continue;
 		}
+		applyLineResult(*pending[i], lines[i], !batch);
+	}
+}
 
-		// provider Ok: output guard on the masked answer before it may enter cache or screen
-		if (hasForbiddenTranslationMarkup(providerResult.Text))
+// A group of jobs (one, or several taken together for a batched request) to finished results.
+void processGroup(std::vector<CQueueEntry> &entries, std::vector<CTranslationResult> &results)
+{
+	// own a copy of the current provider for the whole group: a swap on the main thread can
+	// replace _Provider at any time without waiting for this call to finish (or freeing it under us)
+	std::shared_ptr<TRANSLATION::IProvider> provider = currentProvider();
+
+	std::vector<CJobState> states(entries.size());
+	for (size_t i = 0; i < entries.size(); ++i)
+	{
+		states[i].Entry = entries[i];
+		try
 		{
-			CCacheEntry entry;
-			entry.ProviderStatus = TRANSLATION::CResult::Skipped;
-			entry.Reason = CTranslationResult::Unparsed;
-			entry.SourceLanguage = providerResult.SourceLanguage;
-			cacheStore(cacheKey, entry);
-			result.Status = CTranslationResult::Skipped;
-			result.Reason = CTranslationResult::Unparsed;
-			result.SourceLanguage = providerResult.SourceLanguage;
-			result.Error = "model answer carries markup";
-			result.ElapsedMs = nowMs() - startMs;
-			return result;
+			prepareJob(states[i], provider);
 		}
-
+		catch (...)
 		{
-			CCacheEntry entry;
-			entry.ProviderStatus = TRANSLATION::CResult::Ok;
-			entry.Reason = CTranslationResult::None;
-			entry.SourceLanguage = providerResult.SourceLanguage;
-			entry.MaskedText = providerResult.Text;
-			cacheStore(cacheKey, entry);
+			states[i].Result = makeResult(entries[i].Job);
+			states[i].Result.Status = CTranslationResult::Failed;
+			states[i].Result.Reason = CTranslationResult::ProviderFailed;
+			states[i].Result.Error = "internal translator error";
+			states[i].Done = true;
+			incStat(_Stats.ProviderFailures);
 		}
-		maskedTranslation = providerResult.Text;
-		sourceLanguage = providerResult.SourceLanguage;
 	}
 
-	// Source fallback: a model that reports no source (one-line models) gets the sender's login
-	// language as effective source. The cache stores the reported source (possibly empty), so the
-	// fallback is applied per job here and identical texts from different senders cannot mix it.
-	if (sourceLanguage.empty())
-		sourceLanguage = isSupportedTargetLang(job.SenderLanguage) ? normaliseTargetLang(job.SenderLanguage) : "en";
-
-	std::string restored;
-	if (!restoreTranslationTags(maskedTranslation, tags, restored))
+	std::vector<CJobState *> pending;
+	for (size_t i = 0; i < states.size(); ++i)
 	{
-		result.Status = CTranslationResult::Skipped;
-		result.Reason = CTranslationResult::Unparsed;
-		result.SourceLanguage = sourceLanguage;
-		result.Error = "placeholder lost or invented";
-		result.ElapsedMs = nowMs() - startMs;
-		return result;
+		if (!states[i].Done && !states[i].HaveTemplate)
+			pending.push_back(&states[i]);
 	}
-	result.SourceLanguage = sourceLanguage;
-
-	if (sourceLanguage == target || toLowerAscii(trimText(restored)) == toLowerAscii(trimmed))
+	try
 	{
-		result.Status = CTranslationResult::Skipped;
-		result.Reason = CTranslationResult::SameLanguage;
-		result.Error = "source equals target or original";
-		result.ElapsedMs = nowMs() - startMs;
-		return result;
+		if (!pending.empty())
+			sendRequest(pending, provider);
+		for (size_t i = 0; i < states.size(); ++i)
+		{
+			if (!states[i].Done && states[i].HaveTemplate)
+				finalizeJob(states[i]);
+		}
 	}
-
-	ucstring unicode;
-	unicode.fromUtf8(restored);
-	if (unicode.toUtf8() != restored)
+	catch (...)
 	{
-		result.Status = CTranslationResult::Skipped;
-		result.Reason = CTranslationResult::Empty;
-		result.Error = "translation is not valid UTF-8";
-		result.ElapsedMs = nowMs() - startMs;
-		return result;
+		// one bad request must never take the worker (and test/release waits) down with it
+		for (size_t i = 0; i < states.size(); ++i)
+		{
+			if (states[i].Done)
+				continue;
+			states[i].Result = makeResult(entries[i].Job);
+			states[i].Result.Status = CTranslationResult::Failed;
+			states[i].Result.Reason = CTranslationResult::ProviderFailed;
+			states[i].Result.Error = "internal translator error";
+			states[i].Done = true;
+			incStat(_Stats.ProviderFailures);
+		}
 	}
-	if (unicode.size() > CChatGroup::MaxClientTextLength)
-	{
-		result.Status = CTranslationResult::Skipped;
-		result.Reason = CTranslationResult::TooLong;
-		result.Error = "translation over 255 UTF-16 units";
-		result.ElapsedMs = nowMs() - startMs;
-		return result;
-	}
-
-	result.Status = CTranslationResult::Ok;
-	result.Reason = CTranslationResult::None;
-	result.Text = restored;
-	result.ElapsedMs = nowMs() - startMs;
-	return result;
+	for (size_t i = 0; i < states.size(); ++i)
+		results.push_back(states[i].Result);
 }
 
 void workerLoop()
 {
 	for (;;)
 	{
-		CQueueEntry entry;
-		bool haveJob = false;
+		std::vector<CQueueEntry> group;
 		{
-			CAutoMutex<CMutex> lock(_Mutex);
+			std::unique_lock<std::mutex> lock(_Mutex);
 			// a stop request ends the loop before the next job: release() waits for this thread,
 			// and draining a full queue there could block the server shutdown for many seconds
+			_QueueCv.wait(lock, [] { return _StopWorker.load() || !_Queue.empty(); });
 			if (_StopWorker)
 				return;
-			if (!_Queue.empty())
+			group.push_back(_Queue.front());
+			_Queue.pop_front();
+
+			// micro-batching: wait a short while for more lines and send them as one request
+			const uint32 batchMax = ChatTranslationBatchMax.get();
+			const uint32 windowMs = ChatTranslationBatchWindowMs.get();
+			std::shared_ptr<TRANSLATION::IProvider> provider = currentProvider();
+			if (batchMax > 1 && windowMs > 0 && provider && provider->capabilities().SupportsBatch)
 			{
-				entry = _Queue.front();
-				_Queue.pop_front();
-				haveJob = true;
+				const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(windowMs);
+				++_Collecting;
+				while (group.size() < batchMax && !_StopWorker)
+				{
+					if (!_Queue.empty())
+					{
+						group.push_back(_Queue.front());
+						_Queue.pop_front();
+						continue;
+					}
+					if (!_BatchCv.wait_until(lock, deadline, [] { return _StopWorker.load() || !_Queue.empty(); }))
+						break; // the window is over
+				}
+				--_Collecting;
 			}
 		}
-		if (!haveJob)
-		{
-			nlSleep(10);
-			continue;
-		}
 
-		CTranslationResult result;
-		try
-		{
-			result = processJob(entry.Job, entry.EnqueueMs);
-		}
-		catch (...)
-		{
-			// one bad job must never take the worker (and test/release waits) down with it
-			result = CTranslationResult();
-			result.SenderKey = entry.Job.SenderKey;
-			result.TargetLang = entry.Job.TargetLang;
-			result.CompressedIndex = entry.Job.CompressedIndex;
-			result.ChatMode = entry.Job.ChatMode;
-			result.DynChatChanID = entry.Job.DynChatChanID;
-			result.TextHash = entry.Job.TextHash;
-			result.Receivers = entry.Job.Receivers;
-			result.Status = CTranslationResult::Failed;
-			result.Reason = CTranslationResult::ProviderFailed;
-			result.Error = "internal translator error";
-			incStat(_Stats.ProviderFailures);
-		}
+		std::vector<CTranslationResult> results;
+		processGroup(group, results);
 
 		{
-			CAutoMutex<CMutex> lock(_Mutex);
-			std::map<std::string, uint32>::iterator it = _InFlightBySender.find(entry.Job.SenderKey);
-			if (it != _InFlightBySender.end())
+			std::lock_guard<std::mutex> lock(_Mutex);
+			for (size_t i = 0; i < group.size(); ++i)
 			{
-				if (it->second > 0)
-					--it->second;
-				if (it->second == 0)
-					_InFlightBySender.erase(it);
+				std::map<std::string, uint32>::iterator it = _InFlightBySender.find(group[i].Job.SenderKey);
+				if (it != _InFlightBySender.end())
+				{
+					if (it->second > 0)
+						--it->second;
+					if (it->second == 0)
+						_InFlightBySender.erase(it);
+				}
+				++_Stats.CompletedJobs;
+				countReasonLocked(results[i].Reason);
+				if (results[i].Status == CTranslationResult::Ok)
+					++_Stats.Translated;
+				_Results.push_back(results[i]);
 			}
-			++_Stats.CompletedJobs;
-			countReasonLocked(result.Reason);
-			_Results.push_back(result);
 		}
 	}
 }
@@ -593,8 +838,8 @@ void swapProvider(const std::string &kind)
 		_Provider = newProvider; // the old provider dies with its last shared copy (running call), never under a lock
 	}
 	{
-		CAutoMutex<CMutex> lock(_Mutex);
-		_ProviderResetPending = true; // cache + breaker are worker state: the worker resets them
+		std::lock_guard<std::mutex> lock(_Mutex);
+		_ProviderResetPending = true; // cache + breaker are shared state: the next worker resets them
 	}
 	nlinfo("ChatTranslator: provider switched to '%s'", newProvider->name());
 }
@@ -703,6 +948,209 @@ bool hasForbiddenTranslationMarkup(const std::string &maskedTranslation)
 	return maskedTranslation.find('{') != std::string::npos || maskedTranslation.find('}') != std::string::npos;
 }
 
+bool translationPassesOutputGuard(const std::string &original, const std::string &maskedTranslation, const std::string &restored)
+{
+	if (hasForbiddenTranslationMarkup(maskedTranslation))
+		return false;
+	for (std::string::size_type i = 0; i < restored.size(); ++i)
+	{
+		const unsigned char c = (unsigned char)restored[i];
+		if ((c < 0x20 && c != '\t') || c == 0x7F)
+			return false;
+	}
+	if (restored.size() > original.size() * 3 + 40)
+		return false;
+
+	// a shape that the original did not carry has no business in the translation
+	static const char *const shapes[] = { "http://", "https://", "ftp://", "www.", "](", "__tag_" };
+	const std::string lowerOriginal = lowerAsciiText(original);
+	const std::string lowerRestored = lowerAsciiText(restored);
+	for (size_t i = 0; i < sizeof(shapes) / sizeof(shapes[0]); ++i)
+	{
+		if (lowerRestored.find(shapes[i]) != std::string::npos && lowerOriginal.find(shapes[i]) == std::string::npos)
+			return false;
+	}
+	return true;
+}
+
+bool chatTranslationModeAllowed(const std::string &modes, const std::string &modeName)
+{
+	const std::string wanted = lowerAsciiText(trimText(modeName));
+	if (wanted.empty())
+		return false;
+	std::string::size_type pos = 0;
+	while (pos <= modes.size())
+	{
+		std::string::size_type comma = modes.find(',', pos);
+		if (comma == std::string::npos)
+			comma = modes.size();
+		if (lowerAsciiText(trimText(modes.substr(pos, comma - pos))) == wanted)
+			return true;
+		pos = comma + 1;
+	}
+	return false;
+}
+
+//-----------------------------------------------
+//	CSlidingWindowLimiter
+//-----------------------------------------------
+
+bool CSlidingWindowLimiter::tryAcquire(const std::string &key, uint64 nowMs, uint32 limit, uint64 windowMs)
+{
+	if (limit == 0)
+		return true;
+	// a sweep keeps the map from growing with every sender that ever spoke
+	if (_Hits.size() > 512)
+	{
+		for (std::map<std::string, std::vector<uint64> >::iterator it = _Hits.begin(); it != _Hits.end();)
+		{
+			if (it->second.empty() || nowMs - it->second.back() >= windowMs)
+				it = _Hits.erase(it);
+			else
+				++it;
+		}
+	}
+	std::vector<uint64> &hits = _Hits[key];
+	// hits are in time order: drop the ones that left the window
+	std::vector<uint64>::size_type expired = 0;
+	while (expired < hits.size() && nowMs >= hits[expired] && nowMs - hits[expired] >= windowMs)
+		++expired;
+	hits.erase(hits.begin(), hits.begin() + expired);
+	if (hits.size() >= limit)
+		return false;
+	hits.push_back(nowMs);
+	return true;
+}
+
+//-----------------------------------------------
+//	CChatTranslationUsage
+//-----------------------------------------------
+
+std::string chatTranslationMonthKey(time_t utc)
+{
+	// civil date from days since 1970-01-01 (no gmtime: it is not thread-safe everywhere)
+	long long days = (long long)(utc / 86400);
+	if (utc < 0 && utc % 86400 != 0)
+		--days;
+	days += 719468;
+	const long long era = (days >= 0 ? days : days - 146096) / 146097;
+	const long long doe = days - era * 146097;
+	const long long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+	long long year = yoe + era * 400;
+	const long long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+	const long long mp = (5 * doy + 2) / 153;
+	const long long month = mp < 10 ? mp + 3 : mp - 9;
+	if (month <= 2)
+		++year;
+	char buffer[32];
+	std::snprintf(buffer, sizeof(buffer), "%04lld-%02lld", year, month);
+	return buffer;
+}
+
+CChatTranslationUsage::CChatTranslationUsage()
+    : _CapLogged(false)
+{
+}
+
+void CChatTranslationUsage::setFile(const std::string &path, time_t now)
+{
+	std::lock_guard<std::mutex> lock(_Mutex);
+	_File = path;
+	_Usage = CChatTranslationUsageSnapshot();
+	_CapLogged = false;
+	if (!_File.empty())
+	{
+		std::ifstream file(_File.c_str());
+		std::string line;
+		if (file && std::getline(file, line))
+		{
+			std::istringstream in(line);
+			CChatTranslationUsageSnapshot loaded;
+			if (in >> loaded.Month >> loaded.InputTokens >> loaded.OutputTokens >> loaded.Usd >> loaded.Requests)
+				_Usage = loaded;
+			else
+				nlwarning("ChatTranslation: usage file %s is damaged, counting from zero", _File.c_str());
+		}
+	}
+	rollLocked(now);
+}
+
+void CChatTranslationUsage::rollLocked(time_t now)
+{
+	const std::string month = chatTranslationMonthKey(now);
+	if (_Usage.Month != month)
+	{
+		_Usage = CChatTranslationUsageSnapshot();
+		_Usage.Month = month;
+		_CapLogged = false;
+	}
+}
+
+void CChatTranslationUsage::saveLocked()
+{
+	if (_File.empty())
+		return;
+	const std::string tmp = _File + ".tmp";
+	{
+		std::ofstream out(tmp.c_str(), std::ios::trunc);
+		if (!out)
+		{
+			nlwarning("ChatTranslation: cannot write %s", tmp.c_str());
+			return;
+		}
+		char usd[64];
+		std::snprintf(usd, sizeof(usd), "%.6f", _Usage.Usd);
+		out << _Usage.Month << " " << _Usage.InputTokens << " " << _Usage.OutputTokens << " " << usd << " " << _Usage.Requests << "\n";
+		out.flush();
+		if (!out)
+		{
+			nlwarning("ChatTranslation: cannot write %s", tmp.c_str());
+			return;
+		}
+	}
+	if (!NLMISC::CFile::replaceFile(_File, tmp))
+		nlwarning("ChatTranslation: cannot replace %s", _File.c_str());
+}
+
+bool CChatTranslationUsage::allow(time_t now)
+{
+	std::lock_guard<std::mutex> lock(_Mutex);
+	const size_t before = _Usage.Month.size();
+	const std::string oldMonth = _Usage.Month;
+	rollLocked(now);
+	if (before != 0 && oldMonth != _Usage.Month)
+		saveLocked();
+	const double budget = ChatTranslationMonthlyBudgetUsd.get();
+	if (budget <= 0.0 || _Usage.Usd >= budget)
+	{
+		if (!_CapLogged)
+		{
+			_CapLogged = true;
+			nlwarning("ChatTranslation: the monthly budget of %.2f USD is reached (spent %.4f in %s), lines stay untranslated until the month changes", budget, _Usage.Usd, _Usage.Month.c_str());
+		}
+		return false;
+	}
+	return true;
+}
+
+void CChatTranslationUsage::record(time_t now, uint32 inputTokens, uint32 outputTokens)
+{
+	std::lock_guard<std::mutex> lock(_Mutex);
+	rollLocked(now);
+	++_Usage.Requests;
+	_Usage.InputTokens += inputTokens;
+	_Usage.OutputTokens += outputTokens;
+	_Usage.Usd += (double)inputTokens * ChatTranslationInputUsdPerMTok.get() / 1000000.0 + (double)outputTokens * ChatTranslationOutputUsdPerMTok.get() / 1000000.0;
+	saveLocked();
+}
+
+CChatTranslationUsageSnapshot CChatTranslationUsage::snapshot(time_t now)
+{
+	std::lock_guard<std::mutex> lock(_Mutex);
+	rollLocked(now);
+	return _Usage;
+}
+
 //-----------------------------------------------
 //	CFakeProvider
 //-----------------------------------------------
@@ -713,6 +1161,11 @@ CFakeProvider::CFakeProvider()
     , _Calls(0)
     , _SourceLanguage("de")
     , _Prefix("translated: ")
+    , _InputTokens(0)
+    , _OutputTokens(0)
+    , _BatchSupport(false)
+    , _Batches(0)
+    , _LastBatchSize(0)
 {
 }
 
@@ -740,6 +1193,19 @@ void CFakeProvider::setTransformPrefix(const std::string &prefix)
 	_Prefix = prefix;
 }
 
+void CFakeProvider::setUsage(uint32 inputTokens, uint32 outputTokens)
+{
+	CAutoMutex<CMutex> lock(_Mutex);
+	_InputTokens = inputTokens;
+	_OutputTokens = outputTokens;
+}
+
+std::vector<std::string> CFakeProvider::lastTargets() const
+{
+	CAutoMutex<CMutex> lock(_Mutex);
+	return _LastTargets;
+}
+
 uint32 CFakeProvider::callCount() const
 {
 	CAutoMutex<CMutex> lock(_Mutex);
@@ -753,7 +1219,8 @@ const char *CFakeProvider::name() const
 
 TRANSLATION::CCapabilities CFakeProvider::capabilities() const
 {
-	return TRANSLATION::CCapabilities(4096);
+	CAutoMutex<CMutex> lock(_Mutex);
+	return TRANSLATION::CCapabilities(4096, _BatchSupport);
 }
 
 bool CFakeProvider::init(std::string &error)
@@ -768,6 +1235,8 @@ TRANSLATION::CResult CFakeProvider::translate(const TRANSLATION::CRequest &reque
 	uint32 delayMs = 0;
 	std::string sourceLanguage;
 	std::string prefix;
+	uint32 inputTokens = 0;
+	uint32 outputTokens = 0;
 	{
 		CAutoMutex<CMutex> lock(_Mutex);
 		++_Calls;
@@ -775,6 +1244,9 @@ TRANSLATION::CResult CFakeProvider::translate(const TRANSLATION::CRequest &reque
 		delayMs = _DelayMs;
 		sourceLanguage = _SourceLanguage;
 		prefix = _Prefix;
+		inputTokens = _InputTokens;
+		outputTokens = _OutputTokens;
+		_LastTargets = request.Targets;
 	}
 	if (delayMs != 0)
 		nlSleep(delayMs);
@@ -790,9 +1262,68 @@ TRANSLATION::CResult CFakeProvider::translate(const TRANSLATION::CRequest &reque
 	result.Status = TRANSLATION::CResult::Ok;
 	result.Reason = TRANSLATION::CResult::None;
 	result.SourceLanguage = sourceLanguage;
-	result.Text = prefix + request.Text;
+	for (std::vector<std::string>::const_iterator it = request.Targets.begin(); it != request.Targets.end(); ++it)
+		result.Translations[*it] = prefix + request.Text;
 	result.ElapsedMs = delayMs;
+	if (inputTokens != 0 || outputTokens != 0)
+	{
+		result.Charged = true;
+		result.InputTokens = inputTokens;
+		result.OutputTokens = outputTokens;
+	}
 	return result;
+}
+
+void CFakeProvider::setBatchSupport(bool enabled)
+{
+	CAutoMutex<CMutex> lock(_Mutex);
+	_BatchSupport = enabled;
+}
+
+uint32 CFakeProvider::batchCount() const
+{
+	CAutoMutex<CMutex> lock(_Mutex);
+	return _Batches;
+}
+
+uint32 CFakeProvider::lastBatchSize() const
+{
+	CAutoMutex<CMutex> lock(_Mutex);
+	return _LastBatchSize;
+}
+
+void CFakeProvider::translateBatch(const std::vector<TRANSLATION::CRequest> &requests, TRANSLATION::CBatchResult &out)
+{
+	std::string sourceLanguage;
+	std::string prefix;
+	uint32 inputTokens = 0, outputTokens = 0;
+	{
+		CAutoMutex<CMutex> lock(_Mutex);
+		++_Batches;
+		++_Calls;
+		_LastBatchSize = (uint32)requests.size();
+		sourceLanguage = _SourceLanguage;
+		prefix = _Prefix;
+		inputTokens = _InputTokens;
+		outputTokens = _OutputTokens;
+	}
+	out = TRANSLATION::CBatchResult();
+	out.Request.Status = TRANSLATION::CResult::Ok;
+	if (inputTokens != 0 || outputTokens != 0)
+	{
+		out.Request.Charged = true;
+		out.Request.InputTokens = inputTokens;
+		out.Request.OutputTokens = outputTokens;
+	}
+	for (std::vector<TRANSLATION::CRequest>::const_iterator it = requests.begin(); it != requests.end(); ++it)
+	{
+		TRANSLATION::CResult line;
+		line.Status = TRANSLATION::CResult::Ok;
+		line.SourceLanguage = sourceLanguage;
+		for (std::vector<std::string>::const_iterator jt = it->Targets.begin(); jt != it->Targets.end(); ++jt)
+			line.Translations[*jt] = prefix + it->Text;
+		out.Lines.push_back(line);
+	}
 }
 
 void CFakeProvider::release()
@@ -816,17 +1347,22 @@ bool CChatTranslator::init()
 	_ProviderKeepFileSnapshot = ChatTranslationKeepFile.get();
 
 	{
-		CAutoMutex<CMutex> lock(_Mutex);
+		std::lock_guard<std::mutex> lock(_Mutex);
 		_Queue.clear();
 		_Results.clear();
 		_InFlightBySender.clear();
+		_PlayerLimiter = CSlidingWindowLimiter();
 		_Stats = CChatTranslatorStats();
 	}
-	_Cache.clear();
-	_CacheOrder.clear();
-	_ConsecutiveFailures = 0;
-	_BreakerOpenUntilMs = 0;
+	{
+		std::lock_guard<std::mutex> lock(_StateMutex);
+		_Cache.clear();
+		_CacheOrder.clear();
+		_ConsecutiveFailures = 0;
+		_BreakerOpenUntilMs = 0;
+	}
 	_StopWorker = false;
+	_Usage.setFile(ChatTranslationUsageFile.get(), time(0));
 
 	TRANSLATION::IProvider *provider = 0;
 	_ProviderFromTest = false;
@@ -858,22 +1394,34 @@ bool CChatTranslator::init()
 
 	// owned providers are deleted by the deleter; a test provider stays owned by the test
 	const bool fromTest = _ProviderFromTest;
-	_Provider = std::shared_ptr<TRANSLATION::IProvider>(provider, [fromTest](TRANSLATION::IProvider *p) {
-		if (!fromTest)
-			delete p;
-	});
-	CWorkerRunnable *runnable = new CWorkerRunnable();
-	_WorkerThread = IThread::create(runnable);
-	if (!_WorkerThread)
 	{
-		delete runnable;
+		CAutoMutex<CMutex> lock(_ProviderMutex);
+		_Provider = std::shared_ptr<TRANSLATION::IProvider>(provider, [fromTest](TRANSLATION::IProvider *p) {
+			if (!fromTest)
+				delete p;
+		});
+	}
+
+	uint32 workers = ChatTranslationWorkers.get();
+	workers = std::max<uint32>(1, std::min<uint32>(16, workers));
+	for (uint32 i = 0; i < workers; ++i)
+	{
+		CWorkerRunnable *runnable = new CWorkerRunnable();
+		IThread *thread = IThread::create(runnable);
+		if (!thread)
 		{
-			CAutoMutex<CMutex> lock(_ProviderMutex);
-			_Provider.reset();
+			delete runnable;
+			continue;
 		}
+		thread->start();
+		_WorkerThreads.push_back(thread);
+	}
+	if (_WorkerThreads.empty())
+	{
+		CAutoMutex<CMutex> lock(_ProviderMutex);
+		_Provider.reset();
 		return false;
 	}
-	_WorkerThread->start();
 	_ProviderKindSnapshot = ChatTranslationProvider.get();
 	_ProviderBaseUrlSnapshot = ChatTranslationBaseUrl.get();
 	_ProviderModelSnapshot = ChatTranslationModel.get();
@@ -884,15 +1432,20 @@ bool CChatTranslator::init()
 
 void CChatTranslator::release()
 {
-	_StopWorker = true;
-	if (_WorkerThread)
 	{
-		IRunnable *runnable = _WorkerThread->getRunnable();
-		_WorkerThread->wait();
-		delete _WorkerThread;
-		_WorkerThread = 0;
+		std::lock_guard<std::mutex> lock(_Mutex);
+		_StopWorker = true;
+	}
+	_QueueCv.notify_all();
+	_BatchCv.notify_all();
+	for (std::vector<IThread *>::iterator it = _WorkerThreads.begin(); it != _WorkerThreads.end(); ++it)
+	{
+		IRunnable *runnable = (*it)->getRunnable();
+		(*it)->wait();
+		delete *it;
 		delete runnable;
 	}
+	_WorkerThreads.clear();
 	{
 		CAutoMutex<CMutex> lock(_ProviderMutex);
 		if (_Provider)
@@ -904,13 +1457,16 @@ void CChatTranslator::release()
 	_TestProvider = 0;
 	_TestProviderSet = false;
 	{
-		CAutoMutex<CMutex> lock(_Mutex);
+		std::lock_guard<std::mutex> lock(_Mutex);
 		_Queue.clear();
 		_Results.clear();
 		_InFlightBySender.clear();
 	}
-	_Cache.clear();
-	_CacheOrder.clear();
+	{
+		std::lock_guard<std::mutex> lock(_StateMutex);
+		_Cache.clear();
+		_CacheOrder.clear();
+	}
 	_Initialised = false;
 	_StopWorker = false;
 }
@@ -919,7 +1475,7 @@ void CChatTranslator::update()
 {
 	// runtime provider swap: poll the provider cvars (a changed base URL/model/keep file snapshots
 	// into the provider at init, so it needs the same swap as a changed kind). A failed init() at
-	// startup is retried the same way once a cvar actually changes — not every tick, so a bad
+	// startup is retried the same way once a cvar actually changes: not every tick, so a bad
 	// configuration cannot spam provider construction and warnings.
 	if (!_ProviderFromTest)
 	{
@@ -943,7 +1499,7 @@ void CChatTranslator::update()
 
 	std::vector<CTranslationResult> drained;
 	{
-		CAutoMutex<CMutex> lock(_Mutex);
+		std::lock_guard<std::mutex> lock(_Mutex);
 		drained.assign(_Results.begin(), _Results.end());
 		_Results.clear();
 	}
@@ -962,43 +1518,57 @@ bool CChatTranslator::enqueue(const CTranslationJob &job)
 	const uint32 queueSize = ChatTranslationQueueSize.get();
 	const uint32 maxPerSender = ChatTranslationMaxJobsPerSender.get();
 
-	CAutoMutex<CMutex> lock(_Mutex);
-	bool throttled = false;
-	if (queueSize == 0 || _Queue.size() >= queueSize)
-		throttled = true;
-	else if (maxPerSender != 0)
 	{
-		std::map<std::string, uint32>::const_iterator it = _InFlightBySender.find(job.SenderKey);
-		if (it != _InFlightBySender.end() && it->second >= maxPerSender)
+		std::lock_guard<std::mutex> lock(_Mutex);
+		bool throttled = false;
+		if (queueSize == 0 || _Queue.size() >= queueSize)
 			throttled = true;
-	}
-	if (throttled)
-	{
-		++_Stats.Throttled;
-		return false;
-	}
+		else if (maxPerSender != 0)
+		{
+			std::map<std::string, uint32>::const_iterator it = _InFlightBySender.find(job.SenderKey);
+			if (it != _InFlightBySender.end() && it->second >= maxPerSender)
+				throttled = true;
+		}
+		if (throttled)
+		{
+			++_Stats.Throttled;
+			return false;
+		}
+		// the sliding window counts only lines that are going to be translated
+		if (!_PlayerLimiter.tryAcquire(job.SenderKey, nowMs(), ChatTranslationMaxLinesPerPlayerPerMinute.get(), 60000))
+		{
+			++_Stats.PlayerThrottled;
+			return false;
+		}
 
-	CQueueEntry entry;
-	entry.Job = job;
-	entry.EnqueueMs = nowMs();
-	_Queue.push_back(entry);
-	++_InFlightBySender[job.SenderKey];
-	++_Stats.EnqueuedJobs;
+		CQueueEntry entry;
+		entry.Job = job;
+		entry.EnqueueMs = nowMs();
+		_Queue.push_back(entry);
+		++_InFlightBySender[job.SenderKey];
+		++_Stats.EnqueuedJobs;
+	}
+	{
+		std::lock_guard<std::mutex> lock(_Mutex);
+		if (_Collecting > 0)
+			_BatchCv.notify_one();
+		else
+			_QueueCv.notify_one();
+	}
 	return true;
 }
 
-TRANSLATION::CResult CChatTranslator::translateDirect(const TRANSLATION::CRequest &request)
+bool CChatTranslator::enqueueTest(const std::string &text, const std::string &targetLang)
 {
-	TRANSLATION::CResult result;
-	std::shared_ptr<TRANSLATION::IProvider> provider = currentProvider();
-	if (!provider)
-	{
-		result.Status = TRANSLATION::CResult::Failed;
-		result.Reason = TRANSLATION::CResult::NotInitialised;
-		result.Error = "translator is not initialised";
-		return result;
-	}
-	return provider->translate(request);
+	CTranslationJob job("translateTest", text, targetLang);
+	job.ChatMode = 255;
+	job.SenderName = "translateTest";
+	return enqueue(job);
+}
+
+CChatTranslationUsageSnapshot CChatTranslator::getUsage()
+{
+	return _Usage.snapshot(time(0));
 }
 
 void CChatTranslator::setResultCallback(TResultCallback callback)
@@ -1015,7 +1585,7 @@ void CChatTranslator::setProviderForTest(TRANSLATION::IProvider *provider)
 
 CChatTranslatorStats CChatTranslator::getStats()
 {
-	CAutoMutex<CMutex> lock(_Mutex);
+	std::lock_guard<std::mutex> lock(_Mutex);
 	return _Stats;
 }
 
