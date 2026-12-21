@@ -12032,7 +12032,8 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 			// Classic+: the XP of a generic task mission shown in the journal depends on the skill level
 			refreshMissionJournalRewards();
 
-			//skill->Xp -= stage->XpForPointSkill;
+			// Classic+: the XP above the level carries over to the next one (the branch mode passes it on as its remainder instead)
+			const double xpCarried = (addXpMode != AddXpToSkillBranch) ? max(0.0, skill->Xp - (double)stage->XpForPointSkill) : 0.0;
 			skill->Xp = 0.0f;
 
 			// update skill level information
@@ -12060,6 +12061,8 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 			const CStaticXpStagesTable::SXpStage * stageTmp = XpStageTable->getXpStage( skill->Base , SkillsTree->SkillsTree[ skillEnum ].StageType );
 			if( stageTmp != 0 ) stage = stageTmp;
 			skill->XpNextLvl = stage->XpForPointSkill;
+			// one level per gain: the carried XP stops just under the next level
+			skill->Xp = min(xpCarried, (double)stage->XpForPointSkill * 0.999);
 
 			// update magic resist level
 			updateMagicProtectionAndResistance();
