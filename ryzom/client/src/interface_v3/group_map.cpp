@@ -2021,6 +2021,19 @@ void CGroupMap::updateCaravanMark()
 		const sint64 pos = _CaravanPosDB->getValue64();
 		px = (sint32)(pos >> 32);
 		py = (sint32)pos;
+		// the world map: the camp only (not the walking procession, which the continent maps keep under their fog), at its place in
+		// its continent's click zone
+		if (_CurMap != nullptr && _CurMap->Name == "world")
+		{
+			NLMISC::CVector2f worldMapPos(px * 0.001f, py * 0.001f);
+			if (state == 2 && caravanToWorldMap(worldMapPos))
+			{
+				px = (sint32)(worldMapPos.x * 1000.f);
+				py = (sint32)(worldMapPos.y * 1000.f);
+			}
+			else
+				px = py = 0;
+		}
 		NLMISC::CVector2f mapPos;
 		worldToMap(mapPos, NLMISC::CVector2f(px * 0.001f, py * 0.001f));
 		if (mapPos.x < 0.f || mapPos.x > 1.f || mapPos.y < 0.f || mapPos.y > 1.f)
@@ -2069,6 +2082,44 @@ void CGroupMap::updateCaravanMark()
 	std::string tooltip = CI18N::get(camped ? "uiCaravanMapCamp" : (state == 3 ? "uiCaravanMapLeave" : "uiCaravanMapArrive"));
 	strFindReplace(tooltip, "%time", timeText);
 	_CaravanLM->setDefaultContextHelp(tooltip);
+}
+
+//============================================================================================================
+// Classic+: the world map draws each continent as a click zone of its own; a position on a continent map (metres) is scaled from
+// that map's bounding box to the bounding box of its click zone
+bool CGroupMap::caravanToWorldMap(NLMISC::CVector2f &pos) const
+{
+	if (_WorldSheet == nullptr || _CurMap == nullptr)
+		return false;
+	for (uint i = 0; i < _CurMap->Children.size(); ++i)
+	{
+		const SMap::SChild &child = _CurMap->Children[i];
+		const SMap *cont = nullptr;
+		for (uint j = 0; j < _WorldSheet->Maps.size() && cont == nullptr; ++j)
+			if (_WorldSheet->Maps[j].Name == child.Name)
+				cont = &_WorldSheet->Maps[j];
+		if (cont == nullptr || cont->MaxX <= cont->MinX || cont->MaxY <= cont->MinY
+			|| pos.x < cont->MinX || pos.x > cont->MaxX || pos.y < cont->MinY || pos.y > cont->MaxY)
+			continue;
+		for (uint k = 0; k < ContinentMngr.WorldMap.size(); ++k)
+		{
+			const CContLandMark &lm = ContinentMngr.WorldMap[k];
+			if (lm.TitleTextID != child.ZoneName || lm.Zone.VPoints.empty())
+				continue;
+			NLMISC::CVector2f zmin(lm.Zone.VPoints[0].x, lm.Zone.VPoints[0].y), zmax = zmin;
+			for (uint p = 1; p < lm.Zone.VPoints.size(); ++p)
+			{
+				zmin.x = std::min(zmin.x, lm.Zone.VPoints[p].x);
+				zmin.y = std::min(zmin.y, lm.Zone.VPoints[p].y);
+				zmax.x = std::max(zmax.x, lm.Zone.VPoints[p].x);
+				zmax.y = std::max(zmax.y, lm.Zone.VPoints[p].y);
+			}
+			pos.x = zmin.x + (pos.x - cont->MinX) / (cont->MaxX - cont->MinX) * (zmax.x - zmin.x);
+			pos.y = zmin.y + (pos.y - cont->MinY) / (cont->MaxY - cont->MinY) * (zmax.y - zmin.y);
+			return true;
+		}
+	}
+	return false;
 }
 
 //============================================================================================================

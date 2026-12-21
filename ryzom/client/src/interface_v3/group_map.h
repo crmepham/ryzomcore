@@ -835,6 +835,8 @@ private:
 	void updateGiverMarks();
 	// Classic+: place the caravan landmark (SERVER:CARAVAN:*): its icon (travelling / camped) and its tooltip with the time left
 	void updateCaravanMark();
+	// Classic+: a position on a continent to the same place in that continent's click zone of the world map; false if it is on none
+	bool caravanToWorldMap(NLMISC::CVector2f &pos) const;
 	// compute uv rect for current map (not including cropping)
 	void computeUVRect(float &minU, float &minV, float &maxU, float &maxV) const;
 
