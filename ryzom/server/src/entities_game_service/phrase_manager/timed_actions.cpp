@@ -1595,6 +1595,20 @@ bool CCallCompanionTimedAction::check(CCharacter *player, bool tell)
 		return false;
 	}
 
+	// Classic+: no call of a companion right after its item was equipped or unequipped (one that is out only changes its roles)
+	const uint32 swapSeconds = player->getCompanionSwapSecondsLeft();
+	if (swapSeconds > 0 && !player->isCompanionCalled(item))
+	{
+		if (tell)
+		{
+			SM_STATIC_PARAMS_1(params, STRING_MANAGER::integer);
+			params[0].Int = (sint32)swapSeconds;
+			PHRASE_UTILITIES::sendDynamicSystemMessage(playerRow, "CALL_COMPANION_SWAP_WAIT", params);
+			_MessageSent = true;
+		}
+		return false;
+	}
+
 	// an order alone needs the companion out already (the call that brought it is the one that sets its roles)
 	if (orderOnly && !player->isCompanionCalled(item))
 		CALL_REFUSE("COMPANION_ORDER_NOT_OUT");

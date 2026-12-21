@@ -76,6 +76,8 @@ CVariable<uint32>			CommaDelayBeforeDeath( "egs", "CommaDelayBeforeDeath", "Comm
 CVariable<sint32>			SkillFightValueLimiter("egs","SkillFightValueLimiter", "Skill value limit", 250, 0, true );
 CVariable<sint32>			SkillMagicValueLimiter("egs","SkillMagicValueLimiter", "Skill value limit", 250, 0, true );
 CVariable<sint32>			SkillCraftValueLimiter("egs","SkillCraftValueLimiter", "Skill value limit", 250, 0, true );
+CVariable<float>			CraftCatchUpXPFactor("egs","CraftCatchUpXPFactor", "Classic+: most XP multiplier of a crafting skill below the best skill of its crafting branch (armour, melee weapons, ...): reached at CraftCatchUpFullGap levels behind, it shrinks to 1 as the skill catches up. 1 = no catch-up bonus", 2.0f, 0, true );
+CVariable<float>			CraftCatchUpFullGap("egs","CraftCatchUpFullGap", "Classic+: levels behind the best skill of its crafting branch at which a crafting skill gets the whole CraftCatchUpXPFactor (less behind: a share of it)", 100.0f, 0, true );
 CVariable<sint32>			SkillHarvestValueLimiter("egs","SkillHarvestValueLimiter", "Skill value limit", 250, 0, true );
 
 // magic skill boost for low level chars
@@ -719,6 +721,7 @@ CVariable<sint32> CompanionBagPercent( "egs", "CompanionBagPercent", "Size of th
 CVariable<sint32> CompanionBagBranchPercent( "egs", "CompanionBagBranchPercent", "Percent added to the companion bag for each region branch at CompanionBagBranchSkill beyond the first", 30, 0, true );
 // Classic+ companions are scared in the Prime Roots (see CCharacter::getCompanionFear)
 CVariable<float> CompanionPrimeRootsFear( "egs", "CompanionPrimeRootsFear", "Fear (0 to 1) of a companion in the Prime Roots for an owner with no Prime Roots Taming: its Heal, Care and Guard damage are multiplied by (1 - fear), its Loot interval divided by (1 - fear) and its energy costs by (1 + fear). It shrinks with the Prime Roots Taming level of the owner down to 0 at CompanionPrimeRootsFearlessSkill", 0.3f, 0, true );
+CVariable<uint32>		CompanionSwapCallDelay( "egs", "CompanionSwapCallDelay", "Classic+: seconds before a companion can be called after its item was equipped or unequipped (0: no wait)", 15, 0, true );
 CVariable<float> CompanionPrimeRootsFearlessSkill( "egs", "CompanionPrimeRootsFearlessSkill", "Prime Roots Taming level of the owner at which a companion is not afraid in the Prime Roots any more (the fear shrinks in proportion before it; also used by TamePrimeRootsPenalty)", 250.0f, 0, true );
 CVariable<float> CompanionPrimeRootsBoltChancePercent( "egs", "CompanionPrimeRootsBoltChancePercent", "Percent chance that a scared companion bolts when a creature aggroes its owner, for the full CompanionPrimeRootsFear (it is multiplied by fear / CompanionPrimeRootsFear)", 15.0f, 0, true );
 CVariable<float> CompanionPrimeRootsBoltCooldownSeconds( "egs", "CompanionPrimeRootsBoltCooldownSeconds", "Seconds after a bolt before the companion of the same owner can bolt again", 60.0f, 0, true );

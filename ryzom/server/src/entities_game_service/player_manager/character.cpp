@@ -553,6 +553,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_CompanionLootScanCycle = 0;
 	_CompanionRespawnFailures = 0;
 	_CompanionKnockoutEndCycle = 0;
+	_CompanionSwapEndCycle = 0;
 	_CompanionGuardTarget = TDataSetRow();
 	_CompanionGuardPending = TDataSetRow();
 	_CompanionGuardCheckCycle = 0;
@@ -928,6 +929,7 @@ void CCharacter::clear()
 	_CompanionLootScanCycle = 0;
 	_CompanionRespawnFailures = 0;
 	_CompanionKnockoutEndCycle = 0;
+	_CompanionSwapEndCycle = 0;
 	_CompanionGuardTarget = TDataSetRow();
 	_CompanionGuardPending = TDataSetRow();
 	_CompanionGuardCheckCycle = 0;
@@ -7486,6 +7488,7 @@ void CCharacter::onCompanionEquipped( const CGameItemPtr &item )
 {
 	// equipping a companion item does not call its beast: it only makes it the one the Call Companion stanzas call. The beast of
 	// the item that was equipped before (if it was out) is dismissed
+	startCompanionSwapDelay();
 	if( CompanionPetIndex >= _PlayerPets.size() )
 		return;
 	if( _PlayerPets[ CompanionPetIndex ].TicketPetSheetId != CSheetId::Unknown && _PlayerPets[ CompanionPetIndex ].ItemPtr != item )
@@ -7520,6 +7523,11 @@ bool CCharacter::callCompanion( uint8 roles, uint8 focus, uint8 twin, uint8 mode
 		sendCompanionCalledMessage( item, true );
 		return true;
 	}
+
+	// Classic+: a companion is not called right after its item was equipped or unequipped (swapping it out and back must not give a
+	// fresh, fully healed beast at once); a companion that is out already only changes its roles above
+	if( getCompanionSwapSecondsLeft() > 0 )
+		return false;
 
 	// no creature sheet for this beast (nothing to spawn): refuse, or it would be asked again forever
 	{
@@ -7644,6 +7652,7 @@ bool CCharacter::isCompanionCalled( const CGameItemPtr &item )
 //-----------------------------------------------
 void CCharacter::onCompanionUnequipped()
 {
+	startCompanionSwapDelay();
 	if( CompanionPetIndex >= _PlayerPets.size() )
 		return;
 	if( _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::not_present && _PlayerPets[ CompanionPetIndex ].TicketPetSheetId == CSheetId::Unknown )
@@ -9797,6 +9806,30 @@ void CCharacter::updateCompanionScuffle()
 
 
 //-----------------------------------------------
+// Classic+: the companion slot changed in game (not at login): no call of a companion for CompanionSwapCallDelay seconds
+//-----------------------------------------------
+void CCharacter::startCompanionSwapDelay()
+{
+	if( !getEnterFlag() || CompanionSwapCallDelay.get() == 0 )
+		return;
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	_CompanionSwapEndCycle = now + (NLMISC::TGameCycle)ceil( (float)CompanionSwapCallDelay.get() / CTickEventHandler::getGameTimeStep() );
+}
+
+
+//-----------------------------------------------
+uint32 CCharacter::getCompanionSwapSecondsLeft() const
+{
+	if( _CompanionSwapEndCycle == 0 )
+		return 0;
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( now >= _CompanionSwapEndCycle )
+		return 0;
+	return (uint32)ceil( (float)( _CompanionSwapEndCycle - now ) * CTickEventHandler::getGameTimeStep() );
+}
+
+
+//-----------------------------------------------
 uint32 CCharacter::getCompanionKnockoutSecondsLeft() const
 {
 	if( _CompanionKnockoutEndCycle == 0 )
@@ -11869,6 +11902,57 @@ static void refillScoresOnLevelUp(CPhysicalScores &scores)
 // Classic+: previewXpToSkill: dry run of addXpToSkillInternal (single mode), nothing is changed or consumed.
 // Keep the conditions in step with addXpToSkillInternal.
 //---------------------------------------------------
+//-----------------------------------------------
+// Classic+: XP multiplier of a crafting skill behind the best skill of its crafting branch (the child of SC it belongs to: armour,
+// melee weapons, ...): CraftCatchUpXPFactor at CraftCatchUpFullGap levels behind or more, a share of it when less behind, 1 when it
+// is the best (so the first skill of a split levels at the normal rate, only the ones after it catch up)
+//-----------------------------------------------
+double CCharacter::getCraftCatchUpFactor( SKILLS::ESkills skillEnum )
+{
+	const float factor = CraftCatchUpXPFactor.get();
+	if( factor <= 1.f || skillEnum == SKILLS::unknown || skillEnum == SKILLS::SC )
+		return 1.0;
+	CSheetId sheet("skills.skill_tree");
+	const CStaticSkillsTree * SkillsTree = CSheets::getSkillsTreeForm( sheet );
+	if( SkillsTree == NULL || (uint)skillEnum >= SkillsTree->SkillsTree.size() )
+		return 1.0;
+
+	// the crafting branch: the ancestor whose parent is SC (none: not a crafting skill)
+	struct SBranch
+	{
+		static SKILLS::ESkills of( const CStaticSkillsTree &tree, SKILLS::ESkills s )
+		{
+			for( uint depth = 0; s != SKILLS::unknown && (uint)s < tree.SkillsTree.size() && depth < 16; ++depth )
+			{
+				const SKILLS::ESkills parent = tree.SkillsTree[ s ].ParentSkill;
+				if( parent == SKILLS::SC )
+					return s;
+				s = parent;
+			}
+			return SKILLS::unknown;
+		}
+	};
+	const SKILLS::ESkills branch = SBranch::of( *SkillsTree, skillEnum );
+	if( branch == SKILLS::unknown )
+		return 1.0;
+
+	// the best level in that branch
+	sint32 best = 0;
+	for( uint i = 0; i < SKILLS::NUM_SKILLS && i < SkillsTree->SkillsTree.size(); ++i )
+	{
+		const sint32 base = _Skills._Skills[ i ].Base;
+		if( base > best && SBranch::of( *SkillsTree, (SKILLS::ESkills)i ) == branch )
+			best = base;
+	}
+	const sint32 gap = best - _Skills._Skills[ skillEnum ].Base;
+	if( gap <= 0 )
+		return 1.0;
+	const float fullGap = std::max( 1.f, CraftCatchUpFullGap.get() );
+	const float share = std::min( 1.f, (float)gap / fullGap );
+	return 1.0 + ( factor - 1.f ) * share;
+}
+
+
 bool CCharacter::previewXpToSkill( double xpGain, SKILLS::ESkills skillEnum, double &totalGain, double &xpForLevel, SKILLS::ESkills &usedSkill )
 {
 	totalGain = 0.0;
@@ -11934,7 +12018,7 @@ bool CCharacter::previewXpToSkill( double xpGain, SKILLS::ESkills skillEnum, dou
 	// every gain doubles, except for free trial players (see addXpToSkillInternal)
 	if( !p->isTrialPlayer() )
 		xpBonus = xpGainBase;
-	xpGain += xpBonus + ringXpBonus;
+	xpGain += xpBonus + ringXpBonus + xpGainBase * ( getCraftCatchUpFactor( skillEnum ) - 1.0 );
 
 	// xp needed by the next level
 	sheet = CSheetId("xptable.xp_table");
@@ -12088,6 +12172,11 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 	// Don't take away cats if free trial limit reached and there is no DP.
 	bool bConsumeCats = ! ( bFreeTrialLimitReached && _DeathPenalties->isNull() );
 
+	// Classic+: crafting catch-up, on the gain itself (not on the catalysers' bonus, nor on the remainder passes)
+	double craftCatchUpBonus = 0;
+	if( addXpMode != AddXpToSkillBranch )
+		craftCatchUpBonus = XpGain * ( getCraftCatchUpFactor( skillEnum ) - 1.0 );
+
 	if( bConsumeCats && (addXpMode != AddXpToSkillBranch) )
 	{
 		if( _XpCatalyserSlot != INVENTORIES::INVALID_INVENTORY_SLOT )
@@ -12114,7 +12203,7 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 		}
 	}
 
-	XpGain += xpBonus + ringXpBonus;
+	XpGain += xpBonus + ringXpBonus + craftCatchUpBonus;
 
 	// update death penalty
 	_DeathPenalties->addXP( *this, skillEnum, XpGain);

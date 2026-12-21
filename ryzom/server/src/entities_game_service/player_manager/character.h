@@ -1194,6 +1194,9 @@ public:
 	void onCompanionKnockedOut();
 	/// seconds left of the knock-out of the companion (0: it can be called). Not saved: a relog clears it
 	uint32 getCompanionKnockoutSecondsLeft() const;
+	/// Classic+: seconds left before a companion can be called after its item was equipped or unequipped (0: it can)
+	uint32 getCompanionSwapSecondsLeft() const;
+	void startCompanionSwapDelay();
 	/// companion care skill: while the owner extracts a forage source, the companion goes next to it and lowers its D and E
 	/// meters like a player care action (rate-limited internally, cheap when the owner is not foraging)
 	void updateCompanionCare();
@@ -3632,6 +3635,8 @@ public:
 	 * 
 eturn false when the gain would add nothing (skill at its limit, no XP...)
 	 */
+	/// Classic+: XP multiplier of a crafting skill behind the best skill of its crafting branch (1: none)
+	double getCraftCatchUpFactor( SKILLS::ESkills skillEnum );
 	bool previewXpToSkill( double xpGain, SKILLS::ESkills skill, double &totalGain, double &xpForLevel, SKILLS::ESkills &usedSkill );
 
 	/// Classic+: true (and starts the delay) if the character may ask a craft XP preview now: asks are rate limited
@@ -4038,6 +4043,8 @@ private:
 	// Classic+ Predators (not saved): no call of the companion before this cycle (0: none), the creature the Guard companion fights
 	// (null: none) and the newest creature that hurt the owner meanwhile, next Guard check, the Guard xp not yet given
 	NLMISC::TGameCycle			_CompanionKnockoutEndCycle;
+	// Classic+ (not saved): no call of a companion before this cycle (0: none), set when the companion slot changes
+	NLMISC::TGameCycle			_CompanionSwapEndCycle;
 	TDataSetRow					_CompanionGuardTarget;
 	TDataSetRow					_CompanionGuardPending;
 	// Classic+ Attack order: the creature that fights the companion back once the companion's first hit lands on it
