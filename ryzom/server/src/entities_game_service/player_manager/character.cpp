@@ -11724,7 +11724,7 @@ static void announceSkillMilestone(const CEntityId &charId, SKILLS::ESkills skil
 //---------------------------------------------------
 // addXpToSkillInternal : Add amount of xp gain to a skill
 //---------------------------------------------------
-double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContSkill, TAddXpToSkillMode addXpMode, std::map<SKILLS::ESkills,CXpProgressInfos> &gainBySkill )
+double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContSkill, TAddXpToSkillMode addXpMode, std::map<SKILLS::ESkills,CXpProgressInfos> &gainBySkill, bool silent )
 {
 	H_AUTO(CCharacter_addXpToSkill);
 
@@ -11896,10 +11896,10 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 	// Increment XP
 	skill->Xp += XpGain;
 
-	// For AddXpToSkillBranch mode
+	// The XP above the level: returned in every mode (Classic+, as on Atys live), the caller adds it again (addXpRemainderToSkill)
 	double	XpGainTruncated= XpGain;
 	double	XpGainRemainder= 0.0;
-	if( addXpMode==AddXpToSkillBranch && skill->Xp > stage->XpForPointSkill )
+	if( skill->Xp > stage->XpForPointSkill )
 	{
 		XpGainTruncated= stage->XpForPointSkill - (skill->Xp - XpGain);
 		XpGainRemainder= XpGain - XpGainTruncated;
@@ -11945,8 +11945,8 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 			gainBySkill.insert( make_pair(skillEnum,xpInf) );
 		}
 	}
-	// report to client xp gain
-	else
+	// report to client xp gain (not for a remainder: it was reported with the gain)
+	else if (!silent)
 	{
 		// Classic+: every gain has a bonus (not only with catalyzers): the "gain (without bonus)" message is only for
 		// a gain that used catalyzers; otherwise the total is given as a normal gain
@@ -11980,10 +11980,10 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 		{
 			SM_STATIC_PARAMS_3(params, STRING_MANAGER::skill, STRING_MANAGER::integer, STRING_MANAGER::literal);
 			params[0].Enum = skillEnum;
-			params[2].Literal = xpLevelPercent(XpGainTruncated, stage->XpForPointSkill);
-			// Use XpGainTruncated to make it works correctly in AddXpToSkillBranch mode
-			// NB: don't need to use XpGainTruncated for Buffer and simple mode (with XpCat) since the Xp gain is stopped on the current skill
-			params[1].Int = max((sint32)1, sint32(100*XpGainTruncated) );
+			// the whole gain (its remainder goes on silently); the mission branch mode reports each part
+			const double reported = (addXpMode == AddXpToSkillBranch) ? XpGainTruncated : XpGain;
+			params[2].Literal = xpLevelPercent(reported, stage->XpForPointSkill);
+			params[1].Int = max((sint32)1, sint32(100*reported) );
 			PHRASE_UTILITIES::sendDynamicSystemMessage(_EntityRowId, "PROGRESS_NORMAL_GAIN", params);
 		}
 	}
@@ -12032,8 +12032,7 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 			// Classic+: the XP of a generic task mission shown in the journal depends on the skill level
 			refreshMissionJournalRewards();
 
-			// Classic+: the XP above the level carries over to the next one (the branch mode passes it on as its remainder instead)
-			const double xpCarried = (addXpMode != AddXpToSkillBranch) ? max(0.0, skill->Xp - (double)stage->XpForPointSkill) : 0.0;
+			//skill->Xp -= stage->XpForPointSkill;
 			skill->Xp = 0.0f;
 
 			// update skill level information
@@ -12061,8 +12060,6 @@ double CCharacter::addXpToSkillInternal( double XpGain, const std::string& ContS
 			const CStaticXpStagesTable::SXpStage * stageTmp = XpStageTable->getXpStage( skill->Base , SkillsTree->SkillsTree[ skillEnum ].StageType );
 			if( stageTmp != 0 ) stage = stageTmp;
 			skill->XpNextLvl = stage->XpForPointSkill;
-			// one level per gain: the carried XP stops just under the next level
-			skill->Xp = min(xpCarried, (double)stage->XpForPointSkill * 0.999);
 
 			// update magic resist level
 			updateMagicProtectionAndResistance();
@@ -26560,7 +26557,7 @@ void CCharacter::setProspectionLocateDepositEffect( CSEffectPtr effect )
 void CCharacter::addXpToSkill( double XpGain, const std::string& Skill)
 {
 	std::map<SKILLS::ESkills,CXpProgressInfos> dummy;
-	addXpToSkillInternal(XpGain, Skill, AddXpToSkillSingle, dummy);
+	addXpRemainderToSkill(addXpToSkillInternal(XpGain, Skill, AddXpToSkillSingle, dummy), Skill, dummy);
 }
 
 
@@ -26568,7 +26565,7 @@ void CCharacter::addXpToSkill( double XpGain, const std::string& Skill)
 
 void CCharacter::addXpToSkillAndBuffer( double XpGain, const std::string& Skill, std::map<SKILLS::ESkills,CXpProgressInfos> &gainBySkill)
 {
-	addXpToSkillInternal(XpGain, Skill, AddXpToSkillBuffer, gainBySkill);
+	addXpRemainderToSkill(addXpToSkillInternal(XpGain, Skill, AddXpToSkillBuffer, gainBySkill), Skill, gainBySkill);
 }
 
 
@@ -26589,11 +26586,18 @@ void CCharacter::addXpToSkillBranch( double XpGain, const std::string& Skill)
 
 void CCharacter::addXpToSkillCarryOver( double XpGain, const std::string& Skill)
 {
-	std::map<SKILLS::ESkills,CXpProgressInfos> dummy;
-	// the remainder already has its bonuses: the branch mode does not add them again
-	double remainder = addXpToSkillInternal(XpGain, Skill, AddXpToSkillSingle, dummy);
-	while( remainder > 0 )
-		remainder = addXpToSkillInternal(remainder, Skill, AddXpToSkillBranch, dummy);
+	// every XP gain carries over now (addXpRemainderToSkill)
+	addXpToSkill(XpGain, Skill);
+}
+
+//------------------------------------------------------------------------------
+
+void CCharacter::addXpRemainderToSkill( double remainder, const std::string& Skill, std::map<SKILLS::ESkills,CXpProgressInfos> &gainBySkill)
+{
+	// the remainder already has its bonuses: the branch mode does not add them again; a bound on the passes in case a
+	// level needed no XP
+	for (uint pass = 0; remainder > 0 && pass < 300; ++pass)
+		remainder = addXpToSkillInternal(remainder, Skill, AddXpToSkillBranch, gainBySkill, true);
 }
 
 

@@ -3601,7 +3601,11 @@ private:
 	 * \return the remaining XP --that can be distribued-- to same or upper skills. Warning! if allowXPCat, the returned value 
 	 *	may even be bigger than the original XpGain!
 	 */
-	double addXpToSkillInternal( double XpGain, const std::string& ContSkill, TAddXpToSkillMode addXpMode, std::map<SKILLS::ESkills,CXpProgressInfos> &gainBySkill );
+	// Returns the XP above the level reached (every mode), for the caller to add again in AddXpToSkillBranch mode
+	// (Classic+, as on Atys live); silent: no XP gain message (the remainder was reported with the gain)
+	double addXpToSkillInternal( double XpGain, const std::string& ContSkill, TAddXpToSkillMode addXpMode, std::map<SKILLS::ESkills,CXpProgressInfos> &gainBySkill, bool silent = false );
+	/// Classic+: add again in AddXpToSkillBranch mode (silent) the XP that went past a level, until none is left
+	void addXpRemainderToSkill( double remainder, const std::string& Skill, std::map<SKILLS::ESkills,CXpProgressInfos> &gainBySkill );
 
 public:
 	/**
