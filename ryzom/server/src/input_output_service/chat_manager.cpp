@@ -1974,6 +1974,15 @@ void CChatManager::deliverHeldLine( const CHeldRelease &release )
 					|| chatTranslationSkipsSource( sit->SourceLang, sit->TargetLang, client->chatTranslationOptOut() ) )
 					content = &release.Original;
 			}
+			if( mode == CChatGroup::tell )
+			{
+				// a tell goes out as a tell (STRING:TELL), not as a chat line
+				CCharacterInfos *senderInfos = IOS->getCharInfos( TheDataset.getEntityId( release.Sender ) );
+				CCharacterInfos *receiverInfos = IOS->getCharInfos( TheDataset.getEntityId( *rit ) );
+				if( senderInfos && receiverInfos )
+					sendTellLine( *senderInfos, *receiverInfos, *content );
+				continue;
+			}
 			sendChat( mode, *rit, *content, release.Sender, release.DynChatChanID );
 		}
 	}
@@ -2167,6 +2176,31 @@ void CChatManager::tell2( const TDataSetRow& sender, const TDataSetRow& receiver
 
 
 //-----------------------------------------------
+//	sendTellLine
+//
+//-----------------------------------------------
+void CChatManager::sendTellLine( CCharacterInfos &senderInfos, CCharacterInfos &receiverInfos, const ucstring &content )
+{
+	// if the client doesn't know this dynamic string(name of sender), we send it to him
+	// send the string to FE
+	CMessage msgout( "IMPULS_CH_ID" );
+	uint8 channel = 1;
+	msgout.serial( receiverInfos.EntityId );
+	msgout.serial( channel );
+	CBitMemStream bms;
+	GenericXmlMsgHeaderMngr.pushNameToStream( "STRING:TELL", bms);
+
+	TDataSetIndex dsi = senderInfos.DataSetIndex.getCompressedIndex();
+	bms.serial( dsi );
+	bms.serial( senderInfos.NameIndex );
+	bms.serial( const_cast<ucstring&>(content) );
+
+	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
+	sendMessageViaMirror(TServiceId(receiverInfos.EntityId.getDynamicId()), msgout);
+}//	sendTellLine
+
+
+//-----------------------------------------------
 //	tell
 //
 //-----------------------------------------------
@@ -2279,22 +2313,11 @@ void CChatManager::tell( const TDataSetRow& sender, const string& receiverIn, co
 				_Log.displayNL("'%s' to '%s' (%s) : \t\"%s\"", senderName.c_str(), receiverName.c_str(), "tell", ucstr.toString().c_str() );
 
 
-				// if the client doesn't know this dynamic string(name of sender), we send it to him
-				// send the string to FE
-				CMessage msgout( "IMPULS_CH_ID" );
-				uint8 channel = 1;
-				msgout.serial( receiverInfos->EntityId );
-				msgout.serial( channel );
-				CBitMemStream bms;
-				GenericXmlMsgHeaderMngr.pushNameToStream( "STRING:TELL", bms);
-
-				TDataSetIndex dsi = senderInfos->DataSetIndex.getCompressedIndex();
-				bms.serial( dsi );
-				bms.serial( senderInfos->NameIndex );
-				bms.serial( const_cast<ucstring&>(ucstr) );
-
-				msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
-				sendMessageViaMirror(TServiceId(receiverInfos->EntityId.getDynamicId()), msgout);
+				// Classic+: a translated tell waits for its translation (or the timeout), see deliverHeldLine
+				const std::vector<TDataSetRow> tellAudience( 1, receiverInfos->DataSetIndex );
+				const std::set<TDataSetRow> held = queueChatTranslation( sender, CChatGroup::tell, CEntityId::Unknown, ucstr, tellAudience );
+				if( held.empty() )
+					sendTellLine( *senderInfos, *receiverInfos, ucstr );
 
 				// log tell to PDS
 //				IOSPD::logTell(ucstr, senderInfos->EntityId, receiverInfos->EntityId);

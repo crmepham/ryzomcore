@@ -56,6 +56,8 @@
  * \author Nevrax France
  * \date 2002
  */
+class CCharacterInfos;
+
 class CChatManager
 {
 public :
@@ -445,6 +447,8 @@ public:
 	 * ChatTranslationTimeoutMs + 3000 ms pass (releaseExpiredHeldLines); each held receiver then
 	 * gets the translation or the original, once. Empty result: send to everyone as usual.
 	 */
+	/// send one tell line (STRING:TELL) to the receiver's client
+	void sendTellLine( CCharacterInfos &senderInfos, CCharacterInfos &receiverInfos, const ucstring &content );
 	std::set<TDataSetRow> queueChatTranslation( const TDataSetRow &sender, CChatGroup::TGroupType mode, TChanID dynChanID, const ucstring &content, const std::vector<TDataSetRow> &receivers );
 
 	/// A translator result (main thread): sends the held line to its receivers

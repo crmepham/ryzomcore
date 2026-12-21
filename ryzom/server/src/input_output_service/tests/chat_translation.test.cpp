@@ -1633,9 +1633,9 @@ TEST(ChatTranslationModes, ListedModesAreAccepted)
 	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "region"));
 	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "say"));
 	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "shout"));
-	// anything not listed is rejected: dyn chat channels, tells, civilization, system
-	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "dyn_chat"));
 	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "tell"));
+	// anything not listed is rejected: dyn chat channels, civilization, system
+	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "dyn_chat"));
 	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "civilization"));
 	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "territory"));
 	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "system"));
@@ -1653,6 +1653,7 @@ TEST(ChatTranslationModes, DefaultCvarCoversTheFreeChatModes)
 {
 	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), "universe"));
 	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), "say"));
+	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), "tell"));
 	EXPECT_FALSE(chatTranslationModeAllowed(ChatTranslationModes.get(), "dyn_chat"));
 }
 

@@ -57,7 +57,7 @@ CVariable<uint32>	ChatTranslationMaxJobsPerSender("ios", "ChatTranslationMaxJobs
 CVariable<uint32>	ChatTranslationMaxErrors("ios", "ChatTranslationMaxErrors", "Consecutive provider failures that open the breaker, 0 disables the breaker", 5, 0, true);
 CVariable<uint32>	ChatTranslationCooldownSec("ios", "ChatTranslationCooldownSec", "Breaker cooldown in seconds before the next probe", 30, 0, true);
 CVariable<uint32>	ChatTranslationMaxTargetLangs("ios", "ChatTranslationMaxTargetLangs", "Max distinct target languages translated for one line (most receivers win), 0 is no limit", 4, 0, true);
-CVariable<std::string>	ChatTranslationModes("ios", "ChatTranslationModes", "Comma list of chat modes that are translated: universe, guild, team, region, say, shout, civilization, territory, dyn_chat (others are never translated)", "universe,guild,team,region,say,shout", 0, true);
+CVariable<std::string>	ChatTranslationModes("ios", "ChatTranslationModes", "Comma list of chat modes that are translated: universe, guild, team, region, say, shout, tell, civilization, territory, dyn_chat (others are never translated)", "universe,guild,team,region,say,shout,tell", 0, true);
 CVariable<uint32>	ChatTranslationWorkers("ios", "ChatTranslationWorkers", "Worker threads sending translation requests (read at start, 1 to 16)", 4, 0, true);
 CVariable<uint32>	ChatTranslationMaxLinesPerPlayerPerMinute("ios", "ChatTranslationMaxLinesPerPlayerPerMinute", "Lines of one sender translated per sliding 60 s, 0 is unlimited; more stay untranslated", 20, 0, true);
 CVariable<float>	ChatTranslationMonthlyBudgetUsd("ios", "ChatTranslationMonthlyBudgetUsd", "Spending cap per UTC calendar month in USD; reached: no more requests until the month changes, 0 means no translation", 20.0f, 0, true);
