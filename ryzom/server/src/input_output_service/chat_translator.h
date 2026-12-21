@@ -251,6 +251,9 @@ bool translationPassesOutputGuard(const std::string &original, const std::string
 /// True when modeName (e.g. "universe", from CChatGroup::groupTypeToString) is one of the names in the
 /// comma list modes (ChatTranslationModes); case-insensitive, spaces around names ignored.
 bool chatTranslationModeAllowed(const std::string &modes, const std::string &modeName);
+/// The name a chat line is matched against ChatTranslationModes: "faction" for a dyn chat channel whose
+/// EGS name starts with FACTION_ (the Kami, Karavan and nation channels), else groupName (e.g. "universe").
+std::string chatTranslationModeName(const std::string &groupName, const std::string &dynChanName);
 
 /// Sliding-window limiter: at most `limit` lines per key within windowMs. Not thread-safe by itself
 /// (the translator calls it under its lock). limit 0 is unlimited.

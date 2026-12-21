@@ -333,6 +333,10 @@ public :
 
 	/// get the dyn chat
 	CDynChat &getDynChat() { return _DynChat; }
+	/// Classic+: the EGS name of a dyn chat channel (e.g. FACTION_KAMI), to know which ones are translated
+	void setDynChanName( TChanID chanID, const std::string &name ) { if( name.empty() ) _DynChanNames.erase( chanID ); else _DynChanNames[chanID] = name; }
+	void forgetDynChanName( TChanID chanID ) { _DynChanNames.erase( chanID ); }
+	void forgetDynChanNames() { _DynChanNames.clear(); }
 
 	// send historic of a dyn chat channel to the given player
 	void	  sendHistoric(const TDataSetRow &receiver, TChanID chanID);
@@ -355,6 +359,8 @@ private :
 	/// client infos
 	TClientInfoCont	_Clients;
 
+	/// Classic+: EGS names of the dyn chat channels, see setDynChanName
+	std::map<TChanID, std::string> _DynChanNames;
 	/// chat lines held for their translation, see queueChatTranslation
 	CChatHoldTable	_HeldLines;
 

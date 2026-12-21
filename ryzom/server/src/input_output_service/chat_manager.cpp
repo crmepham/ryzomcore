@@ -1837,8 +1837,16 @@ std::set<TDataSetRow> CChatManager::queueChatTranslation( const TDataSetRow &sen
 	if( !EnableChatTranslation.get() || receivers.empty() || !sender.isValid() )
 		return noneHeld;
 
-	// only the chat modes listed in ChatTranslationModes are translated; dyn_chat and the rest stay off
-	if( !chatTranslationModeAllowed( ChatTranslationModes.get(), CChatGroup::groupTypeToString( mode ) ) )
+	// only the chat modes listed in ChatTranslationModes are translated; a faction channel (a dyn chat named
+	// FACTION_*) is "faction", the other dyn chat channels and the rest stay off
+	std::string dynChanName;
+	if( mode == CChatGroup::dyn_chat )
+	{
+		std::map<TChanID, std::string>::const_iterator itName = _DynChanNames.find( dynChanID );
+		if( itName != _DynChanNames.end() )
+			dynChanName = itName->second;
+	}
+	if( !chatTranslationModeAllowed( ChatTranslationModes.get(), chatTranslationModeName( CChatGroup::groupTypeToString( mode ), dynChanName ) ) )
 		return noneHeld;
 
 	CCharacterInfos *senderInfos = IOS->getCharInfos( TheDataset.getEntityId(sender) );

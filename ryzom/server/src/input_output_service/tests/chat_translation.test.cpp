@@ -1654,6 +1654,24 @@ TEST(ChatTranslationModes, DefaultCvarCoversTheFreeChatModes)
 	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), "universe"));
 	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), "say"));
 	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), "tell"));
+	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), "faction"));
+}
+
+TEST(ChatTranslationModes, FactionChannelsHaveTheirOwnModeName)
+{
+	// the Kami, Karavan and nation channels (EGS names FACTION_<CLAN>) are "faction"
+	EXPECT_EQ("faction", chatTranslationModeName("dyn_chat", "FACTION_KAMI"));
+	EXPECT_EQ("faction", chatTranslationModeName("dyn_chat", "FACTION_ZORAI"));
+	EXPECT_EQ("faction", chatTranslationModeName("dyn_chat", "faction_karavan"));
+	// any other dyn chat channel stays "dyn_chat": community, language, event and player channels
+	EXPECT_EQ("dyn_chat", chatTranslationModeName("dyn_chat", "en"));
+	EXPECT_EQ("dyn_chat", chatTranslationModeName("dyn_chat", ""));
+	EXPECT_EQ("dyn_chat", chatTranslationModeName("dyn_chat", "FACTIONS"));
+	// a name only matters for dyn chat
+	EXPECT_EQ("universe", chatTranslationModeName("universe", "FACTION_KAMI"));
+	// so the default list takes faction channels and leaves the other dyn chat channels out
+	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), chatTranslationModeName("dyn_chat", "FACTION_FYROS")));
+	EXPECT_FALSE(chatTranslationModeAllowed(ChatTranslationModes.get(), chatTranslationModeName("dyn_chat", "fr")));
 	EXPECT_FALSE(chatTranslationModeAllowed(ChatTranslationModes.get(), "dyn_chat"));
 }
 
