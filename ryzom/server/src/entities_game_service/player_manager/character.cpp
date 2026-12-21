@@ -233,6 +233,7 @@ CVariable<float>			CompanionCareSecondsMax("egs", "CompanionCareSecondsMax", "Se
 CVariable<float>			CompanionCareSecondsMin("egs", "CompanionCareSecondsMin", "Seconds between two cares of a companion on the forage source its owner extracts, at care level E 250", 2.0f, 0, true );
 CVariable<float>			CompanionCareDeltaMin("egs", "CompanionCareDeltaMin", "Preservation and stability of a care of a companion at care level E 0 (the player care bricks give 3 to 9)", 3.0f, 0, true );
 CVariable<float>			CompanionCareDeltaMax("egs", "CompanionCareDeltaMax", "Preservation and stability of a care of a companion at care level E 250 (the player care bricks give 3 to 9)", 9.0f, 0, true );
+CVariable<sint32>			CompanionCareBeastLevelMargin("egs", "CompanionCareBeastLevelMargin", "Classic+: a companion cares like its owner's forage skill, but at most like the level of its beast + this (a low beast stops keeping up as its owner levels; negative: no limit)", 50, 0, true );
 // companion energy (Classic+): 0..100, spent by each Heal cast and Care application. The defaults empty a full bar in about
 // 2 minutes of continuous work at the default cadences (heal every 3 s: 40 casts; care every 2 to 3 s: about 48 cares)
 CVariable<float>			CompanionEnergyPerHeal("egs", "CompanionEnergyPerHeal", "Companion energy (of 100) spent by each Heal cast", 4.0f, 0, true );
@@ -11097,6 +11098,18 @@ void CCharacter::updateCompanionCare()
 	sint32 ownerForageLevel = 0;
 	if( _ForageProgress != NULL )
 		ownerForageLevel = std::max( (sint32)0, std::min( (sint32)250, getSkillValue( _ForageProgress->_UsedSkill ) ) );
+	// Classic+: no stronger than the level of its beast + CompanionCareBeastLevelMargin (an incentive to care with a higher beast)
+	bool careLimited = false;
+	if( CompanionCareBeastLevelMargin.get() >= 0 )
+	{
+		const CSheetId careBeast = getCompanionBeastOf( *companion );
+		const CStaticCreatures *careForm = careBeast != CSheetId::Unknown ? CSheets::getCreaturesForm( careBeast ) : NULL;
+		if( careForm != NULL && ownerForageLevel > (sint32)careForm->getXPLevel() + CompanionCareBeastLevelMargin.get() )
+		{
+			ownerForageLevel = (sint32)careForm->getXPLevel() + CompanionCareBeastLevelMargin.get();
+			careLimited = true;
+		}
+	}
 	const float careLevel = (float)ownerForageLevel * getCompanionStrengthFractionOf( companion->getCareLevel(), *companion, ownerForageLevel ) * getCompanionBeastBonusOf( *companion );
 	const float ratio = std::min( 1.f + std::max( 0.f, CompanionBeastBonusMax.get() ), careLevel / 250.f );
 	// the pace: the same ratio, from CompanionCareSecondsMax (level 0) to CompanionCareSecondsMin (level 250), no faster
@@ -11108,6 +11121,9 @@ void CCharacter::updateCompanionCare()
 	{
 		_CompanionCareStarted = true;
 		sendDynamicSystemMessage( _Id, "EGS_COMPANION_CARE_START" );
+		// Classic+: held back by the level of its beast (see CompanionCareBeastLevelMargin), told once per source
+		if( careLimited )
+			sendDynamicSystemMessage( _Id, "EGS_COMPANION_CARE_LIMITED" );
 	}
 
 	// preservation and stability like a player care brick of level E (3 at level 0 to 9 at 250)
