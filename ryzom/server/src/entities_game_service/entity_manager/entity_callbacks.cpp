@@ -113,6 +113,7 @@ extern CVariable<bool> DontUseSU;
 
 // For shard names
 extern NLMISC::CVariable<uint32> FixedSessionId;
+extern NLMISC::CVariable<bool> AutoJoinLangChannel;
 
 // Send to client if name is valide (true for valide)
 void sendIfNameIsValide( uint32 userId, bool nameValide );
@@ -692,8 +693,9 @@ void finalizeClientReady( uint32 userId, uint32 index )
 		}
 	}
 
-	// Classic+: put the character in the permanent chat channel of its client language
-	CPVPManager2::getInstance()->joinPermanentLangChannel( c, NLMISC::strlwr(player->getUserLanguage()) );
+	// Classic+: chat is translated now, so nobody is put in a language channel at login (they stay open to join by hand)
+	if (AutoJoinLangChannel.get())
+		CPVPManager2::getInstance()->joinPermanentLangChannel( c, NLMISC::strlwr(player->getUserLanguage()) );
 	CPVPManager2::getInstance()->updateFactionChannel( c );
 	CPVPManager2::getInstance()->setPVPModeInMirror( c );
 	c->updatePVPClanVP();
