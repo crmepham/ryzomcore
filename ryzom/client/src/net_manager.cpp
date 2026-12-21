@@ -31,6 +31,7 @@
 #include "game_share/bot_chat_types.h"
 #include "game_share/mode_and_behaviour.h"
 #include "game_share/chat_group.h"
+#include "game_share/chat_translation.h"
 #include "game_share/character_summary.h"
 #include "game_share/sphrase_com.h"
 #include "game_share/msg_client_server.h"
@@ -811,6 +812,18 @@ void CInterfaceChatDisplayer::displayChat(TDataSetIndex compressedSenderIndex, c
 		}
 	}
 
+	// record context for a later translation of this line: the bare content as it arrived, hashed once here
+	CChatLineRecordContext recordContext;
+	recordContext.RawMessage = rawMessage;
+	getStringCategory(rawMessage, recordContext.DisplayContent);
+	ChatMngr.stripChatDisplayTokens(recordContext.DisplayContent);
+	recordContext.TextHash = chatTextHash(rawMessage);
+	recordContext.CompressedIndex = compressedSenderIndex;
+	recordContext.ChatMode = mode;
+	recordContext.DynChatChanID = dynChatId;
+	static uint64 lineSerialCounter = 0;
+	recordContext.LineSerial = ++lineSerialCounter;
+
 	// **** redirect to the correct interface output
 	if( stringCategory != "bbl" )
 	{
@@ -821,19 +834,19 @@ void CInterfaceChatDisplayer::displayChat(TDataSetIndex compressedSenderIndex, c
 		}
 		else if (mode == CChatGroup::guild)
 		{
-			PeopleInterraction.ChatInput.Guild.displayMessage(finalString, col, 2, &windowVisible);
+			PeopleInterraction.ChatInput.Guild.displayMessage(finalString, col, 2, &windowVisible, &recordContext);
 		}
 		else if (mode == CChatGroup::team)
 		{
-			PeopleInterraction.ChatInput.Team.displayMessage(finalString, col, 2, &windowVisible);
+			PeopleInterraction.ChatInput.Team.displayMessage(finalString, col, 2, &windowVisible, &recordContext);
 		}
 		else if (mode == CChatGroup::region)
 		{
-			PeopleInterraction.ChatInput.Region.displayMessage(finalString, col, 2, &windowVisible);
+			PeopleInterraction.ChatInput.Region.displayMessage(finalString, col, 2, &windowVisible, &recordContext);
 		}
 		else if (mode == CChatGroup::universe)
 		{
-			PeopleInterraction.ChatInput.Universe.displayMessage(finalString, col, 2, &windowVisible);
+			PeopleInterraction.ChatInput.Universe.displayMessage(finalString, col, 2, &windowVisible, &recordContext);
 		}
 		else if (mode == CChatGroup::dyn_chat)
 		{
@@ -842,7 +855,7 @@ void CInterfaceChatDisplayer::displayChat(TDataSetIndex compressedSenderIndex, c
 			// if found, display, else discarded
 			if(dbIndex >= 0 && dbIndex < CChatGroup::MaxDynChanPerPlayer)
 			{
-				PeopleInterraction.ChatInput.DynamicChat[dbIndex].displayMessage(finalString, col, 2, &windowVisible);
+				PeopleInterraction.ChatInput.DynamicChat[dbIndex].displayMessage(finalString, col, 2, &windowVisible, &recordContext);
 
 				// Add dynchannel info before text so that the chat log will show the correct string.
 				CCDBNodeLeaf* node = NLGUI::CDBManager::getInstance()->getDbProp("UI:SAVE:CHAT:SHOW_DYN_CHANNEL_NAME_IN_CHAT_CB", false);
@@ -923,7 +936,7 @@ void CInterfaceChatDisplayer::displayChat(TDataSetIndex compressedSenderIndex, c
 			}
 			else
 			{
-				PeopleInterraction.ChatInput.AroundMe.displayMessage(finalString, col, 2, &windowVisible);
+				PeopleInterraction.ChatInput.AroundMe.displayMessage(finalString, col, 2, &windowVisible, &recordContext);
 			}
 		}
 		// if tell, bkup sendername
@@ -1046,6 +1059,11 @@ void impulseChat(NLMISC::CBitMemStream &impulse)
 void impulseChat2(NLMISC::CBitMemStream &impulse)
 {
 	ChatMngr.processChatString2(impulse, InterfaceChatDisplayer);
+}
+
+void impulseChatTranslation(NLMISC::CBitMemStream &impulse)
+{
+	ChatMngr.processChatTranslationString(impulse);
 }
 
 void impulseTell(NLMISC::CBitMemStream &impulse)
@@ -4111,6 +4129,7 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("STRING:TELL",				impulseTell);
 	GenericMsgHeaderMngr.setCallback("STRING:FAR_TELL",			impulseFarTell);
 	GenericMsgHeaderMngr.setCallback("STRING:CHAT2",			impulseChat2);
+	GenericMsgHeaderMngr.setCallback("STRING:CHAT_TRANSLATION",	impulseChatTranslation);
 	GenericMsgHeaderMngr.setCallback("STRING:DYN_STRING",		impulseDynString);
 	GenericMsgHeaderMngr.setCallback("STRING:DYN_STRING_GROUP",	inpulseDynStringInChatGroup);
 	GenericMsgHeaderMngr.setCallback("STRING:TELL2",			impulseTell2);

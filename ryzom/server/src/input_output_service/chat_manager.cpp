@@ -34,13 +34,21 @@
 
 #include "chat_manager.h"
 #include "input_output_service.h"
+#include "chat_translator.h"
+#include "server_share/chat_translation_cvars.h"
 #include "chat_unifier_client.h"
+
+#include <algorithm>
+#include <map>
+#include <utility>
 
 //#include "ios_pd.h"
 
 using namespace std;
 using namespace NLMISC;
 using namespace NLNET;
+
+// translator cvars are declared in chat_translator.h
 
 
 void	logChatDirChanged(IVariable &var)
@@ -613,6 +621,9 @@ void CChatManager::chat( const TDataSetRow& sender, const ucstring& ucstr )
 		case CChatGroup::shout :
 		case CChatGroup::say :
 			{
+				// the readers who get a translation wait for it: no original for them now
+				std::vector<TDataSetRow> audience( itCl->second->getAudience().Members.begin(), itCl->second->getAudience().Members.end() );
+				const std::set<TDataSetRow> held = queueChatTranslation( sender, itCl->second->getChatMode(), CEntityId::Unknown, ucstr, audience );
 				CChatGroup::TMemberCont::iterator itA;
 				for( itA = itCl->second->getAudience().Members.begin();
 						itA != itCl->second->getAudience().Members.end();
@@ -635,7 +646,8 @@ void CChatManager::chat( const TDataSetRow& sender, const ucstring& ucstr )
 
 					_Log.displayNL("'%s' to '%s' (%s) : \t\"%s\"", senderName.c_str(), receiverName.c_str(), groupNames[itCl->second->getChatMode()], ucstr.toString().c_str() );
 
-					sendChat( itCl->second->getChatMode(), *itA, ucstr, sender );
+					if( held.find( *itA ) == held.end() )
+						sendChat( itCl->second->getChatMode(), *itA, ucstr, sender );
 				}
 			}
 			break;
@@ -763,11 +775,19 @@ void CChatManager::chat( const TDataSetRow& sender, const ucstring& ucstr )
 
 
 						// broadcast to other client in the channel
+						std::vector<TDataSetRow> audience;
 						CDynChatSession *dcc = session->getChan()->getFirstSession();
 						while (dcc)
 						{
-							sendChat(itCl->second->getChatMode(), dcc->getClient()->getID(), content, sender, chanID);
+							audience.push_back( dcc->getClient()->getID() );
 							dcc = dcc->getNextChannelSession(); // next session in this channel
+						}
+						// the readers who get a translation wait for it: no original for them now
+						const std::set<TDataSetRow> held = queueChatTranslation( sender, itCl->second->getChatMode(), chanID, content, audience );
+						for (std::vector<TDataSetRow>::const_iterator itAud = audience.begin(); itAud != audience.end(); ++itAud)
+						{
+							if (held.find(*itAud) == held.end())
+								sendChat(itCl->second->getChatMode(), *itAud, content, sender, chanID);
 						}
 					}
 					else
@@ -858,6 +878,7 @@ void CChatManager::chatInGroup( TGroupId& grpId, const ucstring& ucstr, const TD
 
 		CChatGroup::TMemberCont::const_iterator itM;
 		list<CEntityId>	logDest;
+		std::vector<TDataSetRow> audience;
 		for( itM = chatGrp.Members.begin(); itM != chatGrp.Members.end(); ++itM )
 		{
 			CMirrorPropValueRO<uint32> instanceId( TheDataset, *itM, DSPropertyAI_INSTANCE );
@@ -899,12 +920,19 @@ void CChatManager::chatInGroup( TGroupId& grpId, const ucstring& ucstr, const TD
 				// check the exclude list
 				if ( std::find( excluded.begin(), excluded.end(), *itM ) == excluded.end() )
 				{
-					sendChat( itGrp->second.Type, *itM, ucstr, sender );
+					audience.push_back( *itM );
 					_DestUsers.push_back(TheDataset.getEntityId(*itM));
 				}
 			}
 		}
 
+		// the readers who get a translation wait for it: no original for them now
+		const std::set<TDataSetRow> held = queueChatTranslation( sender, itGrp->second.Type, CEntityId::Unknown, ucstr, audience );
+		for( std::vector<TDataSetRow>::const_iterator itAud = audience.begin(); itAud != audience.end(); ++itAud )
+		{
+			if( held.find( *itAud ) == held.end() )
+				sendChat( itGrp->second.Type, *itAud, ucstr, sender );
+		}
 		if (chatGrp.Type == CChatGroup::guild)
 		{
 			CCharacterInfos *charInfos = IOS->getCharInfos(TheDataset.getEntityId(sender));
@@ -1785,6 +1813,203 @@ void CChatManager::sendChat2Ex( CChatGroup::TGroupType senderChatMode, const TDa
 			receiver.getIndex());
 	}
 }//	sendChat2Ex
+
+
+//-----------------------------------------------
+//	logChatTranslation
+//
+//-----------------------------------------------
+void CChatManager::logChatTranslation( const std::string &senderName, uint8 chatMode, const std::string &sourceLang, const std::string &targetLang, const std::string &text )
+{
+	// the translation goes to the same chat log as the original line, with its real channel name
+	const std::string channel = chatMode < CChatGroup::nbChatMode ? CChatGroup::groupTypeToString( (CChatGroup::TGroupType)chatMode ) : std::string( "test" );
+	_Log.displayNL( "'%s' (%s) [translated %s->%s] : \t\"%s\"", senderName.c_str(), channel.c_str(), sourceLang.c_str(), targetLang.c_str(), text.c_str() );
+}//	logChatTranslation
+
+
+//-----------------------------------------------
+//	queueChatTranslation
+//
+//-----------------------------------------------
+std::set<TDataSetRow> CChatManager::queueChatTranslation( const TDataSetRow &sender, CChatGroup::TGroupType mode, TChanID dynChanID, const ucstring &content, const std::vector<TDataSetRow> &receivers )
+{
+	std::set<TDataSetRow> noneHeld;
+	if( !EnableChatTranslation.get() || receivers.empty() || !sender.isValid() )
+		return noneHeld;
+
+	// only the chat modes listed in ChatTranslationModes are translated; dyn_chat and the rest stay off
+	if( !chatTranslationModeAllowed( ChatTranslationModes.get(), CChatGroup::groupTypeToString( mode ) ) )
+		return noneHeld;
+
+	CCharacterInfos *senderInfos = IOS->getCharInfos( TheDataset.getEntityId(sender) );
+	// a privileged sender (GM) is never ignored, exactly as in sendChat
+	const bool senderHasPrivilege = senderInfos && senderInfos->HavePrivilege;
+
+	// group the audience by target language (enabled, supported). A client that never sent its
+	// settings is off by default and keeps getting the original.
+	std::map<std::string, std::vector<TDataSetRow> > byTarget;
+	for( std::vector<TDataSetRow>::const_iterator it = receivers.begin(); it != receivers.end(); ++it )
+	{
+		if( *it == sender )
+			continue; // the sender reads his own line as he wrote it
+		TClientInfoCont::iterator itCl = _Clients.find( *it );
+		if( itCl == _Clients.end() || itCl->second == NULL )
+			continue;
+		CChatClient *client = itCl->second;
+		if( !client->chatTranslationEnabled() )
+			continue;
+		if( !senderHasPrivilege && client->isInIgnoreList( sender ) )
+			continue; // he does not see the line at all (see sendChat)
+		const std::string &target = client->chatTranslationTargetLanguage();
+		if( !TRANSLATION::isSupportedLanguageCode(target) )
+			continue;
+		byTarget[target].push_back( *it );
+	}
+	if( byTarget.empty() )
+		return noneHeld;
+
+	// more targets than allowed: the ones with the most receivers win, ties on the language code
+	const uint32 maxTargets = ChatTranslationMaxTargetLangs.get();
+	if( maxTargets != 0 && byTarget.size() > maxTargets )
+	{
+		std::vector<std::pair<std::string, std::vector<TDataSetRow>::size_type> > ranked;
+		for( std::map<std::string, std::vector<TDataSetRow> >::const_iterator it = byTarget.begin(); it != byTarget.end(); ++it )
+			ranked.push_back( std::make_pair( it->first, it->second.size() ) );
+		std::sort( ranked.begin(), ranked.end(), []( const std::pair<std::string, std::vector<TDataSetRow>::size_type> &a, const std::pair<std::string, std::vector<TDataSetRow>::size_type> &b )
+		{
+			if (a.second != b.second)
+				return a.second > b.second;
+			return a.first < b.first;
+		} );
+		std::map<std::string, std::vector<TDataSetRow> > kept;
+		for (uint32 i = 0; i < maxTargets && i < ranked.size(); ++i)
+			kept[ranked[i].first] = byTarget[ranked[i].first];
+		nldebug("<CChatManager::queueChatTranslation> line had %u target languages, %u kept", (uint)byTarget.size(), (uint)kept.size());
+		byTarget.swap( kept );
+	}
+
+	const std::string text = content.toUtf8();
+	std::string senderLanguage = "en";
+	if( senderInfos )
+		senderLanguage = SM->getLanguageCodeString( senderInfos->Language );
+
+	// who waits: decided here, on the main thread, before the original goes out. A trivial line
+	// holds nobody; a line known to be in the reader's language (or one he opted out) is not held.
+	std::vector<CHoldCandidate> candidates;
+	for( std::map<std::string, std::vector<TDataSetRow> >::const_iterator it = byTarget.begin(); it != byTarget.end(); ++it )
+	{
+		for( std::vector<TDataSetRow>::const_iterator rit = it->second.begin(); rit != it->second.end(); ++rit )
+		{
+			CHoldCandidate cand;
+			cand.Row = *rit;
+			cand.Enabled = true;
+			cand.Target = it->first;
+			cand.OptOut = _Clients[*rit]->chatTranslationOptOut();
+			candidates.push_back( cand );
+		}
+	}
+	std::string detected;
+	const std::vector<TDataSetRow> heldList = chooseHeldReaders( text, senderLanguage, candidates, detected );
+	if( heldList.empty() )
+		return noneHeld;
+	const std::set<TDataSetRow> held( heldList.begin(), heldList.end() );
+
+	// one job for the whole line: one provider request, every target inside it. It carries the held
+	// readers only, so a target nobody waits for costs nothing.
+	CTranslationJob job;
+	job.SenderKey = TheDataset.getEntityId(sender).toString();
+	job.SenderName = senderInfos ? senderInfos->Name.toUtf8() : job.SenderKey;
+	job.Text = text;
+	job.SenderLanguage = senderLanguage;
+	job.CompressedIndex = sender.getCompressedIndex();
+	job.ChatMode = (uint8)mode;
+	job.DynChatChanID = dynChanID;
+	job.TextHash = chatTextHash( content );
+	for( std::map<std::string, std::vector<TDataSetRow> >::const_iterator it = byTarget.begin(); it != byTarget.end(); ++it )
+	{
+		std::vector<TDataSetRow> heldReceivers;
+		for( std::vector<TDataSetRow>::const_iterator rit = it->second.begin(); rit != it->second.end(); ++rit )
+		{
+			if( held.find( *rit ) != held.end() )
+				heldReceivers.push_back( *rit );
+		}
+		if( !heldReceivers.empty() )
+			job.Targets.push_back( CTranslationTarget( it->first, heldReceivers ) );
+	}
+
+	job.JobId = _HeldLines.add( sender, (uint8)mode, dynChanID, job.SenderName, content, job.Targets, NLMISC::CTime::getLocalTime() );
+	if( !CChatTranslator::enqueue( job ) )
+	{
+		// refused (throttled, queue full, translator off): nobody waits, everybody gets the original now
+		_HeldLines.discard( job.JobId );
+		return noneHeld;
+	}
+	return held;
+}//	queueChatTranslation
+
+
+//-----------------------------------------------
+//	deliverHeldLine
+//
+//-----------------------------------------------
+void CChatManager::deliverHeldLine( const CHeldRelease &release )
+{
+	const CChatGroup::TGroupType mode = (CChatGroup::TGroupType)release.Mode;
+	for( std::vector<CHeldSend>::const_iterator sit = release.Sends.begin(); sit != release.Sends.end(); ++sit )
+	{
+		if( sit->Translated )
+			logChatTranslation( release.SenderName, release.Mode, sit->SourceLang, sit->TargetLang, sit->TranslatedUtf8 );
+		for( std::vector<TDataSetRow>::const_iterator rit = sit->Receivers.begin(); rit != sit->Receivers.end(); ++rit )
+		{
+			TClientInfoCont::iterator itCl = _Clients.find( *rit );
+			if( itCl == _Clients.end() || itCl->second == NULL )
+				continue; // he left while the line was held
+			const ucstring *content = &sit->Content;
+			if( sit->Translated )
+			{
+				// the settings are checked again for whoever holds the row now: a translation only goes to
+				// a player who still asks for it, in his language, from a source he did not opt out
+				CChatClient *client = itCl->second;
+				if( !client->chatTranslationEnabled() || client->chatTranslationTargetLanguage() != sit->TargetLang
+					|| chatTranslationSkipsSource( sit->SourceLang, sit->TargetLang, client->chatTranslationOptOut() ) )
+					content = &release.Original;
+			}
+			sendChat( mode, *rit, *content, release.Sender, release.DynChatChanID );
+		}
+	}
+}//	deliverHeldLine
+
+
+//-----------------------------------------------
+//	onChatTranslationResult
+//
+//-----------------------------------------------
+void CChatManager::onChatTranslationResult( const CTranslationResult &result )
+{
+	CHeldRelease release;
+	if( !_HeldLines.resolve( result.JobId, result, release ) )
+		return; // not a held line, or released already (a late answer)
+	deliverHeldLine( release );
+}//	onChatTranslationResult
+
+
+//-----------------------------------------------
+//	releaseExpiredHeldLines
+//
+//-----------------------------------------------
+void CChatManager::releaseExpiredHeldLines()
+{
+	if( _HeldLines.size() == 0 )
+		return;
+	// a request can take ChatTranslationTimeoutMs; the rest is time for the queue and the batch window
+	uint32 timeoutMs = ChatTranslationTimeoutMs.get();
+	if( timeoutMs == 0 )
+		timeoutMs = 5000;
+	std::vector<CHeldRelease> releases;
+	_HeldLines.expire( NLMISC::CTime::getLocalTime(), (uint64)timeoutMs + 3000, releases );
+	for( std::vector<CHeldRelease>::const_iterator it = releases.begin(); it != releases.end(); ++it )
+		deliverHeldLine( *it );
+}//	releaseExpiredHeldLines
 
 
 //-----------------------------------------------

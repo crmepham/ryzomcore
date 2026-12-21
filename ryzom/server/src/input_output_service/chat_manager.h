@@ -35,12 +35,16 @@
 //#include "game_share/chat_static_database.h"
 //#include "game_share/chat_dynamic_database.h"
 #include "game_share/base_types.h"
+#include "game_share/chat_translation.h"
 #include "game_share/string_manager_sender.h"
 #include "game_share/dyn_chat.h"
 
 
 // std
+#include "chat_translation_hold.h"
+
 #include <map>
+#include <set>
 #include <string>
 
 
@@ -349,6 +353,9 @@ private :
 	/// client infos
 	TClientInfoCont	_Clients;
 
+	/// chat lines held for their translation, see queueChatTranslation
+	CChatHoldTable	_HeldLines;
+
 	/// chat groups
 	std::map< TGroupId, CChatGroup > _Groups;
 
@@ -426,6 +433,28 @@ public:
 	 * \param customTxt is a custom text which can be added immediately after the chat message, on the same line
 	 */
 	void sendChat2Ex( CChatGroup::TGroupType senderChatMode, const TDataSetRow &receiver, uint32 phraseId, const TDataSetRow &sender = TDataSetRow(), ucstring customTxt = ucstring());
+
+	/// Writes one delivered translation to the chat log, next to the original line
+	void logChatTranslation( const std::string &senderName, uint8 chatMode, const std::string &sourceLang, const std::string &targetLang, const std::string &text );
+
+	/**
+	 * Hold-and-deliver-once. Called BEFORE the original is sent to the audience: the receivers
+	 * who are going to get a translation (enabled, supported target, line not already in their
+	 * language, not trivial) are returned and must NOT get the original now. The line waits in
+	 * the held table until the translator answers (onChatTranslationResult) or
+	 * ChatTranslationTimeoutMs + 3000 ms pass (releaseExpiredHeldLines); each held receiver then
+	 * gets the translation or the original, once. Empty result: send to everyone as usual.
+	 */
+	std::set<TDataSetRow> queueChatTranslation( const TDataSetRow &sender, CChatGroup::TGroupType mode, TChanID dynChanID, const ucstring &content, const std::vector<TDataSetRow> &receivers );
+
+	/// A translator result (main thread): sends the held line to its receivers
+	void onChatTranslationResult( const CTranslationResult &result );
+
+	/// Sends a released held line: the translation or the original, once per receiver
+	void deliverHeldLine( const CHeldRelease &release );
+
+	/// Safety net, called every tick: a held line the translator never answered goes out as original
+	void releaseExpiredHeldLines();
 
 	/**
 	 * Send a custom emote chat message

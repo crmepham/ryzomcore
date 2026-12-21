@@ -38,16 +38,25 @@ public:
 	/// Constructor
 	CCurlHttpClient()
 	    : _Curl(nullptr)
+	    , _Headers(nullptr)
 	    , m_Verify(true)
 	    , m_MaxReceiveSize(0)
 	{
 	}
+
+	~CCurlHttpClient();
 
 	/// Connect to an http server (string by val is intended). If you specify a whole URL, an attempt will be made to determine the server.
 	bool connect(const std::string &server);
 
 	/// Authenticate with "user:password" (only for restricted websites)
 	bool authenticate(const std::string &user, const std::string &password);
+
+	/// Adds a request header ("Name: value") sent with every request until disconnect; connect() first
+	bool addHeader(const std::string &header);
+
+	/// Drops the headers added with addHeader() so a connected client can be reused for a request with other headers
+	void clearHeaders();
 
 	/// For a https server, call this with true to check for server certificate and host
 	bool verifyServer(bool verify);
@@ -90,6 +99,7 @@ protected:
 private:
 
 	CURL *_Curl;
+	void *_Headers; // struct curl_slist *, kept void so this header does not pull in <curl/curl.h>
 
 	std::vector<uint8>	_ReceiveBuffer;
 	std::string			_Auth; // must be kept here because curl only stores the char pointer

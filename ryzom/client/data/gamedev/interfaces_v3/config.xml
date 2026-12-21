@@ -1719,6 +1719,10 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:CONTACT_LIST:SORT_ORDER" type="sint32" value="0" />
 <variable entry="UI:SAVE:GUILD_LIST:SORT_ORDER" type="sint32" value="0" />
 <variable entry="UI:SAVE:CHATLOG_STATE" type="sint32" value="0" />
+<!-- chat translation preference, per character: ON 1 = on (default); LANG 0 = client language, else 1 en 2 fr 3 de 4 es 5 ru 6 ja; IGNORE = bit mask of the same languages (bit 0 en ...) -->
+<variable entry="UI:SAVE:TRANSLATION_ON" type="bool" value="true" />
+<variable entry="UI:SAVE:TRANSLATION_LANG" type="sint32" value="0" />
+<variable entry="UI:SAVE:TRANSLATION_IGNORE" type="sint32" value="0" />
 <!-- Auto Convert ACT_TSTART end TEND from server to smoothServerTick -->
 <link expr="@SERVER:USER:ACT_TSTART" action="set" params="dblink=%player_act_start|value=getSmoothServerTick(@SERVER:USER:ACT_TSTART)" />
 <link expr="@SERVER:USER:ACT_TEND" action="set" params="dblink=%player_act_end|value=getSmoothServerTick(@SERVER:USER:ACT_TEND)" />

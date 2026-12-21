@@ -86,6 +86,8 @@
 #include "main_loop.h"
 
 #include "net_manager.h"
+#include "client_chat_manager.h"
+extern CClientChatManager ChatMngr;
 #include "ig_callback.h"
 #include "lod_character_user_manager.h"
 //#include "color_slot_manager.h"
@@ -1414,6 +1416,8 @@ void initMainLoop()
 				// transmit language to IOS
 				out.serial(ClientCfg.LanguageCode);
 				NetMngr.push(out);
+				// chat translation is on by default: send the saved preference (per character) right after
+				ChatMngr.sendSavedTranslationSettings();
 				NetMngr.send(NetMngr.getCurrentServerTick());
 			}
 			else

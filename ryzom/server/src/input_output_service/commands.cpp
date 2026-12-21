@@ -37,6 +37,7 @@
 #include "game_share/power_types.h"
 #include "input_output_service.h"
 #include "string_manager.h"
+#include "chat_translator.h"
 
 using namespace NLMISC;
 using namespace NLNET;
@@ -50,6 +51,40 @@ NLMISC_COMMAND(smReload, "reload all translation files in string manager", "")
 
 	log.displayNL("reload done.");
 
+	return true;
+}
+
+NLMISC_COMMAND(translateTest, "queue one line through the chat translation worker queue (the result is written to the log)", "<targetLang> <text...>")
+{
+	if (args.size() < 2)
+		return false;
+
+	std::string text;
+	for (uint i = 1; i < args.size(); ++i)
+	{
+		if (!text.empty())
+			text += " ";
+		text += args[i];
+	}
+
+	// never blocks the service: the worker answers later, onChatTranslationResult logs it
+	if (CChatTranslator::enqueueTest(text, args[0]))
+		log.displayNL("translateTest: queued, the answer appears in the ios log as 'translateTest: ...'");
+	else
+		log.displayNL("translateTest: not queued (translator off, queue full or limit reached)");
+	return true;
+}
+
+NLMISC_COMMAND(chatTranslationUsage, "show the chat translation spend of the month and the counters", "")
+{
+	const CChatTranslationUsageSnapshot usage = CChatTranslator::getUsage();
+	const CChatTranslatorStats stats = CChatTranslator::getStats();
+	log.displayNL("chatTranslationUsage: month=%s requests=%u inputTokens=%u outputTokens=%u usd=%.4f budgetUsd=%.2f",
+	    usage.Month.c_str(), (uint)usage.Requests, (uint)usage.InputTokens, (uint)usage.OutputTokens, usage.Usd, ChatTranslationMonthlyBudgetUsd.get());
+	log.displayNL("chatTranslationUsage: translated=%u throttledPerPlayer=%u budgetBlocked=%u failed=%u refused=%u (skippedTrivial=%u guarded=%u detectedSameLanguage=%u batchedRequests=%u queueThrottled=%u breakerOpen=%u stale=%u unparsed=%u sameLanguage=%u)",
+	    (uint)stats.Translated, (uint)stats.PlayerThrottled, (uint)stats.BudgetBlocked, (uint)stats.Failed, (uint)stats.Refused,
+	    (uint)stats.Trivial, (uint)stats.Guarded, (uint)stats.DetectedLocal, (uint)stats.BatchRequests,
+	    (uint)stats.Throttled, (uint)stats.BreakerOpen, (uint)stats.Stale, (uint)stats.Unparsed, (uint)stats.SameLanguage);
 	return true;
 }
 
