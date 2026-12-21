@@ -59,6 +59,7 @@ CVariable<string> FactionChannelModeratorWriteRight("privilege", "FactionChannel
 
 // Classic+: language chat channels that always exist and that players of that client language join at login
 CVariable<string> PermanentLangChannels("egs", "PermanentLangChannels", "Classic+: space-separated language codes of the permanent chat channels; a player whose client language is one of them joins it at login", string("fr de es ru"), 0, true);
+CVariable<bool> AutoJoinLangChannel("egs", "AutoJoinLangChannel", "Classic+: put a player in the permanent channel of his client language at login (off since chat translation)", false, 0, true);
 
 extern CAdminCommand * findAdminCommand(const std::string & name);
 
