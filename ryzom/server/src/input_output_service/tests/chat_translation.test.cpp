@@ -2420,7 +2420,7 @@ TEST(ChatTranslationHold, TranslationIsDeliveredOnceWithSourcePrefix)
 	ASSERT_TRUE(table.resolve(id, okResult("fr", "en", "hello"), rel));
 	ASSERT_EQ(rel.Sends.size(), 1u);
 	EXPECT_TRUE(rel.Sends[0].Translated);
-	EXPECT_EQ(rel.Sends[0].Content.toUtf8(), "[FR] hello");
+	EXPECT_EQ(rel.Sends[0].Content.toUtf8(), "[fr] hello");
 	EXPECT_EQ(rel.Sends[0].TranslatedUtf8, "hello");
 	EXPECT_EQ(rel.Sends[0].SourceLang, "fr");
 	EXPECT_EQ(rel.Sender.getIndex(), rowOf(9).getIndex());

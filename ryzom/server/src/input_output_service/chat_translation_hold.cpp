@@ -115,7 +115,7 @@ void CChatHoldTable::release(const CLine &line, const CTranslationResult *result
 			if (!result->SourceLanguage.empty())
 			{
 				std::string code = result->SourceLanguage;
-				std::transform(code.begin(), code.end(), code.begin(), [](unsigned char c) { return (char)((c >= 'a' && c <= 'z') ? c - 'a' + 'A' : c); });
+				std::transform(code.begin(), code.end(), code.begin(), [](unsigned char c) { return (char)((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c); });
 				prefix = "[" + code + "] ";
 			}
 			translated.Content.fromUtf8(prefix + delivery->Text);
