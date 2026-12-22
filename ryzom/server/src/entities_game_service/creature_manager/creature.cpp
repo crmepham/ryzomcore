@@ -179,6 +179,9 @@ CCreature::~CCreature()
 
 	CR2GiveItem::getInstance().onUnspawn( getEntityRowId() );
 
+	// Classic+: a creature despawned alive must give the players their aggro count back (else they stay "in a fight" until they log out)
+	clearAggressiveness();
+
 	removeAllSpells();
 
 	_TickUpdateTimer.reset();
@@ -1867,13 +1870,7 @@ void CCreature::kill(TDataSetRow killerRowId)
 	}
 
 	// clear aggro list
-	for ( set<TDataSetRow>::iterator it = _Agressiveness.begin(); it != _Agressiveness.end(); ++it )
-	{
-		CCharacter * pChar = PlayerManager.getChar( *it );
-		if ( pChar )
-			pChar->decAggroCount();
-	}
-	_Agressiveness.clear();
+	clearAggressiveness();
 
 	if (_Id.getType() == RYZOMID::npc && _AIGroupAlias != CAIAliasTranslator::Invalid)
 	{
@@ -2113,6 +2110,30 @@ void CCreature::addAggressivenessAgainstPlayerCharacter( TDataSetRow PlayerRowId
 			if( !pChar->tryCompanionBolt( _EntityRowId ) )
 				pChar->noteCompanionGuardHit( _EntityRowId );
 		}
+	}
+}
+
+//--------------------------------------------------------------
+// drop every aggressiveness entry, giving each player its aggro count back exactly once (death, despawn, destructor)
+//--------------------------------------------------------------
+void CCreature::clearAggressiveness()
+{
+	if( _Agressiveness.empty() )
+	{
+		_NbOfPlayersInAggroList = 0;
+		return;
+	}
+	std::set< TDataSetRow > aggro;
+	aggro.swap( _Agressiveness );
+	_NbOfPlayersInAggroList = 0;
+	for ( std::set<TDataSetRow>::const_iterator it = aggro.begin(); it != aggro.end(); ++it )
+	{
+		// (the dataset may be gone at the service shutdown)
+		if ( !TheDataset.isAccessible( *it ) )
+			continue;
+		CCharacter * pChar = PlayerManager.getChar( *it );
+		if ( pChar )
+			pChar->decAggroCount();
 	}
 }
 
