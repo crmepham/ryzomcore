@@ -1102,7 +1102,11 @@ public:
 	{
 		CompanionModeHealAlternate	= 1 << 0,
 		CompanionModeKillingBlow	= 1 << 1,	// Classic+ Predators: the Command was given with Guard and Killing Blow (bttol02)
-		CompanionModeTaunt			= 1 << 2	// Classic+ Predators: the Command was given with Guard and Taunt (bttkt01)
+		CompanionModeTaunt			= 1 << 2,	// Classic+ Predators: the Command was given with Guard and Taunt (bttkt01)
+		CompanionModeSentry			= 1 << 5,	// Classic+ Predators: the Command was given with Guard and Sentry (bttks01), see startCompanionSentry
+		// Classic+ Range bricks (bttkn01-03): two bits, the Range level (0 to 3) of the Command, see getCompanionRangeLevel
+		CompanionModeRangeShift		= 3,
+		CompanionModeRangeMask		= 3 << CompanionModeRangeShift
 	};
 
 	/// xp a companion skill needs to go from 'level' to the next level
@@ -1151,6 +1155,10 @@ public:
 	/// the Guard role is on and the companion is out: it is vulnerable to creatures (never to players) and fights the creatures that
 	/// hurt its owner
 	bool isCompanionGuardActive();
+	/// Classic+ Range bricks of the Call Companion stanza: the Range level (0 to 3) of the last Command, the meters it adds to the Guard chase and Heal ranges, and the Guard chase range with it
+	uint8 getCompanionRangeLevel() const;
+	float getCompanionRangeBonusMeters() const;
+	float getCompanionGuardChaseMeters() const;
 	/// the companion hits its target now (the Guard role): the damage a hit does, replaced for a Guard companion (see CCombatAttackerAI),
 	/// 0 if this creature is not the Guard companion of this character
 	float getCompanionGuardDamage( const TDataSetRow& companionRow, sint32 *skillLevel = NULL, sint32 *hitSkill = NULL );
@@ -1216,12 +1224,25 @@ public:
 	/// Classic+ Predators: the Rest order of the Command action: the companion lies down to recover energy and hp, while its owner does
 	/// not fight nor go far. Returns the system message that tells why not (NULL: it rests, or the exhausted rest already does)
 	const char * commandCompanionRest();
+	/// Classic+ Predators: Sentry (the brick bttks01, an option of the Command action with Guard): the post becomes the spot where the
+	/// owner stands now (CompanionModeSentry is set in the modes of the Command). The companion holds it, and fights only the creatures that
+	/// fight its owner or itself within CompanionSentryMeters of it. It ends (follow again) with another order, a Command without Sentry,
+	/// the owner farther than CompanionSentryLeashMeters from the post, a teleport, the death of the owner, a dismiss
+	void startCompanionSentry();
+	/// the Sentry ends; tellAis: the companion follows its owner again
+	void stopCompanionSentry( bool tellAis );
+	bool isCompanionSentry() const { return ( _CompanionModes & CompanionModeSentry ) != 0; }
+	/// Classic+ Predators: called from updateCompanionFastActions: the end conditions, the targets of the post, the order again to the AIS
+	void updateCompanionSentry();
+	/// true if a Guard target is where the companion may fight it: within the chase range of the owner, or of the post of a sentry
+	bool isCompanionGuardTargetInRange( const CCreature& target ) const;
 	/// Classic+ Predators: the commanded rest ends (no effect on the rest of an exhausted companion); tellAis: the companion gets up
 	void stopCompanionCommandRest( bool tellAis );
 	/// Classic+ Predators: the commanded rest, called from updateCompanionFastActions: its end, its hp regeneration, the order again to the AIS
 	void updateCompanionCommandRest();
 	/// Classic+ Predators: true while the owner or its companion fights (see commandCompanionRest)
-	bool isCompanionOwnerInFight();
+	/// (report: when set, every condition is checked and described there, see the dev command companionFightState)
+	bool isCompanionOwnerInFight( std::vector< std::string > * report = NULL );
 	/// Classic+: the Prime Roots Taming level of this character (the best level any skill of the Prime Roots branch reached)
 	sint32 getPrimeRootsTamingLevel() const;
 	/// Classic+: true if the character is in the Prime Roots (the continents BAGNE, ROUTE_GOUFFRE, SOURCES and TERRE)
@@ -4024,6 +4045,10 @@ private:
 	NLMISC::TGameCycle			_CompanionGuardCheckCycle;
 	NLMISC::TGameCycle			_CompanionGuardRegenCycle;
 	NLMISC::TGameCycle			_CompanionTauntCycle;	// game cycle of the next taunt of the Guard companion (Taunt option), not saved
+	// Sentry (not saved): the post in meters, and the game cycle the AIS is told again to hold it
+	float						_CompanionSentryX;
+	float						_CompanionSentryY;
+	NLMISC::TGameCycle			_CompanionSentryOrderCycle;
 	uint32						_CompanionGuardXpRemainder;
 	// scuffle between two predator companions (not saved): the other owner (null: no scuffle) and its id, the pets of both sides, the end of
 	// the scuffle, the next start check (0: none yet) and the next time the AIS gets its order again

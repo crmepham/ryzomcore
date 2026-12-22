@@ -1372,6 +1372,15 @@ void CCallCompanionTimedAction::addBrickParam(const TBrickParam::IId *param)
 			// stats (Life then Stability) without a stat brick; the two heal stats: each cast to the lower one (alt) or shared 60/40 (shared).
 			// guard has no stat (its behaviour is not here, the role bit is only set)
 			const std::string role = NLMISC::toLowerAscii(((const CSBrickParamCompanionRole *)param)->Role);
+			// Classic+ Range bricks (bttkn01-03) are no role: they add 5, 15 or 25 m to the Guard chase and the Heal ranges of the companion
+			// (the Range level, 1 to 3, goes in the mode bits; the highest one of the stanza counts)
+			if( role.size() == 6 && role.compare( 0, 5, "range" ) == 0 && role[ 5 ] >= '1' && role[ 5 ] <= '3' )
+			{
+				const uint8 level = (uint8)( role[ 5 ] - '0' );
+				if( level > ( ( _Modes & CCharacter::CompanionModeRangeMask ) >> CCharacter::CompanionModeRangeShift ) )
+					_Modes = (uint8)( ( _Modes & ~CCharacter::CompanionModeRangeMask ) | ( level << CCharacter::CompanionModeRangeShift ) );
+				break;
+			}
 			// Classic+ Predators: Killing Blow (bttol02) is no role, an option of Guard: only a mode flag, dropped in endBuild without Guard
 			if (role == "killing_blow")
 			{
@@ -1382,6 +1391,12 @@ void CCallCompanionTimedAction::addBrickParam(const TBrickParam::IId *param)
 			if (role == "taunt")
 			{
 				_Modes |= CCharacter::CompanionModeTaunt;
+				break;
+			}
+			// Classic+ Predators: Sentry (bttks01), another option of Guard: the companion holds the spot where its owner stands
+			if (role == "sentry")
+			{
+				_Modes |= CCharacter::CompanionModeSentry;
 				break;
 			}
 			// Classic+ Predators: Attack (bttka01) and Rest (bttkr01) are orders, not roles: the companion that is out keeps its roles
@@ -1651,7 +1666,13 @@ void CCallCompanionTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityB
 	// Classic+ Predators: Killing Blow only works with Guard
 	uint8 modes = _Modes;
 	if ((_Roles & (1 << CCharacter::CompanionGuard)) == 0)
-		modes &= (uint8)~(CCharacter::CompanionModeKillingBlow | CCharacter::CompanionModeTaunt);
+		modes &= (uint8)~(CCharacter::CompanionModeKillingBlow | CCharacter::CompanionModeTaunt | CCharacter::CompanionModeSentry);
+	// Classic+ Predators: an order (Attack, Rest) ends the Sentry
+	if (_Attack || _Rest)
+	{
+		modes &= (uint8)~CCharacter::CompanionModeSentry;
+		player->stopCompanionSentry(true);
+	}
 	// Classic+ Predators: any Command ends the rest the companion was ordered to
 	player->stopCompanionCommandRest(true);
 	if (_NbRoles > 0)
@@ -1661,6 +1682,9 @@ void CCallCompanionTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityB
 			PHRASE_UTILITIES::sendDynamicSystemMessage(player->getEntityRowId(), "CALL_COMPANION_NO_ITEM");
 			return;
 		}
+		// Classic+ Predators: Sentry: the post is the spot where the owner stands now (a Command without it has ended it)
+		if ((modes & CCharacter::CompanionModeSentry) != 0)
+			player->startCompanionSentry();
 	}
 	// the order (Attack and Rest together: Attack only), once the roles are set
 	if (_Attack || _Rest)

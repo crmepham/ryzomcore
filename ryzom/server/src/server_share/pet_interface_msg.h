@@ -181,6 +181,13 @@ public:
 	// Classic+ Prime Roots: a scared companion bolts (with Stop and Scuffle): it runs off away from the target (any entity) even
 	// when it fights nothing, like the break-away at the end of a scuffle
 	bool		Flee = false;
+	// Classic+ Predators: Sentry (an option of the Command Companion action next to Guard): the companion holds a post, the spot (PostX,
+	// PostY, in meters) where its owner stood when it gave the command. Without a target (and not Stop) it runs to the post and stays;
+	// with a target it fights it, MaxChaseMeters then being the distance from the post, not from the owner, and goes back to the post
+	// when the fight is over. Stop ends the sentry: it follows its owner again
+	bool		Sentry = false;
+	float		PostX = 0.f;
+	float		PostY = 0.f;
 
 	virtual void description () NL_OVERRIDE
 	{
@@ -192,6 +199,9 @@ public:
 		property ("MaxChaseMeters", PropFloat, 30.f, MaxChaseMeters);
 		property ("Scuffle", PropBool, false, Scuffle);
 		property ("Flee", PropBool, false, Flee);
+		property ("Sentry", PropBool, false, Sentry);
+		property ("PostX", PropFloat, 0.f, PostX);
+		property ("PostY", PropFloat, 0.f, PostY);
 	}
 
 	virtual void callback (const std::string &/* name */, NLNET::TServiceId /* id */) NL_OVERRIDE {}

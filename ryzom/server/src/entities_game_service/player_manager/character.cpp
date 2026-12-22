@@ -535,6 +535,9 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_CompanionFocus = 0;
 	_CompanionTwin = 0;
 	_CompanionModes = 0;
+	_CompanionSentryX = 0.f;
+	_CompanionSentryY = 0.f;
+	_CompanionSentryOrderCycle = 0;
 	_CompanionRespawnCycle = 0;
 	_CompanionFarSinceCycle = 0;
 	_CompanionLeashFollowCycle = 0;
@@ -7959,7 +7962,14 @@ void CCharacter::setCompanionRoles( uint8 roles, uint8 focus, uint8 twin, uint8 
 	_CompanionRoles = roles;
 	_CompanionFocus = focus;
 	_CompanionTwin = twin;
+	const bool sentryEnds = ( _CompanionModes & CompanionModeSentry ) != 0 && ( modes & CompanionModeSentry ) == 0;
 	_CompanionModes = modes;
+	// Classic+ Predators: a Command without Sentry ends it (the companion follows again)
+	if( sentryEnds )
+	{
+		_CompanionModes |= CompanionModeSentry;
+		stopCompanionSentry( true );
+	}
 	updateCompanionDatabase();
 	// Classic+ Predators: the Guard role makes the companion vulnerable (to creatures only) or invulnerable again, and its fight ends with it
 	updateCompanionVulnerability();
@@ -8285,7 +8295,7 @@ void CCharacter::updateCompanionLeash()
 	uint petIndex;
 	CPetAnimal * companion = NULL;
 	CCreature * creature = NULL;
-	if( _CompanionFetching || !_CompanionCareSource.isNull() || !_CompanionGuardTarget.isNull() || isCompanionScuffling() || !getEnterFlag() || isDead() || currentHp() <= 0
+	if( _CompanionFetching || isCompanionSentry() || !_CompanionCareSource.isNull() || !_CompanionGuardTarget.isNull() || isCompanionScuffling() || !getEnterFlag() || isDead() || currentHp() <= 0
 		|| isTeleporting() || teleportInProgress() || CompanionPetIndex >= _PlayerPets.size()
 		|| _PlayerPets[ CompanionPetIndex ].PetStatus != CPetAnimal::landscape
 		|| !getActiveCompanion( petIndex, companion, &creature ) || creature == NULL )
@@ -8360,10 +8370,11 @@ void CCharacter::updateCompanionHeal()
 	if( isCompanionBolting() )
 		return;
 
-	// within 30 m of the companion (positions are in mm)
+	// within 30 m of the companion (positions are in mm), plus the Range bricks of the call (5, 15 or 25 m)
 	const double dx = (double)getState().X() - (double)creature->getState().X();
 	const double dy = (double)getState().Y() - (double)creature->getState().Y();
-	if( dx * dx + dy * dy > 30000.0 * 30000.0 )
+	const double healRangeMm = ( 30.0 + (double)getCompanionRangeBonusMeters() ) * 1000.0;
+	if( dx * dx + dy * dy > healRangeMm * healRangeMm )
 		return;
 
 	// a predator companion out with its owner stands in for a fighting teammate: the same kill xp cut as a healing one
@@ -8717,7 +8728,25 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 // of getCompanionGuardDamage). The companion is hurt by creatures only; at 0 hp it is knocked out: it goes back to its item
 // (clearCompanionPet) and cannot be called again before CompanionKnockoutSeconds.
 //-----------------------------------------------
-CVariable<float> CompanionGuardChaseMeters( "egs", "CompanionGuardChaseMeters", "Meters from its owner up to which a Guard companion goes after a creature that hurt the owner (it stops the fight when the creature is farther than this from the owner)", 30.0f, 0, true );
+CVariable<float> CompanionGuardChaseMeters( "egs", "CompanionGuardChaseMeters", "Base meters from its owner up to which a Guard companion goes after a creature that hurt the owner (it stops the fight when the creature is farther than this from the owner); the Range bricks (bttkn01-03) of the call add to it", 25.0f, 0, true );
+
+// Classic+ Range bricks (bttkn01-03) of the Call Companion stanza: meters added to the Guard chase range and to the Heal range, by Range level (0 to 3)
+static const float CompanionRangeBonusMeters[ 4 ] = { 0.f, 5.f, 15.f, 25.f };
+
+uint8 CCharacter::getCompanionRangeLevel() const
+{
+	return (uint8)( ( _CompanionModes & CompanionModeRangeMask ) >> CompanionModeRangeShift );
+}
+
+float CCharacter::getCompanionRangeBonusMeters() const
+{
+	return CompanionRangeBonusMeters[ std::min< uint >( 3, getCompanionRangeLevel() ) ];
+}
+
+float CCharacter::getCompanionGuardChaseMeters() const
+{
+	return CompanionGuardChaseMeters.get() + getCompanionRangeBonusMeters();
+}
 CVariable<float> CompanionGuardDamageFactor( "egs", "CompanionGuardDamageFactor", "Damage of a hit of a Guard companion at the maximum Guard level, as a multiple of the damage a melee player of its owner's level does with an average weapon (1: the same)", 1.0f, 0, true );
 CVariable<float> CompanionGuardMinFraction( "egs", "CompanionGuardMinFraction", "Share (0 to 1) of that damage a Guard companion of level 0 does: the Guard level raises it up to 1 at the cap of its beast (so it earns its first xp)", 0.1f, 0, true );
 CVariable<uint32> CompanionKnockoutSeconds( "egs", "CompanionKnockoutSeconds", "Seconds a companion that was knocked out (0 hp) cannot be called again (not saved: a relog clears it)", 180, 0, true );
@@ -8829,8 +8858,23 @@ static bool isCreatureNear( const CCharacter& owner, const CCreature& creature, 
 	return dx * dx + dy * dy <= meters * meters * 1000.0 * 1000.0;
 }
 
-// tell the AI service to fight a creature (or to stop)
-static void sendCompanionGuardMsg( const TDataSetRow& ownerRow, const TDataSetRow& petRow, const TDataSetRow& targetRow, bool stop, bool scuffle = false, bool flee = false )
+CVariable<float> CompanionSentryMeters( "egs", "CompanionSentryMeters", "Sentry: meters from its post (the spot where its owner stood when it gave the command) up to which a Guard companion with the Sentry option fights; it never goes farther", 5.0f, 0, true );
+CVariable<float> CompanionSentryLeashMeters( "egs", "CompanionSentryLeashMeters", "Sentry: the Sentry ends when its owner goes farther than this many meters from the post (the companion follows him again)", 40.0f, 0, true );
+
+//-----------------------------------------------
+bool CCharacter::isCompanionGuardTargetInRange( const CCreature& target ) const
+{
+	if( !isCompanionSentry() )
+		return isCreatureNear( *this, target, (double)getCompanionGuardChaseMeters() );
+	const double dx = (double)target.getState().X() / 1000.0 - (double)_CompanionSentryX;
+	const double dy = (double)target.getState().Y() / 1000.0 - (double)_CompanionSentryY;
+	const double meters = std::max( 1.f, CompanionSentryMeters.get() );
+	return dx * dx + dy * dy <= meters * meters;
+}
+
+// tell the AI service to fight a creature (or to stop). Sentry (with the post, in meters): with a target the fight is measured from the
+// post (chaseMeters is the radius around it), without a target (stop or not) the companion goes to the post and holds it
+static void sendCompanionGuardMsg( const TDataSetRow& ownerRow, const TDataSetRow& petRow, const TDataSetRow& targetRow, bool stop, bool scuffle = false, bool flee = false, float chaseMeters = 0.f, bool sentry = false, float postX = 0.f, float postY = 0.f )
 {
 	CPetGuardMsg msg;
 	msg.Scuffle = scuffle;
@@ -8840,7 +8884,10 @@ static void sendCompanionGuardMsg( const TDataSetRow& ownerRow, const TDataSetRo
 	msg.TargetMirrorRow = targetRow;
 	msg.Stop = stop;
 	// a scuffle is not a chase after a creature that hurt the owner: the pet stays with its opponent whatever the owner does (the EGS ends it)
-	msg.MaxChaseMeters = scuffle ? 200.f : std::max( 1.f, CompanionGuardChaseMeters.get() );
+	msg.MaxChaseMeters = scuffle ? 200.f : std::max( 1.f, chaseMeters > 0.f ? chaseMeters : CompanionGuardChaseMeters.get() );
+	msg.Sentry = sentry && !scuffle && !flee;
+	msg.PostX = postX;
+	msg.PostY = postY;
 	CMirrorPropValueRO<uint32> instanceNumber( TheDataset, petRow, DSPropertyAI_INSTANCE );
 	CWorldInstances::instance().msgToAIInstance( instanceNumber, msg );
 }
@@ -8974,7 +9021,7 @@ void CCharacter::stopCompanionGuard( bool tellAis )
 	_CompanionAttackTauntTarget = TDataSetRow();
 	if( tellAis && wasFighting && CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::landscape
 		&& TheDataset.isAccessible( _PlayerPets[ CompanionPetIndex ].SpawnedPets ) )
-		sendCompanionGuardMsg( _EntityRowId, _PlayerPets[ CompanionPetIndex ].SpawnedPets, TDataSetRow(), true );
+		sendCompanionGuardMsg( _EntityRowId, _PlayerPets[ CompanionPetIndex ].SpawnedPets, TDataSetRow(), true, false, false, 0.f, isCompanionSentry(), _CompanionSentryX, _CompanionSentryY );
 }
 
 //-----------------------------------------------
@@ -9050,7 +9097,7 @@ void CCharacter::updateCompanionGuard()
 	TDataSetRow pending = ownerDead ? TDataSetRow() : _CompanionGuardPending;
 	_CompanionGuardPending = TDataSetRow();
 	CCreature * pendingCreature = ( !pending.isNull() && pending != _CompanionGuardTarget ) ? getCompanionGuardTarget( pending ) : NULL;
-	if( pendingCreature != NULL && !isCreatureNear( *this, *pendingCreature, (double)CompanionGuardChaseMeters.get() ) )
+	if( pendingCreature != NULL && !isCompanionGuardTargetInRange( *pendingCreature ) )
 		pendingCreature = NULL;
 
 	// too tired to fight (no energy for a hit, see hasCompanionEnergy): the companion rests, the fight ends and new attackers are
@@ -9068,7 +9115,7 @@ void CCharacter::updateCompanionGuard()
 	if( !_CompanionGuardTarget.isNull() )
 	{
 		CCreature * target = getCompanionGuardTarget( _CompanionGuardTarget );
-		if( target == NULL || !isCreatureNear( *this, *target, (double)CompanionGuardChaseMeters.get() ) )
+		if( target == NULL || !isCompanionGuardTargetInRange( *target ) )
 		{
 			// the target is dead (killed by the owner, or the companion), gone, subdued or too far: the fight is over, the companion
 			// follows its owner again (unless it goes straight on to the next creature)
@@ -9080,7 +9127,8 @@ void CCharacter::updateCompanionGuard()
 			if( now >= _CompanionGuardCheckCycle )
 			{
 				_CompanionGuardCheckCycle = now + 20;
-				sendCompanionGuardMsg( _EntityRowId, companion->SpawnedPets, _CompanionGuardTarget, false );
+				sendCompanionGuardMsg( _EntityRowId, companion->SpawnedPets, _CompanionGuardTarget, false, false, false,
+			isCompanionSentry() ? CompanionSentryMeters.get() : getCompanionGuardChaseMeters(), isCompanionSentry(), _CompanionSentryX, _CompanionSentryY );
 			}
 			// the current target is kept: the newest attacker waits for the end of the fight
 			pendingCreature = NULL;
@@ -9094,7 +9142,8 @@ void CCharacter::updateCompanionGuard()
 		_CompanionGuardTarget = pending;
 		_CompanionGuardCheckCycle = now + 20;
 		stopCompanionFetch( false, 0 );
-		sendCompanionGuardMsg( _EntityRowId, companion->SpawnedPets, _CompanionGuardTarget, false );
+		sendCompanionGuardMsg( _EntityRowId, companion->SpawnedPets, _CompanionGuardTarget, false, false, false,
+			isCompanionSentry() ? CompanionSentryMeters.get() : getCompanionGuardChaseMeters(), isCompanionSentry(), _CompanionSentryX, _CompanionSentryY );
 	}
 
 	// out of a fight: a slow regeneration when the sheet of the creature has none (the creature regenerates by itself otherwise)
@@ -10220,6 +10269,7 @@ void CCharacter::updateCompanionFastActions()
 {
 	if( !getEnterFlag() )
 		return;
+	updateCompanionSentry();
 	updateCompanionGuard();
 	updateCompanionTaunt();
 	updateCompanionScuffle();
@@ -10344,25 +10394,116 @@ CVariable<float> CompanionCommandRestMeters( "egs", "CompanionCommandRestMeters"
 // a companion hurt, or its owner hurt, less than this many game cycles ago (10 s) fights
 static const NLMISC::TGameCycle CompanionFightRecentCycles = 100;
 
+// an entity that still counts in a fight: it exists, is alive and is within this many meters of the character
+static bool isLiveEntityNear( const CCharacter& owner, const TDataSetRow& row, double meters )
+{
+	if( !TheDataset.isAccessible( row ) )
+		return false;
+	const CEntityBase * e = CEntityBaseManager::getEntityBasePtr( row );
+	if( e == NULL || e->isDead() || e->currentHp() <= 0 )
+		return false;
+	const double dx = (double)owner.getState().X() - (double)e->getState().X();
+	const double dy = (double)owner.getState().Y() - (double)e->getState().Y();
+	return dx * dx + dy * dy <= meters * meters * 1000.0 * 1000.0;
+}
+
+// the creatures that really have the character in their aggro list (a dead one has none), with their distance in meters
+static void collectRealAggressors( const CCharacter& owner, std::vector< std::pair< const CCreature *, double > >& result )
+{
+	const TMapCreatures& creatures = CreatureManager.getCreature();
+	for( TMapCreatures::const_iterator it = creatures.begin(); it != creatures.end(); ++it )
+	{
+		const CCreature * creature = it->second;
+		if( creature == NULL || !creature->isAgressive( owner.getEntityRowId() ) )
+			continue;
+		const double dx = (double)owner.getState().X() - (double)creature->getState().X();
+		const double dy = (double)owner.getState().Y() - (double)creature->getState().Y();
+		result.push_back( std::make_pair( creature, sqrt( dx * dx + dy * dy ) / 1000.0 ) );
+	}
+}
+
 //-----------------------------------------------
-// true while the owner or its companion fights: a creature has the owner in its aggro list, the owner is engaged in melee or range
-// combat (it attacks or is attacked), it was hurt less than 10 s ago by an entity still alive, or its companion is in a Guard fight or a
-// scuffle, or engaged in combat
+// true while the owner or its companion fights: a living creature near has the owner in its aggro list, the owner is engaged in melee or
+// range combat (it attacks or is attacked) with a living one near, it was hurt less than 10 s ago by an entity still alive, or its
+// companion is in a Guard fight or a scuffle, or engaged in combat. A stale entry (a creature that is gone, dead or far) does not count,
+// and a leaked aggro count is resynchronised. report: when set, every condition is checked and listed there (dev command companionFightState)
 //-----------------------------------------------
-bool CCharacter::isCompanionOwnerInFight()
+bool CCharacter::isCompanionOwnerInFight( std::vector< std::string > * report )
 {
 	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
-	if( getAggroCount() > 0 )
-		return true;
-	// a recent hit counts only while the one who hit is still alive (killed, it fights no more: the companion may rest at once)
-	if( _CompanionHitCycle != 0 && now >= _CompanionHitCycle && now - _CompanionHitCycle < CompanionFightRecentCycles )
+	const double sanityMeters = std::max( 100.0, (double)getCompanionGuardChaseMeters() );
+	bool fight = false;
+	char buf[ 256 ];
+
+	// the aggro count: looked up in the creatures only when it is above 0
+	if( getAggroCount() > 0 || report != NULL )
 	{
-		const CEntityBase * hitter = TheDataset.isAccessible( _CompanionHitBy ) ? CEntityBaseManager::getEntityBasePtr( _CompanionHitBy ) : NULL;
-		if( hitter != NULL && !hitter->isDead() && hitter->currentHp() > 0 )
-			return true;
+		std::vector< std::pair< const CCreature *, double > > aggressors;
+		collectRealAggressors( *this, aggressors );
+		bool near = false;
+		uint alive = 0;
+		for( uint i = 0; i < aggressors.size(); ++i )
+		{
+			const CCreature * c = aggressors[ i ].first;
+			const bool isAlive = !c->isDead() && c->currentHp() > 0;
+			if( isAlive )
+				++alive;
+			if( isAlive && aggressors[ i ].second <= sanityMeters )
+				near = true;
+			if( report )
+			{
+				NLMISC::smprintf( buf, sizeof( buf ), "  aggressive creature %s (%s) at %.1f m, %s, hp %d", c->getId().toString().c_str(), c->getType().toString().c_str(),
+					aggressors[ i ].second, isAlive ? "alive" : "dead", (int)c->currentHp() );
+				report->push_back( buf );
+			}
+		}
+		// the real count (only the creatures that are alive have a say): a leaked count is given back
+		const uint8 real = (uint8)std::min< uint >( alive, 255 );
+		if( real != getAggroCount() )
+		{
+			if( report )
+			{
+				NLMISC::smprintf( buf, sizeof( buf ), "  aggro count %u does not match the %u living creatures: resynchronised", (unsigned)getAggroCount(), (unsigned)real );
+				report->push_back( buf );
+			}
+			_AggroCount = real;
+		}
+		if( report )
+		{
+			NLMISC::smprintf( buf, sizeof( buf ), "aggro count %u, living aggressive creatures within %.0f m: %s", (unsigned)getAggroCount(), sanityMeters, near ? "yes" : "no" );
+			report->push_back( buf );
+		}
+		if( near )
+			fight = true;
 	}
-	if( !_CompanionGuardTarget.isNull() || !_CompanionGuardPending.isNull() || isCompanionScuffling() )
-		return true;
+
+	// a recent hit counts only while the one who hit is still alive (killed, it fights no more: the companion may rest at once)
+	{
+		bool hit = false;
+		if( _CompanionHitCycle != 0 && now >= _CompanionHitCycle && now - _CompanionHitCycle < CompanionFightRecentCycles )
+		{
+			const CEntityBase * hitter = TheDataset.isAccessible( _CompanionHitBy ) ? CEntityBaseManager::getEntityBasePtr( _CompanionHitBy ) : NULL;
+			if( hitter != NULL && !hitter->isDead() && hitter->currentHp() > 0 )
+				hit = true;
+		}
+		if( report )
+		{
+			NLMISC::smprintf( buf, sizeof( buf ), "recent hit (less than 10 s ago, hitter alive): %s (hit cycle %u, now %u)", hit ? "yes" : "no", (unsigned)_CompanionHitCycle, (unsigned)now );
+			report->push_back( buf );
+		}
+		fight = fight || hit;
+	}
+	{
+		const bool guard = !_CompanionGuardTarget.isNull(), pending = !_CompanionGuardPending.isNull(), scuffle = isCompanionScuffling();
+		if( report )
+		{
+			NLMISC::smprintf( buf, sizeof( buf ), "guard target: %s, guard pending: %s, scuffle: %s", guard ? "yes" : "no", pending ? "yes" : "no", scuffle ? "yes" : "no" );
+			report->push_back( buf );
+		}
+		fight = fight || guard || pending || scuffle;
+	}
+
+	// the phrase manager lists (an entity that is dead, gone or far does not count)
 	CPhraseManager& phraseManager = CPhraseManager::getInstance();
 	TDataSetRow rows[ 2 ] = { _EntityRowId, TDataSetRow() };
 	if( CompanionPetIndex < _PlayerPets.size() && TheDataset.isAccessible( _PlayerPets[ CompanionPetIndex ].SpawnedPets ) )
@@ -10370,12 +10511,152 @@ bool CCharacter::isCompanionOwnerInFight()
 	for( uint i = 0; i < 2; ++i )
 	{
 		if( !TheDataset.isAccessible( rows[ i ] ) )
+		{
+			if( report )
+				report->push_back( i == 0 ? "owner: no mirror row" : "companion: not out" );
 			continue;
-		if( TheDataset.isAccessible( phraseManager.getEntityEngagedMeleeBy( rows[ i ] ) ) || TheDataset.isAccessible( phraseManager.getEntityEngagedRangeBy( rows[ i ] ) )
-			|| !phraseManager.getMeleeAggressors( rows[ i ] ).empty() || !phraseManager.getRangeAggressors( rows[ i ] ).empty() )
-			return true;
+		}
+		const TDataSetRow meleeBy = phraseManager.getEntityEngagedMeleeBy( rows[ i ] );
+		const TDataSetRow rangeBy = phraseManager.getEntityEngagedRangeBy( rows[ i ] );
+		const std::set<TDataSetRow>& meleeAggr = phraseManager.getMeleeAggressors( rows[ i ] );
+		const std::set<TDataSetRow>& rangeAggr = phraseManager.getRangeAggressors( rows[ i ] );
+		const bool meleeByLive = isLiveEntityNear( *this, meleeBy, sanityMeters );
+		const bool rangeByLive = isLiveEntityNear( *this, rangeBy, sanityMeters );
+		uint meleeLive = 0, rangeLive = 0;
+		for( std::set<TDataSetRow>::const_iterator it = meleeAggr.begin(); it != meleeAggr.end(); ++it )
+			if( isLiveEntityNear( *this, *it, sanityMeters ) )
+				++meleeLive;
+		for( std::set<TDataSetRow>::const_iterator it = rangeAggr.begin(); it != rangeAggr.end(); ++it )
+			if( isLiveEntityNear( *this, *it, sanityMeters ) )
+				++rangeLive;
+		if( report )
+		{
+			NLMISC::smprintf( buf, sizeof( buf ), "%s: engaged melee by %s (live near: %s), engaged range by %s (live near: %s), melee aggressors %u (live near %u), range aggressors %u (live near %u)",
+				i == 0 ? "owner" : "companion", TheDataset.isAccessible( meleeBy ) ? TheDataset.getEntityId( meleeBy ).toString().c_str() : "none", meleeByLive ? "yes" : "no",
+				TheDataset.isAccessible( rangeBy ) ? TheDataset.getEntityId( rangeBy ).toString().c_str() : "none", rangeByLive ? "yes" : "no",
+				(unsigned)meleeAggr.size(), (unsigned)meleeLive, (unsigned)rangeAggr.size(), (unsigned)rangeLive );
+			report->push_back( buf );
+		}
+		fight = fight || meleeByLive || rangeByLive || meleeLive > 0 || rangeLive > 0;
 	}
-	return false;
+	if( report )
+		report->push_back( fight ? "in a fight: yes" : "in a fight: no" );
+	return fight;
+}
+
+//-----------------------------------------------
+// Classic+ Predators: Sentry. The post is the spot where the owner stands when it gives the command (a Command with Sentry again moves
+// it). The companion holds it (the AIS profile CAIPetProfileSentry), fights the creatures that fight its owner (see noteCompanionGuardHit)
+// or itself within CompanionSentryMeters of it (the same Guard fight, measured from the post: isCompanionGuardTargetInRange), and goes
+// back to it when the fight is over. Fetch: an Attack on a far creature, then a Command with Sentry: the companion breaks off, runs
+// back to the post and the creature that fights it follows
+//-----------------------------------------------
+void CCharacter::startCompanionSentry()
+{
+	if( !isCompanionGuardActive() )
+	{
+		stopCompanionSentry( true );
+		return;
+	}
+	_CompanionModes |= CompanionModeSentry;
+	_CompanionSentryX = (float)( (double)getState().X() / 1000.0 );
+	_CompanionSentryY = (float)( (double)getState().Y() / 1000.0 );
+	// the fight in progress goes on only if its creature is within the radius of the post (updateCompanionGuard)
+	_CompanionSentryOrderCycle = 0;
+	_CompanionGuardCheckCycle = 0;
+	_CompanionAttackTauntTarget = TDataSetRow();
+	// the commanded rest is over: the companion stands at its post
+	stopCompanionCommandRest( true );
+	updateCompanionSentry();
+}
+
+//-----------------------------------------------
+void CCharacter::stopCompanionSentry( bool tellAis )
+{
+	if( !isCompanionSentry() )
+		return;
+	_CompanionModes &= (uint8)~CompanionModeSentry;
+	_CompanionSentryOrderCycle = 0;
+	// a fight at the post goes on from the owner (updateCompanionGuard), the AIS follows its owner again
+	if( tellAis && CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::landscape
+		&& TheDataset.isAccessible( _PlayerPets[ CompanionPetIndex ].SpawnedPets ) && _CompanionGuardTarget.isNull() && !isCompanionScuffling() && !isCompanionLyingDown() )
+		sendCompanionGuardMsg( _EntityRowId, _PlayerPets[ CompanionPetIndex ].SpawnedPets, TDataSetRow(), true );
+}
+
+//-----------------------------------------------
+void CCharacter::updateCompanionSentry()
+{
+	if( !isCompanionSentry() )
+		return;
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+
+	// the owner: dead, teleporting or away from the post (the companion follows him again)
+	if( isDead() || currentHp() <= 0 || !getEnterFlag() || isTeleporting() || teleportInProgress() )
+	{
+		stopCompanionSentry( true );
+		return;
+	}
+	const double ox = (double)getState().X() / 1000.0 - (double)_CompanionSentryX;
+	const double oy = (double)getState().Y() / 1000.0 - (double)_CompanionSentryY;
+	const double leash = std::max( 1.f, CompanionSentryLeashMeters.get() );
+	if( ox * ox + oy * oy > leash * leash )
+	{
+		stopCompanionSentry( true );
+		sendDynamicSystemMessage( _Id, "COMPANION_SENTRY_LEFT" );
+		return;
+	}
+
+	// a companion still to spawn (just called, or following a teleport of its owner): the post waits for it
+	if( CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].PetStatus == CPetAnimal::waiting_spawn )
+		return;
+	uint petIndex;
+	CPetAnimal * companion = NULL;
+	CCreature * pet = NULL;
+	if( !isCompanionGuardActive() || !getActiveCompanion( petIndex, companion, &pet ) || companion == NULL || pet == NULL )
+	{
+		// no Guard companion out any more (dismissed, hidden by PvP, knocked out, told to stop...)
+		stopCompanionSentry( false );
+		return;
+	}
+	if( pet->getInstanceNumber() != getInstanceNumber() )
+	{
+		stopCompanionSentry( true );
+		return;
+	}
+
+	if( !_CompanionGuardTarget.isNull() || isCompanionScuffling() || isCompanionBolting() || isCompanionLyingDown() )
+		return;
+
+	// the creatures that fight the companion are targets too (the ones that fight the owner come from noteCompanionGuardHit)
+	if( _CompanionGuardPending.isNull() && getCompanionKnockoutSecondsLeft() == 0 )
+	{
+		const CPhraseManager& phraseManager = CPhraseManager::getInstance();
+		const TDataSetRow petRow = companion->SpawnedPets;
+		std::vector< TDataSetRow > attackers;
+		attackers.push_back( phraseManager.getEntityEngagedMeleeBy( petRow ) );
+		attackers.push_back( phraseManager.getEntityEngagedRangeBy( petRow ) );
+		const std::set< TDataSetRow >& melee = phraseManager.getMeleeAggressors( petRow );
+		const std::set< TDataSetRow >& range = phraseManager.getRangeAggressors( petRow );
+		attackers.insert( attackers.end(), melee.begin(), melee.end() );
+		attackers.insert( attackers.end(), range.begin(), range.end() );
+		for( uint i = 0; i < attackers.size(); ++i )
+		{
+			CCreature * attacker = getCompanionGuardTarget( attackers[ i ] );
+			if( attacker != NULL && attacker != pet && attacker->getInstanceNumber() == getInstanceNumber() && isCompanionGuardTargetInRange( *attacker ) )
+			{
+				_CompanionGuardPending = attackers[ i ];
+				break;
+			}
+		}
+	}
+
+	// no fight: the order to hold the post, now and every 3 s (the AIS does nothing if it holds it already; after a scuffle, a rest or a
+	// fight of its own it is back there)
+	if( _CompanionGuardPending.isNull() && now >= _CompanionSentryOrderCycle )
+	{
+		_CompanionSentryOrderCycle = now + 30;
+		sendCompanionGuardMsg( _EntityRowId, companion->SpawnedPets, TDataSetRow(), false, false, false, 0.f, true, _CompanionSentryX, _CompanionSentryY );
+	}
 }
 
 //-----------------------------------------------
@@ -10406,7 +10687,7 @@ const char * CCharacter::commandCompanionAttack()
 	std::string errorCode;
 	if( target == NULL || !PHRASE_UTILITIES::testOffensiveActionAllowed( _EntityRowId, targetRow, errorCode ) )
 		return "COMPANION_ATTACK_BAD_TARGET";
-	if( target->getInstanceNumber() != getInstanceNumber() || !isCreatureNear( *this, *target, (double)CompanionGuardChaseMeters.get() ) )
+	if( target->getInstanceNumber() != getInstanceNumber() || !isCreatureNear( *this, *target, (double)getCompanionGuardChaseMeters() ) )
 		return "COMPANION_ATTACK_TOO_FAR";
 
 	// the fight in progress gives way (the order to the AIS replaces it), updateCompanionGuard starts this one
@@ -10435,7 +10716,8 @@ const char * CCharacter::commandCompanionRest()
 		return NULL;
 	if( isCompanionOwnerInFight() )
 		return "COMPANION_REST_IN_FIGHT";
-	if( _CompanionEnergy >= 100.f )
+	// full: both its energy and its hp (the rest heals them)
+	if( _CompanionEnergy >= 100.f && pet->currentHp() >= pet->maxHp() )
 		return "COMPANION_REST_FULL";
 	if( pet->getInstanceNumber() != getInstanceNumber() || !isCreatureNear( *this, *pet, (double)CompanionCommandRestMeters.get() ) )
 		return "COMPANION_ORDER_TOO_FAR";
@@ -10491,7 +10773,7 @@ void CCharacter::updateCompanionCommandRest()
 		stopCompanionCommandRest( false );
 		return;
 	}
-	if( _CompanionEnergy >= 100.f || isDead() || currentHp() <= 0 || !getEnterFlag() || isTeleporting() || teleportInProgress()
+	if( ( _CompanionEnergy >= 100.f && pet->currentHp() >= pet->maxHp() ) || isDead() || currentHp() <= 0 || !getEnterFlag() || isTeleporting() || teleportInProgress()
 		|| pet->getInstanceNumber() != getInstanceNumber() || !isCreatureNear( *this, *pet, (double)CompanionCommandRestMeters.get() )
 		|| isCompanionOwnerInFight() )
 	{

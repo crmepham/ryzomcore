@@ -455,6 +455,9 @@ void CPetGuardMsgImp::callback(std::string const& name, NLNET::TServiceId id)
 		return;
 	
 	CAIPetProfileGuard* const guard = dynamic_cast<CAIPetProfileGuard*>(pet->getAIProfile());
+	CAIPetProfileSentry* const holding = dynamic_cast<CAIPetProfileSentry*>(pet->getAIProfile());
+	// Classic+ Predators: the post of a sentry (in meters)
+	const CAIVector post(PostX, PostY);
 	
 	// a resting companion (no energy left) does not fight
 	if (!Stop && pet->isResting())
@@ -464,7 +467,7 @@ void CPetGuardMsgImp::callback(std::string const& name, NLNET::TServiceId id)
 	{
 		// the fight ends (a pet that is not guarding anything is left alone)
 		// (Flee: a scared companion bolts from the creature in TargetMirrorRow whatever it was doing, even following its owner)
-		if (!guard && !Flee)
+		if (!guard && !holding && !Flee)
 			return;
 		// the end of a scuffle: the pet first breaks away from the other pet (TargetMirrorRow), 6 to 10 m in a random direction
 		// within 60 degrees of straight away from it, then follows its owner again
@@ -491,7 +494,32 @@ void CPetGuardMsgImp::callback(std::string const& name, NLNET::TServiceId id)
 			}
 			delete breakAway;
 		}
+		// Classic+ Predators: a sentry whose fight is over goes back to its post
+		if (Sentry)
+		{
+			CAIPetProfileSentry* const sentry = new CAIPetProfileSentry(pet, CharacterMirrorRow, post);
+			if (sentry->isValid())
+			{
+				pet->setAIProfile(sentry);
+				return;
+			}
+			delete sentry;
+		}
 		pet->setAIProfile(new CAIPetProfileFollowPlayer(pet, CharacterMirrorRow));
+		return;
+	}
+	
+	// Classic+ Predators: a sentry without a target runs to its post and holds it (the order is sent again every few seconds: nothing to
+	// do when it holds it already; a fight in progress is not interrupted)
+	if (Sentry && TargetMirrorRow.isNull())
+	{
+		if (guard || (holding && holding->holds(post)))
+			return;
+		CAIPetProfileSentry* const sentry = new CAIPetProfileSentry(pet, CharacterMirrorRow, post);
+		if (sentry->isValid())
+			pet->setAIProfile(sentry);
+		else
+			delete sentry;
 		return;
 	}
 	
@@ -516,7 +544,7 @@ void CPetGuardMsgImp::callback(std::string const& name, NLNET::TServiceId id)
 	if (guard && guard->fights(TargetMirrorRow))
 		return;
 	
-	pet->setAIProfile(new CAIPetProfileGuard(pet, CharacterMirrorRow, target, MaxChaseMeters));
+	pet->setAIProfile(new CAIPetProfileGuard(pet, CharacterMirrorRow, target, MaxChaseMeters, Sentry, post));
 }
 
 //////////////////////////////////////////////////////////////////////////////
