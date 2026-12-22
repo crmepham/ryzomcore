@@ -556,6 +556,10 @@ private:
 		NL3D::UTextureFile	*_MapTF;
 		// player pos map material
 		NL3D::UMaterial		_PlayerPosMaterial;
+		// Classic+: fog of war overlay material for the world map
+		NL3D::UMaterial		_FogMaterial;
+		// Classic+: the feather mask of the world map fog quads (made once)
+		NL3D::UTextureMem	*_FogFeatherTx;
 		// player pos map texture
 		NL3D::UTextureFile	*_PlayerPosTF;
 		NL3D::UMaterial		_FrustumMaterial;
@@ -833,6 +837,10 @@ private:
 	// Classic+: ask the server for the bots that have a mission for the player (when the map opens, then every 30 s) and
 	// create / move / name their landmarks (MapGiverMarks)
 	void updateGiverMarks();
+	// Classic+: bounding box (world map coordinates) of a continent's click zone on the world map
+	bool worldMapZoneBox(const std::string &zoneName, NLMISC::CVector2f &zmin, NLMISC::CVector2f &zmax) const;
+	// Classic+: draw each continent's fog of war over its zone when the world map is shown
+	void drawWorldMapFog(uint8 alpha);
 	// Classic+: place the caravan landmark (SERVER:CARAVAN:*): its icon (travelling / camped) and its tooltip with the time left
 	void updateCaravanMark();
 	// Classic+: a position on a continent to the same place in that continent's click zone of the world map; false if it is on none

@@ -1633,9 +1633,9 @@ TEST(ChatTranslationModes, ListedModesAreAccepted)
 	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "region"));
 	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "say"));
 	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "shout"));
-	// anything not listed is rejected: dyn chat channels, tells, civilization, system
-	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "dyn_chat"));
 	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "tell"));
+	// anything not listed is rejected: dyn chat channels, civilization, system
+	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "dyn_chat"));
 	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "civilization"));
 	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "territory"));
 	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "system"));
@@ -1653,6 +1653,25 @@ TEST(ChatTranslationModes, DefaultCvarCoversTheFreeChatModes)
 {
 	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), "universe"));
 	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), "say"));
+	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), "tell"));
+	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), "faction"));
+}
+
+TEST(ChatTranslationModes, FactionChannelsHaveTheirOwnModeName)
+{
+	// the Kami, Karavan and nation channels (EGS names FACTION_<CLAN>) are "faction"
+	EXPECT_EQ("faction", chatTranslationModeName("dyn_chat", "FACTION_KAMI"));
+	EXPECT_EQ("faction", chatTranslationModeName("dyn_chat", "FACTION_ZORAI"));
+	EXPECT_EQ("faction", chatTranslationModeName("dyn_chat", "faction_karavan"));
+	// any other dyn chat channel stays "dyn_chat": community, language, event and player channels
+	EXPECT_EQ("dyn_chat", chatTranslationModeName("dyn_chat", "en"));
+	EXPECT_EQ("dyn_chat", chatTranslationModeName("dyn_chat", ""));
+	EXPECT_EQ("dyn_chat", chatTranslationModeName("dyn_chat", "FACTIONS"));
+	// a name only matters for dyn chat
+	EXPECT_EQ("universe", chatTranslationModeName("universe", "FACTION_KAMI"));
+	// so the default list takes faction channels and leaves the other dyn chat channels out
+	EXPECT_TRUE(chatTranslationModeAllowed(ChatTranslationModes.get(), chatTranslationModeName("dyn_chat", "FACTION_FYROS")));
+	EXPECT_FALSE(chatTranslationModeAllowed(ChatTranslationModes.get(), chatTranslationModeName("dyn_chat", "fr")));
 	EXPECT_FALSE(chatTranslationModeAllowed(ChatTranslationModes.get(), "dyn_chat"));
 }
 
@@ -2401,7 +2420,7 @@ TEST(ChatTranslationHold, TranslationIsDeliveredOnceWithSourcePrefix)
 	ASSERT_TRUE(table.resolve(id, okResult("fr", "en", "hello"), rel));
 	ASSERT_EQ(rel.Sends.size(), 1u);
 	EXPECT_TRUE(rel.Sends[0].Translated);
-	EXPECT_EQ(rel.Sends[0].Content.toUtf8(), "[FR] hello");
+	EXPECT_EQ(rel.Sends[0].Content.toUtf8(), "[fr] hello");
 	EXPECT_EQ(rel.Sends[0].TranslatedUtf8, "hello");
 	EXPECT_EQ(rel.Sends[0].SourceLang, "fr");
 	EXPECT_EQ(rel.Sender.getIndex(), rowOf(9).getIndex());

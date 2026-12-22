@@ -1756,10 +1756,18 @@ void cbDynChatAddChan(CMessage& msgin, const string &serviceName, TServiceId ser
 	msgin.serial(noBroadcast);
 	msgin.serial(forwardInput);
 	msgin.serial(unify);
+	// the EGS sends the channel name after these (Classic+: faction channels are translated by name)
+	std::string name;
+	if (msgin.getPos() < (sint32)msgin.length())
+		msgin.serial(name);
 	nlinfo("cbDynChatAddChan: add channel");
 	bool res = IOS->getChatManager().getDynChat().addChan(chanID, noBroadcast, forwardInput, unify);
 	if (!res) nlwarning("Couldn't add chan %s", chanID.toString().c_str());
-	else nlinfo("cbDynChatAddChan: add channel %s",chanID.toString().c_str());
+	else
+	{
+		IOS->getChatManager().setDynChanName(chanID, name);
+		nlinfo("cbDynChatAddChan: add channel %s '%s'", chanID.toString().c_str(), name.c_str());
+	}
 }
 
 //-----------------------------------------------
@@ -1772,6 +1780,7 @@ void cbDynChatRemoveChan(CMessage& msgin, const string &serviceName, TServiceId 
 	msgin.serial(chanID);
 	bool res = IOS->getChatManager().getDynChat().removeChan(chanID);
 	if (!res) nlwarning("Couldn't remove chan %s", chanID.toString().c_str());
+	IOS->getChatManager().forgetDynChanName(chanID);
 }
 
 
@@ -2060,6 +2069,7 @@ void cbDynChatServiceTell(CMessage& msgin, const string &serviceName, TServiceId
 void cbDynChatReset(CMessage& msgin, const string &serviceName, TServiceId serviceId)
 {
 	IOS->getChatManager().getDynChat().removeAllChannels();
+	IOS->getChatManager().forgetDynChanNames();
 }
 
 //-----------------------------------------------

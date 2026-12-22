@@ -65,9 +65,9 @@ std::vector<TDataSetRow> chooseHeldReaders(const std::string &utf8, const std::s
 struct CHeldSend
 {
 	std::vector<TDataSetRow> Receivers;
-	ucstring Content; // the translation with its "[XX] " prefix, or the original
+	ucstring Content; // the translation with its "[xx] " prefix, or the original
 	bool Translated;
-	std::string SourceLang; // upper case in the prefix; lower case here
+	std::string SourceLang; // lower case, as in the prefix
 	std::string TargetLang;
 	std::string TranslatedUtf8; // without prefix, for the chat log
 
