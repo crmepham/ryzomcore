@@ -8738,7 +8738,7 @@ void CCharacter::addCompanionSkillXp( TCompanionSkill skill, uint32 xp )
 // of getCompanionGuardDamage). The companion is hurt by creatures only; at 0 hp it is knocked out: it goes back to its item
 // (clearCompanionPet) and cannot be called again before CompanionKnockoutSeconds.
 //-----------------------------------------------
-CVariable<float> CompanionGuardChaseMeters( "egs", "CompanionGuardChaseMeters", "Meters from its owner up to which a Guard companion goes after a creature that hurt the owner (it stops the fight when the creature is farther than this from the owner)", 60.0f, 0, true );
+CVariable<float> CompanionGuardChaseMeters( "egs", "CompanionGuardChaseMeters", "Base meters from its owner up to which a Guard companion goes after a creature that hurt the owner (it stops the fight when the creature is farther than this from the owner); the Range bricks (bttkn01-03) of the call add to it", 25.0f, 0, true );
 
 // Classic+ Range bricks (bttkn01-03) of the Call Companion stanza: meters added to the Guard chase range and to the Heal range, by Range level (0 to 3)
 static const float CompanionRangeBonusMeters[ 4 ] = { 0.f, 5.f, 15.f, 25.f };
