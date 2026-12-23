@@ -112,17 +112,12 @@
 <!-- * TAB 4: a card per colour. c: colour (0..31)                                                          * -->
 <!-- ******************************************************************************************************* -->
 <template name="dye_card" keep="true" id="" c="0" x="0" y="0" posparent="parent" posref="TL TL">
-	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="101" h="25">
-		<instance template="dye_inset" id="bg" x="0" y="0" w="101" h="25" />
-		<instance template="dye_swatch" id="sw" x="4" y="-2" s="21" si="19" />
-		<ctrl type="sheet" id="icon" nature="item" posref="TL TL" x="3" y="-1" value="UI:TEMP:DYE_BOOK:#c" dragable="false" use_quantity="false" use_quality="false" icon_size="23" slot="false" />
-		<view type="text" id="q" posref="TL TL" x="11" y="-4" fontsize="12" shadow="true" color="255 255 255 255" global_color="false" hardtext="?" render_layer="2" />
-		<view type="text" id="name" posref="TL TL" x="29" y="-2" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
-		<instance template="dye_swatch" id="r1" x="30" y="-13" s="10" si="8" />
-		<instance template="dye_swatch" id="r2" x="43" y="-13" s="10" si="8" />
-		<instance template="dye_swatch" id="r3" x="56" y="-13" s="10" si="8" />
-		<view type="text" id="more" posref="TL TL" x="56" y="-13" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" active="false" />
-		<ctrl type="button" id="b" posref="TL TL" x="0" y="0" w="101" h="25" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="255 255 255 28" col_pushed="255 255 255 64" onclick_l="lua" params_l="game:dyeRecipe(#c)" />
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="101" h="21">
+		<instance template="dye_swatch" id="sw" x="1" y="-1" s="19" si="17" />
+		<ctrl type="sheet" id="icon" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:DYE_BOOK:#c" dragable="false" use_quantity="false" use_quality="false" icon_size="21" slot="false" />
+		<view type="text" id="q" posref="TL TL" x="7" y="-2" fontsize="12" shadow="true" color="190 190 190 255" global_color="false" hardtext="?" render_layer="2" />
+		<view type="text" id="name" posref="ML ML" x="25" y="0" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+		<ctrl type="button" id="b" posref="TL TL" x="0" y="0" w="101" h="21" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="255 255 255 28" col_pushed="255 255 255 64" onclick_l="lua" params_l="game:dyeRecipe(#c)" />
 	</group>
 </template>
 
@@ -285,6 +280,12 @@
 
 		<!-- ******** TAB 4: DYE BOOK ******** (the cards are placed by dyeing.lua) -->
 		<group id="page3" posref="TL TL" x="0" y="0" w="429" h="274" active="false">
+			<view type="text" id="title0" posref="TL TL" x="7" y="-5" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="uiDyeBookBasic" />
+			<instance template="dye_inset" id="box0" x="6" y="-19" w="417" h="47" />
+			<view type="text" id="title1" posref="TL TL" x="7" y="-67" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="uiDyeBookMixed" />
+			<instance template="dye_inset" id="box1" x="6" y="-81" w="417" h="91" />
+			<view type="text" id="title2" posref="TL TL" x="7" y="-173" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="uiDyeBookRare" />
+			<instance template="dye_inset" id="box2" x="6" y="-187" w="417" h="47" />
 			<group id="cards" posref="TL TL" x="0" y="0" w="429" h="233" />
 			<view type="text" id="counter" posref="BR BR" x="-6" y="4" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 		</group>

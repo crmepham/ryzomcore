@@ -1099,11 +1099,15 @@ local function dmKnown(state, c)
 	return c < 8 or dmHasBit(state.bookMask, c)
 end
 
--- where the card of a colour is, four per row: two rows of basic colours, four of mixed ones, two of rare ones
+-- where the card of a colour is, four per row, in the box of its group (dyeing.xml): basic, mixed, rare
 local function dmCardPos(c)
-	local row = math.floor(c / 4)
-	local gap = c < 8 and 0 or c < 24 and 4 or 8
-	return 6 + c % 4 * 105, -8 - row * 27 - gap
+	local first, top = 0, -21
+	if c >= 24 then
+		first, top = 24, -189
+	elseif c >= 8 then
+		first, top = 8, -83
+	end
+	return 9 + c % 4 * 104, top - math.floor((c - first) / 4) * 22
 end
 
 local function dmBuildCards()
@@ -1128,27 +1132,17 @@ local function dmRefreshBook(state)
 		local colour = dmColour(c)
 		local known = dmKnown(state, c)
 		if known then count = count + 1 end
-		card.name.hardtext = colour.name
-		card.name.color = known and "255 255 255 255" or "150 150 150 255"
+		-- a mixed or rare dye shows its name and its colour only once the player made it
+		card.name.hardtext = known and colour.name or ""
 		local hasIcon = known and colour.sheet ~= 0
 		card.icon.active = hasIcon
-		card.sw.active = not hasIcon
-		dmSetSwatch(card.sw, colour.rgb, known and 255 or 70)
+		card.sw.active = known and not hasIcon
+		dmSetSwatch(card.sw, colour.rgb)
 		card.q.active = not known
-		local n = #colour.recipe
-		for i = 1, 3 do
-			local chip = card["r" .. i]
-			chip.active = known and i <= n
-			if i <= n then dmSetSwatch(chip, dmColour(colour.recipe[i]).rgb) end
-		end
-		card.more.active = known and #colour.recipes > 1
-		card.more.hardtext = "+" .. (#colour.recipes - 1)
-		card.more.x = 30 + n * 13
-		local tip = game.dyeItemName(colour.sheet)
-		if not known then
-			tip = tip .. "\n" .. i18n.get("uiDyeRecipeUnknown")
-		else
-			if n > 1 then
+		local tip = i18n.get("uiDyeRecipeUnknown")
+		if known then
+			tip = game.dyeItemName(colour.sheet)
+			if #colour.recipe > 1 then
 				for i = 1, #colour.recipes do tip = tip .. "\n" .. dmRecipeText(colour.recipes[i]) end
 			end
 			if colour.tier == 2 then tip = tip .. "\n" .. i18n.get("uiDyeRareGrade") end
