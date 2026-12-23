@@ -3931,6 +3931,8 @@ private:
 	uint32						_DyeBookMask;
 	/// the dipping going on (not saved): its pieces, the Dye Master and its end (0: none)
 	std::vector<CDyePiece>		_DippingPieces;
+	/// true when the dipping takes the dye off
+	bool						_DippingStrips;
 	NLMISC::CEntityId			_DippingMaster;
 	NLMISC::TGameCycle			_DippingEndCycle;
 	/// when the next piece leaves the vat (seconds since 1970, 0: none), and when to look at the clock again
@@ -3945,6 +3947,10 @@ private:
 	bool exchangeDyeItems(const NLMISC::CSheetId &sheet, uint32 quantity, const std::vector<std::pair<uint32, uint32> > &consumed, uint32 fee);
 	bool checkDyePieces(const std::vector<std::pair<uint32, uint32> > &pieces, std::vector<CDyePiece> &checked, uint32 &fee);
 	void applyDye(const std::vector<CDyePiece> &pieces, uint32 fee);
+	/// pieces that can be stripped. A checked piece names itself as its dye
+	bool checkStripPieces(const std::vector<uint32> &slots, std::vector<CDyePiece> &checked, uint32 &fee);
+	void applyStrip(const std::vector<CDyePiece> &pieces, uint32 fee);
+	void startDipping(const std::vector<CDyePiece> &pieces, bool strips, uint32 seconds);
 	void setDippingHold(bool hold);
 	void endDipping();
 	void updateDyedPieceVisual(const CGameItemPtr &item);

@@ -2,8 +2,8 @@
 <!-- Classic+ armour dyeing: the window of the Dye Master (dye_master), tabs "Dye armour", "Make dyes" and "Dye book".
      Logic in dyeing.lua; the state, the rules and the requests come from dyeing_client.cpp (game.dye... functions).
 
-     GRID. Margins 16, gaps 8. Everything is placed with posref="TL TL" (y is minus the distance from the top). Section titles
-     fontsize 9 gold (214 170 40), body 10 white, secondary 8 (190 190 190).
+     GRID. Margins 16, gaps 8. Everything is placed with posref="TL TL" (y is minus the distance from the top). No section titles: the slots explain
+     themselves. Body 10 white, secondary 8 (190 190 190).
      WINDOW: content 648 x 432 -> container w 664, h 8 + 48 (title bar 24 + tabs 24) + 432 + 8 = 496 (it fits 1024x768, and
      1920x1080 at interface scale 2). The pages hold y 0..370; below them, on every tab: a line, the money and the message. -->
 
@@ -37,45 +37,47 @@
 </template>
 
 <!-- ******************************************************************************************************* -->
-<!-- * TAB 1: a row per piece of a set. p: row (0 helmet .. 5 boots), tx: silhouette of the empty slot        * -->
+<!-- * TAB 1: the armour and, beside it, the dyes, both laid out as the armour of the equipment window         * -->
+<!-- * (tinv_equip: slots of 42, 2 apart, sleeves and gloves in a second column 11 higher). No names in the    * -->
+<!-- * page: they are in the tooltips. p: piece (0 helmet .. 5 boots), tx: silhouette of the empty slot        * -->
 <!-- ******************************************************************************************************* -->
-<template name="dye_row" keep="true" id="" p="0" x="232" y="0" tx="W_AR_helmet.tga" posparent="parent" posref="TL TL">
-	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="400" h="50">
-		<instance template="dye_inset" id="bg" x="0" y="0" w="400" h="50" />
-		<ctrl type="sheet" id="piece" nature="item" posref="TL TL" x="4" y="-4" value="UI:TEMP:DYE_EMPTY" tx_noitem="#tx" tooltip="uiDyeSlotTipPiece" dragable="false" use_quantity="false" use_quality="true"
+<template name="dye_piece_slot" keep="true" id="" p="0" x="0" y="0" tx="W_AR_helmet.tga" posparent="parent" posref="TL TL">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="42" h="42">
+		<ctrl type="sheet" id="piece" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:DYE_EMPTY" tx_noitem="#tx" col_noitem="true" tooltip="uiDyeSlotTipPiece" dragable="false" use_quantity="false" use_quality="true"
 			oncandrop="lua" params_candrop="game:dyeCanDropPiece(#p,'%%src')" ondrop="lua" params_drop="game:dyeDropPiece(#p,'%%src')"
 			onclick_l="lua" params_l="game:dyeChoosePiece(#p)" />
-		<view type="text" id="part" posref="TL TL" x="52" y="-8" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
-		<instance template="dye_swatch" id="sw1" x="52" y="-27" s="12" si="10" />
-		<view type="text" id="c1" posref="TL TL" x="68" y="-26" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 		<!-- back to the crafted colour (only for a dyed piece) -->
-		<group id="strip" posref="TL TL" x="136" y="-6" w="14" h="14" active="false">
-			<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" w="14" h="14" scale="true" texture="blank.tga" color="150 50 40 220" global_color="false" />
-			<view type="text" id="t" posref="MM MM" x="0" y="0" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="x" />
-			<ctrl type="button" id="b" posref="TL TL" x="0" y="0" w="14" h="14" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="255 255 255 80" col_pushed="255 255 255 140" onclick_l="lua" params_l="game:dyeStripAsk(#p)" />
+		<group id="strip" posref="TL TL" x="3" y="-3" w="12" h="12" active="false">
+			<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" w="12" h="12" scale="true" texture="blank.tga" color="150 50 40 220" global_color="false" render_layer="4" />
+			<view type="text" id="t" posref="MM MM" x="0" y="0" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="x" render_layer="5" />
+			<ctrl type="button" id="b" posref="TL TL" x="0" y="0" w="12" h="12" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="255 255 255 80" col_pushed="255 255 255 140" onclick_l="lua" params_l="game:dyeStripAsk(#p)" render_layer="5" />
 		</group>
-		<view type="text" id="arrow" posref="TL TL" x="154" y="-17" fontsize="12" shadow="true" color="214 170 40 255" global_color="false" hardtext="&gt;" />
+	</group>
+</template>
 
-		<group id="pick" posref="TL TL" x="0" y="0" w="400" h="50">
-			<ctrl type="sheet" id="dye" nature="item" posref="TL TL" x="170" y="-4" value="UI:TEMP:DYE_EMPTY" tooltip="uiDyeSlotTipDye" dragable="false" use_quantity="true" use_quality="false"
-				oncandrop="lua" params_candrop="game:dyeCanDropDye(#p,'%%src')" ondrop="lua" params_drop="game:dyeDropDye(#p,'%%src')"
-				onclick_l="lua" params_l="game:dyeChooseDye(#p)" />
-			<view type="text" id="plus" posref="TL TL" x="185" y="-14" fontsize="14" shadow="true" color="255 255 255 200" global_color="false" hardtext="+" />
-			<instance template="dye_swatch" id="sw2" x="222" y="-6" s="12" si="10" />
-			<view type="text" id="c2" posref="TL TL" x="238" y="-5" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
-			<view type="bitmap" id="coin" posref="TL TL" x="222" y="-21" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
-			<view type="text" id="fee" posref="TL TL" x="238" y="-22" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
-			<view type="text" id="hint" posref="TL TL" x="222" y="-36" fontsize="8" shadow="true" color="150 150 150 255" global_color="false" hardtext="" />
+<template name="dye_dye_slot" keep="true" id="" p="0" x="0" y="0" tx="W_AR_helmet.tga" posparent="parent" posref="TL TL">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="42" h="42">
+		<ctrl type="sheet" id="dye" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:DYE_EMPTY" tx_noitem="#tx" col_noitem="true" tooltip="uiDyeSlotTipDye" dragable="false" use_quantity="true" use_quality="false"
+			oncandrop="lua" params_candrop="game:dyeCanDropDye(#p,'%%src')" ondrop="lua" params_drop="game:dyeDropDye(#p,'%%src')"
+			onclick_l="lua" params_l="game:dyeChooseDye(#p)" />
+		<!-- in the dye vat: the slot fills up with the colour to come, the time left on it -->
+		<group id="vat" posref="TL TL" x="2" y="-2" w="38" h="38" active="false">
+			<view type="bitmap" id="back" posref="TL TL" x="0" y="0" w="38" h="38" scale="true" texture="blank.tga" color="0 0 0 200" global_color="false" render_layer="4" />
+			<view type="bitmap" id="fill" posref="BL BL" x="0" y="0" w="38" h="1" scale="true" texture="blank.tga" color="255 255 255 255" global_color="false" render_layer="4" />
+			<view type="text" id="left" posref="MM MM" x="0" y="0" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="" render_layer="5" />
 		</group>
+	</group>
+</template>
 
-		<!-- in the dye vat: a bar in the colour to come, over the dye column -->
-		<group id="vat" posref="TL TL" x="170" y="0" w="222" h="50" active="false">
-			<instance template="dye_swatch" id="sw" x="0" y="-9" s="12" si="10" />
-			<view type="text" id="text" posref="TL TL" x="16" y="-8" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
-			<view type="bitmap" id="back" posref="TL TL" x="0" y="-27" w="222" h="14" scale="true" texture="blank.tga" color="0 0 0 160" global_color="false" />
-			<view type="bitmap" id="fill" posref="TL TL" x="1" y="-28" w="1" h="12" scale="true" texture="blank.tga" color="255 255 255 255" global_color="false" />
-			<view type="text" id="left" posref="TL TL" x="6" y="-28" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
-		</group>
+<template name="dye_set" keep="true" id="" slot="" x="0" y="0" posparent="parent" posref="TL TL">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="114" h="340">
+		<instance template="dye_inset" id="bg" x="0" y="0" w="114" h="340" />
+		<instance template="#slot" id="s0" p="0" x="14" y="-83" tx="W_AR_helmet.tga" />
+		<instance template="#slot" id="s1" p="1" x="14" y="-127" tx="W_AR_gilet.tga" />
+		<instance template="#slot" id="s4" p="4" x="14" y="-171" tx="W_AR_pantabotte.tga" />
+		<instance template="#slot" id="s5" p="5" x="14" y="-215" tx="W_AR_botte.tga" />
+		<instance template="#slot" id="s2" p="2" x="58" y="-116" tx="W_AR_armpad.tga" />
+		<instance template="#slot" id="s3" p="3" x="58" y="-160" tx="W_AR_hand.tga" />
 	</group>
 </template>
 
@@ -222,33 +224,25 @@
 
 		<!-- ******** TAB 1: DYE ARMOUR ******** -->
 		<group id="page0" posref="TL TL" x="0" y="0" w="648" h="412">
-			<view type="text" id="h_look" posref="TL TL" x="16" y="-12" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiDyeLook" />
-			<view type="text" id="h_now" posref="TL TL" x="284" y="-12" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiDyeNow" />
-			<view type="text" id="h_dye" posref="TL TL" x="402" y="-12" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiDyeDye" />
-			<view type="text" id="h_after" posref="TL TL" x="454" y="-12" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiDyeAfter" />
 
-			<instance template="box_widget" id="pback" posref="TL TL" x="16" y="-30" w="200" h="320" inherit_gc_alpha="true" />
+			<instance template="box_widget" id="pback" posref="TL TL" x="16" y="-14" w="372" h="340" inherit_gc_alpha="true" />
 			<view type="bitmap" id="pblack" posparent="pback" posref="MM MM" sizeref="wh" w="-2" h="-2" inherit_gc_alpha="true" scale="true" texture="blank.tga" color="0 0 0 110" />
 			<scene3d id="scene" sizeref="wh" w="-2" h="-2" posparent="pback" posref="TL TL" x="1" y="-1" curcam="cam" user_interaction="true" rotz_factor="0.017" roty_factor="0.005" roty_limit_min="-20" roty_limit_max="15" dist_factor="0.01" dist_limit_min="6.0" dist_limit_max="17.0" ambient="128 96 64" sun_ambient="70 70 70" sun_diffuse="255 255 196" sun_specular="0 0 0" sun_direction="-1.0 1.0 -1.0" active="true">
 				<character3d id="char" dblink="UI:TEMP:DYE_PREVIEW" pos="0.0 0.0 -1.75" rot="0.0 0.0 -90.0" />
-				<camera id="cam" fov="5" pos="0.0 -15.0 -0.82" target="0.0 0.0 -0.82" roll="0" />
+				<camera id="cam" fov="9.3" pos="0.0 -15.0 -0.82" target="0.0 0.0 -0.82" roll="0" />
 				<light id="back" pos="0.0 28.2 1.6" color="96 64 32" near="1.0" far="4.0" />
 				<light id="lgt" pos="0.0 25.3 2.48" color="255 255 255" near="1.0" far="4.0" />
 			</scene3d>
-			<view type="text" id="turn" posparent="pback" posref="BM TM" x="0" y="-4" fontsize="8" shadow="true" color="150 150 150 255" global_color="false" hardtext="uiDyeTurn" />
 
-			<instance template="dye_row" id="row0" p="0" x="232" y="-30" tx="W_AR_helmet.tga" />
-			<instance template="dye_row" id="row1" p="1" x="232" y="-84" tx="W_AR_gilet.tga" />
-			<instance template="dye_row" id="row2" p="2" x="232" y="-138" tx="W_AR_armpad.tga" />
-			<instance template="dye_row" id="row3" p="3" x="232" y="-192" tx="W_AR_hand.tga" />
-			<instance template="dye_row" id="row4" p="4" x="232" y="-246" tx="W_AR_pantabotte.tga" />
-			<instance template="dye_row" id="row5" p="5" x="232" y="-300" tx="W_AR_botte.tga" />
-			<view type="text" id="alsovat" posref="TL TL" x="232" y="-355" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="16" />
+			<instance template="dye_set" id="armour" slot="dye_piece_slot" x="396" y="-14" />
+			<instance template="dye_set" id="dyes" slot="dye_dye_slot" x="518" y="-14" />
+			<view type="text" id="alsovat" posref="TL TL" x="16" y="-358" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="16" />
 
 			<!-- total and buttons (the line at 372 is shared) -->
 			<view type="text" id="totallabel" posref="TL TL" x="16" y="-380" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeTotal" />
 			<view type="bitmap" id="coin" posparent="totallabel" posref="MR ML" x="6" y="0" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
 			<view type="text" id="total" posparent="coin" posref="MR ML" x="4" y="0" fontsize="10" shadow="true" color="135 243 28 255" global_color="false" hardtext="" />
+			<view type="text" id="time" posparent="total" posref="MR ML" x="10" y="0" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
 			<group id="buttons" posref="TL TL" x="0" y="-384" w="648" h="22">
 				<ctrl style="text_button_16" id="dye" posref="TR TR" x="-16" y="0" hardtext="uiDyeButtonDye" onclick_l="lua" params_l="game:dyeDyeAsk()" />
 				<ctrl style="text_button_16" id="clear" posparent="dye" posref="TL TR" x="-8" y="0" hardtext="uiDyeButtonClear" onclick_l="lua" params_l="game:dyeClear()" />
@@ -265,8 +259,7 @@
 
 		<!-- ******** TAB 2: MAKE DYES ******** -->
 		<group id="page1" posref="TL TL" x="0" y="0" w="648" h="372" active="false">
-			<view type="text" id="h_grind" posref="TL TL" x="16" y="-12" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiDyeGrindTitle" />
-			<view type="text" id="h_grindhelp" posref="TR TR" x="-16" y="-13" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeGrindHelp" />
+			<view type="text" id="h_grindhelp" posref="TL TL" x="16" y="-13" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeGrindHelp" />
 			<instance template="dye_chip" id="chip0" k="0" x="16" y="-30" />
 			<instance template="dye_chip" id="chip1" k="1" x="94" y="-30" />
 			<instance template="dye_chip" id="chip2" k="2" x="172" y="-30" />
@@ -294,8 +287,7 @@
 			<ctrl style="text_button_16" id="gfill" posparent="gclear" posref="TL TR" x="-8" y="0" hardtext="uiDyeButtonFill" tooltip="uiDyeFillTip" onclick_l="lua" params_l="game:dyeFill()" />
 
 			<view type="bitmap" id="sep2" posref="TL TL" x="16" y="-242" w="616" h="1" scale="true" texture="blank.tga" color="214 170 40 120" global_color="false" />
-			<view type="text" id="h_mix" posref="TL TL" x="16" y="-252" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiDyeMixTitle" />
-			<view type="text" id="h_mixhelp" posref="TR TR" x="-16" y="-253" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeMixHelp" />
+			<view type="text" id="h_mixhelp" posref="TL TL" x="16" y="-253" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeMixHelp" />
 
 			<instance template="dye_pigslot" id="pig0" k="0" x="16" y="-272" />
 			<view type="text" id="p1" posref="TL TL" x="72" y="-282" fontsize="14" shadow="true" color="214 170 40 255" global_color="false" hardtext="+" />
@@ -319,10 +311,7 @@
 
 		<!-- ******** TAB 3: DYE BOOK ******** (the cards are placed by dyeing.lua) -->
 		<group id="page2" posref="TL TL" x="0" y="0" w="648" h="372" active="false">
-			<view type="text" id="h_basic" posref="TL TL" x="16" y="-10" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiDyeBasic" />
-			<view type="text" id="counter" posref="TR TR" x="-16" y="-10" fontsize="9" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
-			<view type="text" id="h_mixed" posref="TL TL" x="16" y="-99" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiDyeMixed" />
-			<view type="text" id="h_rare" posref="TL TL" x="16" y="-261" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiDyeRare" />
+			<view type="text" id="counter" posref="TR TR" x="-16" y="-353" fontsize="9" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 			<view type="text" id="hint" posref="TL TL" x="16" y="-354" fontsize="8" shadow="true" color="150 150 150 255" global_color="false" hardtext="uiDyeBookHint" />
 			<group id="cards" posref="TL TL" x="0" y="0" w="648" h="372" />
 		</group>

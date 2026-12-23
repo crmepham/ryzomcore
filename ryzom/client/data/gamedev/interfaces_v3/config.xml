@@ -1912,6 +1912,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_BAG:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_BAG:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:SORT_TYPE" type="sint32" value="0" />
 <variable entry="UI:SAVE:INV_PA0:ICON_LIST" type="sint32" value="0" />
@@ -1921,6 +1922,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA0:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA0:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:SORT_TYPE" type="sint32" value="0" />
 <variable entry="UI:SAVE:INV_PA1:ICON_LIST" type="sint32" value="0" />
@@ -1930,6 +1932,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA1:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA1:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:SORT_TYPE" type="sint32" value="0" />
 <variable entry="UI:SAVE:INV_PA2:ICON_LIST" type="sint32" value="0" />
@@ -1939,6 +1942,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA2:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA2:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:SORT_TYPE" type="sint32" value="0" />
 <variable entry="UI:SAVE:INV_PA3:ICON_LIST" type="sint32" value="0" />
@@ -1948,6 +1952,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA3:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA3:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA4:SORT_TYPE" type="sint32" value="0" />
 <variable entry="UI:SAVE:INV_PA4:ICON_LIST" type="sint32" value="0" />
@@ -1957,6 +1962,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA4:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA4:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA4:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA4:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA4:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:SORT_TYPE" type="sint32" value="1" />
 <!-- 1 == SortType -->
@@ -1967,6 +1973,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_GUILD:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_GUILD:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:SORT_TYPE" type="sint32" value="1" />
 <!-- 1 == SortType -->
@@ -1977,6 +1984,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_ROOM:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_ROOM:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_TP" type="sint32" value="1" />
 
 

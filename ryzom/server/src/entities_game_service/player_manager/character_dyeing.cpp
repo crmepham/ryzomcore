@@ -477,20 +477,27 @@ void CCharacter::dyeArmour(const vector<pair<uint32, uint32> > &pieces)
 	if (!checkDyePieces(pieces, checked, fee))
 		return;
 
-	bool dipping = false;
+	uint32 dipped = 0;
 	for (uint i = 0; i < checked.size(); ++i)
-		dipping = dipping || DYEING::isBasicColor(checked[i].Color);
-
-	if (!dipping)
 	{
-		applyDye(checked, fee);
-		return;
+		if (DYEING::isBasicColor(checked[i].Color))
+			++dipped;
 	}
 
 	// basic colours: a dipping, the dyes and the money are taken at its end
-	const TGameCycle duration = std::max((TGameCycle)1, (TGameCycle)(DyeDippingSeconds.get() / CTickEventHandler::getGameTimeStep()));
+	if (dipped == 0)
+		applyDye(checked, fee);
+	else
+		startDipping(checked, false, DYEING::batchSeconds(DyeDippingSeconds.get(), dipped));
+}
+
+//-----------------------------------------------------------------------------
+void CCharacter::startDipping(const vector<CDyePiece> &pieces, bool strips, uint32 seconds)
+{
+	const TGameCycle duration = std::max((TGameCycle)1, (TGameCycle)(seconds / CTickEventHandler::getGameTimeStep()));
 	setCurrentAction(CLIENT_ACTION_TYPE::Dye, CTickEventHandler::getGameCycle() + duration);
-	_DippingPieces = checked;
+	_DippingPieces = pieces;
+	_DippingStrips = strips;
 	_DippingMaster = _CurrentInterlocutor;
 	_DippingEndCycle = CTickEventHandler::getGameCycle() + duration;
 	setDippingHold(true);
@@ -533,7 +540,7 @@ void CCharacter::cancelDipping(bool clearBar, bool tell)
 	if (tell && getEnterFlag())
 	{
 		sendDynamicSystemMessage(_EntityRowId, "DYEING_DIPPING_STOPPED");
-		sendDyeResult(DYEING::ActionDye, false, DYEING::NoColor, false, 0);
+		sendDyeResult(_DippingStrips ? DYEING::ActionStrip : DYEING::ActionDye, false, DYEING::NoColor, false, 0);
 	}
 }
 
@@ -562,6 +569,17 @@ void CCharacter::endDipping()
 	}
 	vector<CDyePiece> checked;
 	uint32 fee = 0;
+	if (_DippingStrips)
+	{
+		vector<uint32> slots;
+		for (uint i = 0; i < pieces.size(); ++i)
+			slots.push_back(pieces[i].first);
+		if (same && checkStripPieces(slots, checked, fee))
+			applyStrip(checked, fee);
+		else
+			sendDyeResult(DYEING::ActionStrip, false, DYEING::NoColor, false, 0);
+		return;
+	}
 	if (!same || !checkDyePieces(pieces, checked, fee))
 	{
 		sendDyeResult(DYEING::ActionDye, false, DYEING::NoColor, false, 0);
@@ -576,7 +594,20 @@ void CCharacter::applyDye(const vector<CDyePiece> &pieces, uint32 fee)
 	CInventoryPtr bag = getInventory(INVENTORIES::bag);
 	nlassert(bag != NULL);
 	const uint32 now = CTime::getSecondsSince1970();
-	const uint32 vatSeconds = std::max((uint32)1, DyeVatSeconds.get());
+	// the pieces already in the vat count: putting them in one by one is not faster
+	uint32 inVat = 0;
+	for (uint slot = 0; slot < bag->getSlotCount(); ++slot)
+	{
+		CGameItemPtr item = bag->getItem(slot);
+		if (item != NULL && item->isInDyeVat())
+			++inVat;
+	}
+	for (uint i = 0; i < pieces.size(); ++i)
+	{
+		if (!DYEING::isBasicColor(pieces[i].Color))
+			++inVat;
+	}
+	const uint32 vatSeconds = std::max((uint32)1, DYEING::batchSeconds(DyeVatSeconds.get(), inVat));
 
 	if (fee != 0)
 		spendMoney(fee);
@@ -621,12 +652,22 @@ void CCharacter::stripDye(const vector<uint32> &slots)
 {
 	if (!checkDyeRequest())
 		return;
+	vector<CDyePiece> checked;
+	uint32 fee;
+	if (checkStripPieces(slots, checked, fee))
+		startDipping(checked, true, DYEING::stripSeconds(DyeDippingSeconds.get(), (uint32)checked.size()));
+}
+
+//-----------------------------------------------------------------------------
+bool CCharacter::checkStripPieces(const vector<uint32> &slots, vector<CDyePiece> &checked, uint32 &fee)
+{
+	checked.clear();
+	fee = 0;
 	CInventoryPtr bag = getInventory(INVENTORIES::bag);
 	if (bag == NULL || slots.empty() || slots.size() > DYEING::MaxPieces)
-		return;
+		return false;
 
 	uint64 total = 0;
-	vector<CGameItemPtr> items;
 	for (uint i = 0; i < slots.size(); ++i)
 	{
 		for (uint j = 0; j < i; ++j)
@@ -634,45 +675,61 @@ void CCharacter::stripDye(const vector<uint32> &slots)
 			if (slots[j] == slots[i])
 			{
 				nlwarning("HACK: %s sent DYEING:STRIP with the bag slot %u twice", _Id.toString().c_str(), slots[i]);
-				return;
+				return false;
 			}
 		}
 		CGameItemPtr item = slots[i] < bag->getSlotCount() ? bag->getItem(slots[i]) : CGameItemPtr();
 		if (item == NULL)
 		{
 			sendDynamicSystemMessage(_EntityRowId, "DYEING_CANT_DO");
-			return;
+			return false;
 		}
 		if (refuseIfBeingDyed(item))
-			return;
+			return false;
 		if (item->getLockCount() != 0)
 		{
 			sendItemMessage(*this, "DYEING_ITEM_LOCKED", item->getSheetId());
-			return;
+			return false;
 		}
 		if (item->getDyeColor() == DYEING::NoColor)
 		{
 			sendItemMessage(*this, "DYEING_NOT_DYED", item->getSheetId());
-			return;
+			return false;
 		}
 		total += DYEING::stripFee(item->quality());
-		items.push_back(item);
+
+		// the piece stands for its dye too: the hold and the check at the end of the dipping follow both
+		CDyePiece piece;
+		piece.Slot = piece.DyeSlot = slots[i];
+		piece.ItemId = piece.DyeItemId = item->getItemId();
+		piece.Color = DYEING::NoColor;
+		checked.push_back(piece);
 	}
 	if (getMoney() < total)
 	{
 		sendIntMessage(*this, "DYEING_NOT_ENOUGH_MONEY", (sint32)total);
-		return;
+		return false;
 	}
 
-	if (total != 0)
-		spendMoney(total);
-	for (uint i = 0; i < items.size(); ++i)
+	fee = (uint32)total;
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+void CCharacter::applyStrip(const vector<CDyePiece> &pieces, uint32 fee)
+{
+	CInventoryPtr bag = getInventory(INVENTORIES::bag);
+	nlassert(bag != NULL);
+	if (fee != 0)
+		spendMoney(fee);
+	for (uint i = 0; i < pieces.size(); ++i)
 	{
-		items[i]->setDyeColor(DYEING::NoColor);
-		updateDyedPieceVisual(items[i]);
-		sendItemMessage(*this, "DYEING_STRIPPED", items[i]->getSheetId());
+		CGameItemPtr item = bag->getItem(pieces[i].Slot);
+		item->setDyeColor(DYEING::NoColor);
+		updateDyedPieceVisual(item);
+		sendItemMessage(*this, "DYEING_STRIPPED", item->getSheetId());
 	}
-	sendDyeResult(DYEING::ActionStrip, true, DYEING::NoColor, false, (uint32)items.size());
+	sendDyeResult(DYEING::ActionStrip, true, DYEING::NoColor, false, (uint32)pieces.size());
 }
 
 //-----------------------------------------------------------------------------

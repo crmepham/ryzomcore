@@ -558,6 +558,21 @@ namespace CDyeingClient
 		return 2;
 	}
 
+	// game.dyeTime(kind, pieces) -> seconds: "dip", "vat" (pieces with those already in it) or "strip"
+	static int luaTime(CLuaState &ls)
+	{
+		CLuaIHM::checkArgType(ls, "dyeTime", 1, LUA_TSTRING);
+		const string kind = ls.toString(1);
+		const uint32 pieces = (uint32)std::max(0.0, argNumber(ls, "dyeTime", 2));
+		uint32 seconds;
+		if (kind == "strip")
+			seconds = DYEING::stripSeconds(DippingSeconds, pieces);
+		else
+			seconds = DYEING::batchSeconds(kind == "vat" ? VatSeconds : DippingSeconds, pieces);
+		ls.push((double)seconds);
+		return 1;
+	}
+
 	// game.dyeFee(kind, a, b): "dye" (colour, quality), "strip" (quality), "grind" (pigments), "mix" (dyes)
 	static int luaFee(CLuaState &ls)
 	{
@@ -712,6 +727,7 @@ namespace CDyeingClient
 			{ "dyeItemInfo", luaItemInfo },
 			{ "dyeMix", luaMix },
 			{ "dyeFee", luaFee },
+			{ "dyeTime", luaTime },
 			{ "dyeDuration", luaDuration },
 			{ "dyePreview", luaPreview },
 			{ "dyeSendGrind", luaSendGrind },

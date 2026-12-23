@@ -26,6 +26,7 @@
 #include "nel/misc/cdb_leaf.h"
 #include "nel/misc/cdb_branch.h"
 #include "inventory_manager.h"
+#include "game_share/dyeing.h"
 #include "../resale_sets_client.h"
 #include "interface_manager.h"
 #include "bot_chat_page_trade.h"
@@ -2219,6 +2220,9 @@ bool SBagOptions::parse(xmlNodePtr cur, CInterfaceGroup * /* parentGroup */)
 	prop = xmlGetProp (cur, (xmlChar*)"filter_tp");
 	if (prop) DbFilterTP = NLGUI::CDBManager::getInstance()->getDbProp(prop.str());
 
+	prop = xmlGetProp (cur, (xmlChar*)"filter_dye");
+	if (prop) DbFilterDye = NLGUI::CDBManager::getInstance()->getDbProp(prop.str());
+
 	return true;
 }
 
@@ -2314,6 +2318,13 @@ bool SBagOptions::isSomethingChanged()
 			LastDbFilterTP = (DbFilterTP->getValue8() != 0);
 		}
 
+	if (DbFilterDye != nullptr)
+		if ((DbFilterDye->getValue8() != 0) != LastDbFilterDye)
+		{
+			bRet = true;
+			LastDbFilterDye = (DbFilterDye->getValue8() != 0);
+		}
+
 	if (SearchFilterChanged)
 	{
 		bRet = true;
@@ -2335,6 +2346,7 @@ bool SBagOptions::canDisplay(CDBCtrlSheet *pCS) const
 	bool bFilterMP = getFilterMP();
 	bool bFilterMissMP = getFilterMissMP();
 	bool bFilterTP = getFilterTP();
+	bool bFilterDye = getFilterDye();
 
 	const CItemSheet *pIS = pCS->asItemSheet();
 	if (pIS != nullptr)
@@ -2362,6 +2374,11 @@ bool SBagOptions::canDisplay(CDBCtrlSheet *pCS) const
 		// Quality range
 		if (SearchQualityMin > pCS->getQuality() || SearchQualityMax < pCS->getQuality())
 			return false;
+
+		// Dyes and pigments: their own filter, whatever their family is
+		DYEING::CSheetInfo dyeInfo;
+		if (DYEING::getSheetInfo(pIS->Id, dyeInfo))
+			return bFilterDye;
 
 		// Armor
 		if ((pIS->Family == ITEMFAMILY::ARMOR) ||

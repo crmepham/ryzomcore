@@ -92,6 +92,11 @@ namespace DYEING
 	/// the fee to dye a piece of this quality with this colour
 	inline uint32 dyeFee(uint8 color, uint32 quality) { return isBasicColor(color) ? basicFee(quality) : advancedFee(quality); }
 
+	/// seconds to dye several pieces together: the time of one piece, and half of it more for each other piece
+	inline uint32 batchSeconds(uint32 pieceSeconds, uint32 pieces) { return pieces < 2 ? pieceSeconds : pieceSeconds + (pieceSeconds * (pieces - 1) + 1) / 2; }
+	/// seconds to strip pieces: half of the dipping
+	inline uint32 stripSeconds(uint32 dippingSeconds, uint32 pieces) { return (batchSeconds(dippingSeconds, pieces) + 1) / 2; }
+
 	enum TSheetKind { SheetOther = 0, SheetPigment, SheetDye };
 
 	struct CSheetInfo

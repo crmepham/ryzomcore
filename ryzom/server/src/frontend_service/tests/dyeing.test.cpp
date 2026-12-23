@@ -137,6 +137,22 @@ TEST(Dyeing, RareNeedsExcellentPigments)
 	EXPECT_EQ(MixOk, mixOf({ 0, 6 }, GradeBasic, color));
 }
 
+TEST(Dyeing, Times)
+{
+	// each piece after the first takes half as long again
+	EXPECT_EQ(10u, batchSeconds(10, 0));
+	EXPECT_EQ(10u, batchSeconds(10, 1));
+	EXPECT_EQ(15u, batchSeconds(10, 2));
+	EXPECT_EQ(35u, batchSeconds(10, 6));
+	EXPECT_EQ(3600u, batchSeconds(3600, 1));
+	EXPECT_EQ(12600u, batchSeconds(3600, 6));
+	// stripping: half of the dipping, rounded up
+	EXPECT_EQ(5u, stripSeconds(10, 1));
+	EXPECT_EQ(8u, stripSeconds(10, 2));
+	EXPECT_EQ(18u, stripSeconds(10, 6));
+	EXPECT_EQ(0u, stripSeconds(0, 1));
+}
+
 TEST(Dyeing, Fees)
 {
 	EXPECT_EQ(300u, grindFee(3));
