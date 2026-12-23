@@ -244,7 +244,6 @@
 			<group id="buttons" posref="TL TL" x="0" y="-384" w="648" h="22">
 				<ctrl style="text_button_16" id="dye" posref="TR TR" x="-16" y="0" hardtext="uiDyeButtonDye" onclick_l="lua" params_l="game:dyeDyeAsk()" />
 				<ctrl style="text_button_16" id="clear" posparent="dye" posref="TL TR" x="-8" y="0" hardtext="uiDyeButtonClear" onclick_l="lua" params_l="game:dyeClear()" />
-				<ctrl style="text_button_16" id="useall" posparent="clear" posref="TL TR" x="-8" y="0" hardtext="uiDyeButtonUseAll" onclick_l="lua" params_l="game:dyeUseAll()" />
 			</group>
 			<group id="dipping" posref="TL TL" x="0" y="-384" w="648" h="22" active="false">
 				<ctrl style="text_button_16" id="cancel" posref="TR TR" x="-16" y="0" hardtext="uiDyeButtonCancel" onclick_l="lua" params_l="game:dyeCancel()" />

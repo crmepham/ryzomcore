@@ -27,7 +27,6 @@ local dm = {
 	grind = { colour = nil, sel = {} },
 	mix = { slots = {}, qty = 1 },
 	work = {},                    -- the pieces sent to be dyed: bag slot -> "dip" or "vat"
-	lastDye = nil,                -- colour of the dye chosen last (the "on all" button)
 	tab = 0,
 	nextRefresh = 0,
 	msgUntil = 0,
@@ -384,48 +383,9 @@ local function dmRefreshDye(state, bag)
 	getUI(buttons .. ":dye").frozen = #rows == 0 or total > money
 	getUI(buttons .. ":clear").frozen = #rows == 0
 
-	-- "<colour> on all": enabled when the bag holds one dye per piece that does not have the colour yet
-	local useAll = getUI(buttons .. ":useall")
-	if dm.lastDye == nil then
-		useAll.hardtext = "uiDyeButtonUseAll"
-		useAll.frozen = true
-	else
-		useAll.hardtext = dmFormat("uiDyeButtonColourAll", { colour = dmColour(dm.lastDye).name })
-		local have = 0
-		for _, e in ipairs(bag.dyes) do
-			if dmInt(e.colour) == dm.lastDye then have = have + e.quantity end
-		end
-		local need, missing = 0, false
-		for i = 1, 6 do
-			local r = dm.rows[i]
-			if dmRowDyeable(i, vats) and not dmHasColour(i, dm.lastDye, bag) then
-				need = need + 1
-				if r.colour ~= dm.lastDye then missing = true end
-			end
-		end
-		useAll.frozen = not (missing and have >= need)
-	end
-
 	if total > money then
 		dmError(i18n.get("uiDyeNotEnoughMoney"))
 	end
-end
-
-function game:dyeUseAll()
-	if dm.lastDye == nil then return end
-	local bag = dmBag()
-	local vats = dmBySlot(game.dyeState().vat)
-	for i = 1, 6 do
-		dm.rows[i].dye, dm.rows[i].colour = nil, nil
-	end
-	for i = 1, 6 do
-		local r = dm.rows[i]
-		if dmRowDyeable(i, vats) and not dmHasColour(i, dm.lastDye, bag) then
-			r.dye = dmFreeDye(bag, dm.lastDye, i)
-			if r.dye ~= nil then r.colour = dm.lastDye end
-		end
-	end
-	game:dyeRefresh()
 end
 
 function game:dyeClear()
@@ -601,7 +561,7 @@ local function dmAssign(what, k, slot, bag)
 			if dmHasColour(k, colour, bag) then
 				dmError(i18n.get("uiDyeSameAlready"))
 			elseif free ~= nil then
-				r.dye, r.colour, dm.lastDye = free, colour, colour
+				r.dye, r.colour = free, colour
 			else
 				dmError(i18n.get("uiDyeNoDye"))
 			end
@@ -1165,7 +1125,6 @@ function DyeMaster:open()
 	dm.rows = { {}, {}, {}, {}, {}, {} }
 	dm.grind = { colour = nil, sel = {} }
 	dm.mix = { slots = {}, qty = 1 }
-	dm.lastDye = nil
 	dm.msgUntil = 0
 	getUI(DM_CONTENT .. ":msg").hardtext = ""
 	-- the pieces worn now
