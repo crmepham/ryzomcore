@@ -71,7 +71,6 @@
 
 <template name="dye_set" keep="true" id="" slot="" x="0" y="0" posparent="parent" posref="TL TL">
 	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="114" h="340">
-		<instance template="dye_inset" id="bg" x="0" y="0" w="114" h="340" />
 		<instance template="#slot" id="s0" p="0" x="14" y="-83" tx="W_AR_helmet.tga" />
 		<instance template="#slot" id="s1" p="1" x="14" y="-127" tx="W_AR_gilet.tga" />
 		<instance template="#slot" id="s4" p="4" x="14" y="-171" tx="W_AR_pantabotte.tga" />
