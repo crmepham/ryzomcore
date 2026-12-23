@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "stdpch.h"
+#include "game_share/dyeing.h"
 
 #include "game_item_manager/game_item.h"
 #include "game_item_manager/game_item_manager.h"
@@ -701,6 +702,10 @@ bool CGameItem::areStackable(const CGameItemPtr item1, const CGameItemPtr item2)
 	// a companion item is a beast of its own, it never stacks
 	if (item1->hasCompanionData() || item2->hasCompanionData())
 		return false;
+
+	// differently dyed pieces never merge, nor does one in the dye vat
+	if (item1->_DyeColor != item2->_DyeColor || item1->isInDyeVat() || item2->isInDyeVat())
+		return false;
 	
 	// for craftable items test craft params
 	if (item1->_Form != NULL && item1->_Form->CraftPlan != NLMISC::CSheetId::Unknown)
@@ -754,6 +759,9 @@ void CGameItemPtr::deleteItem()
 	CGameItem *item = **this;
 
 	BOMB_IF(item == NULL, "Attempt to delete an item that is not allocated or has been freed", return);
+
+	// removeItem refuses an item being dyed, which would be deleted while still in its inventory
+	item->resetDyeingState();
 
 	if (item->_Inventory != NULL)
 		item->_Inventory->removeItem(item->getInventorySlot());
@@ -1206,10 +1214,48 @@ void CGameItem::setLockCount(uint32 lockCount)
 
 uint32	CGameItem::getNonLockedStackSize()
 {
-	if (_LockCount >= _StackSize)
+	if (isBeingDyed() || _LockCount >= _StackSize)
 		return 0;
 	else
 		return _StackSize - _LockCount;
+}
+
+void CGameItem::setDyeColor(uint8 color)
+{
+	if (color != _DyeColor)
+	{
+		_DyeColor = color;
+		callItemChanged(INVENTORIES::TItemChangeFlags(INVENTORIES::itc_lock_state));
+	}
+}
+
+void CGameItem::putInDyeVat(uint8 color, uint32 finishTime)
+{
+	nlassert(finishTime != 0);
+	_DyePendingColor = color;
+	_DyeFinishTime = finishTime;
+	callItemChanged(INVENTORIES::TItemChangeFlags(INVENTORIES::itc_lock_state));
+}
+
+void CGameItem::finishDyeVat()
+{
+	if (!isInDyeVat())
+		return;
+	// a colour unknown to this version leaves the piece as it was
+	if (_DyePendingColor < DYEING::NbColors)
+		_DyeColor = _DyePendingColor;
+	_DyePendingColor = 255;
+	_DyeFinishTime = 0;
+	callItemChanged(INVENTORIES::TItemChangeFlags(INVENTORIES::itc_lock_state));
+}
+
+void CGameItem::setDippingHold(bool hold)
+{
+	if (hold != _DippingHold)
+	{
+		_DippingHold = hold;
+		callItemChanged(INVENTORIES::TItemChangeFlags(INVENTORIES::itc_lock_state));
+	}
 }
 
 void CGameItem::setLockedByOwner(bool value)
@@ -1270,6 +1316,8 @@ CGameItemPtr CGameItem::getItemCopy()
 	item->_RefInventory = NULL;
 	item->_RefInventorySlot = INVENTORIES::INVALID_INVENTORY_SLOT;
 	item->_LockCount = 0;
+	// the dye stays, a vat or dipping state is never duplicated
+	item->resetDyeingState();
 	item->_HP = item->maxDurability();
 	item->_LostHPremains = 0.0f;
 
@@ -1390,6 +1438,8 @@ void CGameItem::clear()
 	}
 	_CompanionKills = 0;
 	_CompanionTamedDate = 0;
+	_DyeColor = 255;
+	resetDyeingState();
 }
 
 void CGameItem::setStackSize(uint32 size)

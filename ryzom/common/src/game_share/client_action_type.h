@@ -43,6 +43,7 @@ namespace CLIENT_ACTION_TYPE
 		Mount,
 		Unmount,
 		ConsumeItem,
+		Dye,			// Classic+: dipping armour at a Dye Master
 
 		NumClientActionType
 	};

@@ -25,6 +25,7 @@
 #define RZ_DBCTRL_SHEET_H
 
 // nel
+#include "game_share/dyeing_constants.h"
 #include "nel/misc/types_nl.h"
 #include "nel/misc/smart_ptr.h"
 // client
@@ -865,7 +866,8 @@ protected:
 	sint32				_LastPhraseVersion;
 
 	// special for items : colour of armour
-	static NLMISC::CRGBA _ArmourColor[8];
+	// Classic+: the icon tint of each armour colour, the crafted ones and the dyes (DYEING::NbColors)
+	static NLMISC::CRGBA _ArmourColor[DYEING::NbColors];
 
 	// special for items. Carac Requirement
 	CHARACTERISTICS::TCharacteristics	_ItemCaracReqType;
@@ -926,6 +928,8 @@ private:
 
 	// update armour color, and cache
 	void		updateArmourColor(sint8 col);
+	// Classic+: the drop on a bag item in the dye vat (x, y: where the 40 x 40 item icon is drawn)
+	void		drawDyeMarker(sint32 x, sint32 y, uint8 alpha);
 
 	// setup sheet DB. _DbBranchName must be ok, and _SecondIndexInDb and _IndexInDb as well
 	void	    setupSheetDbLinks ();

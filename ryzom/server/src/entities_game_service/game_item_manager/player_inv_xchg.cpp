@@ -77,6 +77,9 @@ bool CExchangeView::putItemInExchange(uint32 bagSlot, uint32 exchangeSlot, uint3
 	if (item == NULL)
 		return false;
 
+	if (getCharacter()->refuseIfBeingDyed(item))
+		return false;
+
 	quantity = std::min(quantity, item->getNonLockedStackSize());
 	if (quantity == 0)
 		return false;

@@ -95,6 +95,7 @@ CPlayerR2CL::CPlayerR2CL()
 	// Some default colors.
 	_HairColor = 0;
 	_EyesColor = 0;
+	_ArmourColorHi = 0;
 
 	// Not enough information to display the player.
 	_WaitForAppearance = true;
@@ -387,7 +388,7 @@ void CPlayerR2CL::equip(SLOTTYPE::EVisualSlot slot, uint index, uint color)
 
 			// If Hair, color is for the head slot.
 			if(slot == SLOTTYPE::HEAD_SLOT && item->Family != ITEMFAMILY::ARMOR)
-				applyColorSlot(_Instances[slot], skin(), 0, color, _EyesColor);
+				applyColorSlot(_Instances[slot], skin(), 0, armourColorLow(color), _EyesColor);
 			else
 			{
 				// Set the User Color.
@@ -423,6 +424,26 @@ void CPlayerR2CL::equip(SLOTTYPE::EVisualSlot slot, uint index, uint color)
 		}
 	}
 }// equip //
+
+//-----------------------------------------------
+// equipFromVisualA :
+// The armour of Visual Property A, its colours completed with the high bits of Visual Property B.
+//-----------------------------------------------
+void CPlayerR2CL::equipFromVisualA(const SPropVisualA &visualA)
+{
+	const string propName = toString("SERVER:Entities:E%d:P%d", _Slot, CLFECOMMON::PROPERTY_VPB);
+	const SPropVisualB visualB((uint64)NLGUI::CDBManager::getInstance()->getDbProp(propName)->getValue64());
+	_ArmourColorHi = highColorsOfVisualA(visualB);
+
+	equip(SLOTTYPE::CHEST_SLOT, visualA.PropertySubData.JacketModel,
+		armourColor(visualA.PropertySubData.JacketColor, visualB.PropertySubData.JacketColorHi));
+	equip(SLOTTYPE::LEGS_SLOT, visualA.PropertySubData.TrouserModel,
+		armourColor(visualA.PropertySubData.TrouserColor, visualB.PropertySubData.TrouserColorHi));
+	equip(SLOTTYPE::ARMS_SLOT, visualA.PropertySubData.ArmModel,
+		armourColor(visualA.PropertySubData.ArmColor, visualB.PropertySubData.ArmColorHi));
+	equip(SLOTTYPE::HEAD_SLOT, visualA.PropertySubData.HatModel,
+		armourColor(visualA.PropertySubData.HatColor, visualB.PropertySubData.HatColorHi));
+}// equipFromVisualA //
 
 //-----------------------------------------------
 // updateVisualPropertyVpa :
@@ -503,14 +524,8 @@ void CPlayerR2CL::updateVisualPropertyVpa(const NLMISC::TGameCycle &/* gameCycle
 		// Compute the
 		computeSomeBoneId();
 
-		// CHEST
-		equip(SLOTTYPE::CHEST_SLOT, visualA.PropertySubData.JacketModel, visualA.PropertySubData.JacketColor);
-		// LEGS
-		equip(SLOTTYPE::LEGS_SLOT, visualA.PropertySubData.TrouserModel, visualA.PropertySubData.TrouserColor);
-		// ARMS
-		equip(SLOTTYPE::ARMS_SLOT, visualA.PropertySubData.ArmModel, visualA.PropertySubData.ArmColor);
-		// HAT
-		equip(SLOTTYPE::HEAD_SLOT, visualA.PropertySubData.HatModel, visualA.PropertySubData.HatColor);
+		// CHEST, LEGS, ARMS and HAT
+		equipFromVisualA(visualA);
 		// OBJECT in the RIGHT HAND
 		bool changeWeapon = false;
 		const CItemSheet *  oldRightSheet = _Items[SLOTTYPE::RIGHT_HAND_SLOT].Sheet;
@@ -687,10 +702,20 @@ void CPlayerR2CL::updateVisualPropertyVpb(const NLMISC::TGameCycle &/* gameCycle
 
 	if(skeleton())
 	{
+		// a dye can change only the high bits of the colours of Visual Property A: equip its armour again then
+		if(highColorsOfVisualA(visualB) != _ArmourColorHi)
+		{
+			const string propName = toString("SERVER:Entities:E%d:P%d", _Slot, CLFECOMMON::PROPERTY_VPA);
+			const sint64 vA = NLGUI::CDBManager::getInstance()->getDbProp(propName)->getValue64();
+			equipFromVisualA(*(const SPropVisualA *)(&vA));
+		}
+
 		// HANDS
-		equip(SLOTTYPE::HANDS_SLOT, visualB.PropertySubData.HandsModel, visualB.PropertySubData.HandsColor);
+		equip(SLOTTYPE::HANDS_SLOT, visualB.PropertySubData.HandsModel,
+			armourColor(visualB.PropertySubData.HandsColor, visualB.PropertySubData.HandsColorHi));
 		// FEET
-		equip(SLOTTYPE::FEET_SLOT, visualB.PropertySubData.FeetModel, visualB.PropertySubData.FeetColor);
+		equip(SLOTTYPE::FEET_SLOT, visualB.PropertySubData.FeetModel,
+			armourColor(visualB.PropertySubData.FeetColor, visualB.PropertySubData.FeetColorHi));
 	}
 	else
 		nlinfo("PL::updateVPVpb:%d: Prop Vpb received before prop Vpa.", _Slot);

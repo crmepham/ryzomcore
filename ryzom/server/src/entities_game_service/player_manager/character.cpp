@@ -719,6 +719,10 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_LastAppliedWeightMalus = 0;
 	_TpTicketSlot = INVENTORIES::INVALID_INVENTORY_SLOT;
 	_MigratedTicketsGiven = 0;
+	_DyeBookMask = 0;
+	_DippingEndCycle = 0;
+	_DyeNextFinish = 0;
+	_DyeNextCheckCycle = 0;
 
 	// setup timer for tickUpdate() calling
 	_TickUpdateTimer.setRemaining( 1, new CCharacterTickUpdateTimerEvent( this ), CharacterTickUpdatePeriodGc );
@@ -1821,6 +1825,11 @@ void CCharacter::setEnterFlag( bool b )
 		sendTeleportMigrationReport();
 		sendTamingRefundReport();
 
+		// Classic+ armour dyeing
+		sendDyeReadyReport();
+		checkDyeBookTitle();
+		sendDyeState();
+
 		// Classic+: the apartments and the guild hall for the map
 		sendBuildingMarks();
 
@@ -1861,6 +1870,8 @@ void CCharacter::kill(TDataSetRow killerRowId)
 {
 	if (_IsDead)
 		return;
+
+	cancelDipping(true, true);
 
 	// force player to unmount
 	if( TheDataset.isAccessible(_EntityMounted()) )
@@ -3377,6 +3388,9 @@ void CCharacter::postLoadTreatment()
 
 	// the old acquired teleporters become tickets, a ticket is owned once (told to the player once it is in the world)
 	migrateTeleportTickets();
+
+	// Classic+: pieces whose time in the dye vat ran out offline take their colour (told once in the world)
+	finishDyeVat(false);
 
 	// if EId translator has been initialized by SU, check contact list
 	{
@@ -5556,6 +5570,7 @@ void CCharacter::updateVisualInformation( uint16 InventoryEmpty, uint16 SlotEmpt
 				// keep a NULL form and update visual information with custom properties
 				SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.HatModel, _HairType );
 				SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.HatColor, _HairColor );
+				SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.HatColorHi, 0 );
 				break;
 			case SLOT_EQUIPMENT::CHEST:
 				switch( _Gender )
@@ -5705,7 +5720,8 @@ void CCharacter::setVisualPropertyForEquipment( uint16 slot, const CStaticItem* 
 			break;
 		case SLOT_EQUIPMENT::HEAD:
 			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.HatModel, srcForm->ItemIdSheetToModelNumber );
-			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.HatColor, color );
+			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.HatColor, armourColorLow(color) );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.HatColorHi, armourColorHigh(color) );
 			_Items.Head = SMirrorEquipment( srcForm->SheetId, quality );
 			break;
 		case SLOT_EQUIPMENT::EARL:
@@ -5719,12 +5735,14 @@ void CCharacter::setVisualPropertyForEquipment( uint16 slot, const CStaticItem* 
 			break;
 		case SLOT_EQUIPMENT::CHEST:
 			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.JacketModel, srcForm->ItemIdSheetToModelNumber );
-			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.JacketColor, color );
+			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.JacketColor, armourColorLow(color) );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.JacketColorHi, armourColorHigh(color) );
 			_Items.Chest = SMirrorEquipment( srcForm->SheetId, quality );
 			break;
 		case SLOT_EQUIPMENT::ARMS:
 			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.ArmModel, srcForm->ItemIdSheetToModelNumber );
-			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.ArmColor, color );
+			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.ArmColor, armourColorLow(color) );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.ArmColorHi, armourColorHigh(color) );
 			_Items.Arms = SMirrorEquipment( srcForm->SheetId, quality );
 			break;
 		case SLOT_EQUIPMENT::WRISTL:
@@ -5735,7 +5753,8 @@ void CCharacter::setVisualPropertyForEquipment( uint16 slot, const CStaticItem* 
 			break;
 		case SLOT_EQUIPMENT::HANDS:
 			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.HandsModel, srcForm->ItemIdSheetToModelNumber );
-			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.HandsColor, color );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.HandsColor, armourColorLow(color) );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.HandsColorHi, armourColorHigh(color) );
 			_Items.Hands = SMirrorEquipment( srcForm->SheetId, quality );
 			break;
 		case SLOT_EQUIPMENT::FINGERL:
@@ -5746,7 +5765,8 @@ void CCharacter::setVisualPropertyForEquipment( uint16 slot, const CStaticItem* 
 			break;
 		case SLOT_EQUIPMENT::LEGS:
 			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.TrouserModel, srcForm->ItemIdSheetToModelNumber );
-			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.TrouserColor, color );
+			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.TrouserColor, armourColorLow(color) );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.TrouserColorHi, armourColorHigh(color) );
 			_Items.Legs = SMirrorEquipment( srcForm->SheetId, quality );
 			break;
 		case SLOT_EQUIPMENT::ANKLEL:
@@ -5757,7 +5777,8 @@ void CCharacter::setVisualPropertyForEquipment( uint16 slot, const CStaticItem* 
 			break;
 		case SLOT_EQUIPMENT::FEET:
 			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.FeetModel, srcForm->ItemIdSheetToModelNumber );
-			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.FeetColor, color );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.FeetColor, armourColorLow(color) );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.FeetColorHi, armourColorHigh(color) );
 			_Items.Feet = SMirrorEquipment( srcForm->SheetId, quality );
 			break;
 		default:;
@@ -5779,6 +5800,8 @@ void CCharacter::teleportCharacter( sint32 x, sint32 y, sint32 z, bool teleportW
 	{
 		return;
 	}
+
+	cancelDipping(true, true);
 
 	if (IsRingShard)
 	{
@@ -15019,6 +15042,8 @@ void CCharacter::sellItem( INVENTORIES::TInventory inv, uint32 slot, uint32 quan
 		item = child->getItem(slot);
 		if (item == NULL)
 			return;
+		if (refuseIfBeingDyed(item))
+			return;
 		if ( item->getLockCount() )
 			return;
 		// the trade window does not list the items their owner has locked
@@ -16178,6 +16203,9 @@ bool CCharacter::sendBotChatForceEnd()
 //-----------------------------------------------
 void CCharacter::endBotChat(bool newBotChat, bool closeDynChat)
 {
+	// Classic+: leaving the Dye Master stops the dipping
+	cancelDipping(true, true);
+
 	_TradePagesToUpdate.clear();
 
 	if( _ShoppingList != 0 )
@@ -23063,6 +23091,9 @@ void CCharacter::onDisconnection(bool bCrashed)
 	// a tamed beast waiting for the Keep/Release answer is released (nothing to tell, the player is leaving)
 	TAMING::releaseKeep(*this, false);
 
+	// nothing is used up by a dipping that is not over
+	cancelDipping(true, false);
+
 	// indicate to the char that it's going offline
 	online(false);
 	// remove dyn chats before saving
@@ -23251,6 +23282,10 @@ bool CCharacter::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEntit
 			deltaValue = -deltaValue;
 		}
 	}
+
+	// Classic+: a hit stops the dipping
+	if (deltaValue < 0)
+		cancelDipping(true, true);
 
 	_PhysScores._PhysicalScores[SCORES::hit_points].Current = _PhysScores._PhysicalScores[SCORES::hit_points].Current + deltaValue;
 
@@ -23709,6 +23744,9 @@ uint32 CCharacter::getTotalEarnedSP() const
 //--------------------------------------------------------------
 void CCharacter::setCurrentAction(CLIENT_ACTION_TYPE::TClientActionType actionType,NLMISC::TGameCycle actionEndCycle )
 {
+	// Classic+: another action takes the bar, the dipping stops
+	if (actionType != CLIENT_ACTION_TYPE::Dye)
+		cancelDipping(false, true);
 	sint64 tmp = (sint64) CTickEventHandler::getGameCycle();
 //	_PropertyDatabase.setProp( "USER:ACT_TSTART", tmp );
 	CBankAccessor_PLR::getUSER().setACT_TSTART(_PropertyDatabase, uint32(tmp) );
@@ -23728,6 +23766,9 @@ void CCharacter::setCurrentAction(CLIENT_ACTION_TYPE::TClientActionType actionTy
 //--------------------------------------------------------------
 void CCharacter::clearCurrentAction( )
 {
+	// Classic+: whatever clears the bar stops the dipping
+	cancelDipping(false, true);
+
 //	_PropertyDatabase.setProp( "USER:ACT_TSTART", 0 );
 	CBankAccessor_PLR::getUSER().setACT_TSTART(_PropertyDatabase, 0 );
 //	_PropertyDatabase.setProp( "USER:ACT_TEND", 0 );
@@ -24446,7 +24487,8 @@ bool CCharacter::setHairColor(uint32 colorValue)
 		return false;
 	}
 	// if the user has a naked head, update visal property
-	if ( _HairColor == _VisualPropertyA.directAccessForStructMembers().PropertySubData.HatColor )
+	// (Classic+: not by the colour of the hat, which may share it: a dyed helmet keeps the low 3 bits of its colour there)
+	if ( getItem( INVENTORIES::equipment, SLOT_EQUIPMENT::HEAD ) == NULL )
 	{
 		_VisualPropertyA.directAccessForStructMembers().PropertySubData.HatColor = (uint8)colorValue;
 		_VisualPropertyA.setChanged();

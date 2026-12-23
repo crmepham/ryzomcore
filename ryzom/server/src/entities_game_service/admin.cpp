@@ -241,6 +241,8 @@ AdminCommandsInit[] =
 		"clearIgnoreList",					true,
 		"clearIsFriendOfList",				true,
 		"createItemInBag",					true,
+		"dyeVatFinish",						true,
+		"giveDyes",							true,
 		"forgetTeleporter",					true,
 		"createItemInInv",					true,
 		"createItemInTmpInv",				true,
@@ -1656,6 +1658,55 @@ NLMISC_COMMAND (createItemInBag, "Create an item and put it in the player bag", 
 		log.displayNL ("Failed to create and set the item '%s' for the player %s", sheet.toString ().c_str(), eid.toString().c_str());
 
 	return res;
+}
+
+// Classic+ armour dyeing
+NLMISC_COMMAND (giveDyes, "Put every pigment and every dye in the player bag", "<eid> <quantity>")
+{
+	if (args.size() != 2) return false;
+	GET_CHARACTER
+
+	uint32 quantity = 0;
+	NLMISC::fromString(args[1], quantity);
+	if (quantity == 0)
+	{
+		log.displayNL("Quantity must be > 0");
+		return false;
+	}
+
+	vector<CSheetId> sheets;
+	for (uint color = 0; color < DYEING::NbBasicColors; ++color)
+		for (uint grade = 0; grade < DYEING::NbGrades; ++grade)
+			sheets.push_back(CSheetId(DYEING::pigmentSheetName((uint8)color, (DYEING::TGrade)grade)));
+	for (uint color = 0; color < DYEING::NbColors; ++color)
+		sheets.push_back(CSheetId(DYEING::dyeSheetName((uint8)color)));
+
+	uint32 given = 0;
+	for (uint i = 0; i < sheets.size(); ++i)
+	{
+		const CStaticItem *form = CSheets::getForm(sheets[i]);
+		if (form == NULL)
+			continue;
+		CGameItemPtr item = GameItemManager.createItem(sheets[i], 1, true, true);
+		if (item == NULL)
+			continue;
+		item->setStackSize(max((uint32)1, min(quantity, form->Stackable)));
+		if (c->addItemToInventory(INVENTORIES::bag, item))
+			++given;
+		else
+			item.deleteItem();
+	}
+	log.displayNL("%u of %u pigment and dye stacks given to %s", given, (uint)sheets.size(), eid.toString().c_str());
+	return given != 0;
+}
+
+NLMISC_COMMAND (dyeVatFinish, "Finish the dye vat of the player now", "<eid>")
+{
+	if (args.size() != 1) return false;
+	GET_CHARACTER
+
+	log.displayNL("%u pieces left the dye vat of %s", c->finishDyeVat(true), eid.toString().c_str());
+	return true;
 }
 
 NLMISC_COMMAND (createItemInTmpInv, "Create an item and put it in the player temp inventory", "<eid> <sheetId>|<sheetName> <quantity> <quality>")

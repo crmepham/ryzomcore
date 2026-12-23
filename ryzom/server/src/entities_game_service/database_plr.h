@@ -777,7 +777,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			
 			// Check that the value is not out of database precision
-			STOP_IF(value > (1<<4)-1, "setACT_TYPE : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 4 bits");
+			STOP_IF(value > (1<<5)-1, "setACT_TYPE : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 5 bits");
 				
 
 			_setProp(dbGroup, _ACT_TYPE, value, forceSending);
@@ -3536,7 +3536,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			
 			// Check that the value is not out of database precision
-			STOP_IF(value > (1<<3)-1, "setUSER_COLOR : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 3 bits");
+			STOP_IF(value > (1<<5)-1, "setUSER_COLOR : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 5 bits");
 				
 
 			_setProp(dbGroup, _USER_COLOR, value, forceSending);
@@ -3877,7 +3877,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			
 			// Check that the value is not out of database precision
-			STOP_IF(value > (1<<3)-1, "setUSER_COLOR : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 3 bits");
+			STOP_IF(value > (1<<5)-1, "setUSER_COLOR : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 5 bits");
 				
 
 			_setProp(dbGroup, _USER_COLOR, value, forceSending);
@@ -4551,7 +4551,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			
 			// Check that the value is not out of database precision
-			STOP_IF(value > (1<<3)-1, "setUSER_COLOR : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 3 bits");
+			STOP_IF(value > (1<<5)-1, "setUSER_COLOR : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 5 bits");
 				
 
 			_setProp(dbGroup, _USER_COLOR, value, forceSending);
@@ -4936,7 +4936,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			
 			// Check that the value is not out of database precision
-			STOP_IF(value > (1<<3)-1, "setUSER_COLOR : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 3 bits");
+			STOP_IF(value > (1<<5)-1, "setUSER_COLOR : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 5 bits");
 				
 
 			_setProp(dbGroup, _USER_COLOR, value, forceSending);
@@ -7219,7 +7219,7 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		{
 			
 			// Check that the value is not out of database precision
-			STOP_IF(value > (1<<3)-1, "setUSER_COLOR : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 3 bits");
+			STOP_IF(value > (1<<5)-1, "setUSER_COLOR : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 5 bits");
 				
 
 			_setProp(dbGroup, _USER_COLOR, value, forceSending);

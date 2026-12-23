@@ -22,6 +22,7 @@
 
 #include "stdpch.h"
 #include "resale_sets_client.h"
+#include "dyeing_client.h"
 
 /////////////
 // INCLUDE //
@@ -571,6 +572,8 @@ void initMainLoop()
 			NLGUI::CDBManager::getInstance()->getDB()->removeNode(textId);
 		pIM->createLocalBranch(CPath::lookup("local_database.xml"), ProgressBar);
 		CResaleSetsClient::initDb();
+		CDyeingClient::clear();
+		CDyeingClient::initDb();
 
 		initLast = initCurrent;
 		initCurrent = ryzomGetLocalTime();

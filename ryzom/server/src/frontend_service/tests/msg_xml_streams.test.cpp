@@ -125,7 +125,7 @@ TEST(MsgXmlStreams, SignatureLeavesTheClassesOut)
 	const char *current = currentFile.c_str();
 	// The file as it was before it had stream classes (the chat-translation leaves belong to it), known by its MD5
 	const std::string old = stripped(now);
-	CHECK(md5Of(old).toString() == "f7d4ab2f8a69ab8078bd13d6e2630f48");
+	CHECK(md5Of(old).toString() == "157a81575dbcfa8211309c7da9a682af");
 	const std::string before = dir + "/before.xml";
 	writeFile(before, old);
 	CHECK(!now.empty() && !old.empty() && now != old);
@@ -161,8 +161,8 @@ TEST(MsgXmlStreams, SignatureLeavesTheClassesOut)
 	// The file of the repository names that signature for what it says, so it has it whatever its line ends are,
 	// and will have it in another layout
 	CHECK(repository != now);
-	CHECK(CGenericXmlMsgHeaderManager::getSignature(RYZOM_MSG_XML, false).toString() == "f7d4ab2f8a69ab8078bd13d6e2630f48");
-	CHECK(CGenericXmlMsgHeaderManager::getSignature(RYZOM_MSG_XML, true).toString() == "f7d4ab2f8a69ab8078bd13d6e2630f48");
+	CHECK(CGenericXmlMsgHeaderManager::getSignature(RYZOM_MSG_XML, false).toString() == "157a81575dbcfa8211309c7da9a682af");
+	CHECK(CGenericXmlMsgHeaderManager::getSignature(RYZOM_MSG_XML, true).toString() == "157a81575dbcfa8211309c7da9a682af");
 	CHECK(CGenericXmlMsgHeaderManager::checkStreamClassesText(RYZOM_MSG_XML).empty());
 	std::string repositoryCrlf;
 	for (size_t i = 0; i < repository.size(); ++i)
@@ -176,8 +176,8 @@ TEST(MsgXmlStreams, SignatureLeavesTheClassesOut)
 	// and so does database.xml: the MD5 of the file as it was when the comment was written (ryzomcore4 0c484611d)
 	const std::string database = readFile(RYZOM_DATABASE_XML);
 	CHECK(withoutDeployedSignature(database) != database);
-	CHECK(CGenericXmlMsgHeaderManager::getDatabaseSignature(RYZOM_DATABASE_XML, false).toString() == "decfd6a15c0cce2214fd5de706af0430");
-	CHECK(CGenericXmlMsgHeaderManager::getDatabaseSignature(RYZOM_DATABASE_XML, true).toString() == "decfd6a15c0cce2214fd5de706af0430");
+	CHECK(CGenericXmlMsgHeaderManager::getDatabaseSignature(RYZOM_DATABASE_XML, false).toString() == "19dc7daab6f5e682d8fdeacbae9afe06");
+	CHECK(CGenericXmlMsgHeaderManager::getDatabaseSignature(RYZOM_DATABASE_XML, true).toString() == "19dc7daab6f5e682d8fdeacbae9afe06");
 
 	// More classes, more attributes, tabs, several attributes on a line, a class on the last line without a line end
 	const std::string plain = "<client_messages_description>\n\t<branch name=\"A\">\n\t\t<leaf name=\"X\" description=\"a stream=of words\"/>\n\t\t<leaf name=\"Y\" format=\"u8\"/>\n\t</branch>\n  <leaf name=\"C\"/>\n</client_messages_description>\n";

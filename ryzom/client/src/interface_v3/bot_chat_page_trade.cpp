@@ -1564,7 +1564,7 @@ void	CBotChatPageTrade::setupResellGroup(bool sellMode, uint defaultQuantity, CI
 
 	// Yoyo: can resell only on a "money only" reseler
 	const CItemSheet	*pIS= sheet->asItemSheet();
-	bool	resellable= sellMode && pIS && _BuyMean == Money && ITEMFAMILY::isResellable(pIS->Family) ;
+	bool	resellable= sellMode && pIS && _BuyMean == Money && ITEMFAMILY::isResellable(pIS->Family, pIS->ItemType) ;
 	// also cannot resell Raw Material that don't have any item part (formula materials, because cannot filter them)
 	if(pIS && pIS->Family==ITEMFAMILY::RAW_MATERIAL && !pIS->canBuildSomeItemPart())
 		resellable= false;

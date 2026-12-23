@@ -1,0 +1,116 @@
+// Ryzom - MMORPG Framework <http://dev.ryzom.com/projects/ryzom/>
+// Copyright (C) 2026  Winch Gate Property Limited
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+// Classic+ armour dyeing: the rules shared by the EGS and the client (palette, mixing, fees, sheet names).
+// The palette and the numbers are generated from ryzom/tools/scripts/dye_palette.py.
+
+#ifndef RY_DYEING_H
+#define RY_DYEING_H
+
+#include "nel/misc/types_nl.h"
+#include "nel/misc/sheet_id.h"
+
+#include <string>
+#include <vector>
+
+#include "dyeing_constants.h"
+
+namespace DYEING
+{
+	/// no dye on an item
+	const uint8 NoColor = 255;
+
+	/// armour pieces dyed or stripped in one request (a full set)
+	const uint32 MaxPieces = 6;
+	/// bag stacks ground in one request
+	const uint32 MaxGrindStacks = 8;
+	/// pigments of one mix
+	const uint32 MaxPigments = 3;
+
+	/// actions of DYEING:RESULT
+	enum TAction { ActionGrind = 0, ActionMix, ActionDye, ActionStrip };
+
+	enum TTier { TierBasic = 0, TierMixed, TierRare };
+
+	/// grade of a pigment, that of the raw material (RM_CLASS_TYPE has the same order)
+	enum TGrade { GradeBasic = 0, GradeFine, GradeChoice, GradeExcellent, GradeSupreme };
+
+	struct CColorInfo
+	{
+		const char	*Key;			// "red", as in the sheet names
+		uint8		Recipe[3];		// the basic pigment colours, sorted
+		uint8		RecipeSize;
+		TTier		Tier;
+		uint8		R, G, B;
+	};
+
+	/// \param color 0 to NbColors-1
+	const CColorInfo &colorInfo(uint8 color);
+
+	/// basic colours are applied by dipping, the others in the vat
+	inline bool isBasicColor(uint8 color) { return color < NbBasicColors; }
+	inline bool isAdvancedColor(uint8 color) { return color >= NbBasicColors && color < NbColors; }
+
+	const char *gradeKey(TGrade grade);
+
+	struct CPigment
+	{
+		CPigment(uint8 color = 0, TGrade grade = GradeBasic) : Color(color), Grade(grade) {}
+		uint8	Color;		// basic colour
+		TGrade	Grade;
+	};
+
+	enum TMixResult
+	{
+		MixOk = 0,
+		MixInvalid,			// not 1 to 3 different basic colours
+		MixGradeTooLow		// a rare colour with a pigment below RareMinGrade
+	};
+
+	/** The dye that 1 to 3 different pigments give. Unlisted pairs and triples give UnlistedColor.
+	 *  \param color set unless the result is MixInvalid (with MixGradeTooLow it is the colour asked for) */
+	TMixResult mix(const std::vector<CPigment> &pigments, uint8 &color);
+
+	inline uint32 grindFee(uint32 pigments) { return GrindFeePerPigment * pigments; }
+	inline uint32 mixFee(uint32 dyes) { return MixFeePerDye * dyes; }
+	inline uint32 basicFee(uint32 quality) { return BasicFeeBase + BasicFeePerQuality * quality; }
+	inline uint32 advancedFee(uint32 quality) { return AdvancedFeeBase + AdvancedFeePerQuality * quality; }
+	inline uint32 stripFee(uint32 quality) { return StripFeeBase + StripFeePerQuality * quality; }
+	/// the fee to dye a piece of this quality with this colour
+	inline uint32 dyeFee(uint8 color, uint32 quality) { return isBasicColor(color) ? basicFee(quality) : advancedFee(quality); }
+
+	enum TSheetKind { SheetOther = 0, SheetPigment, SheetDye };
+
+	struct CSheetInfo
+	{
+		CSheetInfo() : Kind(SheetOther), Color(NoColor), Grade(GradeBasic) {}
+		TSheetKind	Kind;
+		uint8		Color;
+		TGrade		Grade;		// pigments only
+	};
+
+	/** "pigment_<colourkey>_<grade>.sitem" or "dye_<colourkey>.sitem" (the extension may be left out).
+	 *  A pigment only has a basic colour. */
+	bool parseSheetName(const std::string &name, CSheetInfo &info);
+
+	/// the colour and grade of a sheet, false when it is neither a pigment nor a dye (cached)
+	bool getSheetInfo(const NLMISC::CSheetId &sheet, CSheetInfo &info);
+
+	std::string pigmentSheetName(uint8 basicColor, TGrade grade);
+	std::string dyeSheetName(uint8 color);
+}
+
+#endif // RY_DYEING_H

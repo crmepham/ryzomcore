@@ -441,6 +441,12 @@ uint32 CInventoryBase::deleteStackItem(uint32 slot, uint32 quantity, TInventoryO
 	uint32 nbDeletedItem = 0;
 
 	CGameItemPtr item = getItem(slot);
+	if (item->isBeingDyed())
+	{
+		if( res != NULL )
+			*res = ior_item_locked;
+		return 0;
+	}
 	if(item->getStackSize() > quantity)
 	{
 		nbDeletedItem = quantity;
@@ -688,6 +694,8 @@ void CInventoryBase::clearInventory()
 			{
 				_Items[i]->setLockCount(0);
 			}
+			// removeItem refuses an item being dyed
+			_Items[i]->resetDyeingState();
 			deleteItem(i);
 		}
 	}
@@ -1117,7 +1125,8 @@ void CCharacterInvView::updateClientSlot(uint32 slot, const CGameItemPtr item)
 		itemSlot.setItemProp( INVENTORIES::Quantity, item->getStackSize() );
 		itemSlot.setItemProp( INVENTORIES::UserColor, item->color() );
 		itemSlot.setItemProp( INVENTORIES::CharacBuffs, item->buffFlags() );
-		itemSlot.setItemProp( INVENTORIES::Locked, item->getLockCount() );
+		// Classic+: an item being dyed shows as locked
+		itemSlot.setItemProp( INVENTORIES::Locked, item->isBeingDyed() ? item->getStackSize() : item->getLockCount() );
 		itemSlot.setItemProp( INVENTORIES::Access, 0 ); // don't care here
 		itemSlot.setItemProp( INVENTORIES::Weight, item->weight() / 10 );
 		itemSlot.setItemProp( INVENTORIES::NameId, item->sendNameId(getCharacter()) );

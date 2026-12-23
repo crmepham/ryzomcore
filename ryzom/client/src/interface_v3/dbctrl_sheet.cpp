@@ -22,6 +22,8 @@
 
 
 #include "stdpch.h"
+#include "../dyeing_client.h"
+#include "game_share/dyeing.h"
 
 #include "dbctrl_sheet.h"
 #include "interface_manager.h"
@@ -74,7 +76,7 @@ CDBCtrlSheet *CDBCtrlSheet::_CurrMenuSheet = nullptr;
 UMaterial CDBCtrlSheet::_GuildMat;
 
 
-NLMISC::CRGBA CDBCtrlSheet::_ArmourColor[RM_COLOR::NumColors];
+NLMISC::CRGBA CDBCtrlSheet::_ArmourColor[DYEING::NbColors];
 
 REGISTER_UI_CLASS(CDBCtrlSheet)
 
@@ -2897,6 +2899,10 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 				// if a raw material for example, must add special icon text.
 				displayCharBitmaps(_RenderLayer+2, x, y, curSheetColor);
 
+				// Classic+: a drop of the colour to come on a piece in the dye vat
+				if (CDyeingClient::hasVat())
+					drawDyeMarker(x, y, curSheetColor.A);
+
 				// Add the lock overlay if needed
 				if (getLockedByOwner())
 				{
@@ -5249,7 +5255,7 @@ void CDBCtrlSheet::initArmourColors()
 {
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
 
-	for(uint col = 0; col < RM_COLOR::NumColors; ++col)
+	for(uint col = 0; col < DYEING::NbColors; ++col)
 	{
 		_ArmourColor[col] = CRGBA::White;
 		std::string defineName= "armour_color_" + toString(col);
@@ -5338,12 +5344,53 @@ string CDBCtrlSheet::getItemActualName() const
 }
 
 // ***************************************************************************
+void	CDBCtrlSheet::drawDyeMarker(sint32 x, sint32 y, uint8 alpha)
+{
+	// the bag window shows the LOCAL: copy of the bag, other windows the SERVER: branch: the same slots
+	uint prefix = 0;
+	if (_DbBranchName.compare(0, 20, "LOCAL:INVENTORY:BAG:") == 0)
+		prefix = 20;
+	else if (_DbBranchName.compare(0, 21, "SERVER:INVENTORY:BAG:") == 0)
+		prefix = 21;
+	else
+		return;
+	uint8 colour;
+	uint32 secondsLeft;
+	if (!CDyeingClient::getVat((uint)atoi(_DbBranchName.c_str() + prefix), colour, secondsLeft))
+		return;
+
+	CViewRenderer &rVR = *CViewRenderer::getInstance();
+	// the painted mark, a 40 x 40 overlay laid like the item icons
+	const sint32 markId = rVR.getTextureIdFromName("ico_dye_vat_mark.tga");
+	if (markId >= 0)
+	{
+		rVR.draw11RotFlipBitmap(_RenderLayer+2, x, y, 0, false, markId, CRGBA(255, 255, 255, alpha));
+		return;
+	}
+	// without it in the interface atlas: a drop of the colour to come, in the bottom left corner
+	const sint32 textureId = rVR.getTextureIdFromName("blank.tga");
+	if (textureId < 0)
+		return;
+	const DYEING::CColorInfo &info = DYEING::colorInfo(colour);
+	// one row of pixels after the other from its tip, with a dark rim
+	const sint32 yTop = y + 13;
+	static const sint32 widths[] = { 2, 2, 4, 6, 8, 8, 8, 6, 4 };
+	const uint nbRows = sizeofarray(widths);
+	const CRGBA rim(0, 0, 0, alpha);
+	const CRGBA fill(info.R, info.G, info.B, alpha);
+	for (uint i = 0; i < nbRows; ++i)
+		rVR.drawRotFlipBitmap(_RenderLayer+2, x + 7 - widths[i] / 2, yTop - (sint32)i - 2, widths[i] + 2, 3, 0, false, textureId, rim);
+	for (uint i = 0; i < nbRows; ++i)
+		rVR.drawRotFlipBitmap(_RenderLayer+3, x + 8 - widths[i] / 2, yTop - (sint32)i - 1, widths[i], 1, 0, false, textureId, fill);
+}
+
+// ***************************************************************************
 void	CDBCtrlSheet::updateArmourColor(sint8 col)
 {
 	// bkup index cache (bkup -1 too)
 	_ArmourColorIndex= col;
 
-	if(_ArmourColorIndex>=0 && _ArmourColorIndex<=7)
+	if(_ArmourColorIndex>=0 && _ArmourColorIndex<(sint)DYEING::NbColors)
 	{
 		CInterfaceManager	*pIM= CInterfaceManager::getInstance();
 		CViewRenderer		&rVR= *CViewRenderer::getInstance();

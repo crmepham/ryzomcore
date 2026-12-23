@@ -20,6 +20,7 @@
 
 #include "stdpch.h"
 #include "egs_variables.h"
+#include "game_share/dyeing_constants.h"
 #include "entities_game_service.h"
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
@@ -746,3 +747,7 @@ CVariable<float>		CaravanBlessingRegenFactor( "egs", "CaravanBlessingRegenFactor
 CVariable<float>		CaravanBlessingAuraFactor( "egs", "CaravanBlessingAuraFactor", "Classic+: Caravan Blessing, multiplier of the time an aura user cannot use auras after using one", 0.85f, 0, true );
 CVariable<float>		CaravanBlessingMerchantBonus( "egs", "CaravanBlessingMerchantBonus", "Classic+: Caravan Blessing, share by which NPC merchant prices are better (lower to buy, higher to sell)", 0.05f, 0, true );
 CVariable<float>		CaravanBlessingFameFactor( "egs", "CaravanBlessingFameFactor", "Classic+: Caravan Blessing, multiplier of the positive fame gains of the player", 1.10f, 0, true );
+
+// Classic+ armour dyeing
+CVariable<uint32>	DyeVatSeconds("egs", "DyeVatSeconds", "Classic+: seconds an armour piece stays in the dye vat (advanced dyeing)", DYEING::DefaultVatSeconds, 0, true);
+CVariable<uint32>	DyeDippingSeconds("egs", "DyeDippingSeconds", "Classic+: seconds of the dipping action bar (basic dyeing)", DYEING::DefaultDippingSeconds, 0, true);

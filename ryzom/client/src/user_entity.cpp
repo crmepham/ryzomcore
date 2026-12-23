@@ -1701,6 +1701,10 @@ void CUserEntity::moveToAction(CEntityCL *ent)
 	case CUserEntity::TradeCosmetic:
 		CAHManager::getInstance()->runActionHandler("context_trade_cosmetic", nullptr);
 		break;
+	// Classic+: the Dye Master
+	case CUserEntity::Dye:
+		CAHManager::getInstance()->runActionHandler("context_dye", nullptr);
+		break;
 	// Talk
 	case CUserEntity::Talk:
 		nlwarning("UE:checkMoveTo: not yet implemented");

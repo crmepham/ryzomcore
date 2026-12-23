@@ -457,6 +457,7 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 \
 	/* Classic+: seconds left of the Caravan Blessing (counted while online), saved only when not 0 */\
 	LPROP(uint32, _CaravanBlessingSeconds, if (_CaravanBlessingSeconds != 0))\
+	LPROP(uint32, _DyeBookMask, if (_DyeBookMask != 0))\
 \
 	LPROP_MAP2(FactionPoints, string, uint32,\
 	for(uint32 i = 0; i < (PVP_CLAN::EndClans-PVP_CLAN::BeginClans+1); ++i),\
@@ -1517,6 +1518,9 @@ private:
 	LPROP2(_CompanionCareXp,			uint32,		if (_CompanionXp[2] != 0),	_CompanionXp[2],					_CompanionXp[2]=val)\
 	LPROP(uint32, _CompanionKills, if (_CompanionKills != 0))\
 	LPROP(uint32, _CompanionTamedDate, if (_CompanionTamedDate != 0))\
+	LPROP(uint8, _DyeColor, if (_DyeColor != 255))\
+	LPROP(uint8, _DyePendingColor, if (_DyeFinishTime != 0))\
+	LPROP(uint32, _DyeFinishTime, if (_DyeFinishTime != 0))\
 	LPROP(bool, _Movable, if (_Movable))\
 	LPROP(bool, _UnMovable, if (_UnMovable))\
 	LPROP(bool, _LockedByOwner, if (_LockedByOwner))	/* Classic+: was "if (!...)": a lock (and Movable, UnMovable) was never saved */\

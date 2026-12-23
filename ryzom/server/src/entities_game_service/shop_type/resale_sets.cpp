@@ -505,6 +505,8 @@ void CCharacter::sellResaleSet(uint32 type, const ucstring &nameIn, uint32 image
 		}
 
 		CGameItemPtr item = bag->getItem(slot);
+		if (refuseIfBeingDyed(item))
+			return;
 		if (item == NULL || item->getLockCount() || item->getLockedByOwner())
 		{
 			sendDynamicSystemMessage(_Id, "RESALE_SET_CANT_BE_SOLD");

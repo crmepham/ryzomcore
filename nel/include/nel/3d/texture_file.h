@@ -26,6 +26,23 @@ namespace NL3D
 
 
 // ****************************************************************************
+/** Makes the bitmap of texture files that do not exist as files (the application recolours another one, say).
+ *	See CTextureFile::setGenerator().
+ */
+class ITextureFileGenerator
+{
+public:
+	virtual ~ITextureFileGenerator() {}
+
+	/** Fill dest for fileName, mipmaps included, leaving out the first mipMapSkip levels as for a DDS file.
+	 *	Called by the loading thread and by synchronous loads: must be thread-safe.
+	 *	\return false when fileName is not one of this generator: the file is then read as usual
+	 */
+	virtual bool generate(NLMISC::CBitmap &dest, const std::string &fileName, bool asyncload, uint8 mipMapSkip) = 0;
+};
+
+
+// ****************************************************************************
 /**
  * CTextureFile
  * \author Stephane Coutelas
@@ -145,6 +162,11 @@ public:
 	static void buildBitmapFromFile(NLMISC::CBitmap &dest, const std::string &fileName, bool asyncload, uint8 mipMapSkip=0, bool enlargeCanvasNonPOW2Tex = false, uint32 untrustedMaxSize = 0);
 
 
+	/** Set the generator asked before every trusted texture file is read, or NULL. Not thread-safe: set it before
+	 *	textures are loaded. The generator stays owned by the caller.
+	 */
+	static void setGenerator(ITextureFileGenerator *generator) { _Generator = generator; }
+
 	/// If the file is a DDS texture with mipmap, skip the first skipLod mipmaps (0 by default) at loading
 	void			setMipMapSkipAtLoad(uint8 level);
 	uint8			getMipMapSkipAtLoad() const {return _MipMapSkipAtLoad;}
@@ -181,6 +203,7 @@ private:
 	void		dupInfo(const CTextureFile &other);
 
 	static bool _SupportNonPowerOfTwoTextures;
+	static ITextureFileGenerator *_Generator;
 };
 
 

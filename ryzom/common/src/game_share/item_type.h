@@ -102,6 +102,8 @@ namespace ITEM_TYPE
 		GENERIC,
 		COMPANION_TICKET,	// appended at the end: do not insert before, saved values would shift
 		TAMING_STICK,		// Classic+: the crafted Taming Stick (family TAMING_TOOL), appended at the end
+		PIGMENT,			// Classic+: armour dyeing (family GENERIC_ITEM), appended at the end
+		DYE,
 
 		UNDEFINED,
 		NB_ITEM_TYPE = UNDEFINED,

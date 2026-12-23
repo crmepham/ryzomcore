@@ -2186,6 +2186,121 @@ void cbClientBotChatResaleSetPieceInfo( NLNET::CMessage& msgin, const std::strin
 		user->sendResaleSetPieceInfo(id, pieceIndex, slotId);
 }
 
+// Classic+ armour dyeing (character_dyeing.cpp). The formats are fixed: the bag slot 65535 is an unused one.
+static const uint16 NoDyeSlot = 0xFFFF;
+
+// DYEING:OPEN
+void cbClientDyeingOpen( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientDyeingOpen);
+	CEntityId userId;
+	msgin.serial(userId);
+	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingOpen");
+	if ( !user )
+		return;
+	user->openDyeing();
+	user->setAfkState(false);
+}
+
+// DYEING:GRIND (8 x (u16 bag slot, u16 quantity))
+void cbClientDyeingGrind( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientDyeingGrind);
+	CEntityId userId;
+	msgin.serial(userId);
+	std::vector<std::pair<uint32, uint32> > stacks;
+	for (uint i = 0; i < DYEING::MaxGrindStacks; ++i)
+	{
+		uint16 slot, quantity;
+		msgin.serial(slot, quantity);
+		if (slot != NoDyeSlot)
+			stacks.push_back(std::make_pair((uint32)slot, (uint32)quantity));
+	}
+	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingGrind");
+	if ( !user )
+		return;
+	user->grindPigments(stacks);
+	user->setAfkState(false);
+}
+
+// DYEING:MIX (3 x u16 bag slot of a pigment, u16 quantity)
+void cbClientDyeingMix( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientDyeingMix);
+	CEntityId userId;
+	msgin.serial(userId);
+	std::vector<uint32> slots;
+	for (uint i = 0; i < DYEING::MaxPigments; ++i)
+	{
+		uint16 slot;
+		msgin.serial(slot);
+		if (slot != NoDyeSlot)
+			slots.push_back(slot);
+	}
+	uint16 quantity;
+	msgin.serial(quantity);
+	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingMix");
+	if ( !user )
+		return;
+	user->mixDye(slots, quantity);
+	user->setAfkState(false);
+}
+
+// DYEING:DYE (6 x (u16 bag slot of an armour piece, u16 bag slot of a dye))
+void cbClientDyeingDye( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientDyeingDye);
+	CEntityId userId;
+	msgin.serial(userId);
+	std::vector<std::pair<uint32, uint32> > pieces;
+	for (uint i = 0; i < DYEING::MaxPieces; ++i)
+	{
+		uint16 slot, dyeSlot;
+		msgin.serial(slot, dyeSlot);
+		if (slot != NoDyeSlot)
+			pieces.push_back(std::make_pair((uint32)slot, (uint32)dyeSlot));
+	}
+	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingDye");
+	if ( !user )
+		return;
+	user->dyeArmour(pieces);
+	user->setAfkState(false);
+}
+
+// DYEING:STRIP (6 x u16 bag slot)
+void cbClientDyeingStrip( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientDyeingStrip);
+	CEntityId userId;
+	msgin.serial(userId);
+	std::vector<uint32> slots;
+	for (uint i = 0; i < DYEING::MaxPieces; ++i)
+	{
+		uint16 slot;
+		msgin.serial(slot);
+		if (slot != NoDyeSlot)
+			slots.push_back(slot);
+	}
+	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingStrip");
+	if ( !user )
+		return;
+	user->stripDye(slots);
+	user->setAfkState(false);
+}
+
+// DYEING:CANCEL
+void cbClientDyeingCancel( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientDyeingCancel);
+	CEntityId userId;
+	msgin.serial(userId);
+	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingCancel");
+	if ( !user )
+		return;
+	user->cancelDipping(true, true);
+	user->setAfkState(false);
+}
+
 // start a guild creation session
 void cbClientBotChatStartGuildCreation( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
 {
@@ -4133,6 +4248,14 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:BOTCHAT:RESALE_SET_SELL",			cbClientBotChatResaleSetSell },
 	{ "CLIENT:BOTCHAT:RESALE_SET_BUY",			cbClientBotChatResaleSetBuy },
 	{ "CLIENT:BOTCHAT:RESALE_SET_PIECE_INFO",	cbClientBotChatResaleSetPieceInfo },
+
+	// Classic+ armour dyeing
+	{ "CLIENT:DYEING:OPEN",						cbClientDyeingOpen },
+	{ "CLIENT:DYEING:GRIND",					cbClientDyeingGrind },
+	{ "CLIENT:DYEING:MIX",						cbClientDyeingMix },
+	{ "CLIENT:DYEING:DYE",						cbClientDyeingDye },
+	{ "CLIENT:DYEING:STRIP",					cbClientDyeingStrip },
+	{ "CLIENT:DYEING:CANCEL",					cbClientDyeingCancel },
 
 	{ "CLIENT:BOTCHAT:START_CREATE_GUILD",		cbClientBotChatStartGuildCreation },
 

@@ -48,6 +48,7 @@ const CStringConversion<TClientActionType>::CPair stringTable [] =
 	{ "Mount", Mount },
 	{ "Unmount", Unmount },
 	{ "ConsumeItem", ConsumeItem },
+	{ "Dye", Dye },
 };
 
 

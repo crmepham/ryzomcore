@@ -1130,6 +1130,11 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 		{
 			_CharacteristicsSeller = true;
 		}
+		else if( CShopTypeManager::getCategoryName()[*it] == string("dye_master") )
+		{
+			// Classic+ armour dyeing
+			_BotChatProgram |= 1 << BOTCHATTYPE::DyeFlag;
+		}
 		else if( CShopTypeManager::getCategoryName()[*it] == string("guild_creator") )
 		{
 			_GuildCreator = true;

@@ -99,6 +99,7 @@ public:
 		Outpost,
 		BuildTotem,
 		MissionRing,
+		Dye				// Classic+: the Dye Master window
 	};
 
 public:

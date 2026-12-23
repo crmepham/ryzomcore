@@ -753,6 +753,9 @@ void CCharacter::destroyItem(INVENTORIES::TInventory invId, uint32 slot, uint32 
 	CSheetId sheetId = item->getSheetId();
 	uint32 remainingQuantity = item->getStackSize();
 
+	if (refuseIfBeingDyed(item))
+		return;
+
 	// if the item is equipped, unequip first
 	CInventoryPtr refInv = item->getRefInventory();
 	if (refInv != NULL && (refInv->getInventoryId() == INVENTORIES::handling || refInv->getInventoryId() == INVENTORIES::equipment))
@@ -877,6 +880,9 @@ void CCharacter::moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVE
 		nlwarning("src slot %u in inventory %u is empty", srcSlot, srcInvId);
 		return;
 	}
+
+	if (refuseIfBeingDyed(srcItem))
+		return;
 
 	// TODO: factorize these rules. See method removeItemFromInventory()
 
@@ -1163,6 +1169,8 @@ void CCharacter::equipCharacter(INVENTORIES::TInventory dstInvId, uint32 dstSlot
 		return;
 
 	// check item isn't locked
+	if (refuseIfBeingDyed(item))
+		return;
 	if (item->getNonLockedStackSize() == 0)
 		return;
 
@@ -2721,6 +2729,16 @@ void CCharacter::sendItemInfos( uint16 slotId, const CGameItemPtr &itemOverride 
 			infos.ProtectionFactor = TameStickPenaltyPercent.get();
 		}
 
+		// Classic+ armour dyeing
+		infos.CraftedColor = item->craftedColor();
+		infos.DyeColor = item->getDyeColor();
+		infos.DyePendingColor = item->getDyePendingColor();
+		if (item->isInDyeVat())
+		{
+			const uint32 now = CTime::getSecondsSince1970();
+			infos.DyeSecondsLeft = item->getDyeFinishTime() > now ? item->getDyeFinishTime() - now : 0;
+		}
+
 		// Classic+: a companion item (a kept tamed beast)
 		if( item->getStaticForm() != NULL && item->getStaticForm()->Type == ITEM_TYPE::COMPANION_TICKET )
 		{
@@ -2981,6 +2999,8 @@ bool CCharacter::checkSlotsForEnchantOrRecharge(INVENTORIES::TInventory invId, u
 	}
 
 	// check if item is not locked
+	if (refuseIfBeingDyed(item))
+		return false;
 	if (item->getNonLockedStackSize() == 0)
 		return false;
 

@@ -36,6 +36,7 @@
 #include "game_share/people.h"
 #include "game_share/pvp_clan.h"
 #include "game_share/map_fog.h"
+#include "game_share/dyeing.h"
 #include "player_manager/achievement_manager.h"
 #include "game_share/string_manager_sender.h"
 #include "game_share/r2_types.h"
@@ -2812,6 +2813,31 @@ public:
 	/// tell the player what migrateTeleportTickets() did (once it is in the world)
 	void sendTeleportMigrationReport();
 
+	// Classic+ armour dyeing (character_dyeing.cpp, rules in game_share/dyeing.h)
+	/// start the bot chat with the targeted Dye Master
+	void openDyeing();
+	/// grind raw materials of one colour into pigments. stacks: (bag slot, quantity)
+	void grindPigments(const std::vector<std::pair<uint32, uint32> > &stacks);
+	/// mix 1 to 3 pigments (bag slots) into quantity dyes
+	void mixDye(const std::vector<uint32> &slots, uint32 quantity);
+	/// dye armour pieces. pieces: (bag slot of the armour, bag slot of the dye)
+	void dyeArmour(const std::vector<std::pair<uint32, uint32> > &pieces);
+	/// take the dye off armour pieces (bag slots)
+	void stripDye(const std::vector<uint32> &slots);
+	/// stop the dipping, nothing is used up. clearBar: false when the action bar is already being replaced
+	void cancelDipping(bool clearBar, bool tell);
+	bool isDipping() const { return _DippingEndCycle != 0; }
+	/// end the dipping and take out of the vat what is ready, called every other game cycle
+	void dyeTick();
+	/// look for the next piece to leave the vat
+	void refreshDyeVat();
+	/// the pieces whose time is up (all: every piece in the vat) take their colour; return their number
+	uint32 finishDyeVat(bool all);
+	/// true, with a message, when the item is in the vat or in a dipping
+	bool refuseIfBeingDyed(const CGameItemPtr &item) const;
+	/// an armour piece that can take a dye
+	static bool isDyeable(const CGameItemPtr &item);
+
 	/// set building exit zone
 	void setBuildingExitZone(uint16 zoneIdx);
 
@@ -3891,6 +3917,42 @@ private:
 	std::set<NLMISC::CSheetId>	_AcquiredTeleporters;
 	NLMISC::CSheetId			_TpPendingDest;
 	uint32						_MigratedTicketsGiven;
+
+	// Classic+ armour dyeing
+	struct CDyePiece
+	{
+		uint32					Slot;
+		INVENTORIES::TItemId	ItemId;
+		uint32					DyeSlot;
+		INVENTORIES::TItemId	DyeItemId;
+		uint8					Color;
+	};
+	/// Dye Book (persistent): bit 1 << colour of every dye the character has made
+	uint32						_DyeBookMask;
+	/// the dipping going on (not saved): its pieces, the Dye Master and its end (0: none)
+	std::vector<CDyePiece>		_DippingPieces;
+	NLMISC::CEntityId			_DippingMaster;
+	NLMISC::TGameCycle			_DippingEndCycle;
+	/// when the next piece leaves the vat (seconds since 1970, 0: none), and when to look at the clock again
+	uint32						_DyeNextFinish;
+	NLMISC::TGameCycle			_DyeNextCheckCycle;
+	/// pieces that left the vat, not told yet: sheet and colour
+	std::vector<std::pair<NLMISC::CSheetId, uint8> >	_DyeReadyReport;
+
+	CCreature *getDyeMaster() const;
+	bool checkDyeRequest();
+	bool canReceiveDyeItem(const CGameItemPtr &newItem, const std::vector<std::pair<uint32, uint32> > &consumed);
+	bool exchangeDyeItems(const NLMISC::CSheetId &sheet, uint32 quantity, const std::vector<std::pair<uint32, uint32> > &consumed, uint32 fee);
+	bool checkDyePieces(const std::vector<std::pair<uint32, uint32> > &pieces, std::vector<CDyePiece> &checked, uint32 &fee);
+	void applyDye(const std::vector<CDyePiece> &pieces, uint32 fee);
+	void setDippingHold(bool hold);
+	void endDipping();
+	void updateDyedPieceVisual(const CGameItemPtr &item);
+	bool discoverDye(uint8 color);
+	void checkDyeBookTitle();
+	void sendDyeReadyReport();
+	void sendDyeState();
+	void sendDyeResult(uint8 action, bool ok, uint8 color, bool firstDiscovery, uint32 quantity);
 
 	// is the player berserk
 	bool						_IsBerserk;

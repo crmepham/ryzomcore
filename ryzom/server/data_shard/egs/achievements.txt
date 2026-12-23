@@ -145,6 +145,8 @@ achievement skill_max_craft skills asc_rolemastercraft.tga skill_max SC title=Ti
 achievement skill_max_all skills ach_grand_master.tga skill_max ALL title=Title00076 points=100
 
 # ================ occupations ================
+# Classic+ armour dyeing: given by the EGS when the Dye Book of a character has the 32 colours
+achievement dye_book occupations ico_hammer.tga manual title=Title00190 points=50
 
 # Occupations: one harvest of each material of the 10 supreme nodes (Gate of Obscurity and Windy Gate supernodes, the *_super_special_<type>_supreme deposits; counter supreme_<type>_<raw material family>)
 achievement supreme_sap_m0109 occupations ico_prospecting.tga counter supreme_sap_m0109 1 hidden # redhot_sap_109
