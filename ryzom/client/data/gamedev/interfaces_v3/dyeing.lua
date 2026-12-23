@@ -75,7 +75,7 @@ local function dmHasBit(mask, bit)
 end
 
 local function dmMessage(text, color)
-	local msg = dmUI("content:msg")
+	local msg = dmUI("content:msgbox:msg")
 	if msg == nil then return end
 	msg.hardtext = text
 	msg.color = color or "214 170 40 255"
@@ -214,16 +214,6 @@ local function dmDyeRows(vats, bag)
 	return out
 end
 
--- how long these pieces take together: the vat counts the pieces already in it too
-local function dmDuration(state, rows)
-	local dipped, vat = 0, 0
-	for _, d in ipairs(rows) do
-		if dmColour(d.colour).tier == 0 then dipped = dipped + 1 else vat = vat + 1 end
-	end
-	if vat > 0 then return dmFormat("uiDyeVatTime", { time = game.dyeDuration(game.dyeTime("vat", vat + #state.vat)) }) end
-	return game.dyeDuration(game.dyeTime("dip", dipped))
-end
-
 -- seconds as 0:45, 12:05 or 1:00:00: short enough for a slot
 local function dmClock(left)
 	left = math.max(0, math.ceil(left))
@@ -266,6 +256,7 @@ local function dmPlan(state, rows)
 end
 
 -- the piece and the dye of a row. The page shows no names: they are in the tooltips
+-- returns the seconds that the slot of the dye shows, or nil
 local function dmRefreshRow(i, state, bag, vats, dip, plan)
 	local left = getUI(DM_P0 .. ":armour:s" .. (i - 1))
 	local right = getUI(DM_P0 .. ":dyes:s" .. (i - 1))
@@ -303,7 +294,7 @@ local function dmRefreshRow(i, state, bag, vats, dip, plan)
 	if e == nil then
 		dmSetTip(left.piece, name .. "\n" .. i18n.get("uiDyeNoPiece"))
 		dmSetTip(right.dye, name .. "\n" .. i18n.get("uiDyeSlotTipDye"))
-		return
+		return nil
 	end
 	dmSetTip(left.piece, name .. ": " .. dmColour(e.colour).name .. "\n" .. i18n.get("uiDyeSlotTipPiece"))
 
@@ -321,6 +312,7 @@ local function dmRefreshRow(i, state, bag, vats, dip, plan)
 		if after.tier ~= 0 and e.worn then tip = tip .. "\n" .. i18n.get("uiDyeTakenOff") end
 		dmSetTip(right.dye, tip)
 	end
+	return shown
 end
 
 local function dmRefreshDye(state, bag)
@@ -333,9 +325,9 @@ local function dmRefreshDye(state, bag)
 	end
 	local rows = dmDyeRows(vats, bag)
 	local plan = dmPlan(state, rows)
-	local preview = {}
+	local preview, times = {}, {}
 	for i = 1, 6 do
-		dmRefreshRow(i, state, bag, vats, dip, plan)
+		times[i] = dmRefreshRow(i, state, bag, vats, dip, plan)
 		local r = dm.rows[i]
 		local colour = -1
 		if r.slot ~= nil and vats[r.slot] ~= nil then
@@ -357,21 +349,35 @@ local function dmRefreshDye(state, bag)
 		if not shown[dmInt(v.slot)] then
 			local e = bag.armourBySlot[dmInt(v.slot)]
 			if e ~= nil then
-				others[#others + 1] = i18n.get("uiDyePiece" .. dmInt(e.part)) .. " (" .. dmColour(v.colour).name .. ", " .. v.text .. ")"
+				others[#others + 1] = i18n.get("uiDyePiece" .. dmInt(e.part)) .. " (" .. dmColour(v.colour).name .. ", " .. dmClock(v.left) .. ")"
 			end
 		end
 	end
 	if #others > 0 then
-		getUI(DM_P0 .. ":alsovat").hardtext = dmFormat("uiDyeAlsoVat", { list = table.concat(others, ", ") })
+		getUI(DM_P0 .. ":sum:alsovat").hardtext = dmFormat("uiDyeAlsoVat", { list = table.concat(others, ", ") })
 	else
-		getUI(DM_P0 .. ":alsovat").hardtext = ""
+		getUI(DM_P0 .. ":sum:alsovat").hardtext = ""
 	end
+	-- the total and this note are together in the middle of their place
+	local note = getUI(DM_P0 .. ":sum:alsovat")
+	note.active = #others > 0
+	local up = 0
+	if #others > 0 then
+		note:invalidateCoords()
+		note:updateCoords()
+		up = math.min(34, math.floor((note.h_real + 4) / 2))  -- 34: the line is at the top of the place
+	end
+	getUI(DM_P0 .. ":sum:line").y = up
 
-	local total = 0
-	for _, d in ipairs(rows) do total = total + d.fee end
-	getUI(DM_P0 .. ":time").hardtext = #rows > 0 and "-  " .. dmDuration(state, rows) or ""
+	-- the time is that of the slot that takes longest: the dipping, then the vat
+	local total, longest = 0, 0
+	for _, d in ipairs(rows) do
+		total = total + d.fee
+		longest = math.max(longest, times[d.row] or 0)
+	end
+	getUI(DM_P0 .. ":sum:line:time").hardtext = #rows > 0 and "-  " .. dmClock(longest) or ""
 	local money = dmMoney()
-	local label = getUI(DM_P0 .. ":total")
+	local label = getUI(DM_P0 .. ":sum:line:total")
 	label.hardtext = dmNum(total)
 	if total > money then label.color = "255 80 60 255" else label.color = "135 243 28 255" end
 
@@ -439,6 +445,8 @@ end
 
 local DM_COLUMNS = 6
 local DM_MAX_ROWS = 8
+-- the silhouettes of the empty slots, helmet to boots, as in dyeing.xml (dye_set)
+local DM_SILHOUETTES = { "W_AR_helmet.tga", "W_AR_gilet.tga", "W_AR_armpad.tga", "W_AR_hand.tga", "W_AR_pantabotte.tga", "W_AR_botte.tga" }
 
 local function dmChooseOpen(what, k, items, ctrlPath)
 	local list = getUI(DM_CHOOSE .. ":list")
@@ -450,6 +458,7 @@ local function dmChooseOpen(what, k, items, ctrlPath)
 	local rows = math.ceil(#cells / DM_COLUMNS)
 	for r = 0, rows - 1 do
 		local args = { id = "r" .. r }
+		if r == 0 then args.tx = what ~= "pigment" and DM_SILHOUETTES[k] or "" end
 		for c = 0, DM_COLUMNS - 1 do args["n" .. c] = string.format("%d", math.max(0, cells[r * DM_COLUMNS + c + 1] or 0)) end
 		local g = createGroupInstance(r == 0 and "dye_choice_row0" or "dye_choice_row", DM_CHOOSE .. ":list", args)
 		if g ~= nil then
@@ -1091,10 +1100,9 @@ function game:dyeRefresh()
 	local bag = dmBag()
 	dmCheckRows(bag, state)
 	dmRefreshTabLine()
-	getUI(DM_CONTENT .. ":money").hardtext = dmNum(dmMoney())
 	if dm.msgUntil ~= 0 and nltime.getLocalTime() > dm.msgUntil then
 		dm.msgUntil = 0
-		getUI(DM_CONTENT .. ":msg").hardtext = ""
+		getUI(DM_CONTENT .. ":msgbox:msg").hardtext = ""
 	end
 	if dm.tab == 0 then
 		dmRefreshDye(state, bag)
@@ -1126,7 +1134,7 @@ function DyeMaster:open()
 	dm.grind = { colour = nil, sel = {} }
 	dm.mix = { slots = {}, qty = 1 }
 	dm.msgUntil = 0
-	getUI(DM_CONTENT .. ":msg").hardtext = ""
+	getUI(DM_CONTENT .. ":msgbox:msg").hardtext = ""
 	-- the pieces worn now
 	local bag = dmBag()
 	for i = 1, 6 do dmSetPiece(i, dmWornPiece(bag, i - 1)) end
