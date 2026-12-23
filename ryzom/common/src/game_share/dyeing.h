@@ -68,6 +68,12 @@ namespace DYEING
 	/// \param index 0 to NbRecipes-1, by colour
 	const CRecipe &recipe(uint32 index);
 
+	/// a recipe on its own, whatever its place in the list: bit 1 << colour of each of its pigments. The Dye Book is saved like this
+	uint8 recipeKey(const CRecipe &recipe);
+
+	/// bytes of a set of recipes in DYEING:STATE, a bit per index
+	const uint32 RecipeSetBytes = (NbRecipes + 7) / 8;
+
 	/// \param color 0 to NbColors-1
 	const CColorInfo &colorInfo(uint8 color);
 

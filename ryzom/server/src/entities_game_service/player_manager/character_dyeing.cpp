@@ -363,29 +363,56 @@ void CCharacter::mixDye(const vector<uint32> &slots, uint32 quantity)
 	params[0].Int = quantity;
 	params[1].SheetId = sheet;
 	sendDynamicSystemMessage(_EntityRowId, "DYEING_MIXED", params);
-	const bool firstDiscovery = discoverDye(color);
-	sendDyeResult(DYEING::ActionMix, true, color, firstDiscovery, quantity);
+	const bool firstDiscovery = !isDyeDiscovered(color);
+	const bool newRecipe = learnDyeRecipe(pigments);
 	if (firstDiscovery)
+	{
+		sendItemMessage(*this, "DYEING_NEW_COLOR", sheet);
+		checkDyeBookTitle();
+	}
+	sendDyeResult(DYEING::ActionMix, true, color, firstDiscovery, quantity);
+	if (newRecipe)
 		sendDyeState();
 }
 
 //-----------------------------------------------------------------------------
-bool CCharacter::discoverDye(uint8 color)
+bool CCharacter::isDyeDiscovered(uint8 color) const
 {
-	if (color >= DYEING::NbColors || (_DyeBookMask & (1u << color)) != 0)
+	if (DYEING::isBasicColor(color))
+		return true;
+	for (uint32 r = 0; r < DYEING::NbRecipes; ++r)
+	{
+		const DYEING::CRecipe &recipe = DYEING::recipe(r);
+		if (recipe.Color == color && find(_DyeRecipes.begin(), _DyeRecipes.end(), DYEING::recipeKey(recipe)) != _DyeRecipes.end())
+			return true;
+	}
+	return false;
+}
+
+//-----------------------------------------------------------------------------
+bool CCharacter::learnDyeRecipe(const vector<DYEING::CPigment> &pigments)
+{
+	// a pigment alone gives its own colour: nothing to learn
+	if (pigments.size() < 2)
 		return false;
-	_DyeBookMask |= 1u << color;
-	sendItemMessage(*this, "DYEING_NEW_COLOR", dyeSheet(color));
-	checkDyeBookTitle();
+	uint8 key = 0;
+	for (uint i = 0; i < pigments.size(); ++i)
+		key |= 1 << pigments[i].Color;
+	if (find(_DyeRecipes.begin(), _DyeRecipes.end(), key) != _DyeRecipes.end())
+		return false;
+	_DyeRecipes.push_back(key);
 	return true;
 }
 
 //-----------------------------------------------------------------------------
 void CCharacter::checkDyeBookTitle()
 {
-	// a shift by 32 is undefined: NbColors is 32
-	if (_DyeBookMask == (uint32)(((uint64)1 << DYEING::NbColors) - 1))
-		CAchievementManager::getInstance().grant(*this, "dye_book");
+	for (uint32 c = DYEING::NbBasicColors; c < DYEING::NbColors; ++c)
+	{
+		if (!isDyeDiscovered((uint8)c))
+			return;
+	}
+	CAchievementManager::getInstance().grant(*this, "dye_book");
 }
 
 //-----------------------------------------------------------------------------
@@ -744,11 +771,17 @@ void CCharacter::sendDyeState()
 		}
 	}
 
-	uint32 book = _DyeBookMask;
+	uint8 recipes[DYEING::RecipeSetBytes] = { 0 };
+	for (uint32 r = 0; r < DYEING::NbRecipes; ++r)
+	{
+		if (find(_DyeRecipes.begin(), _DyeRecipes.end(), DYEING::recipeKey(DYEING::recipe(r))) != _DyeRecipes.end())
+			recipes[r / 8] |= 1 << (r % 8);
+	}
 	uint32 vatSeconds = DyeVatSeconds.get();
 	uint32 dippingSeconds = DyeDippingSeconds.get();
 	uint8 count = (uint8)slots.size();
-	bms.serial(book);
+	for (uint i = 0; i < DYEING::RecipeSetBytes; ++i)
+		bms.serial(recipes[i]);
 	bms.serial(vatSeconds);
 	bms.serial(dippingSeconds);
 	bms.serial(count);

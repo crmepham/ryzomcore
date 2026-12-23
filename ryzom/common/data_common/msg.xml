@@ -1,5 +1,5 @@
 <client_messages_description>
-  <!-- deployed_signature content="810fa641fe556204099e79f23cabb662" md5="9839b5cec1690a296887fa26b8b7afea" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
+  <!-- deployed_signature content="3c2efa9d46ca1f5fe61e5543e639a0fe" md5="90b64988e7ae0570c37d1c0dc05744eb" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
   <!-- stream_class:
     The classes of messages that the frontend sends on QUIC streams instead of in the datagrams, to the clients of
     protocol level ryzomcore/4.2. Each class is one stream, in this order, of which a client allows 16. A branch or a
@@ -607,7 +607,7 @@
     <leaf name="MIX" sendto="EGS" format="u16 u16 u16 u16" description="client mixes pigments into dyes: 3 x bag slot of a pigment (65535 unused), then the number of dyes to make" />
     <leaf name="DYE" sendto="EGS" format="u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16" description="client dyes armour: 6 x (bag slot of the armour piece, bag slot of the dye); unused pairs have the armour slot 65535" />
     <leaf name="CANCEL" sendto="EGS" format="" description="client stops the dipping" />
-    <leaf name="STATE" format="" description="server: u32 dye book (bit 1 &lt;&lt; colour known), u32 vat seconds, u32 dipping seconds, u8 n, then n x (u16 bag slot, u8 new colour, u32 seconds left)" />
+    <leaf name="STATE" format="" description="server: 12 x u8 dye book (bit 1 &lt;&lt; index of a recipe made), u32 vat seconds, u32 dipping seconds, u8 n, then n x (u16 bag slot, u8 new colour, u32 seconds left)" />
     <leaf name="RESULT" format="" description="server: u8 action (0 grind, 1 mix, 2 dye), u8 ok, u8 colour (255 none), u8 first discovery, u16 quantity" />
   </branch>
 </client_messages_description>

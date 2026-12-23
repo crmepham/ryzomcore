@@ -60,6 +60,15 @@ const CRecipe &recipe(uint32 index)
 }
 
 //-----------------------------------------------------------------------------
+uint8 recipeKey(const CRecipe &recipe)
+{
+	uint8 key = 0;
+	for (uint i = 0; i < recipe.Size; ++i)
+		key |= 1 << recipe.Pigments[i];
+	return key;
+}
+
+//-----------------------------------------------------------------------------
 const char *gradeKey(TGrade grade)
 {
 	nlassert((uint32)grade < NbGrades);

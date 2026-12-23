@@ -166,6 +166,21 @@ TEST(Dyeing, RareNeedsExcellentPigments)
 	EXPECT_EQ(MixOk, mixOf({ 0, 6 }, GradeBasic, color));
 }
 
+TEST(Dyeing, RecipeKeys)
+{
+	// the Dye Book tells the recipes apart by their keys
+	std::vector<bool> used(256, false);
+	for (uint32 r = 0; r < NbRecipes; ++r)
+	{
+		const uint8 key = recipeKey(recipe(r));
+		EXPECT_FALSE(used[key]) << r;
+		used[key] = true;
+	}
+	EXPECT_EQ(1, recipeKey(recipe(0)));
+	const CRecipe redBlack = { { 0, 7, 0 }, 2, 9 };
+	EXPECT_EQ(129, recipeKey(redBlack));
+}
+
 TEST(Dyeing, Times)
 {
 	// each piece after the first takes half as long again

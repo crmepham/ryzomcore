@@ -3925,8 +3925,8 @@ private:
 		INVENTORIES::TItemId	DyeItemId;
 		uint8					Color;
 	};
-	/// Dye Book (persistent): bit 1 << colour of every dye the character has made
-	uint32						_DyeBookMask;
+	/// Dye Book (persistent): the recipes of mixed and rare dyes the character has made (DYEING::recipeKey); basic dyes are always known
+	std::vector<uint8>			_DyeRecipes;
 	/// the dipping going on (not saved): its pieces, the Dye Master and its end (0: none)
 	std::vector<CDyePiece>		_DippingPieces;
 	NLMISC::CEntityId			_DippingMaster;
@@ -3947,7 +3947,8 @@ private:
 	void setDippingHold(bool hold);
 	void endDipping();
 	void updateDyedPieceVisual(const CGameItemPtr &item);
-	bool discoverDye(uint8 color);
+	bool isDyeDiscovered(uint8 color) const;
+	bool learnDyeRecipe(const std::vector<DYEING::CPigment> &pigments);
 	void checkDyeBookTitle();
 	void sendDyeReadyReport();
 	void sendDyeState();

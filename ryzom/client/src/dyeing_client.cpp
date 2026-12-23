@@ -56,7 +56,7 @@ namespace CDyeingClient
 		TTime	End;		// local time (ms)
 	};
 
-	static uint32		BookMask = 0;
+	static uint8		Recipes[DYEING::RecipeSetBytes] = { 0 };	// the ones the character has made, a bit per index
 	static uint32		VatSeconds = DYEING::DefaultVatSeconds;
 	static uint32		DippingSeconds = DYEING::DefaultDippingSeconds;
 	static vector<SVat>	Vat;
@@ -210,7 +210,7 @@ namespace CDyeingClient
 
 	void clear()
 	{
-		BookMask = 0;
+		fill(Recipes, Recipes + DYEING::RecipeSetBytes, (uint8)0);
 		VatSeconds = DYEING::DefaultVatSeconds;
 		DippingSeconds = DYEING::DefaultDippingSeconds;
 		Vat.clear();
@@ -255,7 +255,8 @@ namespace CDyeingClient
 	void impulseState(CBitMemStream &impulse)
 	{
 		uint8 n = 0;
-		impulse.serial(BookMask);
+		for (uint i = 0; i < DYEING::RecipeSetBytes; ++i)
+			impulse.serial(Recipes[i]);
 		impulse.serial(VatSeconds);
 		impulse.serial(DippingSeconds);
 		impulse.serial(n);
@@ -365,13 +366,26 @@ namespace CDyeingClient
 		return values;
 	}
 
-	// game.dyeState() -> { stamp, bookMask, vatSeconds, dippingSeconds, vat = { { slot, colour, left } } }
+	// game.dyeState() -> { stamp, recipes, vatSeconds, dippingSeconds, vat = { { slot, colour, left } } }
+	// recipes: the ones the character has made, [sum of 2 ^ colour of the pigments] = true
 	static int luaState(CLuaState &ls)
 	{
 		ls.newTable();
 		CLuaObject t(ls);
 		t.setValue("stamp", (double)(StateStamp + InfoStamp));
-		t.setValue("bookMask", (double)BookMask);
+		ls.newTable();
+		CLuaObject recipes(ls);
+		for (uint32 r = 0; r < DYEING::NbRecipes; ++r)
+		{
+			if ((Recipes[r / 8] & (1 << (r % 8))) == 0)
+				continue;
+			recipes.push();
+			ls.push((double)DYEING::recipeKey(DYEING::recipe(r)));
+			ls.push(true);
+			ls.setTable(-3);
+			ls.pop(1);
+		}
+		t.setValue("recipes", recipes);
 		t.setValue("vatSeconds", (double)VatSeconds);
 		t.setValue("dippingSeconds", (double)DippingSeconds);
 		ls.newTable();

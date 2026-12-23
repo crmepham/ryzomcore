@@ -1,6 +1,6 @@
 -- Classic+ armour dyeing (dyeing.xml): the window of the Dye Master, tabs "Dye armour", "Make dyes", "Grind pigments" and "Dye book".
 -- The C++ (dyeing_client.cpp) provides
---   game.dyeState()      { stamp, bookMask, vatSeconds, dippingSeconds, vat = { { slot, colour, left, text } } }
+--   game.dyeState()      { stamp, recipes, vatSeconds, dippingSeconds, vat = { { slot, colour, left, text } } }
 --   game.dyeColour(i)    { name, rgb, tier (0 basic, 1 mixed, 2 rare), recipe (basic colours), recipes (all of them), sheet (of the dye, 0 none),
 --                          pigments (their sheets, by grade + 1) }
 --   game.dyeBag()        { armour (part 0..5, colour, worn, locked), dyes (colour), pigments (colour, grade),
@@ -83,10 +83,6 @@ end
 
 local function dmMoney()
 	return getDbProp("SERVER:INVENTORY:MONEY")
-end
-
-local function dmHasBit(mask, bit)
-	return math.floor(dmInt(mask) / (2 ^ bit)) % 2 == 1
 end
 
 local function dmMessage(text, color)
@@ -1088,9 +1084,15 @@ end
 
 -- ---------------------------------------------------------------- tab "Dye book"
 
--- the player knows the recipe of a dye: a basic one is just its pigment, the others are found by making them
-local function dmKnown(state, c)
-	return c < 8 or dmHasBit(state.bookMask, c)
+-- the recipes of a dye that the player knows: that of a basic one is just its pigment, the others are found by making them
+local function dmKnownRecipes(state, c)
+	local known = {}
+	for _, recipe in ipairs(dmColour(c).recipes) do
+		local key = 0
+		for _, pigment in ipairs(recipe) do key = key + 2 ^ pigment end
+		if #recipe == 1 or state.recipes[key] then known[#known + 1] = recipe end
+	end
+	return known
 end
 
 -- where the card of a colour is, four per row, in the box of its group (dyeing.xml): basic, mixed, rare
@@ -1124,7 +1126,8 @@ local function dmRefreshBook(state)
 	for c = 0, 31 do
 		local card = getUI(DM_P3 .. ":cards:c" .. c)
 		local colour = dmColour(c)
-		local known = dmKnown(state, c)
+		local recipes = dmKnownRecipes(state, c)
+		local known = #recipes > 0
 		if known then count = count + 1 end
 		-- a mixed or rare dye shows its name and its colour only once the player made it
 		card.name.hardtext = known and colour.name or ""
@@ -1136,8 +1139,8 @@ local function dmRefreshBook(state)
 		local tip = i18n.get("uiDyeRecipeUnknown")
 		if known then
 			tip = game.dyeItemName(colour.sheet)
-			if #colour.recipe > 1 then
-				for i = 1, #colour.recipes do tip = tip .. "\n" .. dmRecipeText(colour.recipes[i]) end
+			if colour.tier > 0 then
+				for _, recipe in ipairs(recipes) do tip = tip .. "\n" .. dmRecipeText(recipe) end
 			end
 			if colour.tier == 2 then tip = tip .. "\n" .. i18n.get("uiDyeRareGrade") end
 			tip = tip .. "\n" .. i18n.get("uiDyeBookHint")
@@ -1149,8 +1152,8 @@ end
 
 -- a card was clicked: put the pigments of its recipe in the mix
 function game:dyeRecipe(c)
-	local state = game.dyeState()
-	if not dmKnown(state, c) then
+	local recipes = dmKnownRecipes(game.dyeState(), c)
+	if #recipes == 0 then
 		dmError(i18n.get("uiDyeRecipeUnknown"))
 		return
 	end
@@ -1160,9 +1163,9 @@ function game:dyeRecipe(c)
 	local rare = info.tier == 2
 	-- the first of its recipes that the bag has the pigments of, or what the nearest one still needs
 	local pot, missing = nil, nil
-	for r = 1, #info.recipes do
+	for _, recipe in ipairs(recipes) do
 		local items, lacks, low = {}, {}, rare and DM_RARE_LOW or 0
-		for _, colour in ipairs(info.recipes[r]) do
+		for _, colour in ipairs(recipe) do
 			colour = dmInt(colour)
 			local any = dmPigmentFor(bag, colour, 0)
 			local e = rare and dmPigmentFor(bag, colour, DM_RARE_GRADE) or not rare and any or nil
