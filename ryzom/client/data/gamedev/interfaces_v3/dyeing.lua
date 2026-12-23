@@ -29,6 +29,7 @@ local DM_OUT_CELLS = 8            -- pigments of a grinding: one per basic colou
 local DM_MAX_DYES = 99            -- a full stack
 local DM_RARE_GRADE = 3           -- Excellent
 local DM_RARE_LOW = 1             -- colours of a rare dye that may be of a lower grade
+local DM_ALSO_H = 29              -- room for the pieces in the vat that the slots do not show
 local DM_POT_CELLS = 12           -- slots of the pot
 local DM_BOTTLES = { "basic", "mixed", "rare" }  -- by the kind of the dye
 local DM_MAKE_TIMEOUT = 8000      -- ms without an answer of the server
@@ -367,19 +368,21 @@ local function dmRefreshDye(state, bag)
 			end
 		end
 	end
-	if #others > 0 then
-		getUI(DM_P0 .. ":sum:alsovat").hardtext = dmFormat("uiDyeAlsoVat", { list = table.concat(others, ", ") })
-	else
-		getUI(DM_P0 .. ":sum:alsovat").hardtext = ""
-	end
 	-- the total and this note are together in the middle of their place
 	local note = getUI(DM_P0 .. ":sum:alsovat")
 	note.active = #others > 0
 	local up = 0
 	if #others > 0 then
-		note:invalidateCoords()
-		note:updateCoords()
-		up = math.min(34, math.floor((note.h_real + 4) / 2))  -- 34: the line is at the top of the place
+		-- as many of them as there is room for
+		local n = #others
+		repeat
+			local more = n < #others and " +" .. (#others - n) or ""
+			note.hardtext = dmFormat("uiDyeAlsoVat", { list = table.concat(others, ", ", 1, n) .. more })
+			note:invalidateCoords()
+			note:updateCoords()
+			n = n - 1
+		until note.h_real <= DM_ALSO_H or n == 0
+		up = math.min(16, math.floor((note.h_real + 4) / 2))  -- 16: the line is at the top of the place
 	end
 	getUI(DM_P0 .. ":sum:line").y = up
 
@@ -1075,8 +1078,8 @@ end
 -- where the card of a colour is, four per row: two rows of basic colours, four of mixed ones, two of rare ones
 local function dmCardPos(c)
 	local row = math.floor(c / 4)
-	local gap = c < 8 and 0 or c < 24 and 6 or 12
-	return 16 + c % 4 * 105, -10 - row * 37 - gap
+	local gap = c < 8 and 0 or c < 24 and 4 or 8
+	return 6 + c % 4 * 105, -8 - row * 27 - gap
 end
 
 local function dmBuildCards()
@@ -1117,7 +1120,7 @@ local function dmRefreshBook(state)
 		end
 		card.more.active = recipeShown and #colour.recipes > 1
 		card.more.hardtext = "+" .. (#colour.recipes - 1)
-		card.more.x = 34 + n * 13
+		card.more.x = 30 + n * 13
 		local tip = game.dyeItemName(colour.sheet)
 		if not recipeShown then
 			tip = tip .. "\n" .. i18n.get("uiDyeRecipeUnknown")
@@ -1186,10 +1189,10 @@ local function dmRefreshTabLine()
 	local tab = dmUI("header_opened:tabs:tab" .. dmInt(dm.tab))
 	if head == nil or tab == nil or tab.w_real <= 0 then return end
 	local from, to = tab.x_real - head.x_real, tab.x_real - head.x_real + tab.w_real
-	head.sepl.active = from > 16
-	head.sepl.w = math.max(1, from - 16)
+	head.sepl.active = from > 6
+	head.sepl.w = math.max(1, from - 6)
 	head.sepr.x = to
-	head.sepr.w = math.max(1, 433 - to)
+	head.sepr.w = math.max(1, 423 - to)
 end
 
 function game:dyeRefresh()
