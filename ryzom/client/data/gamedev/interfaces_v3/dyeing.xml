@@ -90,7 +90,7 @@
 <!-- a slot of the pot: a pigment or material, with the units used shown as in the bag -->
 <template name="dye_potcell" keep="true" id="" i="0" x="0" y="0" tip="" posparent="parent" posref="TL TL">
 	<ctrl type="sheet" id="#id" nature="item" posparent="#posparent" posref="#posref" x="#x" y="#y" value="UI:TEMP:DYE_POT:#i" tooltip="#tip" dragable="true" oncannotdrop="lua" params_cannotdrop="game:dyePotDragOut(#i)" use_quantity="true" use_quality="true"
-		oncandrop="lua" params_candrop="game:dyeCanDropPot('%%src')" ondrop="lua" params_drop="game:dyeDropPot('%%src')"
+		oncandrop="lua" params_candrop="game:dyeCanDropPot('%%src')" ondrop="lua" params_drop="game:dyeDropPot('%%src',#i)"
 		onclick_l="lua" params_l="game:dyePotClick(#i)" onclick_r="lua" params_r="game:dyePotOut(#i)" />
 </template>
 <template name="dye_potrow" keep="true" id="" y="0" tip="" i0="0" i1="1" i2="2" i3="3" i4="4" i5="5" posparent="parent">
@@ -105,6 +105,18 @@
 	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="262" h="86">
 		<instance template="dye_potrow" id="r0" y="0" tip="#tip" i0="0" i1="1" i2="2" i3="3" i4="4" i5="5" />
 		<instance template="dye_potrow" id="r1" y="-44" tip="#tip" i0="6" i1="7" i2="8" i3="9" i4="10" i5="11" />
+	</group>
+</template>
+<!-- tab "Make dyes": a slot per colour over the vat, whose dye takes the colour of the mix (white in the texture, tinted by dyeing.lua) -->
+<template name="dye_pot3" keep="true" id="" x="0" y="0" tip="" posparent="parent" posref="TL TL">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="262" h="160">
+		<instance template="dye_potcell" id="s0" i="0" x="50" y="0" tip="#tip" />
+		<instance template="dye_potcell" id="s1" i="1" x="110" y="0" tip="#tip" />
+		<instance template="dye_potcell" id="s2" i="2" x="170" y="0" tip="#tip" />
+		<group id="vat" posref="TM TM" x="0" y="-44" w="116" h="116">
+			<view type="bitmap" id="wood" posref="TL TL" x="0" y="0" w="116" h="116" scale="true" texture="dye_vat.tga" color="255 255 255 255" global_color="false" render_layer="1" />
+			<view type="bitmap" id="dye" posref="TL TL" x="0" y="0" w="116" h="116" scale="true" texture="dye_vat_dye.tga" color="255 255 255 255" global_color="false" render_layer="2" active="false" />
+		</group>
 	</group>
 </template>
 
@@ -223,7 +235,7 @@
 
 		<!-- ******** TAB 2: MAKE DYES ******** at the left the pot the pigments are dragged into, at the right the dye they make -->
 		<group id="page1" posref="TL TL" x="0" y="0" w="429" h="274" active="false">
-			<instance template="dye_pot" id="pot" x="6" y="-8" tip="uiDyePotTip" />
+			<instance template="dye_pot3" id="pot" x="6" y="-8" tip="uiDyePotTip" />
 			<group id="product" posref="TL TL" x="276" y="-8" w="147" h="218">
 				<instance template="dye_inset" id="bg" x="0" y="0" w="147" h="218" />
 				<group id="bottle" posref="TM TM" x="0" y="-10" w="80" h="80">
@@ -241,8 +253,8 @@
 					<view type="text" id="fee" posparent="coin" posref="MR ML" x="4" y="0" fontsize="10" shadow="true" color="135 243 28 255" global_color="false" hardtext="" />
 				</group>
 			</group>
-			<view type="text" id="start" posref="TL TL" x="6" y="-102" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="uiDyePotStart" multi_line="true" line_maxw="262" multi_line_space="3" />
-			<view type="text" id="note" posref="TL TL" x="6" y="-102" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="" multi_line="true" line_maxw="262" multi_line_space="2" />
+			<view type="text" id="start" posref="TL TL" x="6" y="-170" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="uiDyePotStart" multi_line="true" line_maxw="262" multi_line_space="3" />
+			<view type="text" id="note" posref="TL TL" x="6" y="-170" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="" multi_line="true" line_maxw="262" multi_line_space="2" />
 			<view type="text" id="help" posref="BL BL" x="6" y="41" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyePotHelp" multi_line="true" line_maxw="262" multi_line_space="2" active="false" />
 			<group id="buttons" posref="BL BL" x="0" y="0" w="429" h="16">
 				<ctrl style="text_button_16" id="make" posref="TR TR" x="-6" y="0" hardtext="uiDyeButtonMake" onclick_l="lua" params_l="game:dyeMake()" />

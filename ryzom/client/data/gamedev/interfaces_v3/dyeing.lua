@@ -24,13 +24,12 @@ local DM_MAKE, DM_GRIND = 1, 2     -- the tabs with a pot
 local DM_DIP_ACTION = 16          -- CLIENT_ACTION_TYPE::Dye
 local DM_MAX_STACKS = 8           -- bag stacks of one grinding
 local DM_PER_PIGMENT = 10
-local DM_MAX_COLOURS = 3          -- of a dye
 local DM_OUT_CELLS = 8            -- pigments of a grinding: one per basic colour
 local DM_MAX_DYES = 99            -- a full stack
 local DM_RARE_GRADE = 3           -- Excellent
 local DM_RARE_LOW = 1             -- colours of a rare dye that may be of a lower grade
 local DM_ALSO_H = 29              -- room for the pieces in the vat that the slots do not show
-local DM_POT_CELLS = 12           -- slots of the pot
+local DM_POT_CELLS = { 3, 12 }    -- slots of the pots of the tabs DM_MAKE (one per colour of the dye) and DM_GRIND
 local DM_BOTTLES = { "basic", "mixed", "rare" }  -- by the kind of the dye
 local DM_MAKE_TIMEOUT = 8000      -- ms without an answer of the server
 local DM_PERIOD = 200             -- ms between two refreshes of the open window
@@ -42,6 +41,7 @@ local dm = {
 	bagPlace = nil,               -- where the bag was before it was put under this window
 	bagMoved = nil,               -- where it was put
 	asking = nil,                 -- the bag slot whose quantity is asked
+	askingCell = nil,             -- the slot of the pot it was dropped on
 	work = {},                    -- the pieces sent to be dyed: bag slot -> "dip" or "vat"
 	tab = 0,
 	nextRefresh = 0,
@@ -622,8 +622,8 @@ function game:dyeCanDropDye(p, src) dmCanDrop("dye", p + 1, src) end
 function game:dyeDropDye(p, src) dmDrop("dye", p + 1, src) end
 
 -- ---------------------------------------------------------------- tab "Make dyes"
--- The player drags pigments into the pot. Their colours decide the dye, whatever the quantities; a dye takes one pigment of every
--- colour. What is over stays in the bag.
+-- The player drags up to three stacks of pigments over the vat, one per colour. The colours decide the dye, whatever the quantities; a
+-- dye takes one pigment of every colour. What is over stays in the bag.
 
 -- the smallest free stack of the lowest grade of a colour, from a grade on
 local function dmPigmentFor(bag, colour, minGrade)
@@ -717,29 +717,6 @@ local function dmGrindPlan(g)
 	return { colour = g.colour, grade = g.items[1].grade, stacks = stacks, count = g.count }
 end
 
--- the mixes { quantity, slots } of "count" dyes: a mix takes one stack of pigments per colour, so several stacks need several mixes
-local function dmMixPlan(colours, count)
-	local at, rest, batches = {}, {}, {}
-	for i, g in ipairs(colours) do at[i], rest[i] = 1, g.items[1].quantity end
-	while count > 0 do
-		local q, slots = count, {}
-		for i, g in ipairs(colours) do
-			q = math.min(q, rest[i])
-			slots[i] = g.items[at[i]].slot
-		end
-		batches[#batches + 1] = { quantity = q, slots = slots }
-		count = count - q
-		for i, g in ipairs(colours) do
-			rest[i] = rest[i] - q
-			if rest[i] == 0 and g.items[at[i] + 1] ~= nil then
-				at[i] = at[i] + 1
-				rest[i] = g.items[at[i]].quantity
-			end
-		end
-	end
-	return batches
-end
-
 local function dmMakeWait()
 	dm.make.deadline = nltime.getLocalTime() + DM_MAKE_TIMEOUT
 end
@@ -785,7 +762,7 @@ end
 -- the pot of the tab; an empty slot tells what goes there
 local function dmRefreshPot(page, idle)
 	local pot = idle and dmPot() or {}
-	for i = 0, DM_POT_CELLS - 1 do
+	for i = 0, DM_POT_CELLS[dm.tab] - 1 do
 		local p, path = pot[i + 1], "UI:TEMP:DYE_POT:" .. i .. ":"
 		setDbProp64(path .. "SHEET", p ~= nil and getDbProp64(DM_BAG .. ":" .. string.format("%d", p.slot) .. ":SHEET") or 0)
 		setDbProp64(path .. "QUALITY", p ~= nil and getDbProp(DM_BAG .. ":" .. string.format("%d", p.slot) .. ":QUALITY") or 0)
@@ -840,9 +817,13 @@ local function dmRefreshMake(bag)
 	local product = page.product
 	if making ~= nil then colour, count = making.colour, making.count end
 	dmRefreshBottle(page, colour, count)
+	page.pot.vat.dye.active = colour ~= nil
+	if colour ~= nil then page.pot.vat.dye.color = dmColour(colour).rgb end
 	local batches, fee = {}, making ~= nil and making.fee or 0
 	if making == nil and count > 0 and not tooPoor then
-		batches = dmMixPlan(colours, count)
+		local slots = {}
+		for i, g in ipairs(colours) do slots[i] = g.items[1].slot end
+		batches = { { quantity = count, slots = slots } }
 		fee = game.dyeFee("mix", count, 0)
 	end
 	product.rname.hardtext = colour ~= nil and game.dyeItemName(dmColour(colour).sheet) or ""
@@ -920,8 +901,13 @@ local function dmRefreshUse(bag)
 	game.dyeUse(use)
 end
 
--- puts a quantity of a bag stack in the pot, 0 takes it out
-local function dmPotSet(slot, quantity)
+-- what the pot takes of a bag stack at most: one mix makes no more than a full stack of dyes
+local function dmMost(e)
+	return dm.tab == DM_MAKE and math.min(dmInt(e.quantity), DM_MAX_DYES) or dmInt(e.quantity)
+end
+
+-- puts a quantity of a bag stack in the pot, 0 takes it out. cell: the slot of the pot it was dropped on
+local function dmPotSet(slot, quantity, cell)
 	if dm.make ~= nil then return end
 	local bag, pot = dmBag(), dmPot()
 	local e = dmIngredient(bag, slot)
@@ -934,20 +920,27 @@ local function dmPotSet(slot, quantity)
 		game:dyeRefresh()
 		return
 	end
-	quantity = math.min(quantity, dmInt(e.quantity))
+	quantity = math.min(quantity, dmMost(e))
 	if at ~= nil then
 		pot[at].quantity = quantity
+	elseif dm.tab == DM_MAKE then
+		-- one stack per colour: another one of the same colour takes its place, and in a full pot the one of the slot it is dropped on
+		local to = #pot + 1
+		if to > DM_POT_CELLS[DM_MAKE] then to = (cell or 0) + 1 end
+		for i, p in ipairs(pot) do
+			local other = dmIngredient(bag, p.slot)
+			if other ~= nil and dmInt(other.colour) == dmInt(e.colour) then to = i end
+		end
+		pot[to] = { slot = slot, sheet = e.sheet, quantity = quantity }
 	else
 		local colours = dmPotColours(bag)
 		local mine = nil
 		for _, g in ipairs(colours) do
 			if g.colour == dmInt(e.colour) then mine = g end
 		end
-		if mine == nil and dm.tab == DM_MAKE and #colours >= DM_MAX_COLOURS then
-			dmError(dmFormat("uiDyeTooManyColours", { n = DM_MAX_COLOURS }))
-		elseif #pot >= DM_POT_CELLS then
+		if #pot >= DM_POT_CELLS[DM_GRIND] then
 			dmError(i18n.get("uiDyePotFull"))
-		elseif dm.tab == DM_GRIND and mine ~= nil and #mine.items >= DM_MAX_STACKS then
+		elseif mine ~= nil and #mine.items >= DM_MAX_STACKS then
 			dmError(dmFormat("uiDyeTooManyStacks", { n = DM_MAX_STACKS }))
 		else
 			pot[#pot + 1] = { slot = slot, sheet = e.sheet, quantity = quantity }
@@ -975,7 +968,7 @@ function game:dyeQuantityOk()
 	local n = tonumber(getUI(DM_QUANTITY .. ":edit:eb").input_string or "")
 	dm.asking = nil
 	runAH(nil, "leave_modal", "")
-	if slot ~= nil and n ~= nil then dmPotSet(slot, math.floor(n)) end
+	if slot ~= nil and n ~= nil then dmPotSet(slot, math.floor(n), dm.askingCell) end
 end
 
 -- a raw material may be dropped on the pot of the dyes: the player is told to grind it
@@ -997,7 +990,7 @@ function game:dyeCanDropPot(src)
 	if dmIngredient(bag, slot) ~= nil or dmToGrind(bag, slot) then getUICaller().can_drop = true end
 end
 
-function game:dyeDropPot(src)
+function game:dyeDropPot(src, cell)
 	local slot = dmBagSlotOf(src)
 	if slot == nil or dm.make ~= nil then return end
 	local bag = dmBag()
@@ -1007,9 +1000,10 @@ function game:dyeDropPot(src)
 		return
 	end
 	if dmInt(e.quantity) == 1 then
-		dmPotSet(slot, 1)
+		dmPotSet(slot, 1, cell)
 	else
-		dmAskQuantity(slot, getUICaller(), dmInt(e.quantity))
+		dm.askingCell = cell
+		dmAskQuantity(slot, getUICaller(), dmMost(e))
 	end
 end
 
