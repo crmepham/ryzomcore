@@ -93,6 +93,7 @@
 	<action name="look_down"		hardtext="uiMoveLookDown" macroisable="false" />
 	<action name="toggle_auto_walk"	hardtext="uiMoveToggleAutoWalk" macroisable="false" />
 	<action name="toggle_run_walk"	hardtext="uiMoveRunWalk" contexts="game, r2ed_anim_test, r2ed_anim_dm"/>
+	<action name="jump"				hardtext="uiMoveJump" contexts="game"/>
 	<action name="mount_unmount"	hardtext="uiMountUnmount" contexts="game"/>
 	<action name="camera_turn_left"		hardtext="uiCameraTurnLeft" macroisable="false" />
 	<action name="camera_turn_right"	hardtext="uiCameraTurnRight" macroisable="false" />

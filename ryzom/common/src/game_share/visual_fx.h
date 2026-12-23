@@ -29,7 +29,9 @@ public:
 	bool			 AuraReceipt;
 	MAGICFX::TAuraFX Aura;
 	uint			 Link; // match the MAGICFX::TMagicFx enum, but with 1 added (0 means no link)
+	uint			 Jump; // players: 1 to 7, another number for each jump (0: did not jump yet)
 public:
+	CVisualFX() : AuraReceipt(false), Aura((MAGICFX::TAuraFX) 0), Link(0), Jump(0) {}
 	// build from a visual property
 	void unpack(sint64 src);
 	// build a visual property from that object
@@ -46,12 +48,13 @@ inline void	CVisualFX::unpack(sint64 vp)
 	Aura = (MAGICFX::TAuraFX) (vp & 31);
 	Link = (uint) ((vp >> 5) & 31);
 	AuraReceipt = (vp & (1 << 10)) != 0;
+	Jump = (uint) ((vp >> 11) & 7);
 }
 
 // **********************************************************************************************
 inline void CVisualFX::pack(sint64 &dest)
 {
-	dest = ((sint64) AuraReceipt << 10) | ((sint64) (Aura & 31)) | ((sint64) (Link & 31) << 5);
+	dest = ((sint64) AuraReceipt << 10) | ((sint64) (Aura & 31)) | ((sint64) (Link & 31) << 5) | ((sint64) (Jump & 7) << 11);
 }
 
 #endif

@@ -1773,6 +1773,9 @@ public:
 	void assignWelcomeMission();
 
 	uint getMissionsCount();
+	/// Classic+: the client plays a jump, which is only an animation. Show it to the others (CVisualFX::Jump).
+	void jump();
+
 	std::map<TAIAlias, CMission*>::iterator getMissionsBegin();
 	std::map<TAIAlias, CMission*>::iterator getMissionsEnd();
 
@@ -3867,6 +3870,8 @@ private:
 	bool								_ExchangeAccepted;
 	
 	// money in exchange
+	/// last jump shown to the others
+	NLMISC::TGameCycle					_LastJumpCycle;
 	uint64								_ExchangeMoney;
 
 	// accepting a player exchange started the current static action

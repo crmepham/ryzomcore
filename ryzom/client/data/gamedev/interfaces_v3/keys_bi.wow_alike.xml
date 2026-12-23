@@ -135,6 +135,7 @@
   <key name="KeySUBTRACT" ctrl="1" menu="1" action="dec_time"/>
   <key name="KeyDECIMAL" action="camera_turn_center"/>
   <key name="KeyDIVIDE" action="toggle_run_walk"/>
+  <key name="KeySPACE" action="jump"/>
   <key name="KeyF1" action="self_target"/>
   <key name="KeyF1" shift="1" action="toggle_help"/>
   <key name="KeyF1" shift="1" ctrl="1" action="copy_to_desktop" params="0"/>

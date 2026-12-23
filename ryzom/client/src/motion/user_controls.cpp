@@ -180,6 +180,7 @@ void CUserControls::init()
 
 	_NeedReleaseForward = false;
 	_NextForwardCancelMoveTo = false;
+	_JumpCarryForward = false;
 
 }// init //
 
@@ -638,6 +639,7 @@ void CUserControls::commonMove()
 		// Forward
 		_DirectionMove |= forward;
 		_DirectionMove &= ~backward;
+		_JumpCarryForward = false;
 
 		// Start Action
 		if(!_LastFrameForward)
@@ -662,7 +664,19 @@ void CUserControls::commonMove()
 	{
 		if(_LastFrameForward)
 			if(!(_DirectionMove & autowalk))
+			{
+				// Classic+: released in a jump, the character keeps going forward until the jump ends
+				if((_DirectionMove & forward) && UserEntity->isJumpPlaying())
+					_JumpCarryForward = true;
+				else
+					_DirectionMove &= ~forward;
+			}
+		if(_JumpCarryForward && !UserEntity->isJumpPlaying())
+		{
+			_JumpCarryForward = false;
+			if(!(_DirectionMove & autowalk))
 				_DirectionMove &= ~forward;
+		}
 
 		// since forward is released, forward is now enable again
 		if( !Actions.valide("forward") && _NeedReleaseForward)
@@ -676,6 +690,13 @@ void CUserControls::commonMove()
 	// ON
 	if(Actions.valide("backward"))
 	{
+		// Classic+: back stops the move forward that a jump carries
+		if(_JumpCarryForward)
+		{
+			_JumpCarryForward = false;
+			if(!(_DirectionMove & autowalk))
+				_DirectionMove &= ~forward;
+		}
 		if( UserEntity->mode()!=MBEHAV::MOUNT_SWIM )
 		{
 			// Backward
@@ -964,7 +985,8 @@ void CUserControls::commonMove()
 		// both button down => walk too
 		bool	walkWithBothButton= (EventsListener.isMouseButtonDown (leftButton) && EventsListener.isMouseButtonDown (rightButton));
 		// if no forward action valid, quit forward
-		if(! (Actions.valide("forward") || walkInFreeLook || walkWithBothButton) )
+		// Classic+: not while a jump carries the move forward (commonMove)
+		if(! (Actions.valide("forward") || walkInFreeLook || walkWithBothButton || _JumpCarryForward) )
 			_DirectionMove &= ~forward;
 	}
 

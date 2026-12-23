@@ -396,6 +396,17 @@ class CAHToggleRunWalk : public IActionHandler
 };
 REGISTER_ACTION_HANDLER (CAHToggleRunWalk, "toggle_run_walk");
 
+// Classic+: jump, only an animation
+class CAHJump : public IActionHandler
+{
+	virtual void execute (CCtrlBase * /* pCaller */, const string &/* Params */) NL_OVERRIDE
+	{
+		if (UserEntity)
+			UserEntity->jump();
+	}
+};
+REGISTER_ACTION_HANDLER (CAHJump, "jump");
+
 // force walk mode, and leave sit() mode if any
 class CAHForceWalk : public IActionHandler
 {

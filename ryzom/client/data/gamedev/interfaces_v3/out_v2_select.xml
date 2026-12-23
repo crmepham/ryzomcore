@@ -350,6 +350,36 @@
 
 
 
+<!-- ******************************* -->
+<!-- * Classic+: JUMP AND TARGET KEYS * -->
+<!-- ******************************* -->
+
+<group type="modal" id="charsel_jumpkeys" posref="MM MM" w="400" h="300"
+					mouse_pos="false" escapable="false" exit_click_out="false" display="false">
+
+	<instance template="outgame_popup" id="back" posref="TL TL" />
+
+	<view type="text" id="title" posref="TM TM" x="0" y="-60" color="255 255 255 255" global_color="false" fontsize="20" shadow="true" hardtext="uiJumpKeysCharSelTitle" />
+
+	<view type="text" id="text" posref="TM TM" x="0" y="-92" color="255 255 255 255" global_color="false" line_maxw="360"
+		fontsize="14" shadow="true" hardtext="uiJumpKeysCharSelText" multi_line="true" multi_line_space="0"/>
+
+	<ctrl style="valid_txt_button" id="cancel" posref="BM BM" x="0" y="8" hardtext="uiCP_Keyset_Cancel"
+					onover="play_sound" params_over="name=specie_but_over"
+					onclick_l="leave_modal" params_l="" />
+
+	<ctrl style="valid_txt_button" id="space" posref="TM BM" posparent="cancel" x="0" y="4" hardtext="uiJumpKeysSpace"
+					onover="play_sound" params_over="name=specie_but_over"
+					onclick_l="jump_keys_choose" params_l="scheme=space" />
+
+	<ctrl style="valid_txt_button" id="e" posref="TM BM" posparent="space" x="0" y="4" hardtext="uiJumpKeysE"
+					onover="play_sound" params_over="name=specie_but_over"
+					onclick_l="jump_keys_choose" params_l="scheme=e" />
+
+</group>
+
+
+
 <!-- ********* -->
 <!-- * INFOS * -->
 <!-- ********* -->

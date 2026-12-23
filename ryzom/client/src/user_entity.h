@@ -510,6 +510,9 @@ protected:
 	{
 	public:
 		/// Initialize
+	virtual bool canJump() const NL_OVERRIDE;
+	virtual void onJumpStarted() NL_OVERRIDE;
+
 		void init();
 		/// Release
 		void release();

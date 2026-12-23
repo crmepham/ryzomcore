@@ -862,12 +862,58 @@ std::string buildCharacterFileName(const std::string &playerNameIn, TSessionId h
 }
 
 // ------------------------------------------------------------------------------------------------
+// Classic+: the jump and target key scheme of a character. One line: the scheme, then "pending" until the keys of
+// the character follow it. No file: the player has not chosen yet.
+std::string NewKeysJumpScheme = "space";
+
+bool readJumpKeyScheme(const std::string &charFileName, std::string &scheme, bool &pending)
+{
+	scheme.clear();
+	pending = false;
+	const std::string fileName = "save/jumpkeys_" + charFileName + ".txt";
+	CIFile in;
+	if (!CFile::fileExists(fileName) || !in.open(fileName))
+		return false;
+	std::string content;
+	content.resize(in.getFileSize());
+	if (!content.empty())
+		in.serialBuffer((uint8 *)&content[0], (uint)content.size());
+	// the words of the first line
+	std::string::size_type eol = content.find('\n');
+	if (eol != std::string::npos)
+		content.resize(eol);
+	for (uint i = 0; i < content.size(); ++i)
+		if (content[i] == '\r' || content[i] == '\t')
+			content[i] = ' ';
+	std::vector<std::string> words;
+	NLMISC::explode(content, std::string(" "), words, true);
+	if (words.empty() || (words[0] != "space" && words[0] != "e"))
+		return false;
+	scheme = words[0];
+	pending = words.size() > 1 && words[1] == "pending";
+	return true;
+}
+
+void writeJumpKeyScheme(const std::string &charFileName, const std::string &scheme, bool pending)
+{
+	const std::string fileName = "save/jumpkeys_" + charFileName + ".txt";
+	COFile out;
+	if (!out.open(fileName))
+	{
+		nlwarning("The jump key scheme of %s could not be written to %s", charFileName.c_str(), fileName.c_str());
+		return;
+	}
+	std::string line = scheme + (pending ? " pending\n" : "\n");
+	out.serialBuffer((uint8 *)&line[0], (uint)line.size());
+}
+
+// ------------------------------------------------------------------------------------------------
 // The files a character keeps in save/, %s standing for its file name (buildCharacterFileName): its keys, the
 // layouts of the game and of the Ring editor (the editor's in animation play has no prefix), its landmarks, its item
-// groups, and last its chat log, which is the player's record and stays when the character is deleted.
+// groups, its jump and target key scheme, and last its chat log, which is the player's record and stays when the character is deleted.
 static const char *const CharacterFilePatterns[] = {
 	"save/keys_%s.xml", "save/keys_r2ed_%s.xml", "save/interface_%s.icfg", "save/r2ed_interface_%s.icfg",
-	"save/%s.icfg", "save/landmarks_%s.xml", "save/groups_%s.xml", "save/log_%s.txt" };
+	"save/%s.icfg", "save/landmarks_%s.xml", "save/groups_%s.xml", "save/jumpkeys_%s.txt", "save/log_%s.txt" };
 static const uint CharacterFilePatternCount = sizeof(CharacterFilePatterns) / sizeof(CharacterFilePatterns[0]);
 
 // The new names (buildCharacterFileName) that had their copy of the files of the old name, one per line. The copy
@@ -1788,6 +1834,22 @@ public:
 		if (PlayerSelectedSlot < CharacterSummaries.size())
 			ClientCtrl::setIdentity("character", CharacterSummaries[PlayerSelectedSlot].Name.toUtf8());
 
+		// Classic+: a character without a recorded jump and target key scheme (one made before the choice
+		// existed) asks the player once; the answer goes to all the characters of the list (CAHJumpKeysChoose)
+		if (PlayerSelectedSlot < CharacterSummaries.size() && !im->isInGame())
+		{
+			std::string scheme;
+			bool pending;
+			const CCharacterSummary &cs = CharacterSummaries[PlayerSelectedSlot];
+			if (!readJumpKeyScheme(buildCharacterFileName(cs.Name.toUtf8(), cs.Mainland), scheme, pending))
+			{
+				// the launch had hidden the character selection behind a black screen: it comes back, with the question over it
+				showCharSelAfterStoppedLaunch();
+				CAHManager::getInstance()->runActionHandler("enter_modal", nullptr, "group=ui:outgame:charsel_jumpkeys");
+				return;
+			}
+		}
+
 
 		/*
 		static volatile bool isMainlandCharacter = false; // TMP until we can get this info
@@ -1873,6 +1935,62 @@ public:
 	}
 };
 REGISTER_ACTION_HANDLER (CAHLaunchGame, "launch_game");
+
+// Classic+: the player chose the jump and target keys (params "scheme=space" or "scheme=e") on the character
+// selection. Every character of the list with no recorded scheme gets it.
+// ------------------------------------------------------------------------------------------------
+class CAHJumpKeysChoose : public IActionHandler
+{
+public:
+	virtual void execute (CCtrlBase * /* pCaller */, const string &Params) NL_OVERRIDE
+	{
+		string scheme = getParam(Params, "scheme");
+		if (scheme != "space" && scheme != "e")
+			return;
+		for (uint i = 0; i < CharacterSummaries.size(); ++i)
+		{
+			const CCharacterSummary &cs = CharacterSummaries[i];
+			if (cs.People == EGSPD::CPeople::Unknown)
+				continue;
+			string file = buildCharacterFileName(cs.Name.toUtf8(), cs.Mainland);
+			string recorded;
+			bool pending;
+			if (!readJumpKeyScheme(file, recorded, pending))
+				writeJumpKeyScheme(file, scheme, true);
+		}
+		// the choice is saved and the question closes; the player then presses Play again
+		CAHManager::getInstance()->runActionHandler("leave_modal", nullptr, "");
+	}
+};
+REGISTER_ACTION_HANDLER (CAHJumpKeysChoose, "jump_keys_choose");
+
+// Classic+: a button of the jump and target key choice on the keyset screen (params "scheme=space" or "scheme=e")
+// ------------------------------------------------------------------------------------------------
+class CAHNewKeysJumpScheme : public IActionHandler
+{
+public:
+	virtual void execute (CCtrlBase *pCaller, const string &Params) NL_OVERRIDE
+	{
+		string scheme = getParam(Params, "scheme");
+		if (scheme != "space" && scheme != "e")
+			return;
+		NewKeysJumpScheme = scheme;
+		setPushed(scheme);
+	}
+
+	// push the button of the scheme, and only that one
+	static void setPushed(const string &scheme)
+	{
+		const char *ids[2][2] = { { "space", "ui:outgame:appear_keyset:jump_space:but" }, { "e", "ui:outgame:appear_keyset:jump_e:but" } };
+		for (uint i = 0; i < 2; ++i)
+		{
+			CCtrlBaseButton *but = dynamic_cast<CCtrlBaseButton *>(CWidgetManager::getInstance()->getElementFromId(ids[i][1]));
+			if (but)
+				but->setPushed(scheme == ids[i][0]);
+		}
+	}
+};
+REGISTER_ACTION_HANDLER (CAHNewKeysJumpScheme, "jump_scheme_select");
 
 // Close the animation session that the character of a slot launched and left running (the slot offers to resume it)
 // ------------------------------------------------------------------------------------------------
@@ -2579,6 +2697,9 @@ public:
 		NewKeysCharNameValidated.clear();
 		GameKeySet = "keys.xml";
 		RingEditorKeySet = "keys_r2ed.xml";
+		// Classic+: the jump and target keys start on the space scheme
+		NewKeysJumpScheme = "space";
+		CAHNewKeysJumpScheme::setPushed(NewKeysJumpScheme);
 		First = true;
 		PrevLine = nullptr;
 		CInterfaceManager *pIM = CInterfaceManager::getInstance();

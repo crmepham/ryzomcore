@@ -27,6 +27,7 @@
 /////////////
 // client
 #include "entity_animation_manager.h"
+#include "jump_anim.h"
 #include "animation_misc.h"
 #include "animation_set.h"
 #include "debug_client.h"
@@ -214,6 +215,9 @@ void CEntityAnimationManager::load(NLMISC::IProgressCallback &/* progress */, bo
 		it = _AnimSet.insert(pair<string,CAnimationSet>(sTmp,as));
 		it.first->second.init (&pASLS->AnimSetList[i], _AnimationSet);
 	}
+
+	// Classic+: the jump of the players
+	CJumpAnimations::getInstance().load(_AnimationSet);
 
 	// Build 3d Animation Set (called after all animations added in the animation set).
 	_AnimationSetPosCache.resize (0, nullptr);

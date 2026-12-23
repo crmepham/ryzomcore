@@ -41,6 +41,7 @@
 #include "behaviour_context.h"
 #include "attack_info.h"
 #include "attached_fx.h"
+#include "jump_anim.h"
 // Client Sheets
 #include "client_sheets/character_sheet.h"
 #include "client_sheets/fx_sheet.h"
@@ -701,6 +702,33 @@ protected:
 	double										_Speed;
 	double										_RunFactor;
 
+	/// The jump that plays (Classic+)
+	struct CJump
+	{
+		CJumpAnimations::TKind	Kind = CJumpAnimations::Stand;
+		uint32					Anim = 0;
+		uint32					Mask = 0;
+		double					StartTime = 0.0;	// when the animation time was 0
+		float					First = 0.f;		// time of the animation at the start
+		float					Time = 0.f;			// time of the animation now
+		float					TakeOff = 0.f;
+		float					TouchDown = 0.f;
+		float					Length = 0.f;
+		float					OutStart = -1.f;	// when it gives the body back, -1 while that is not known
+		float					OutLength = 0.f;
+		float					RootOutStart = 0.f;	// the height of the body follows later, or a foot would go through the ground
+		float					RootOutLength = 0.f;
+		float					Weight = 0.f;
+		float					RootWeight = 0.f;
+		bool					Active = false;
+		bool					Again = false;		// one more jump was asked for
+	};
+	CJump										_Jump;
+	/// The last jump counter received from the server (CVisualFX::Jump), -1 when none was
+	sint8										_JumpCounter = -1;
+	/// When this entity was created, to tell a new jump from the state of an entity that comes into view
+	double										_JumpCreationTime = 0.0;
+
 	/// *** Ingame interface
 	class CGroupInSceneUserInfo					*_InSceneUserInterface;
 	class CGroupInSceneBubble					*_CurrentBubble;
@@ -1080,6 +1108,31 @@ private:
 
 	// apply visual fx from packed property (include auras and links)
 	virtual void applyVisualFX(sint64 prop);
+
+public:
+	/// \name Jump (Classic+), only an animation: see CJumpAnimations
+	// @{
+	/// Play the jump, or play it again right after the one that ends. Return false if the character cannot jump now.
+	bool jump();
+	/// True while the feet are off the ground
+	bool isJumpAirborne();
+	/// True from the start of a jump until its animation has ended
+	bool isJumpPlaying();
+	/// How much the jump lifts the body now, in meters (below 0 while the knees bend)
+	float getJumpHeight();
+protected:
+	/// Can the character jump in its current mode
+	virtual bool canJump() const;
+	/// Called when a jump starts to play
+	virtual void onJumpStarted() {}
+	void startJump();
+	/// Update the weights of the jump for this frame. Return false if there is no jump.
+	bool updateJump();
+	/// Position (scaled) and rotation of the root in the jump animation, at a time of this animation
+	bool getJumpRoot(double time, NLMISC::CVector &position, NLMISC::CQuat &rotation) const;
+	/// Do the hands hold something that must not swing with the arms (two-handed weapon, shield, tool)
+	bool areArmsBusy() const;
+	// @}
 	/// Helper fct : remove any obsolete reference in a CAnimFX list to an entity  slot that has just been removed.
 	static void updateAnimFXListForSlotRemoved(std::list<CAttachedFX::TSmartPtr> &fxList, const CLFECOMMON::TCLEntityId &slotRemoved);
 

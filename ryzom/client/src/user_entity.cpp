@@ -2596,6 +2596,23 @@ void CUserEntity::updateSound(const TTime &time)
  	{
 		if (!getVelocity().isNull())
 		{
+	// Classic+: no steps in the air, and one when a jump lands
+	static bool wasAirborne = false;
+	const bool airborne = isJumpAirborne();
+	const bool landed = wasAirborne && !airborne;
+	wasAirborne = airborne;
+	if (airborne)
+		return;
+	if (landed && SoundMngr)
+	{
+		previousTime = time;
+		_SoundContext.Position = pos() + CVector(0,0,-1);
+		_SoundContext.RelativeGain = SoundMngr->getUserEntitySoundLevel();
+		_SoundContext.Args[0] = getGroundType();
+		if (leftStep)
+			leftStep->play(SoundMngr->getMixer(), nullptr, _SoundContext);
+	}
+
 			if (stepTime > 0 && time-previousTime>=stepTime)
 			{
 				previousTime = time;
@@ -3124,6 +3141,36 @@ bool CUserEntity::canSit() const
 // setAFK
 //-----------------------------------------------
 void CUserEntity::setAFK(bool b, string afkTxt)
+//-----------------------------------------------
+// canJump :
+// Classic+: no jump in a sprint, nor in the middle of an extraction or a craft.
+//-----------------------------------------------
+bool CUserEntity::canJump() const // virtual
+{
+	if(!CPlayerCL::canJump())
+		return false;
+	const MBEHAV::EBehaviour current = behaviour();
+	if(current == MBEHAV::STUNNED || current == MBEHAV::EXTRACTING || current == MBEHAV::FABER)
+		return false;
+	return !(isSprinting() && !getVelocity().isNull());
+}// canJump //
+
+//-----------------------------------------------
+// onJumpStarted :
+// The jump plays at once here, the server shows it to the others.
+//-----------------------------------------------
+void CUserEntity::onJumpStarted() // virtual
+{
+	setAFK(false);
+
+	static const string msgName = "COMMAND:JUMP";
+	CBitMemStream out;
+	if(GenericMsgHeaderMngr.pushNameToStream(msgName, out))
+		NetMngr.push(out);
+	else
+		nlwarning("UE:onJumpStarted: unknown message named '%s'.", msgName.c_str());
+}// onJumpStarted //
+
 {
 	if( isAFK() == b ) return;
 

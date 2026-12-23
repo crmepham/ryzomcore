@@ -1218,7 +1218,7 @@
 
 
 
-<group type="modal" id="appear_keyset" posref="MM MM" w="500" h="320"
+<group type="modal" id="appear_keyset" posref="MM MM" w="500" h="400"
 					mouse_pos="false" escapable="false" exit_click_out="false"
 					on_active="init_keyset_list"
 					on_deactive="reset_keyset_list"
@@ -1234,6 +1234,21 @@
 	<group id="keyset_list" posparent="text" posref="TM TM" y="-50" w="400" child_resize_h="true" max_sizeparent="parent" max_w="380" max_h="110"/>
 	<ctrl type="scroll" id="sv" posref="TR TR" x="-20" y="-116" w="16" tx_topright="scroll_t.tga"
 				tx_middle="scroll_m.tga" tx_bottomleft="scroll_b.tga" target="keyset_list" target_stepy="22" />
+
+	<!-- Classic+: JUMP AND TARGET KEYS -->
+	<view type="text" id="jump_title" posref="TM TM" x="0" y="-236" fontsize="14" color="255 255 255 255" shadow="true" hardtext="uiJumpKeysTitle" />
+	<group id="jump_space" posref="TL TL" x="50" y="-258" w="315" h="22">
+		<view type="text" id="name" x="0" posref="BL BL" fontsize="14" line_maxw="300" y="1" color="255 255 255 255" shadow="true" hardtext="uiJumpKeysSpace" />
+		<ctrl type="button" button_type="toggle_button" id="but" sizeref="h" h="0" w="315" scale="true" posref="TL TL"
+			texture="blank.tga" tx_pushed="blank.tga" tx_over="blank.tga" color="0 0 0 0" col_pushed="75 144 29 192" col_over="96 117 24 128"
+			onclick_l="jump_scheme_select" params_l="scheme=space" />
+	</group>
+	<group id="jump_e" posref="TL TL" x="50" y="-280" w="315" h="22">
+		<view type="text" id="name" x="0" posref="BL BL" fontsize="14" line_maxw="300" y="1" color="255 255 255 255" shadow="true" hardtext="uiJumpKeysE" />
+		<ctrl type="button" button_type="toggle_button" id="but" sizeref="h" h="0" w="315" scale="true" posref="TL TL"
+			texture="blank.tga" tx_pushed="blank.tga" tx_over="blank.tga" color="0 0 0 0" col_pushed="75 144 29 192" col_over="96 117 24 128"
+			onclick_l="jump_scheme_select" params_l="scheme=e" />
+	</group>
 
 	<ctrl style="valid_txt_button" id="submit" posref="BM BM" x="0" y="8" hardtext="uiCP_Keyset_Ok"
 					onover="play_sound" params_over="name=specie_but_over"
