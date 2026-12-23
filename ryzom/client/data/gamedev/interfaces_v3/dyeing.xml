@@ -219,7 +219,9 @@
 			<ctrl style="tab_button_new" id="tab2" posparent="tab1" group="content:page2" hardtext="uiDyeTabBook" onclick_l="lua" params_l="game:dyeTab(2)" />
 		</group>
 		<ctrl style="text_button_16" id="trade" posref="TR TR" x="-16" y="-25" hardtext="uiDyeButtonTrade" tooltip="uiDyeTradeTip" onclick_l="lua" params_l="game:dyeTrade()" />
-		<view type="bitmap" id="sep" posref="TL TL" x="16" y="-47" w="616" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
+		<!-- the line under the tabs, open under the active one: dyeing.lua places the two parts -->
+		<view type="bitmap" id="sepl" posref="TL TL" x="16" y="-47" w="1" h="1" scale="true" texture="blank.tga" color="166 166 166 255" active="false" />
+		<view type="bitmap" id="sepr" posref="TL TL" x="16" y="-47" w="616" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
 	</group>
 
 	<group id="content" x="0" y="0" w="648" h="432" posref="TL TL">

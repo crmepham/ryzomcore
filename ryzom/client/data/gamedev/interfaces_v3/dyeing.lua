@@ -1136,12 +1136,25 @@ end
 
 -- ---------------------------------------------------------------- the window
 
+-- the line under the tabs stops at the active tab
+local function dmRefreshTabLine()
+	local head = dmUI("header_opened")
+	local tab = dmUI("header_opened:tabs:tab" .. dmInt(dm.tab))
+	if head == nil or tab == nil or tab.w_real <= 0 then return end
+	local from, to = tab.x_real - head.x_real, tab.x_real - head.x_real + tab.w_real
+	head.sepl.active = from > 16
+	head.sepl.w = math.max(1, from - 16)
+	head.sepr.x = to
+	head.sepr.w = math.max(1, 632 - to)
+end
+
 function game:dyeRefresh()
 	local win = getUI(DM)
 	if win == nil or not win.active then return end
 	local state = game.dyeState()
 	local bag = dmBag()
 	dmCheckRows(bag, state)
+	dmRefreshTabLine()
 	getUI(DM_CONTENT .. ":money").hardtext = dmNum(dmMoney())
 	if dm.msgUntil ~= 0 and nltime.getLocalTime() > dm.msgUntil then
 		dm.msgUntil = 0
