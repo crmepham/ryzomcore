@@ -480,6 +480,14 @@ namespace CDyeingClient
 		e.setValue("name", string(name ? name : ""));
 	}
 
+	// game.dyeItemName(sheet) -> the full name of an item, "" when it has none
+	static int luaItemName(CLuaState &ls)
+	{
+		const char *name = STRING_MANAGER::CStringManagerClient::getItemLocalizedName(CSheetId((uint32)argNumber(ls, "dyeItemName", 1)));
+		ls.push(string(name ? name : ""));
+		return 1;
+	}
+
 	// game.dyeBag() -> { armour = {}, dyes = {}, pigments = {}, materials = {} }, each an array of entries
 	// { slot, sheet, quantity, quality, name } with: armour part, colour, worn, locked - dyes colour -
 	// pigments colour, grade - materials colour, grade, worn, locked
@@ -733,6 +741,7 @@ namespace CDyeingClient
 			{ "dyeState", luaState },
 			{ "dyeColour", luaColour },
 			{ "dyeGradeName", luaGradeName },
+			{ "dyeItemName", luaItemName },
 			{ "dyeBag", luaBag },
 			{ "dyeMix", luaMix },
 			{ "dyeFee", luaFee },

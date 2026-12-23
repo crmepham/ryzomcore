@@ -5,7 +5,7 @@
 --                          pigments (their sheets, by grade + 1) }
 --   game.dyeBag()        { armour (part 0..5, colour, worn, locked), dyes (colour), pigments (colour, grade),
 --                          materials (colour, grade, worn, locked) }, entries { slot, sheet, quantity, quality, name }
---   game.dyeMix, game.dyeFee, game.dyeDuration, game.dyeGradeName, game.dyePreview, game.dyeSend...
+--   game.dyeMix, game.dyeFee, game.dyeDuration, game.dyeGradeName, game.dyeItemName(sheet), game.dyePreview, game.dyeSend...
 -- and calls DyeMaster:open(), DyeMaster:onState() and DyeMaster:onResult(...). The server checks everything again.
 
 DyeMaster = DyeMaster or {}
@@ -30,14 +30,14 @@ local DM_MAX_DYES = 99            -- a full stack
 local DM_RARE_GRADE = 3           -- Excellent
 local DM_RARE_LOW = 1             -- colours of a rare dye that may be of a lower grade
 local DM_POT_CELLS = 12           -- slots of the pot
-local DM_BOTTLES = { "basic", "mixed", "rare" }  -- by the number of colours
+local DM_BOTTLES = { "basic", "mixed", "rare" }  -- by the kind of the dye
 local DM_MAKE_TIMEOUT = 8000      -- ms without an answer of the server
 local DM_PERIOD = 200             -- ms between two refreshes of the open window
 
 local dm = {
 	rows = { {}, {}, {}, {}, {}, {} },  -- { slot, sheet (of the piece), dye (bag slot), colour (of the dye) }
 	pots = { {}, {} },            -- the pots of the tabs DM_MAKE and DM_GRIND: { slot, sheet, quantity }, in the order they were added
-	make = nil,                   -- what is being made: { tab, steps (grindings or mixes), step, fee, count, colour, tier, made, new, deadline }
+	make = nil,                   -- what is being made: { tab, steps (grindings or mixes), step, fee, count, colour, made, new, deadline }
 	bagPlace = nil,               -- where the bag was before it was put under this window
 	bagMoved = nil,               -- where it was put
 	asking = nil,                 -- the bag slot whose quantity is asked
@@ -758,8 +758,9 @@ local function dmMakeStep()
 	if m.tab == DM_GRIND then game.dyeSendGrind(s.stacks) else game.dyeSendMix(s.slots, s.quantity) end
 end
 
--- the bottle: the shape follows the number of colours, the level the number of dyes, the tint the dye
-local function dmRefreshBottle(page, tier, colour, count)
+-- the bottle: the shape follows the kind of the dye (an empty one before there is any), the level the number of dyes, the tint the dye
+local function dmRefreshBottle(page, colour, count)
+	local tier = colour ~= nil and dmColour(colour).tier + 1 or 1
 	local b = page.product.bottle
 	local shape = "dye_bottle_" .. DM_BOTTLES[tier]
 	local function set(view, name)
@@ -778,30 +779,19 @@ local function dmRefreshBottle(page, tier, colour, count)
 	b.cloth.color = rgb
 end
 
--- the pot of the tab, and what each colour holds
-local function dmRefreshPot(page, colours, idle)
+-- the pot of the tab; an empty slot tells what goes there
+local function dmRefreshPot(page, idle)
 	local pot = idle and dmPot() or {}
 	for i = 0, DM_POT_CELLS - 1 do
 		local p, path = pot[i + 1], "UI:TEMP:DYE_POT:" .. i .. ":"
 		setDbProp64(path .. "SHEET", p ~= nil and getDbProp64(DM_BAG .. ":" .. string.format("%d", p.slot) .. ":SHEET") or 0)
 		setDbProp64(path .. "QUALITY", p ~= nil and getDbProp(DM_BAG .. ":" .. string.format("%d", p.slot) .. ":QUALITY") or 0)
 		setDbProp64(path .. "QUANTITY", p ~= nil and p.quantity or 0)
+		dmSetTip(page.pot["s" .. i], p ~= nil and game.dyeItemName(p.sheet)
+			or i18n.get(dm.tab == DM_GRIND and "uiDyeGrindTip" or "uiDyePotTip"))
 	end
 	page.start.active = #pot == 0 and idle
 	page.help.active = #pot > 0
-	for i = 0, 7 do
-		local g = colours[i + 1]
-		local sum = page.pot["sum" .. i]
-		sum.active = g ~= nil
-		if g ~= nil then
-			dmSetSwatch(sum.sw, dmColour(g.colour).rgb)
-			sum.name.hardtext = dmColour(g.colour).name
-			local n = string.format("%d", g.units)
-			if g.count == 0 then n = n .. " / " .. DM_PER_PIGMENT end
-			sum.units.hardtext = n
-			sum.units.color = g.count == 0 and "255 170 60 255" or "190 190 190 255"
-		end
-	end
 end
 
 local function dmNote(page, note, warning)
@@ -824,7 +814,7 @@ local function dmRefreshMake(bag)
 	if making ~= nil and making.tab ~= DM_MAKE then making = nil end
 	local colours = idle and dmPotColours(bag) or {}
 	local colour, tooPoor = dmPotResult(colours)
-	dmRefreshPot(page, colours, idle)
+	dmRefreshPot(page, idle)
 
 	-- how many dyes
 	local count = #colours > 0 and DM_MAX_DYES or 0
@@ -845,25 +835,21 @@ local function dmRefreshMake(bag)
 
 	-- the dye
 	local product = page.product
-	if making ~= nil then
-		colour, count = making.colour, making.count
-		dmRefreshBottle(page, making.tier, colour, count)
-	else
-		dmRefreshBottle(page, math.max(1, #colours), colour, count)
-	end
+	if making ~= nil then colour, count = making.colour, making.count end
+	dmRefreshBottle(page, colour, count)
 	local batches, fee = {}, making ~= nil and making.fee or 0
 	if making == nil and count > 0 and not tooPoor then
 		batches = dmMixPlan(colours, count)
 		fee = game.dyeFee("mix", count, 0)
 	end
-	product.rname.hardtext = colour ~= nil and dmColour(colour).name or ""
+	product.rname.hardtext = colour ~= nil and game.dyeItemName(dmColour(colour).sheet) or ""
 	product.count.hardtext = colour ~= nil and "x " .. string.format("%d", tooPoor and 0 or count) or ""
 	product.count.color = (count == 0 or tooPoor) and "255 170 60 255" or "255 255 255 255"
 	product.rtext.hardtext = making ~= nil and i18n.get("uiDyeMaking") or ""
 	dmRefreshFee(page, fee, #batches > 0, idle)
 	-- grinding is what costs: unless the server says otherwise, mixing is free
 	product.feeline.active = fee > 0
-	dm.next = { tab = DM_MAKE, steps = batches, fee = fee, colour = colour, count = count, tier = math.max(1, #colours) }
+	dm.next = { tab = DM_MAKE, steps = batches, fee = fee, colour = colour, count = count }
 end
 
 -- ---------------------------------------------------------------- tab "Grind pigments"
@@ -873,7 +859,7 @@ local function dmRefreshGrind(bag)
 	local page = getUI(DM_P2)
 	local idle = dm.make == nil
 	local colours = idle and dmPotColours(bag) or {}
-	dmRefreshPot(page, colours, idle)
+	dmRefreshPot(page, idle)
 
 	local grinds, left, mixed, count = {}, {}, nil, 0
 	for _, g in ipairs(colours) do
@@ -902,6 +888,7 @@ local function dmRefreshGrind(bag)
 		setDbProp64(path .. "SHEET", g ~= nil and dmColour(g.colour).pigments[g.grade + 1] or 0)
 		setDbProp64(path .. "QUANTITY", g ~= nil and g.count or 0)
 		page.product["o" .. i].active = g ~= nil
+		if g ~= nil then dmSetTip(page.product["o" .. i], game.dyeItemName(dmColour(g.colour).pigments[g.grade + 1])) end
 	end
 	local fee = making ~= nil and making.fee or game.dyeFee("grind", count, 0)
 	dmRefreshFee(page, fee, count > 0, idle)
@@ -1034,7 +1021,7 @@ local function dmStart(tab)
 	game:dyeRefresh()
 	local n = dm.next
 	if n == nil or n.tab ~= tab or #n.steps == 0 or n.fee > dmMoney() then return end
-	dm.make = { tab = tab, steps = n.steps, step = 1, made = 0, new = false, fee = n.fee, colour = n.colour, count = n.count, tier = n.tier }
+	dm.make = { tab = tab, steps = n.steps, step = 1, made = 0, new = false, fee = n.fee, colour = n.colour, count = n.count }
 	dmMakeStep()
 	game:dyeRefresh()
 end
@@ -1131,7 +1118,7 @@ local function dmRefreshBook(state)
 		card.more.active = recipeShown and #colour.recipes > 1
 		card.more.hardtext = "+" .. (#colour.recipes - 1)
 		card.more.x = 34 + n * 13
-		local tip = colour.name
+		local tip = game.dyeItemName(colour.sheet)
 		if not recipeShown then
 			tip = tip .. "\n" .. i18n.get("uiDyeRecipeUnknown")
 		else
