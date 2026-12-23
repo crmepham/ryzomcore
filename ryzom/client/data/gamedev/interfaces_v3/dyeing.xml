@@ -202,7 +202,7 @@
 <!-- ******************************************************************************************************* -->
 <group type="container" id="dye_master" w="664" h="459" pop_min_w="664" pop_max_w="664" pop_min_h="459" pop_max_h="459"
 	title="uiDyeTitle" global_color="false" line_at_bottom="false"
-	posref="TL TL" x="120" y="-30" movable="true" active="false" opened="true" openable="false" resizer="false" savable="true"
+	posref="TL TL" x="120" y="-30" movable="true" active="false" opened="true" openable="false" resizer="false" savable="true" active_savable="false"
 	header_color="UI:SAVE:WIN:COLORS:BOT" escapable="true"
 	on_deactive="lua" on_deactive_params="game:dyeClosed()">
 
