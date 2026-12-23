@@ -163,8 +163,12 @@ local function dmHasColour(i, colour, bag)
 	return r.slot ~= nil and dmInt(bag.armourBySlot[r.slot].colour) == dmInt(colour)
 end
 
--- the rows follow the bag: pieces that left their slot, dyes used up
-local function dmCheckRows(bag)
+-- the rows follow the bag: pieces that left their slot, dyes used up. An empty row shows the piece that is in the vat
+local function dmCheckRows(bag, state)
+	for _, v in ipairs(state.vat) do
+		local e = bag.armourBySlot[dmInt(v.slot)]
+		if e ~= nil and dm.rows[dmInt(e.part) + 1].slot == nil then dmSetPiece(dmInt(e.part) + 1, e) end
+	end
 	for i = 1, 6 do
 		local r = dm.rows[i]
 		if r.slot ~= nil then
@@ -184,6 +188,19 @@ end
 local function dmRowDyeable(i, vats)
 	local r = dm.rows[i]
 	return r.slot ~= nil and vats[r.slot] == nil
+end
+
+-- true when the slots of a row cannot be changed now: its piece is in the vat, or pieces are being dipped or stripped
+local function dmRowLocked(i, vats)
+	local slot = dm.rows[i].slot
+	return dmDipping() or (slot ~= nil and vats[slot] ~= nil)
+end
+
+-- a click on a locked slot tells how long the vat still takes (the bar at the bottom shows the dipping)
+local function dmTellLocked(i, vats)
+	local slot = dm.rows[i].slot
+	local vat = slot ~= nil and vats[slot] or nil
+	if vat ~= nil then dmError(dmFormat("uiDyeVatLeft", { time = vat.text })) end
 end
 
 local function dmDyeRows(vats, bag)
@@ -242,7 +259,7 @@ local function dmRefreshRow(i, state, bag, vats)
 	end
 	r.dyed = info ~= nil and info.dyed == true
 	dmBind(left.piece, r.slot)
-	left.strip.active = r.dyed and vat == nil
+	left.strip.active = r.dyed and not dmRowLocked(i, vats)
 	dmBind(right.dye, e ~= nil and vat == nil and r.dye or nil)
 	right.vat.active = vat ~= nil
 
@@ -489,6 +506,10 @@ end
 function game:dyeChoosePiece(p)
 	local bag = dmBag()
 	local vats = dmBySlot(game.dyeState().vat)
+	if dmRowLocked(p + 1, vats) then
+		dmTellLocked(p + 1, vats)
+		return
+	end
 	local items = {}
 	for _, e in ipairs(bag.armour) do
 		local slot = dmInt(e.slot)
@@ -503,7 +524,11 @@ function game:dyeChooseDye(p)
 		dmError(i18n.get("uiDyeNoPiece"))
 		return
 	end
-	if not dmRowDyeable(p + 1, dmBySlot(game.dyeState().vat)) then return end
+	local vats = dmBySlot(game.dyeState().vat)
+	if dmRowLocked(p + 1, vats) then
+		dmTellLocked(p + 1, vats)
+		return
+	end
 	local items = {}
 	for colour = 0, 31 do
 		if not dmHasColour(p + 1, colour, bag) then items[#items + 1] = dmFreeDye(bag, colour, p + 1) end
@@ -589,6 +614,8 @@ function game:dyeChoose(slot)
 	runAH(nil, "leave_modal", "")
 	dm.choosing = nil
 	if c == nil then return end
+	-- the dipping may have started, or the piece gone into the vat, while the pop-up was open
+	if c.what ~= "pigment" and dmRowLocked(c.k, dmBySlot(game.dyeState().vat)) then return end
 	dmAssign(c.what, c.k, slot, dmBag())
 	game:dyeRefresh()
 end
@@ -609,6 +636,7 @@ local function dmCanDrop(what, k, src)
 	local slot = dmBagSlotOf(src)
 	if slot == nil then return end
 	local bag = dmBag()
+	if what ~= "pigment" and dmRowLocked(k, dmBySlot(game.dyeState().vat)) then return end
 	local ok
 	if what == "piece" then
 		local e = bag.armourBySlot[slot]
@@ -624,6 +652,7 @@ end
 local function dmDrop(what, k, src)
 	local slot = dmBagSlotOf(src)
 	if slot == nil then return end
+	if what ~= "pigment" and dmRowLocked(k, dmBySlot(game.dyeState().vat)) then return end
 	dmAssign(what, k, slot, dmBag())
 	game:dyeRefresh()
 end
@@ -1081,7 +1110,7 @@ function game:dyeRefresh()
 	if win == nil or not win.active then return end
 	local state = game.dyeState()
 	local bag = dmBag()
-	dmCheckRows(bag)
+	dmCheckRows(bag, state)
 	getUI(DM_CONTENT .. ":money").hardtext = dmNum(dmMoney())
 	if dm.msgUntil ~= 0 and nltime.getLocalTime() > dm.msgUntil then
 		dm.msgUntil = 0
