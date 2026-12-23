@@ -60,6 +60,7 @@ namespace CDyeingClient
 	static uint32		VatSeconds = DYEING::DefaultVatSeconds;
 	static uint32		DippingSeconds = DYEING::DefaultDippingSeconds;
 	static vector<SVat>	Vat;
+	static map<uint, uint32>	Use;	// bag slot -> what the open window takes of it
 	static uint32		StateStamp = 0;		// changes with each STATE received
 	static uint32		InfoStamp = 0;		// changes with each item info received
 	static uint32		ShownMinutes = 0;	// sum of the minutes left of the vat, to refresh the item windows
@@ -145,6 +146,20 @@ namespace CDyeingClient
 		return false;
 	}
 
+	bool hasUse()
+	{
+		return !Use.empty();
+	}
+
+	bool getUse(uint bagSlot, uint32 &quantity)
+	{
+		const map<uint, uint32>::const_iterator it = Use.find(bagSlot);
+		if (it == Use.end())
+			return false;
+		quantity = it->second;
+		return true;
+	}
+
 	const string &colourName(uint8 colour)
 	{
 		return CI18N::get("uiDyeColor" + toString((uint)colour));
@@ -199,6 +214,7 @@ namespace CDyeingClient
 		VatSeconds = DYEING::DefaultVatSeconds;
 		DippingSeconds = DYEING::DefaultDippingSeconds;
 		Vat.clear();
+		Use.clear();
 		OpenPosSet = false;
 		++StateStamp;
 	}
@@ -406,6 +422,20 @@ namespace CDyeingClient
 			ls.pop(1);
 		}
 		t.setValue("recipe", recipe);
+		// the sheets of the pigments of a basic colour, by grade + 1
+		ls.newTable();
+		CLuaObject pigments(ls);
+		for (uint g = 0; DYEING::isBasicColor((uint8)c) && g < DYEING::NbGrades; ++g)
+		{
+			CSheetId pigment;
+			const bool found = pigment.buildSheetId(DYEING::pigmentSheetName((uint8)c, (DYEING::TGrade)g)) && SheetMngr.get(pigment);
+			pigments.push();
+			ls.push((double)(g + 1));
+			ls.push((double)(found ? pigment.asInt() : 0));
+			ls.setTable(-3);
+			ls.pop(1);
+		}
+		t.setValue("pigments", pigments);
 		t.push();
 		return 1;
 	}
@@ -655,6 +685,20 @@ namespace CDyeingClient
 		return 0;
 	}
 
+	// game.dyeUse({ bag slot, units, ... }): what the window takes of the bag, shown on the items there
+	static int luaUse(CLuaState &ls)
+	{
+		CLuaIHM::checkArgType(ls, "dyeUse", 1, LUA_TTABLE);
+		const vector<sint32> values = popNumbers(ls, 2 * MAX_BAGINV_ENTRIES);
+		Use.clear();
+		for (uint i = 0; i + 1 < values.size(); i += 2)
+		{
+			if (values[i] >= 0 && values[i + 1] > 0)
+				Use[(uint)values[i]] = (uint32)values[i + 1];
+		}
+		return 0;
+	}
+
 	static int luaSendCancel(CLuaState &/* ls */)
 	{
 		sendEmpty("DYEING:CANCEL");
@@ -674,6 +718,7 @@ namespace CDyeingClient
 			{ "dyeTime", luaTime },
 			{ "dyeDuration", luaDuration },
 			{ "dyePreview", luaPreview },
+			{ "dyeUse", luaUse },
 			{ "dyeSendGrind", luaSendGrind },
 			{ "dyeSendMix", luaSendMix },
 			{ "dyeSendDye", luaSendDye },

@@ -37,6 +37,13 @@ namespace CDyeingClient
 	 *  \return false when the item of this slot is not in the vat */
 	bool getVat(uint bagSlot, uint8 &colour, uint32 &secondsLeft);
 
+	/// true when items of the bag were put in the window of the Dye Master
+	bool hasUse();
+	/** What the window of the Dye Master takes of a bag slot.
+	 *  \param quantity the units taken
+	 *  \return false when nothing is taken of this slot */
+	bool getUse(uint bagSlot, uint32 &quantity);
+
 	/// the name of a dye colour (uiDyeColor<n>)
 	const std::string &colourName(uint8 colour);
 	/// "Requires 1 hour in the vat" for a dye that is not a basic colour, else empty
