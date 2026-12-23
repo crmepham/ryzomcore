@@ -37,7 +37,7 @@ local DM_PERIOD = 200             -- ms between two refreshes of the open window
 local dm = {
 	rows = { {}, {}, {}, {}, {}, {} },  -- { slot, sheet (of the piece), dye (bag slot), colour (of the dye) }
 	pots = { {}, {} },            -- the pots of the tabs DM_MAKE and DM_GRIND: { slot, sheet, quantity }, in the order they were added
-	make = nil,                   -- what is being made: { tab, grinds, step, batches, batch, sent, made, colour, deadline }
+	make = nil,                   -- what is being made: { tab, steps (grindings or mixes), step, fee, count, colour, tier, made, new, deadline }
 	bagPlace = nil,               -- where the bag was before it was put under this window
 	bagMoved = nil,               -- where it was put
 	asking = nil,                 -- the bag slot whose quantity is asked
@@ -605,13 +605,12 @@ local function dmDrop(what, k, src)
 	game:dyeRefresh()
 end
 
--- the free raw material (of a dyeable colour) or pigment (not to grind) of a bag slot: the entry, true for a pigment
+-- what the pot of the tab takes of a bag slot: a free pigment ("Make dyes"), or a free raw material of a dyeable colour
 local function dmIngredient(bag, slot)
-	local e = dm.tab ~= DM_GRIND and bag.pigmentBySlot[slot] or nil
-	local pigment = e ~= nil
-	if e == nil then e = bag.materialBySlot[slot] end
+	local e
+	if dm.tab == DM_MAKE then e = bag.pigmentBySlot[slot] else e = bag.materialBySlot[slot] end
 	if e == nil or e.locked or e.worn or dmInt(e.colour) > 7 then return nil end
-	return e, pigment
+	return e
 end
 
 function game:dyeCanDropPiece(p, src) dmCanDrop("piece", p + 1, src) end
@@ -620,21 +619,17 @@ function game:dyeCanDropDye(p, src) dmCanDrop("dye", p + 1, src) end
 function game:dyeDropDye(p, src) dmDrop("dye", p + 1, src) end
 
 -- ---------------------------------------------------------------- tab "Make dyes"
--- The player drags raw materials and pigments into the pot. The colours in it decide the dye, whatever their quantities; the
--- quantities decide how many dyes: each takes 10 units of raw material, or a pigment, of every colour. What is over stays in
--- the bag. "Make" grinds the materials colour by colour, then mixes.
+-- The player drags pigments into the pot. Their colours decide the dye, whatever the quantities; a dye takes one pigment of every
+-- colour. What is over stays in the bag.
 
--- the biggest and the smallest free stack of the pigments of a colour and grade; the smallest that holds "need" units
-local function dmPigmentStacks(bag, colour, grade, need)
-	local big, small, fit = nil, nil, nil
+-- the smallest free stack of the lowest grade of a colour, from a grade on
+local function dmPigmentFor(bag, colour, minGrade)
+	local best = nil
 	for _, e in ipairs(bag.pigments) do
-		if dmInt(e.colour) == colour and dmInt(e.grade) == grade and not e.locked then
-			if big == nil or e.quantity > big.quantity then big = e end
-			if small == nil or e.quantity < small.quantity then small = e end
-			if need ~= nil and e.quantity >= need and (fit == nil or e.quantity < fit.quantity) then fit = e end
-		end
+		if dmInt(e.colour) == colour and dmInt(e.grade) >= minGrade and not e.locked
+			and (best == nil or e.grade < best.grade or (e.grade == best.grade and e.quantity < best.quantity)) then best = e end
 	end
-	return big, small, fit
+	return best
 end
 
 -- the worst first: the worst material sets the grade of the pigments
@@ -655,7 +650,7 @@ local function dmPot(tab)
 	return dm.pots[tab or dm.tab] or {}
 end
 
--- the pot without what left the bag: a list of colours { colour, units, pigments, pigmentUnits, materials, materialUnits }
+-- the pot without what left the bag: a list of colours { colour, items (the worst first), units, count (dyes or pigments they make) }
 local function dmPotColours(bag)
 	local out, by, pot = {}, {}, dmPot()
 	for i = #pot, 1, -1 do
@@ -668,33 +663,25 @@ local function dmPotColours(bag)
 		end
 	end
 	for _, p in ipairs(pot) do
-		local e, pigment = dmIngredient(bag, p.slot)
+		local e = dmIngredient(bag, p.slot)
 		local c = dmInt(e.colour)
 		local g = by[c]
 		if g == nil then
-			g = { colour = c, pigments = {}, pigmentUnits = 0, materials = {}, materialUnits = 0 }
+			g = { colour = c, items = {}, units = 0 }
 			by[c] = g
 			out[#out + 1] = g
 		end
-		local item = { slot = p.slot, quantity = p.quantity, grade = dmInt(e.grade), quality = dmInt(e.quality) }
-		if pigment then
-			g.pigments[#g.pigments + 1] = item
-			g.pigmentUnits = g.pigmentUnits + p.quantity
-		else
-			g.materials[#g.materials + 1] = item
-			g.materialUnits = g.materialUnits + p.quantity
-		end
+		g.items[#g.items + 1] = { slot = p.slot, quantity = p.quantity, grade = dmInt(e.grade), quality = dmInt(e.quality) }
+		g.units = g.units + p.quantity
 	end
 	for _, g in ipairs(out) do
-		table.sort(g.pigments, dmWorstFirst)
-		table.sort(g.materials, dmWorstFirst)
-		g.units = g.pigmentUnits * DM_PER_PIGMENT + g.materialUnits
-		g.dyes = g.pigmentUnits + math.floor(g.materialUnits / DM_PER_PIGMENT)
+		table.sort(g.items, dmWorstFirst)
+		g.count = dm.tab == DM_GRIND and math.floor(g.units / DM_PER_PIGMENT) or g.units
 	end
 	return out
 end
 
--- the dye of the colours in the pot, and whether it needs better ingredients than some of them
+-- the dye of the colours in the pot, and whether it needs better pigments than some of them
 local function dmPotResult(colours)
 	if #colours == 0 then return nil, false end
 	local function mix(grade)
@@ -708,92 +695,67 @@ local function dmPotResult(colours)
 	result, colour = mix(DM_RARE_GRADE)
 	local low = 0
 	for _, g in ipairs(colours) do
-		-- the worst first in both lists
-		local p, m = g.pigments[1], g.materials[1]
-		if (p ~= nil and p.grade < DM_RARE_GRADE) or (m ~= nil and m.grade < DM_RARE_GRADE) then low = low + 1 end
+		if g.items[1].grade < DM_RARE_GRADE then low = low + 1 end
 	end
 	return colour, low > DM_RARE_LOW
 end
 
--- what is done to make "count" dyes: the grindings { colour, grade, stacks, count }, and the mixes { quantity, pigments }:
--- a mix takes one stack of pigments per colour, so stacks of several grades need several mixes
-local function dmPotPlan(colours, count)
-	local grinds, supplies = {}, {}
-	for i, g in ipairs(colours) do
-		local list, left = {}, count
-		for _, p in ipairs(g.pigments) do
-			local q = math.min(left, p.quantity)
-			if q > 0 then list[#list + 1] = { colour = g.colour, grade = p.grade, slot = p.slot, quantity = q } end
-			left = left - q
+-- the grinding of a colour: { colour, grade, stacks, count }
+local function dmGrindPlan(g)
+	local stacks, units = {}, g.count * DM_PER_PIGMENT
+	for _, m in ipairs(g.items) do
+		local q = math.min(units, m.quantity)
+		if q > 0 then
+			stacks[#stacks + 1] = m.slot
+			stacks[#stacks + 1] = q
 		end
-		if left > 0 then
-			local stacks, units, grade = {}, left * DM_PER_PIGMENT, nil
-			for _, m in ipairs(g.materials) do
-				local q = math.min(units, m.quantity)
-				if q > 0 then
-					stacks[#stacks + 1] = m.slot
-					stacks[#stacks + 1] = q
-					grade = grade or m.grade
-				end
-				units = units - q
+		units = units - q
+	end
+	return { colour = g.colour, grade = g.items[1].grade, stacks = stacks, count = g.count }
+end
+
+-- the mixes { quantity, slots } of "count" dyes: a mix takes one stack of pigments per colour, so several stacks need several mixes
+local function dmMixPlan(colours, count)
+	local at, rest, batches = {}, {}, {}
+	for i, g in ipairs(colours) do at[i], rest[i] = 1, g.items[1].quantity end
+	while count > 0 do
+		local q, slots = count, {}
+		for i, g in ipairs(colours) do
+			q = math.min(q, rest[i])
+			slots[i] = g.items[at[i]].slot
+		end
+		batches[#batches + 1] = { quantity = q, slots = slots }
+		count = count - q
+		for i, g in ipairs(colours) do
+			rest[i] = rest[i] - q
+			if rest[i] == 0 and g.items[at[i] + 1] ~= nil then
+				at[i] = at[i] + 1
+				rest[i] = g.items[at[i]].quantity
 			end
-			grinds[#grinds + 1] = { colour = g.colour, grade = grade, stacks = stacks, count = left }
-			list[#list + 1] = { colour = g.colour, grade = grade, quantity = left }
 		end
-		supplies[i] = list
 	end
-	local batches, left = {}, count
-	while left > 0 do
-		local q = left
-		for _, list in ipairs(supplies) do q = math.min(q, list[1].quantity) end
-		local pigments = {}
-		for i, list in ipairs(supplies) do
-			local p = list[1]
-			pigments[i] = { colour = p.colour, grade = p.grade, slot = p.slot }
-			p.quantity = p.quantity - q
-			if p.quantity == 0 then table.remove(list, 1) end
-		end
-		batches[#batches + 1] = { quantity = q, pigments = pigments }
-		left = left - q
-	end
-	return grinds, batches
+	return batches
 end
 
 local function dmMakeWait()
 	dm.make.deadline = nltime.getLocalTime() + DM_MAKE_TIMEOUT
 end
 
--- the next step of the dyes being made, called at every refresh: once the pigments are in the bag, they are mixed
-local function dmMakeStep(bag)
+-- the end of what is being made when the server does not answer, called at every refresh
+local function dmMakeCheck()
 	local m = dm.make
-	if m == nil then return end
-	if nltime.getLocalTime() > m.deadline then
-		dm.make = nil
-		dm.pots[m.tab] = {}
-		dmError(i18n.get(m.tab == DM_GRIND and "uiDyeNotGround" or "uiDyeNotMade"))
-		return
-	end
-	if m.sent or m.step <= #m.grinds then return end
-	local batch = m.batches[m.batch]
-	if batch == nil then return end
-	local slots = {}
-	for i, p in ipairs(batch.pigments) do
-		local e = p.slot ~= nil and bag.pigmentBySlot[p.slot] or nil
-		if e == nil or dmInt(e.colour) ~= p.colour or dmInt(e.grade) ~= p.grade or e.quantity < batch.quantity then
-			local _, _, fit = dmPigmentStacks(bag, p.colour, p.grade, batch.quantity)
-			e = fit
-		end
-		if e == nil then return end
-		slots[i] = dmInt(e.slot)
-	end
-	m.sent = true
-	dmMakeWait()
-	game.dyeSendMix(slots, batch.quantity)
+	if m == nil or nltime.getLocalTime() <= m.deadline then return end
+	dm.make = nil
+	dm.pots[m.tab] = {}
+	dmError(i18n.get(m.tab == DM_GRIND and "uiDyeNotGround" or "uiDyeNotMade"))
 end
 
-local function dmSendGrind()
+-- the next grinding or mix
+local function dmMakeStep()
+	local m = dm.make
+	local s = m.steps[m.step]
 	dmMakeWait()
-	game.dyeSendGrind(dm.make.grinds[dm.make.step].stacks)
+	if m.tab == DM_GRIND then game.dyeSendGrind(s.stacks) else game.dyeSendMix(s.slots, s.quantity) end
 end
 
 -- the bottle: the shape follows the number of colours, the level the number of dyes, the tint the dye
@@ -835,9 +797,9 @@ local function dmRefreshPot(page, colours, idle)
 			dmSetSwatch(sum.sw, dmColour(g.colour).rgb)
 			sum.name.hardtext = dmColour(g.colour).name
 			local n = string.format("%d", g.units)
-			if g.dyes == 0 then n = n .. " / " .. DM_PER_PIGMENT end
+			if g.count == 0 then n = n .. " / " .. DM_PER_PIGMENT end
 			sum.units.hardtext = n
-			sum.units.color = g.dyes == 0 and "255 170 60 255" or "190 190 190 255"
+			sum.units.color = g.count == 0 and "255 170 60 255" or "190 190 190 255"
 		end
 	end
 end
@@ -866,26 +828,20 @@ local function dmRefreshMake(bag)
 
 	-- how many dyes
 	local count = #colours > 0 and DM_MAX_DYES or 0
-	for _, g in ipairs(colours) do count = math.min(count, g.dyes) end
+	for _, g in ipairs(colours) do count = math.min(count, g.count) end
 
 	-- one line below: what keeps the dye from being made, or what is left over
-	local note, warning = "", true
-	if #colours > 0 then
-		if tooPoor then
-			note = i18n.get("uiDyeRareGrade")
-		elseif count == 0 then
-			note = dmFormat("uiDyeNeedUnits", { n = DM_PER_PIGMENT })
-		else
-			warning = false
-			local left = {}
-			for _, g in ipairs(colours) do
-				local over = g.units - count * DM_PER_PIGMENT
-				if over > 0 then left[#left + 1] = string.format("%d ", over) .. dmColour(g.colour).name end
-			end
-			if #left > 0 then note = dmFormat("uiDyeLeftOver", { list = table.concat(left, ", ") }) end
+	local note = ""
+	if tooPoor then
+		note = i18n.get("uiDyeRareGrade")
+	else
+		local left = {}
+		for _, g in ipairs(colours) do
+			if g.units > count then left[#left + 1] = string.format("%d ", g.units - count) .. dmColour(g.colour).name end
 		end
+		if #left > 0 then note = dmFormat("uiDyeLeftOver", { list = table.concat(left, ", ") }) end
 	end
-	dmNote(page, note, warning)
+	dmNote(page, note, tooPoor)
 
 	-- the dye
 	local product = page.product
@@ -895,21 +851,19 @@ local function dmRefreshMake(bag)
 	else
 		dmRefreshBottle(page, math.max(1, #colours), colour, count)
 	end
-	local grinds, batches, fee = {}, {}, 0
-	if making ~= nil then
-		fee = making.fee
-	elseif count > 0 and not tooPoor then
-		grinds, batches = dmPotPlan(colours, count)
-		local ground = 0
-		for _, g in ipairs(grinds) do ground = ground + g.count end
-		fee = game.dyeFee("grind", ground, 0) + game.dyeFee("mix", count, 0)
+	local batches, fee = {}, making ~= nil and making.fee or 0
+	if making == nil and count > 0 and not tooPoor then
+		batches = dmMixPlan(colours, count)
+		fee = game.dyeFee("mix", count, 0)
 	end
 	product.rname.hardtext = colour ~= nil and dmColour(colour).name or ""
 	product.count.hardtext = colour ~= nil and "x " .. string.format("%d", tooPoor and 0 or count) or ""
 	product.count.color = (count == 0 or tooPoor) and "255 170 60 255" or "255 255 255 255"
 	product.rtext.hardtext = making ~= nil and i18n.get("uiDyeMaking") or ""
 	dmRefreshFee(page, fee, #batches > 0, idle)
-	dm.next = { tab = DM_MAKE, grinds = grinds, batches = batches, fee = fee, colour = colour, count = count, tier = math.max(1, #colours) }
+	-- grinding is what costs: unless the server says otherwise, mixing is free
+	product.feeline.active = fee > 0
+	dm.next = { tab = DM_MAKE, steps = batches, fee = fee, colour = colour, count = count, tier = math.max(1, #colours) }
 end
 
 -- ---------------------------------------------------------------- tab "Grind pigments"
@@ -923,15 +877,13 @@ local function dmRefreshGrind(bag)
 
 	local grinds, left, mixed, count = {}, {}, nil, 0
 	for _, g in ipairs(colours) do
-		if g.dyes > 0 then
-			local plan = dmPotPlan({ g }, g.dyes)[1]
+		if g.count > 0 then
+			local plan = dmGrindPlan(g)
 			grinds[#grinds + 1] = plan
-			count = count + g.dyes
-			for _, m in ipairs(g.materials) do
-				if m.grade > plan.grade then mixed = plan.grade end
-			end
+			count = count + g.count
+			if g.items[#g.items].grade > plan.grade then mixed = plan.grade end
 		end
-		local over = g.materialUnits - g.dyes * DM_PER_PIGMENT
+		local over = g.units - g.count * DM_PER_PIGMENT
 		if over > 0 then left[#left + 1] = string.format("%d ", over) .. dmColour(g.colour).name end
 	end
 	if #colours > 0 and count == 0 then
@@ -944,7 +896,7 @@ local function dmRefreshGrind(bag)
 
 	-- the pigments: those being ground stay until they are in the bag
 	local making = dm.make
-	local shown = making ~= nil and making.tab == DM_GRIND and making.grinds or grinds
+	local shown = making ~= nil and making.tab == DM_GRIND and making.steps or grinds
 	for i = 0, DM_OUT_CELLS - 1 do
 		local g, path = shown[i + 1], "UI:TEMP:DYE_OUT:" .. i .. ":"
 		setDbProp64(path .. "SHEET", g ~= nil and dmColour(g.colour).pigments[g.grade + 1] or 0)
@@ -953,7 +905,7 @@ local function dmRefreshGrind(bag)
 	end
 	local fee = making ~= nil and making.fee or game.dyeFee("grind", count, 0)
 	dmRefreshFee(page, fee, count > 0, idle)
-	dm.next = { tab = DM_GRIND, grinds = grinds, batches = {}, fee = fee, count = count }
+	dm.next = { tab = DM_GRIND, steps = grinds, fee = fee, count = count }
 end
 
 -- what the window takes of the bag: the items there show what is left of them
@@ -982,7 +934,7 @@ end
 local function dmPotSet(slot, quantity)
 	if dm.make ~= nil then return end
 	local bag, pot = dmBag(), dmPot()
-	local e, pigment = dmIngredient(bag, slot)
+	local e = dmIngredient(bag, slot)
 	local at = nil
 	for i, p in ipairs(pot) do
 		if p.slot == slot then at = i end
@@ -1005,7 +957,7 @@ local function dmPotSet(slot, quantity)
 			dmError(dmFormat("uiDyeTooManyColours", { n = DM_MAX_COLOURS }))
 		elseif #pot >= DM_POT_CELLS then
 			dmError(i18n.get("uiDyePotFull"))
-		elseif mine ~= nil and not pigment and #mine.materials >= DM_MAX_STACKS then
+		elseif dm.tab == DM_GRIND and mine ~= nil and #mine.items >= DM_MAX_STACKS then
 			dmError(dmFormat("uiDyeTooManyStacks", { n = DM_MAX_STACKS }))
 		else
 			pot[#pot + 1] = { slot = slot, sheet = e.sheet, quantity = quantity }
@@ -1032,16 +984,27 @@ function game:dyeQuantityOk()
 	if slot ~= nil and n ~= nil then dmPotSet(slot, math.floor(n)) end
 end
 
+-- a raw material may be dropped on the pot of the dyes: the player is told to grind it
+local function dmToGrind(bag, slot)
+	return dm.tab == DM_MAKE and bag.materialBySlot[slot] ~= nil
+end
+
 function game:dyeCanDropPot(src)
 	local slot = dmBagSlotOf(src)
-	if slot ~= nil and dm.make == nil and dmIngredient(dmBag(), slot) ~= nil then getUICaller().can_drop = true end
+	if slot == nil or dm.make ~= nil then return end
+	local bag = dmBag()
+	if dmIngredient(bag, slot) ~= nil or dmToGrind(bag, slot) then getUICaller().can_drop = true end
 end
 
 function game:dyeDropPot(src)
 	local slot = dmBagSlotOf(src)
 	if slot == nil or dm.make ~= nil then return end
-	local e = dmIngredient(dmBag(), slot)
-	if e == nil then return end
+	local bag = dmBag()
+	local e = dmIngredient(bag, slot)
+	if e == nil then
+		if dmToGrind(bag, slot) then dmError(i18n.get("uiDyeGrindFirst")) end
+		return
+	end
 	if dmInt(e.quantity) == 1 then
 		dmPotSet(slot, 1)
 	else
@@ -1049,7 +1012,7 @@ function game:dyeDropPot(src)
 	end
 end
 
--- a click on an ingredient changes its quantity, a right click takes it out
+-- a click on a slot of the pot changes its quantity, a right click takes it out
 function game:dyePotClick(i)
 	local p = dmPot()[i + 1]
 	if p ~= nil and dm.make == nil then dmAskQuantity(p.slot, getUICaller(), p.quantity) end
@@ -1070,18 +1033,16 @@ local function dmStart(tab)
 	if dm.make ~= nil or dm.tab ~= tab then return end
 	game:dyeRefresh()
 	local n = dm.next
-	if n == nil or n.tab ~= tab or #n.grinds + #n.batches == 0 or n.fee > dmMoney() then return end
-	dm.make = { tab = tab, grinds = n.grinds, step = 1, batches = n.batches, batch = 1, sent = false, made = 0, new = false,
-		fee = n.fee, colour = n.colour, count = n.count, tier = n.tier }
-	dmMakeWait()
-	if #n.grinds > 0 then dmSendGrind() end
+	if n == nil or n.tab ~= tab or #n.steps == 0 or n.fee > dmMoney() then return end
+	dm.make = { tab = tab, steps = n.steps, step = 1, made = 0, new = false, fee = n.fee, colour = n.colour, count = n.count, tier = n.tier }
+	dmMakeStep()
 	game:dyeRefresh()
 end
 
 function game:dyeMake() dmStart(DM_MAKE) end
 function game:dyeGrind() dmStart(DM_GRIND) end
 
--- the ingredients are dragged from the bag: it is opened with the tab. This window makes room when the bag would cover it
+-- what goes into the pot is dragged from the bag: it is opened with the tab. This window makes room when the bag would cover it
 local function dmOpenBag()
 	local inventory = getUI("ui:interface:inventory")
 	if inventory == nil then return end
@@ -1120,39 +1081,6 @@ local function dmBagBack()
 	dm.bagPlace, dm.bagMoved = nil, nil
 	if place == nil or inventory == nil or inventory.x ~= moved.x or inventory.y ~= moved.y then return end
 	inventory.x, inventory.y = place.x, place.y
-end
-
--- a pot for one dye of a colour, from the bag: a pigment, or 10 units of raw material in at most "cells" stacks, the lowest
--- grades first
-local function dmPotFor(bag, colour, minGrade, cells)
-	for grade = minGrade, 4 do
-		local _, small = dmPigmentStacks(bag, colour, grade)
-		if small ~= nil then return { { slot = dmInt(small.slot), sheet = small.sheet, quantity = 1 } } end
-	end
-	local all = {}
-	for _, e in ipairs(bag.materials) do
-		if dmInt(e.colour) == colour and e.grade >= minGrade and dmIngredient(bag, dmInt(e.slot)) ~= nil then all[#all + 1] = e end
-	end
-	local function fill()
-		local out, left = {}, DM_PER_PIGMENT
-		for i = 1, math.min(#all, cells) do
-			local q = math.min(left, dmInt(all[i].quantity))
-			if q > 0 then out[#out + 1] = { slot = dmInt(all[i].slot), sheet = all[i].sheet, quantity = q } end
-			left = left - q
-		end
-		return left <= 0 and out or nil
-	end
-	table.sort(all, dmWorstFirst)
-	local out = fill()
-	if out == nil then
-		-- many small stacks: the biggest ones
-		table.sort(all, function(a, b)
-			if a.quantity ~= b.quantity then return a.quantity > b.quantity end
-			return a.slot < b.slot
-		end)
-		out = fill()
-	end
-	return out
 end
 
 -- ---------------------------------------------------------------- tab "Dye book"
@@ -1226,36 +1154,35 @@ function game:dyeRecipe(c)
 		return
 	end
 	if dm.make ~= nil then return end
-	-- the pigments count from here
-	dm.tab = DM_MAKE
 	local bag = dmBag()
 	local info = dmColour(c)
-	-- the first of its recipes that the bag has the ingredients of
-	local pot = nil
+	local rare = info.tier == 2
+	-- the first of its recipes that the bag has the pigments of, or what the nearest one still needs
+	local pot, missing = nil, nil
 	for r = 1, #info.recipes do
-		local recipe, items = info.recipes[r], {}
-		local low = info.tier == 2 and DM_RARE_LOW or 0
-		for i = 1, #recipe do
-			local cells = math.min(DM_MAX_STACKS, math.floor(DM_POT_CELLS / #recipe))
-			local part = dmPotFor(bag, dmInt(recipe[i]), info.tier == 2 and DM_RARE_GRADE or 0, cells)
-			if part == nil and low > 0 then
+		local items, lacks, low = {}, {}, rare and DM_RARE_LOW or 0
+		for _, colour in ipairs(info.recipes[r]) do
+			colour = dmInt(colour)
+			local any = dmPigmentFor(bag, colour, 0)
+			local e = rare and dmPigmentFor(bag, colour, DM_RARE_GRADE) or not rare and any or nil
+			if e == nil and any ~= nil and low > 0 then
 				low = low - 1
-				part = dmPotFor(bag, dmInt(recipe[i]), 0, cells)
+				e = any
 			end
-			if part == nil then
-				items = nil
-				break
+			if e ~= nil then
+				items[#items + 1] = { slot = dmInt(e.slot), sheet = e.sheet, quantity = 1 }
+			else
+				lacks[#lacks + 1] = dmColour(colour).name .. (any ~= nil and " (" .. game.dyeGradeName(DM_RARE_GRADE) .. ")" or "")
 			end
-			for _, p in ipairs(part) do items[#items + 1] = p end
 		end
-		if items ~= nil then
+		if #lacks == 0 then
 			pot = items
 			break
 		end
+		if missing == nil or #lacks < #missing then missing = lacks end
 	end
 	if pot == nil then
-		dm.tab = 3
-		dmError(i18n.get("uiDyeRecipeMissing"))
+		dmError(dmFormat("uiDyeRecipeMissing", { list = table.concat(missing, ", ") }))
 		return
 	end
 	dm.pots[DM_MAKE] = pot
@@ -1289,7 +1216,7 @@ function game:dyeRefresh()
 		dm.msgUntil = 0
 		getUI(DM_CONTENT .. ":msgbox:msg").hardtext = ""
 	end
-	dmMakeStep(bag)
+	dmMakeCheck()
 	if dm.tab == 0 then
 		dmRefreshDye(state, bag)
 	elseif dm.tab == DM_MAKE then
@@ -1343,14 +1270,14 @@ function DyeMaster:onResult(action, ok, colour, firstDiscovery, quantity)
 	if not ok then
 		dmError(i18n.get("uiDyeRefused"))
 	elseif action == 0 then
-		-- a colour is ground: the next one; the mix follows when the bag shows the pigments (dmMakeStep)
-		if dm.make ~= nil and dm.make.step <= #dm.make.grinds then
-			dm.make.step = dm.make.step + 1
-			dmMakeWait()
-			if dm.make.step <= #dm.make.grinds then
-				dmSendGrind()
-			elseif dm.make.tab == DM_GRIND then
-				dmMessage(dmFormat("uiDyeResultGrind", { n = dm.make.count }))
+		-- a colour is ground: the next one
+		local m = dm.make
+		if m ~= nil and m.tab == DM_GRIND then
+			m.step = m.step + 1
+			if m.step <= #m.steps then
+				dmMakeStep()
+			else
+				dmMessage(dmFormat("uiDyeResultGrind", { n = m.count }))
 				dm.make = nil
 				dm.pots[DM_GRIND] = {}
 			end
@@ -1360,10 +1287,9 @@ function DyeMaster:onResult(action, ok, colour, firstDiscovery, quantity)
 		if m ~= nil then
 			m.made = m.made + dmInt(quantity)
 			m.new = m.new or firstDiscovery
-			m.batch = m.batch + 1
-			m.sent = false
-			dmMakeWait()
-			if m.batch <= #m.batches then
+			m.step = m.step + 1
+			if m.step <= #m.steps then
+				dmMakeStep()
 				game:dyeRefresh()
 				return
 			end

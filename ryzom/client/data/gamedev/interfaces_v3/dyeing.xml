@@ -17,7 +17,7 @@
 <variable entry="UI:TEMP:DYE_BOOK:$i:QUALITY" type="sint64" value="0" size="32" />
 <variable entry="UI:TEMP:DYE_VAT:$i:SHEET" type="sint64" value="0" size="6" />
 <variable entry="UI:TEMP:DYE_VAT:$i:QUALITY" type="sint64" value="0" size="6" />
-<!-- the ingredients in the pot of the tab that is shown, with the units used; the pigments that a grinding gives -->
+<!-- what is in the pot of the tab that is shown, with the units used; the pigments that a grinding gives -->
 <variable entry="UI:TEMP:DYE_POT:$i:SHEET" type="sint64" value="0" size="12" />
 <variable entry="UI:TEMP:DYE_POT:$i:QUALITY" type="sint64" value="0" size="12" />
 <variable entry="UI:TEMP:DYE_POT:$i:QUANTITY" type="sint64" value="0" size="12" />
@@ -87,7 +87,7 @@
 <!-- * TABS 2 AND 3: the pot, then the colours in it, two per row                                            * -->
 <!-- ******************************************************************************************************* -->
 
-<!-- a slot of the pot: the ingredient, with the units used shown as in the bag -->
+<!-- a slot of the pot: a pigment or material, with the units used shown as in the bag -->
 <template name="dye_potcell" keep="true" id="" i="0" x="0" y="0" tip="" posparent="parent" posref="TL TL">
 	<ctrl type="sheet" id="#id" nature="item" posparent="#posparent" posref="#posref" x="#x" y="#y" value="UI:TEMP:DYE_POT:#i" tooltip="#tip" dragable="false" use_quantity="true" use_quality="true"
 		oncandrop="lua" params_candrop="game:dyeCanDropPot('%%src')" ondrop="lua" params_drop="game:dyeDropPot('%%src')"
@@ -243,7 +243,7 @@
 			</group>
 		</group>
 
-		<!-- ******** TAB 2: MAKE DYES ******** at the left the pot the ingredients are dragged into, at the right the dye they make -->
+		<!-- ******** TAB 2: MAKE DYES ******** at the left the pot the pigments are dragged into, at the right the dye they make -->
 		<group id="page1" posref="TL TL" x="0" y="0" w="449" h="359" active="false">
 			<instance template="dye_pot" id="pot" x="16" y="-14" tip="uiDyePotTip" />
 			<group id="product" posref="TL TL" x="300" y="-14" w="133" h="218">
