@@ -956,11 +956,15 @@ local function dmPotSet(slot, quantity)
 	game:dyeRefresh()
 end
 
--- asks how many units of a stack go into the pot
+-- asks how many units of a stack go into the pot, or are to be in it
 local function dmAskQuantity(slot, caller, quantity)
+	local inPot = false
+	for _, p in ipairs(dmPot()) do inPot = inPot or p.slot == slot end
 	dm.asking = slot
 	local win = getUI(DM_QUANTITY)
 	dmBind(win.sheet, slot)
+	win.remove.active = inPot
+	win.ok.hardtext = i18n.get(inPot and "uittOK" or "uiDyeButtonAdd")
 	runAH(caller, "enter_modal", "group=" .. DM_QUANTITY)
 	getUI(DM_QUANTITY .. ":edit:eb").input_string = string.format("%d", quantity)
 	runAH(nil, "set_keyboard_focus", "target=" .. DM_QUANTITY .. ":edit:eb|select_all=true")
@@ -977,6 +981,13 @@ end
 -- a raw material may be dropped on the pot of the dyes: the player is told to grind it
 local function dmToGrind(bag, slot)
 	return dm.tab == DM_MAKE and bag.materialBySlot[slot] ~= nil
+end
+
+function game:dyeQuantityRemove()
+	local slot = dm.asking
+	dm.asking = nil
+	runAH(nil, "leave_modal", "")
+	if slot ~= nil then dmPotSet(slot, 0) end
 end
 
 function game:dyeCanDropPot(src)
@@ -1011,6 +1022,14 @@ end
 function game:dyePotOut(i)
 	local p = dmPot()[i + 1]
 	if p ~= nil then dmPotSet(p.slot, 0) end
+end
+
+-- a slot was dragged off the pot; one dropped on the pot stays
+function game:dyePotDragOut(i)
+	local pot = getUICaller().parent
+	local x, y = getMousePos()
+	if x >= pot.x_real and x < pot.x_real + pot.w_real and y >= pot.y_real and y < pot.y_real + pot.h_real then return end
+	game:dyePotOut(i)
 end
 
 function game:dyePotEmpty()
@@ -1075,6 +1094,11 @@ end
 
 -- ---------------------------------------------------------------- tab "Dye book"
 
+-- the player knows the recipe of a dye: a basic one is just its pigment, the others are found by making them
+local function dmKnown(state, c)
+	return c < 8 or dmHasBit(state.bookMask, c)
+end
+
 -- where the card of a colour is, four per row: two rows of basic colours, four of mixed ones, two of rare ones
 local function dmCardPos(c)
 	local row = math.floor(c / 4)
@@ -1102,9 +1126,8 @@ local function dmRefreshBook(state)
 	for c = 0, 31 do
 		local card = getUI(DM_P3 .. ":cards:c" .. c)
 		local colour = dmColour(c)
-		local known = dmHasBit(state.bookMask, c)
+		local known = dmKnown(state, c)
 		if known then count = count + 1 end
-		local recipeShown = known or c < 8
 		card.name.hardtext = colour.name
 		card.name.color = known and "255 255 255 255" or "150 150 150 255"
 		local hasIcon = known and colour.sheet ~= 0
@@ -1115,14 +1138,14 @@ local function dmRefreshBook(state)
 		local n = #colour.recipe
 		for i = 1, 3 do
 			local chip = card["r" .. i]
-			chip.active = recipeShown and i <= n
+			chip.active = known and i <= n
 			if i <= n then dmSetSwatch(chip, dmColour(colour.recipe[i]).rgb) end
 		end
-		card.more.active = recipeShown and #colour.recipes > 1
+		card.more.active = known and #colour.recipes > 1
 		card.more.hardtext = "+" .. (#colour.recipes - 1)
 		card.more.x = 30 + n * 13
 		local tip = game.dyeItemName(colour.sheet)
-		if not recipeShown then
+		if not known then
 			tip = tip .. "\n" .. i18n.get("uiDyeRecipeUnknown")
 		else
 			if n > 1 then
@@ -1139,7 +1162,7 @@ end
 -- a card was clicked: put the pigments of its recipe in the mix
 function game:dyeRecipe(c)
 	local state = game.dyeState()
-	if not (c < 8 or dmHasBit(state.bookMask, c)) then
+	if not dmKnown(state, c) then
 		dmError(i18n.get("uiDyeRecipeUnknown"))
 		return
 	end
@@ -1287,7 +1310,7 @@ function DyeMaster:onResult(action, ok, colour, firstDiscovery, quantity)
 			dm.make = nil
 			dm.pots[m.tab] = {}
 		end
-		if firstDiscovery then
+		if firstDiscovery and colour >= 8 then
 			dmMessage(dmFormat("uiDyeDiscovery", { colour = dmColour(colour).name }), "255 215 80 255")
 		else
 			dmMessage(dmFormat("uiDyeResultMix", { n = quantity, colour = dmColour(colour).name }))

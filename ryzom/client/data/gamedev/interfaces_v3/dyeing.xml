@@ -89,7 +89,7 @@
 
 <!-- a slot of the pot: a pigment or material, with the units used shown as in the bag -->
 <template name="dye_potcell" keep="true" id="" i="0" x="0" y="0" tip="" posparent="parent" posref="TL TL">
-	<ctrl type="sheet" id="#id" nature="item" posparent="#posparent" posref="#posref" x="#x" y="#y" value="UI:TEMP:DYE_POT:#i" tooltip="#tip" dragable="false" use_quantity="true" use_quality="true"
+	<ctrl type="sheet" id="#id" nature="item" posparent="#posparent" posref="#posref" x="#x" y="#y" value="UI:TEMP:DYE_POT:#i" tooltip="#tip" dragable="true" oncannotdrop="lua" params_cannotdrop="game:dyePotDragOut(#i)" use_quantity="true" use_quality="true"
 		oncandrop="lua" params_candrop="game:dyeCanDropPot('%%src')" ondrop="lua" params_drop="game:dyeDropPot('%%src')"
 		onclick_l="lua" params_l="game:dyePotClick(#i)" onclick_r="lua" params_r="game:dyePotOut(#i)" />
 </template>
@@ -155,13 +155,14 @@
 	<group type="list" id="list" posref="TL TL" x="4" y="-4" w="264" h="44" max_h="352" space="0" />
 </group>
 
-<!-- how many units of a stack go into the pot -->
-<group type="modal" id="dye_quantity" exit_click_out="true" posref="TL TL" w="170" h="92" options="skin_modal" on_enter="lua" on_enter_params="game:dyeQuantityOk()">
+<!-- how many units of a stack go into the pot; for one that is in it already: OK instead of Add, and Remove -->
+<group type="modal" id="dye_quantity" exit_click_out="true" posref="TL TL" w="214" h="92" options="skin_modal" on_enter="lua" on_enter_params="game:dyeQuantityOk()">
 	<view type="text" id="text" posref="TM TM" x="0" y="-5" color="255 255 255 255" fontsize="10" shadow="true" global_color="false" hardtext="uiDyeQuantity" />
-	<ctrl type="sheet" id="sheet" nature="item" value="UI:TEMP:DYE_EMPTY" posref="TL TL" x="18" y="-22" dragable="false" use_quantity="false" use_quality="true" />
+	<ctrl type="sheet" id="sheet" nature="item" value="UI:TEMP:DYE_EMPTY" posref="TL TL" x="40" y="-22" dragable="false" use_quantity="false" use_quality="true" />
 	<view type="text" id="x" posparent="sheet" posref="MR ML" x="10" y="0" color="255 255 255 255" fontsize="12" shadow="true" global_color="false" hardtext="x" />
 	<instance template="edit_box_widget" id="edit" entry_type="positive_integer" text_ref="TR TR" text_y="0" fontsize="12" posparent="sheet" posref="MR ML" x="32" y="0" text_x="-2" w="48" prompt="" enter_loose_focus="false" multi_line="false" max_num_chars="3" onenter="lua" params="game:dyeQuantityOk()" max_historic="0" />
 	<ctrl style="text_button_16" id="ok" posref="BR BR" x="-8" y="6" hardtext="uiDyeButtonAdd" onclick_l="lua" params_l="game:dyeQuantityOk()" />
+	<ctrl style="text_button_16" id="remove" posparent="ok" posref="ML MR" x="-6" y="0" hardtext="uiDyeButtonRemove" onclick_l="lua" params_l="game:dyeQuantityRemove()" />
 	<ctrl style="text_button_16" id="cancel" posref="BL BL" x="8" y="6" hardtext="uiDyeButtonCancel" onclick_l="leave_modal" />
 </group>
 
