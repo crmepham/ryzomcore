@@ -20,18 +20,23 @@ local DM_EMPTY = "UI:TEMP:DYE_EMPTY"
 local DM_DIP_ACTION = 16          -- CLIENT_ACTION_TYPE::Dye
 local DM_MAX_STACKS = 8           -- bag stacks of one grinding
 local DM_PER_PIGMENT = 10
+local DM_MAX_COLOURS = 3
+local DM_MAX_DYES = 99            -- a full stack
+local DM_RARE_GRADE = 3           -- Excellent
+local DM_CELLS = 9                -- items shown for one colour: a pigment and 8 stacks
+local DM_MAKE_TIMEOUT = 8000      -- ms without an answer of the server
 local DM_PERIOD = 200             -- ms between two refreshes of the open window
 
 local dm = {
 	rows = { {}, {}, {}, {}, {}, {} },  -- { slot, sheet (of the piece), dye (bag slot), colour (of the dye) }
-	grind = { colour = nil, sel = {} },
-	mix = { slots = {}, qty = 1 },
+	chosen = {},                  -- the colours of the dye to make, in the order they were clicked
+	qty = 1,                      -- dyes to make
+	make = nil,                   -- the dye being made: { grinds, step, colours, mixing, deadline }
 	work = {},                    -- the pieces sent to be dyed: bag slot -> "dip" or "vat"
 	tab = 0,
 	nextRefresh = 0,
 	msgUntil = 0,
-	choosing = nil,               -- { what = "piece" | "dye" | "pigment", k }
-	matSignature = nil,
+	choosing = nil,               -- { what = "piece" | "dye", k }
 	cards = false,
 	colours = {},
 }
@@ -516,39 +521,6 @@ function game:dyeChooseDye(p)
 	dmChooseOpen("dye", p + 1, items, DM_P0 .. ":dyes:s" .. p .. ":dye")
 end
 
--- the pigments a mix slot can take: a colour the other slots do not have
-local function dmPigmentFits(bag, k, slot)
-	local e = bag.pigmentBySlot[slot]
-	if e == nil then return false end
-	for j = 0, 2 do
-		local other = dm.mix.slots[j]
-		if j ~= k and other ~= nil and bag.pigmentBySlot[other.slot] ~= nil
-			and dmInt(bag.pigmentBySlot[other.slot].colour) == dmInt(e.colour) then
-			return false
-		end
-	end
-	return true
-end
-
-function game:dyeChoosePigment(k)
-	local bag = dmBag()
-	local found = {}
-	for _, e in ipairs(bag.pigments) do
-		local key = dmInt(e.colour) * 8 + dmInt(e.grade)
-		-- the biggest stack of each colour and grade
-		if dmPigmentFits(bag, k, dmInt(e.slot)) and (found[key] == nil or e.quantity > found[key].quantity) then found[key] = e end
-	end
-	local items = {}
-	for key = 0, 63 do
-		if found[key] ~= nil then items[#items + 1] = dmInt(found[key].slot) end
-	end
-	if #items == 0 and dm.mix.slots[k] == nil then
-		dmError(i18n.get("uiDyeNoPigment"))
-		return
-	end
-	dmChooseOpen("pigment", k, items, DM_P1 .. ":pig" .. k .. ":s")
-end
-
 -- puts the item of a bag slot (-1: nothing) in a slot of the window
 local function dmAssign(what, k, slot, bag)
 	if what == "piece" then
@@ -575,13 +547,6 @@ local function dmAssign(what, k, slot, bag)
 				dmError(i18n.get("uiDyeNoDye"))
 			end
 		end
-	else
-		local e = bag.pigmentBySlot[slot]
-		if slot < 0 then
-			dm.mix.slots[k] = nil
-		elseif e ~= nil and dmPigmentFits(bag, k, slot) then
-			dm.mix.slots[k] = { slot = slot, sheet = e.sheet }
-		end
 	end
 end
 
@@ -591,7 +556,7 @@ function game:dyeChoose(slot)
 	dm.choosing = nil
 	if c == nil then return end
 	-- the dipping may have started, or the piece gone into the vat, while the pop-up was open
-	if c.what ~= "pigment" and dmRowLocked(c.k, dmBySlot(game.dyeState().vat)) then return end
+	if dmRowLocked(c.k, dmBySlot(game.dyeState().vat)) then return end
 	dmAssign(c.what, c.k, slot, dmBag())
 	game:dyeRefresh()
 end
@@ -612,15 +577,13 @@ local function dmCanDrop(what, k, src)
 	local slot = dmBagSlotOf(src)
 	if slot == nil then return end
 	local bag = dmBag()
-	if what ~= "pigment" and dmRowLocked(k, dmBySlot(game.dyeState().vat)) then return end
+	if dmRowLocked(k, dmBySlot(game.dyeState().vat)) then return end
 	local ok
 	if what == "piece" then
 		local e = bag.armourBySlot[slot]
 		ok = e ~= nil and dmInt(e.part) == k - 1 and dmBySlot(game.dyeState().vat)[slot] == nil
-	elseif what == "dye" then
-		ok = bag.dyeBySlot[slot] ~= nil and dmRowDyeable(k, dmBySlot(game.dyeState().vat))
 	else
-		ok = dmPigmentFits(bag, k, slot)
+		ok = bag.dyeBySlot[slot] ~= nil and dmRowDyeable(k, dmBySlot(game.dyeState().vat))
 	end
 	if ok then getUICaller().can_drop = true end
 end
@@ -628,7 +591,7 @@ end
 local function dmDrop(what, k, src)
 	local slot = dmBagSlotOf(src)
 	if slot == nil then return end
-	if what ~= "pigment" and dmRowLocked(k, dmBySlot(game.dyeState().vat)) then return end
+	if dmRowLocked(k, dmBySlot(game.dyeState().vat)) then return end
 	dmAssign(what, k, slot, dmBag())
 	game:dyeRefresh()
 end
@@ -637,20 +600,32 @@ function game:dyeCanDropPiece(p, src) dmCanDrop("piece", p + 1, src) end
 function game:dyeDropPiece(p, src) dmDrop("piece", p + 1, src) end
 function game:dyeCanDropDye(p, src) dmCanDrop("dye", p + 1, src) end
 function game:dyeDropDye(p, src) dmDrop("dye", p + 1, src) end
-function game:dyeCanDropPigment(k, src) dmCanDrop("pigment", k, src) end
-function game:dyeDropPigment(k, src) dmDrop("pigment", k, src) end
 
--- ---------------------------------------------------------------- tab "Make dyes": grinding
+-- ---------------------------------------------------------------- tab "Make dyes"
+-- The player chooses 1 to 3 colours and a number of dyes; what is used is chosen here: pigments in the bag first, then raw
+-- materials, the lowest grades first, never a locked item. "Make" grinds what is missing, colour by colour, then mixes.
 
-local function dmPigmentName(colour, grade)
-	return dmFormat("uiDyePigmentName", { colour = dmColour(colour).name, grade = game.dyeGradeName(grade) })
+local function dmFree(e)
+	return not e.locked and not e.worn
 end
 
--- the raw materials of a colour that can be ground, the worst first
-local function dmMaterials(bag, colour)
+-- the free pigments of a colour and grade: units in the biggest and in the smallest stack, that smallest stack
+local function dmPigmentStacks(bag, colour, grade)
+	local big, small = nil, nil
+	for _, e in ipairs(bag.pigments) do
+		if dmInt(e.colour) == colour and dmInt(e.grade) == grade and dmFree(e) then
+			if big == nil or e.quantity > big.quantity then big = e end
+			if small == nil or e.quantity < small.quantity then small = e end
+		end
+	end
+	return big, small
+end
+
+-- the free raw materials of a colour, of this grade or better, the worst first
+local function dmMaterials(bag, colour, grade)
 	local out = {}
 	for _, e in ipairs(bag.materials) do
-		if dmInt(e.colour) == colour and not e.locked and not e.worn then out[#out + 1] = e end
+		if dmInt(e.colour) == colour and e.grade >= grade and dmFree(e) then out[#out + 1] = e end
 	end
 	table.sort(out, function(a, b)
 		if a.grade ~= b.grade then return a.grade < b.grade end
@@ -660,219 +635,91 @@ local function dmMaterials(bag, colour)
 	return out
 end
 
--- takes the worst materials up to count pigments (8 stacks at most)
-local function dmAutoFill(materials, count)
-	dm.grind.sel = {}
-	local wanted, stacks = count * DM_PER_PIGMENT, 0
-	for _, e in ipairs(materials) do
-		if wanted <= 0 or stacks >= DM_MAX_STACKS then break end
-		local take = math.min(wanted, dmInt(e.quantity))
-		dm.grind.sel[dmInt(e.slot)] = take
-		wanted = wanted - take
-		stacks = stacks + 1
-	end
-end
+-- stacks (8 at most, the worst first) that hold the units needed and give pigments of exactly this grade: { slot, quantity }
+-- each; nil when they cannot. Second value: the units the 8 biggest stacks hold
+local function dmPickMaterials(bag, colour, grade, units)
+	local all = dmMaterials(bag, colour, grade)
+	-- the worst material sets the grade: one of this grade has to be used
+	if #all == 0 or dmInt(all[1].grade) ~= grade then return nil, 0 end
+	local rank = {}
+	for i, e in ipairs(all) do rank[e] = i end
+	local big = {}
+	for i, e in ipairs(all) do big[i] = e end
+	table.sort(big, function(a, b)
+		if a.quantity ~= b.quantity then return a.quantity > b.quantity end
+		return rank[a] < rank[b]
+	end)
+	while #big > DM_MAX_STACKS do table.remove(big) end
+	local has, held = false, 0
+	for _, e in ipairs(big) do has = has or dmInt(e.grade) == grade end
+	if not has then big[#big] = all[1] end
+	for _, e in ipairs(big) do held = held + dmInt(e.quantity) end
+	if held < units then return nil, held end
 
--- the units the worst 8 stacks hold
-local function dmAvailable(materials)
-	local available = 0
-	for i = 1, math.min(#materials, DM_MAX_STACKS) do available = available + dmInt(materials[i].quantity) end
-	return available
-end
-
--- what the selection gives: pigments, units selected, the units used of each stack (what is over a multiple of 10 stays
--- in the bag, taken off the best materials), the lowest and highest grade used
-local function dmGrindResult(materials)
-	local total = 0
-	for _, e in ipairs(materials) do total = total + (dm.grind.sel[dmInt(e.slot)] or 0) end
-	local pigments = math.floor(total / DM_PER_PIGMENT)
-	local excess = total - pigments * DM_PER_PIGMENT
-	local used = {}
-	local low, high = nil, nil
-	for i = #materials, 1, -1 do
-		local e = materials[i]
-		local q = dm.grind.sel[dmInt(e.slot)]
-		if q ~= nil then
-			local drop = math.min(q, excess)
-			excess = excess - drop
-			if q - drop > 0 then
-				local grade = dmInt(e.grade)
-				used[#used + 1] = { slot = dmInt(e.slot), quantity = q - drop }
-				if low == nil or grade < low then low = grade end
-				if high == nil or grade > high then high = grade end
+	local function take(list)
+		local out, left = {}, units
+		for _, e in ipairs(list) do
+			if left > 0 and #out < DM_MAX_STACKS then
+				local q = math.min(left, dmInt(e.quantity))
+				out[#out + 1] = { slot = dmInt(e.slot), quantity = q }
+				left = left - q
 			end
 		end
+		return left == 0 and out or nil
 	end
-	return pigments, total, used, low, high
+	-- the worst stacks when 8 of them are enough, otherwise the biggest ones
+	local out = take(all)
+	if out == nil then
+		table.sort(big, function(a, b) return rank[a] < rank[b] end)
+		out = take(big)
+	end
+	return out, held
 end
 
-local function dmRefreshGrind(bag)
-	local totals = {}
-	for _, e in ipairs(bag.materials) do
-		if not e.locked and not e.worn then
-			local c = dmInt(e.colour)
-			totals[c] = (totals[c] or 0) + dmInt(e.quantity)
-		end
+-- how many dyes the bag allows for a colour
+local function dmCapacity(bag, colour, minGrade)
+	local best = 0
+	for grade = minGrade, 4 do
+		local big, small = dmPigmentStacks(bag, colour, grade)
+		local _, held = dmPickMaterials(bag, colour, grade, 0)
+		local n = math.floor(held / DM_PER_PIGMENT)
+		if small ~= nil and n > 0 then n = n + dmInt(small.quantity) end
+		if big ~= nil then n = math.max(n, dmInt(big.quantity)) end
+		best = math.max(best, n)
 	end
-	local g = dm.grind
-	if g.colour == nil then
-		for c = 0, 7 do
-			if g.colour == nil and (totals[c] or 0) >= DM_PER_PIGMENT then g.colour = c end
-		end
-	end
-	for c = 0, 7 do
-		local chip = getUI(DM_P1 .. ":chip" .. c)
-		local colour = dmColour(c)
-		local held = totals[c] or 0
-		chip.name.hardtext = colour.name
-		dmSetSwatch(chip.sw, colour.rgb, held > 0 and 255 or 90)
-		chip.count.hardtext = string.format("%d", held)
-		if held > 0 then
-			chip.count.color = "255 255 255 255"
-			chip.name.color = "255 255 255 255"
-		else
-			chip.count.color = "130 130 130 255"
-			chip.name.color = "130 130 130 255"
-		end
-		chip.sel.active = g.colour == c
-	end
-
-	local materials = {}
-	if g.colour ~= nil then materials = dmMaterials(bag, g.colour) end
-	local by = dmBySlot(materials)
-	for slot, q in pairs(g.sel) do
-		if by[slot] == nil then
-			g.sel[slot] = nil
-		elseif q > by[slot].quantity then
-			g.sel[slot] = dmInt(by[slot].quantity)
-		end
-	end
-
-	local slots = {}
-	for i = 1, #materials do slots[i] = string.format("%d", dmInt(materials[i].slot)) end
-	local signature = table.concat(slots, ",")
-	local list = getUI(DM_P1 .. ":mats")
-	if signature ~= dm.matSignature then
-		dm.matSignature = signature
-		list:clear()
-		for r = 0, math.ceil(#materials / 14) - 1 do
-			local args = { id = "r" .. r }
-			for c = 0, 13 do args["n" .. c] = slots[r * 14 + c + 1] or "0" end
-			local row = createGroupInstance("dye_matrow", DM_P1 .. ":mats", args)
-			if row ~= nil then
-				for c = 0, 13 do row["m" .. c].active = slots[r * 14 + c + 1] ~= nil end
-				list:addChild(row)
-			end
-		end
-	end
-	getUI(DM_P1 .. ":scroll_mats").active = #materials > 28
-	for i = 1, #materials do
-		local row = list["r" .. math.floor((i - 1) / 14)]
-		if row ~= nil then
-			local mark = row["m" .. ((i - 1) % 14)].mark
-			local q = g.sel[dmInt(materials[i].slot)]
-			mark.active = q ~= nil
-			if q ~= nil then mark.qty.hardtext = string.format("%d", q) end
-		end
-	end
-
-	local hint = getUI(DM_P1 .. ":matshint")
-	if g.colour == nil then
-		hint.hardtext = "uiDyePickColour"
-	elseif #materials == 0 then
-		hint.hardtext = "uiDyeNoMaterials"
-	else
-		hint.hardtext = "uiDyeClickMaterials"
-	end
-
-	local pigments, total, used, low, high = dmGrindResult(materials)
-	local result = getUI(DM_P1 .. ":gresult")
-	local swatch = getUI(DM_P1 .. ":gsw")
-	swatch.active = g.colour ~= nil
-	if g.colour ~= nil then dmSetSwatch(swatch, dmColour(g.colour).rgb) end
-	result.x = g.colour ~= nil and 34 or 16
-	local notes = {}
-	if pigments > 0 then
-		result.hardtext = pigments .. " x " .. dmPigmentName(g.colour, low)
-		if total % DM_PER_PIGMENT ~= 0 then
-			notes[#notes + 1] = dmFormat("uiDyeMissing", { n = DM_PER_PIGMENT - total % DM_PER_PIGMENT })
-		end
-		if low < high then notes[#notes + 1] = dmFormat("uiDyeLowGrade", { grade = game.dyeGradeName(low) }) end
-	elseif total > 0 then
-		result.hardtext = dmFormat("uiDyeMissing", { n = DM_PER_PIGMENT - total % DM_PER_PIGMENT })
-	else
-		result.hardtext = "uiDyeNeedTen"
-	end
-	getUI(DM_P1 .. ":gnote").hardtext = table.concat(notes, "  ")
-	getUI(DM_P1 .. ":gcount").hardtext = string.format("%d", pigments)
-	local fee = game.dyeFee("grind", pigments, 0)
-	local label = getUI(DM_P1 .. ":gfee")
-	label.hardtext = dmNum(fee)
-	if fee > dmMoney() then label.color = "255 80 60 255" else label.color = "135 243 28 255" end
-	getUI(DM_P1 .. ":grind").frozen = pigments == 0 or fee > dmMoney()
-	getUI(DM_P1 .. ":gclear").frozen = total == 0
-	getUI(DM_P1 .. ":gfill").frozen = dmAvailable(materials) < DM_PER_PIGMENT
-	g.used = used
+	return math.min(best, DM_MAX_DYES)
 end
 
-function game:dyeGrindColour(k)
-	if dm.grind.colour ~= k then
-		dm.grind.colour = k
-		dm.grind.sel = {}
-	end
-	game:dyeRefresh()
-end
-
-function game:dyeMaterial(slot)
-	local g = dm.grind
-	if g.sel[slot] ~= nil then
-		g.sel[slot] = nil
-	else
-		local stacks = 0
-		for _ in pairs(g.sel) do stacks = stacks + 1 end
-		if stacks >= DM_MAX_STACKS then
-			dmError(dmFormat("uiDyeTooManyStacks", { n = DM_MAX_STACKS }))
-			return
+-- what a colour takes for some dyes: { grade, items = { { slot, quantity } } (what is shown), grind (stacks) or nil, ground }
+local function dmPlan(bag, colour, minGrade, count)
+	for grade = minGrade, 4 do
+		local big = dmPigmentStacks(bag, colour, grade)
+		if big ~= nil and big.quantity >= count then
+			return { colour = colour, grade = grade, items = { { slot = dmInt(big.slot), quantity = count } }, ground = 0 }
 		end
-		local e = dmBag().materialBySlot[slot]
-		if e ~= nil then g.sel[slot] = dmInt(e.quantity) end
 	end
-	game:dyeRefresh()
-end
-
-function game:dyeGrindStep(step)
-	if dm.grind.colour == nil then return end
-	local materials = dmMaterials(dmBag(), dm.grind.colour)
-	local pigments = dmGrindResult(materials)
-	local max = math.floor(dmAvailable(materials) / DM_PER_PIGMENT)
-	dmAutoFill(materials, math.max(0, math.min(pigments + step, max)))
-	game:dyeRefresh()
-end
-
-function game:dyeFill()
-	if dm.grind.colour == nil then return end
-	local materials = dmMaterials(dmBag(), dm.grind.colour)
-	dmAutoFill(materials, math.floor(dmAvailable(materials) / DM_PER_PIGMENT))
-	game:dyeRefresh()
-end
-
-function game:dyeGrindClear()
-	dm.grind.sel = {}
-	game:dyeRefresh()
-end
-
-function game:dyeGrind()
-	local used = dm.grind.used
-	if used == nil or #used == 0 then return end
-	local list = {}
-	for _, u in ipairs(used) do
-		list[#list + 1] = u.slot
-		list[#list + 1] = u.quantity
+	for grade = minGrade, 4 do
+		-- the new pigments join a stack in the bag: with several, count on the smallest
+		local _, small = dmPigmentStacks(bag, colour, grade)
+		local held = small ~= nil and dmInt(small.quantity) or 0
+		local ground = count - held
+		local used = ground > 0 and dmPickMaterials(bag, colour, grade, ground * DM_PER_PIGMENT) or nil
+		if used ~= nil then
+			local items = {}
+			if held > 0 then items[1] = { slot = dmInt(small.slot), quantity = held } end
+			for _, u in ipairs(used) do items[#items + 1] = u end
+			return { colour = colour, grade = grade, items = items, grind = used, ground = ground }
+		end
 	end
-	game.dyeSendGrind(list)
+	return nil
 end
 
--- ---------------------------------------------------------------- tab "Make dyes": mixing
+-- units of raw material held of a colour
+local function dmUnits(bag, colour, minGrade)
+	local n = 0
+	for _, e in ipairs(dmMaterials(bag, colour, minGrade)) do n = n + dmInt(e.quantity) end
+	return n
+end
 
 local function dmSameRecipe(recipe, colours)
 	if #recipe ~= #colours then return false end
@@ -892,91 +739,200 @@ local function dmRecipeText(colour)
 	return table.concat(names, " + ")
 end
 
-local function dmRefreshMix(state, bag)
-	local chosen, colours, max = {}, {}, 999
-	for k = 0, 2 do
-		local s = dm.mix.slots[k]
-		local e = nil
-		if s ~= nil then
-			e = bag.pigmentBySlot[s.slot]
-			if e == nil or e.sheet ~= s.sheet then
-				dm.mix.slots[k] = nil
-				e = nil
-			end
-		end
-		local ui = getUI(DM_P1 .. ":pig" .. k)
-		dmBind(ui.s, e ~= nil and e.slot or nil)
-		ui.plus.active = e == nil
-		if e ~= nil then
-			chosen[#chosen + 1] = e
-			colours[#colours + 1] = dmInt(e.colour)
-			max = math.min(max, dmInt(e.quantity))
-			ui.name.hardtext = dmColour(e.colour).name
-			ui.grade.hardtext = game.dyeGradeName(e.grade)
-		else
-			ui.name.hardtext = ""
-			ui.grade.hardtext = ""
-		end
+local function dmIsChosen(colour)
+	for i, c in ipairs(dm.chosen) do
+		if c == colour then return i end
 	end
-	table.sort(colours)
-	dm.mix.qty = math.max(1, math.min(dm.mix.qty, math.max(1, max)))
-
-	local result, colour, known = nil, nil, false
-	if #chosen > 0 then
-		local pigments = {}
-		for i, e in ipairs(chosen) do pigments[i] = { colour = e.colour, grade = e.grade } end
-		result, colour = game.dyeMix(pigments)
-		result, colour = dmInt(result), dmInt(colour)
-		if result == 0 then
-			known = (colour < 8 or dmHasBit(state.bookMask, colour)) and dmSameRecipe(dmColour(colour).recipe, colours)
-		end
-	end
-
-	local name = getUI(DM_P1 .. ":rname")
-	local text = getUI(DM_P1 .. ":rtext")
-	local swatch = getUI(DM_P1 .. ":rsw")
-	local sheet = 0
-	swatch.active = false
-	if #chosen == 0 then
-		name.hardtext = ""
-		text.hardtext = "uiDyePickPigment"
-	elseif result == 1 then
-		name.hardtext = "uiDyeUnknownMix"
-		text.hardtext = "uiDyeSameColour"
-	elseif result == 2 then
-		name.hardtext = "uiDyeUnknownMix"
-		text.hardtext = "uiDyeRareGrade"
-	elseif known then
-		local info = dmColour(colour)
-		name.hardtext = info.name
-		text.hardtext = dmRecipeText(colour)
-		sheet = info.sheet
-		if sheet == 0 then
-			swatch.active = true
-			dmSetSwatch(swatch, info.rgb)
-		end
-	else
-		name.hardtext = "uiDyeUnknownMix"
-		text.hardtext = "uiDyeTryIt"
-	end
-	setDbProp64("UI:TEMP:DYE_RESULT:SHEET", sheet)
-	getUI(DM_P1 .. ":result").active = sheet ~= 0
-	getUI(DM_P1 .. ":rq").active = #chosen > 0 and not known
-	getUI(DM_P1 .. ":mcount").hardtext = string.format("%d", dm.mix.qty)
-	getUI(DM_P1 .. ":mix").frozen = #chosen == 0 or result ~= 0
+	return nil
 end
 
-function game:dyeMixStep(step)
-	dm.mix.qty = math.max(1, dm.mix.qty + step)
+-- the dye the chosen colours make: colour, known to the player, the lowest grade it takes
+local function dmMakeResult(state)
+	if #dm.chosen == 0 then return nil, false, 0 end
+	local function mix(grade)
+		local pigments = {}
+		for i, c in ipairs(dm.chosen) do pigments[i] = { colour = c, grade = grade } end
+		local result, colour = game.dyeMix(pigments)
+		return dmInt(result), dmInt(colour)
+	end
+	local minGrade = 0
+	local result, colour = mix(0)
+	if result ~= 0 then
+		minGrade = DM_RARE_GRADE
+		result, colour = mix(DM_RARE_GRADE)
+	end
+	local sorted = {}
+	for i, c in ipairs(dm.chosen) do sorted[i] = c end
+	table.sort(sorted)
+	local known = (colour < 8 or dmHasBit(state.bookMask, colour)) and dmSameRecipe(dmColour(colour).recipe, sorted)
+	return colour, known, minGrade
+end
+
+-- the next step of the dye being made, called at every refresh: once every pigment is in the bag, they are mixed
+local function dmMakeStep(bag)
+	local m = dm.make
+	if m == nil then return end
+	if nltime.getLocalTime() > m.deadline then
+		dm.make = nil
+		dmError(i18n.get("uiDyeNotMade"))
+		return
+	end
+	if m.mixing or m.step <= #m.grinds then return end
+	local slots = {}
+	for i, p in ipairs(m.plans) do
+		local big = dmPigmentStacks(bag, p.colour, p.grade)
+		if big == nil or big.quantity < m.count then return end
+		slots[i] = dmInt(big.slot)
+	end
+	m.mixing = true
+	game.dyeSendMix(slots, m.count)
+end
+
+local function dmSendGrind()
+	local list = {}
+	for _, u in ipairs(dm.make.grinds[dm.make.step].grind) do
+		list[#list + 1] = u.slot
+		list[#list + 1] = u.quantity
+	end
+	dm.make.deadline = nltime.getLocalTime() + DM_MAKE_TIMEOUT
+	game.dyeSendGrind(list)
+end
+
+local function dmRefreshMake(state, bag)
+	dmMakeStep(bag)
+	local colour, known, minGrade = dmMakeResult(state)
+	local page = getUI(DM_P1)
+
+	for c = 0, 7 do
+		local chip = getUI(DM_P1 .. ":chip" .. c)
+		local info = dmColour(c)
+		local chosen = dmIsChosen(c) ~= nil
+		local n = dmCapacity(bag, c, chosen and minGrade or 0)
+		chip.name.hardtext = info.name
+		if n > 0 then
+			chip.count.hardtext = "x" .. string.format("%d", n)
+		else
+			chip.count.hardtext = string.format("%d / %d", math.min(dmUnits(bag, c, chosen and minGrade or 0), 9), DM_PER_PIGMENT)
+		end
+		local bright = n > 0 or chosen
+		chip.name.color = bright and "255 255 255 255" or "130 130 130 255"
+		chip.count.color = n > 0 and "135 243 28 255" or "130 130 130 255"
+		dmSetSwatch(chip.sw, info.rgb, bright and 255 or 90)
+		chip.sel.active = chosen
+	end
+
+	local max = DM_MAX_DYES
+	for _, c in ipairs(dm.chosen) do max = math.min(max, dmCapacity(bag, c, minGrade)) end
+	if #dm.chosen == 0 then max = 0 end
+	if dm.make == nil then dm.qty = math.max(1, math.min(dm.qty, max)) end
+
+	-- a row per chosen colour: what is used
+	local plans, ground = {}, 0
+	for r = 1, DM_MAX_COLOURS do
+		local row = getUI(DM_P1 .. ":need" .. (r - 1))
+		local c = dm.chosen[r]
+		row.active = c ~= nil
+		if c ~= nil then
+			dmSetSwatch(row.sw, dmColour(c).rgb)
+			row.name.hardtext = dmColour(c).name
+			local plan = dm.make ~= nil and dm.make.plans[r] or dmPlan(bag, c, minGrade, dm.qty)
+			if plan ~= nil then
+				plans[#plans + 1] = plan
+				ground = ground + plan.ground
+			end
+			row.missing.active = plan == nil
+			if plan == nil then
+				row.missing.hardtext = dmFormat(minGrade > 0 and "uiDyeNeedsRare" or "uiDyeNeeds", { n = dmUnits(bag, c, minGrade), total = DM_PER_PIGMENT })
+			end
+			for i = 1, DM_CELLS do
+				local cell = row["c" .. (i - 1)]
+				local item = plan ~= nil and dm.make == nil and plan.items[i] or nil
+				cell.active = item ~= nil
+				if item ~= nil then
+					dmBind(cell.s, item.slot)
+					cell.qty.hardtext = string.format("%d", item.quantity)
+				end
+			end
+		end
+	end
+	local ready = #dm.chosen > 0 and #plans == #dm.chosen
+
+	page.info.active = #dm.chosen > 0
+	page.start.active = #dm.chosen == 0
+	page.start2.active = #dm.chosen == 0
+	page.product.active = #dm.chosen > 0
+	if #dm.chosen == 0 then return end
+
+	local product = page.product
+	local sheet = 0
+	product.rsw.active = false
+	if known then
+		product.rname.hardtext = dmColour(colour).name
+		product.rtext.hardtext = #dm.chosen > 1 and dmRecipeText(colour) or ""
+		sheet = dmColour(colour).sheet
+		if sheet == 0 then
+			product.rsw.active = true
+			dmSetSwatch(product.rsw, dmColour(colour).rgb)
+		end
+	else
+		product.rname.hardtext = "uiDyeUnknownMix"
+		product.rtext.hardtext = "uiDyeTryIt"
+	end
+	if dm.make ~= nil then product.rtext.hardtext = "uiDyeMaking" end
+	product.rname.y = product.rtext.hardtext == "" and -38 or -28
+	setDbProp64("UI:TEMP:DYE_RESULT:SHEET", sheet)
+	product.result.active = sheet ~= 0
+	product.rq.active = not known
+	product.amount.n.hardtext = string.format("%d", dm.qty)
+	local fee = dm.make ~= nil and dm.make.fee or game.dyeFee("grind", ground, 0) + game.dyeFee("mix", dm.qty, 0)
+	product.fee.hardtext = dmNum(fee)
+	product.fee.color = fee > dmMoney() and dm.make == nil and "255 80 60 255" or "135 243 28 255"
+	product.make.frozen = dm.make ~= nil or not ready or fee > dmMoney()
+	product.max.frozen = dm.make ~= nil or dm.qty >= max
+	dm.plans = ready and plans or nil
+	dm.fee = fee
+	dm.max = max
+end
+
+function game:dyePickColour(c)
+	if dm.make ~= nil then return end
+	local at = dmIsChosen(c)
+	if at ~= nil then
+		table.remove(dm.chosen, at)
+	elseif #dm.chosen >= DM_MAX_COLOURS then
+		dmError(dmFormat("uiDyeTooManyColours", { n = DM_MAX_COLOURS }))
+		return
+	else
+		dm.chosen[#dm.chosen + 1] = c
+	end
+	dm.plans = nil
 	game:dyeRefresh()
 end
 
-function game:dyeMixSend()
-	local slots = {}
-	for k = 0, 2 do
-		if dm.mix.slots[k] ~= nil then slots[#slots + 1] = dm.mix.slots[k].slot end
+function game:dyeMakeCount(step)
+	if dm.make ~= nil then return end
+	dm.qty = math.max(1, dm.qty + step)
+	game:dyeRefresh()
+end
+
+function game:dyeMakeMax()
+	if dm.make ~= nil then return end
+	dm.qty = math.max(1, dm.max or 1)
+	game:dyeRefresh()
+end
+
+function game:dyeMake()
+	if dm.make ~= nil then return end
+	game:dyeRefresh()
+	if dm.plans == nil or #dm.chosen == 0 or dm.fee > dmMoney() then return end
+	local grinds = {}
+	for _, p in ipairs(dm.plans) do
+		if p.grind ~= nil then grinds[#grinds + 1] = p end
 	end
-	if #slots > 0 then game.dyeSendMix(slots, dm.mix.qty) end
+	dm.make = { plans = dm.plans, grinds = grinds, step = 1, count = dm.qty, fee = dm.fee, mixing = false,
+		deadline = nltime.getLocalTime() + DM_MAKE_TIMEOUT }
+	if #grinds > 0 then dmSendGrind() end
+	game:dyeRefresh()
 end
 
 -- ---------------------------------------------------------------- tab "Dye book"
@@ -1053,25 +1009,10 @@ function game:dyeRecipe(c)
 		dmError(i18n.get("uiDyeRecipeUnknown"))
 		return
 	end
-	local bag = dmBag()
-	local info = dmColour(c)
-	local slots = {}
-	for i = 1, #info.recipe do
-		local best = nil
-		for _, e in ipairs(bag.pigments) do
-			-- the worst pigment that will do: a rare colour asks for Excellent or better
-			if dmInt(e.colour) == dmInt(info.recipe[i]) and (info.tier ~= 2 or e.grade >= 3) then
-				if best == nil or e.grade < best.grade then best = e end
-			end
-		end
-		if best == nil then
-			dmError(i18n.get("uiDyeRecipeMissing"))
-			return
-		end
-		slots[i - 1] = { slot = dmInt(best.slot), sheet = best.sheet }
-	end
-	dm.mix.slots = slots
-	dm.mix.qty = 1
+	if dm.make ~= nil then return end
+	dm.chosen = {}
+	for i, colour in ipairs(dmColour(c).recipe) do dm.chosen[i] = dmInt(colour) end
+	dm.qty = 1
 	dmUI("header_opened:tabs").selection = 1
 	getUI(DM_CONTENT .. ":page0").active = false
 	getUI(DM_CONTENT .. ":page1").active = true
@@ -1107,11 +1048,11 @@ function game:dyeRefresh()
 	if dm.tab == 0 then
 		dmRefreshDye(state, bag)
 	elseif dm.tab == 1 then
-		dmRefreshGrind(bag)
-		dmRefreshMix(state, bag)
+		dmRefreshMake(state, bag)
 	else
 		dmRefreshBook(state)
 	end
+	if dm.tab ~= 1 then dmMakeStep(bag) end
 end
 
 function game:dyeOnDraw()
@@ -1131,8 +1072,7 @@ function DyeMaster:open()
 	local win = getUI(DM)
 	if win == nil then return end
 	dm.rows = { {}, {}, {}, {}, {}, {} }
-	dm.grind = { colour = nil, sel = {} }
-	dm.mix = { slots = {}, qty = 1 }
+	dm.chosen, dm.qty, dm.make = {}, 1, nil
 	dm.msgUntil = 0
 	getUI(DM_CONTENT .. ":msgbox:msg").hardtext = ""
 	-- the pieces worn now
@@ -1155,9 +1095,15 @@ function DyeMaster:onResult(action, ok, colour, firstDiscovery, quantity)
 	if not ok then
 		dmError(i18n.get("uiDyeRefused"))
 	elseif action == 0 then
-		dm.grind.sel = {}
-		dmMessage(dmFormat("uiDyeResultGrind", { n = quantity, colour = dmColour(colour).name }))
+		-- a colour is ground: the next one; the mix follows when the bag shows the pigments (dmMakeStep)
+		if dm.make ~= nil and not dm.make.mixing then
+			dm.make.step = dm.make.step + 1
+			dm.make.deadline = nltime.getLocalTime() + DM_MAKE_TIMEOUT
+			if dm.make.step <= #dm.make.grinds then dmSendGrind() end
+		end
 	elseif action == 1 then
+		dm.make = nil
+		dm.qty = 1
 		if firstDiscovery then
 			dmMessage(dmFormat("uiDyeDiscovery", { colour = dmColour(colour).name }), "255 215 80 255")
 		else
@@ -1182,6 +1128,7 @@ end
 
 -- the window was closed: a dipping in progress stops (nothing is paid)
 function game:dyeClosed()
+	dm.make = nil
 	if dmDipping() then game.dyeSendCancel() end
 end
 
