@@ -1569,6 +1569,14 @@ void loadBackgroundBitmap (TBackground background)
 		filename = name+"_0."+ext;
 	else
 		filename = name+"_1."+ext;
+	// Classic+: the startup screen in the language of the client (launcher_bg_fr.tga...) when there is one, else the two
+	// above (English)
+	if (!ClientCfg.LanguageCode.empty())
+	{
+		string langFilename = name + "_" + ClientCfg.LanguageCode + "." + ext;
+		if (!CPath::lookup(langFilename, false, false).empty())
+			filename = langFilename;
+	}
 	switch (background)
 	{
 	case ElevatorBackground:
