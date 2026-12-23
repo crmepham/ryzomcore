@@ -33,6 +33,8 @@ local dm = {
 	rows = { {}, {}, {}, {}, {}, {} },  -- { slot, sheet (of the piece), dye (bag slot), colour (of the dye) }
 	pot = {},                     -- the ingredients in the pot: { slot, sheet, quantity }, in the order they were added
 	make = nil,                   -- the dyes being made: { grinds, step, batches, batch, sent, made, colour, deadline }
+	bagPlace = nil,               -- where the bag was before it was put under this window
+	bagMoved = nil,               -- where it was put
 	asking = nil,                 -- the bag slot whose quantity is asked
 	work = {},                    -- the pieces sent to be dyed: bag slot -> "dip" or "vat"
 	tab = 0,
@@ -1006,9 +1008,26 @@ local function dmOpenBag()
 		win.x = win.x + bx - w - 4 - x
 	elseif bx + bw + 4 + w <= screen.w_real then
 		win.x = win.x + bx + bw + 4 - x
+	elseif win.h_real + inventory.h_real + 4 <= screen.h_real then
+		-- a narrow screen: the bag goes under this window, and back when it is closed
+		dm.bagPlace = { x = inventory.x, y = inventory.y }
+		local up = inventory.h_real + 4 - (win.y_real - screen.y_real)
+		if up > 0 then win.y = win.y + up else up = 0 end
+		inventory.y = inventory.y + win.y_real + up - 4 - (inventory.y_real + inventory.h_real)
+		inventory.x = inventory.x + math.max(0, math.min(x, screen.w_real - bw)) - bx
+		dm.bagMoved = { x = inventory.x, y = inventory.y }
 	else
 		setTopWindow(win)
 	end
+end
+
+-- the bag goes back where it was, unless the player moved it since
+local function dmBagBack()
+	local inventory = getUI("ui:interface:inventory")
+	local place, moved = dm.bagPlace, dm.bagMoved
+	dm.bagPlace, dm.bagMoved = nil, nil
+	if place == nil or inventory == nil or inventory.x ~= moved.x or inventory.y ~= moved.y then return end
+	inventory.x, inventory.y = place.x, place.y
 end
 
 -- a pot for one dye of a colour, from the bag: a pigment, or 10 units of raw material, the lowest grades first
@@ -1260,6 +1279,7 @@ end
 -- the window was closed: a dipping in progress stops (nothing is paid)
 function game:dyeClosed()
 	dm.make = nil
+	dmBagBack()
 	if dmDipping() then game.dyeSendCancel() end
 end
 
