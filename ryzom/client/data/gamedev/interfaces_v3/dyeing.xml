@@ -16,6 +16,8 @@
 <variable entry="UI:TEMP:DYE_RESULT:QUALITY" type="sint64" value="0" />
 <variable entry="UI:TEMP:DYE_BOOK:$i:SHEET" type="sint64" value="0" size="32" />
 <variable entry="UI:TEMP:DYE_BOOK:$i:QUALITY" type="sint64" value="0" size="32" />
+<variable entry="UI:TEMP:DYE_VAT:$i:SHEET" type="sint64" value="0" size="6" />
+<variable entry="UI:TEMP:DYE_VAT:$i:QUALITY" type="sint64" value="0" size="6" />
 
 <!-- an inset box (as the sections of the Bestiary): fill, a dark edge top and left, a light one bottom and right -->
 <template name="dye_inset" keep="true" id="" x="0" y="0" w="16" h="16" posparent="parent" posref="TL TL">
@@ -60,11 +62,12 @@
 		<ctrl type="sheet" id="dye" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:DYE_EMPTY" tx_noitem="#tx" col_noitem="true" tooltip="uiDyeSlotTipDye" dragable="false" use_quantity="true" use_quality="false"
 			oncandrop="lua" params_candrop="game:dyeCanDropDye(#p,'%%src')" ondrop="lua" params_drop="game:dyeDropDye(#p,'%%src')"
 			onclick_l="lua" params_l="game:dyeChooseDye(#p)" />
-		<!-- in the dye vat: the slot fills up with the colour to come, the time left on it -->
-		<group id="vat" posref="TL TL" x="2" y="-2" w="38" h="38" active="false">
-			<view type="bitmap" id="back" posref="TL TL" x="0" y="0" w="38" h="38" scale="true" texture="blank.tga" color="0 0 0 200" global_color="false" render_layer="4" />
-			<view type="bitmap" id="fill" posref="BL BL" x="0" y="0" w="38" h="1" scale="true" texture="blank.tga" color="255 255 255 255" global_color="false" render_layer="4" />
-			<view type="text" id="left" posref="MM MM" x="0" y="0" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="" render_layer="5" />
+		<!-- the piece is dipped, stripped or in the vat: the time left and a progress bar over the dye -->
+		<group id="work" posref="TL TL" x="2" y="-2" w="38" h="38" active="false">
+			<view type="bitmap" id="back" posref="TL TL" x="0" y="0" w="38" h="38" scale="true" texture="blank.tga" color="0 0 0 130" global_color="false" render_layer="4" />
+			<view type="bitmap" id="track" posref="BL BL" x="1" y="1" w="36" h="6" scale="true" texture="blank.tga" color="0 0 0 230" global_color="false" render_layer="4" />
+			<view type="bitmap" id="fill" posref="BL BL" x="2" y="2" w="1" h="4" scale="true" texture="blank.tga" color="214 170 40 255" global_color="false" render_layer="5" />
+			<view type="text" id="left" posref="MM MM" x="0" y="3" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="" render_layer="5" />
 		</group>
 	</group>
 </template>
@@ -249,9 +252,6 @@
 				<ctrl style="text_button_16" id="useall" posparent="stripall" posref="TL TR" x="-8" y="0" hardtext="uiDyeButtonUseAll" onclick_l="lua" params_l="game:dyeUseAll()" />
 			</group>
 			<group id="dipping" posref="TL TL" x="0" y="-384" w="648" h="22" active="false">
-				<view type="bitmap" id="back" posref="TL TL" x="250" y="-2" w="290" h="16" scale="true" texture="blank.tga" color="0 0 0 160" global_color="false" />
-				<view type="bitmap" id="fill" posref="TL TL" x="251" y="-3" w="1" h="14" scale="true" texture="blank.tga" color="214 170 40 255" global_color="false" />
-				<view type="text" id="text" posref="TM TM" posparent="back" x="0" y="-2" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 				<ctrl style="text_button_16" id="cancel" posref="TR TR" x="-16" y="0" hardtext="uiDyeButtonCancel" onclick_l="lua" params_l="game:dyeCancel()" />
 			</group>
 		</group>
