@@ -4748,6 +4748,15 @@ bool CCharacter::haveBrick( const CSheetId& brickId )
 }
 
 //-----------------------------------------------
+// Classic+: false for a brick whose family is not in BRICK_FAMILIES (its sheet names a family the code does not know, so it is
+// Unknown, past NbFamilies). Such a brick is never learnt: _BrickFamilyBitField has no place for its family
+//-----------------------------------------------
+static bool hasValidBrickFamily( const CStaticBrick& brickForm )
+{
+	return (uint)brickForm.Family < (uint)BRICK_FAMILIES::NbFamilies;
+}
+
+//-----------------------------------------------
 // CCharacter::addKnownBrick add a know brick
 //-----------------------------------------------
 void CCharacter::addKnownBrick( const CSheetId& brickId )
@@ -4759,6 +4768,12 @@ void CCharacter::addKnownBrick( const CSheetId& brickId )
 		// if brick already known, just return
 		if ( _KnownBricks.find( brickId ) != _KnownBricks.end())
 			return;
+
+		if ( !hasValidBrickFamily( *brickForm ) )
+		{
+			nlwarning("<CCharacter::addKnownBrick> brick %s has an unknown family, it is not learnt by %s", brickId.toString().c_str(), _Id.toString().c_str());
+			return;
+		}
 
 		log_Character_AddKnownBrick(brickId);
 		_KnownBricks.insert( brickId );
@@ -5113,8 +5128,8 @@ void CCharacter::removeKnownBrick( const CSheetId& brickId )
 			return;
 		}
 
-		// a brick past the 64 places of the family's field has no bit (addKnownBrick)
-		if (brickForm->IndexInFamily > 64)
+		// a brick past the 64 places of the family's field, or of an unknown family, has no bit (addKnownBrick)
+		if (brickForm->IndexInFamily > 64 || !hasValidBrickFamily( *brickForm ))
 			return;
 
 		// clear the brick's bit, the client then no longer shows the brick as known
@@ -14219,6 +14234,13 @@ void CCharacter::setDatabase()
 		const CStaticBrick* brickForm = CSheets::getSBrickForm( (*itb) );
 		if( brickForm )
 		{
+			// kept in the save (a later build may know the family), but it has no place in the bit fields
+			if ( !hasValidBrickFamily( *brickForm ) )
+			{
+				nlwarning("brick %s of %s has an unknown family: the client is not told it is known", (*itb).toString().c_str(), _Id.toString().c_str());
+				continue;
+			}
+
 			// update the database
 			sint64 pos = (sint64)brickForm->IndexInFamily;
 			if ( INVALID_POSITION_ID < pos)
@@ -20084,6 +20106,18 @@ bool CCharacter::learnPrebuiltPhrase( const CSheetId &phraseId, uint16 knownPhra
 	if(phrase == 0)
 	{
 		return false;
+	}
+
+	// Classic+: nothing is learnt, recorded as bought or paid (buyRolemasterPhrase) when addKnownBrick would refuse a brick
+	for (uint i = 0; i < phrase->Bricks.size(); ++i)
+	{
+		const CStaticBrick *brickForm = CSheets::getSBrickForm(phrase->Bricks[i]);
+		if (brickForm && !hasValidBrickFamily( *brickForm ))
+		{
+			nlwarning("<CCharacter::learnPrebuiltPhrase> phrase %s is refused to %s: its brick %s has an unknown family",
+				phraseId.toString().c_str(), _Id.toString().c_str(), phrase->Bricks[i].toString().c_str());
+			return false;
+		}
 	}
 
 	// if phrase already learnt and not in replace mode, return false
