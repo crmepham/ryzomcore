@@ -1225,6 +1225,7 @@ bool CBotChatPageTrade::isTradeValid( bool enableResale ) const
 void CBotChatPageTrade::confirmTrade( bool enableResale )
 {
 	bool resaleEnabled = _SellDlgOn && enableResale;
+	bool putOnResale = false;
 
 	if (!_CurrItemSheet)
 	{
@@ -1342,6 +1343,7 @@ void CBotChatPageTrade::confirmTrade( bool enableResale )
 						out.serial(u16Quantity);
 						out.serial(u32resalePrice);
 						NetMngr.push(out);
+						putOnResale = u32resalePrice != 0;
 						//nlinfo("impulseCallBack sent: %s %d %d %d %d", msg, u8Inv, u16Index, u16Quantity, u32resalePrice);
 					}
 					else
@@ -1371,6 +1373,10 @@ void CBotChatPageTrade::confirmTrade( bool enableResale )
 
 	// close modal dialog
 	endTradeModal();
+
+	// the item sold on to others is in the Resale and Yours lists at once (the server handles the sale first)
+	if (putOnResale)
+		refreshResale();
 
 	// Close all if its a guild option
 	if (itemSheet && itemSheet->Family == ITEMFAMILY::GUILD_OPTION)
