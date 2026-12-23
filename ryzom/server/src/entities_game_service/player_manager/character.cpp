@@ -721,7 +721,6 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_MigratedTicketsGiven = 0;
 	_DyeBookMask = 0;
 	_DippingEndCycle = 0;
-	_DippingStrips = false;
 	_DyeNextFinish = 0;
 	_DyeNextCheckCycle = 0;
 

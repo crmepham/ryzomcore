@@ -4,7 +4,6 @@
 --   game.dyeColour(i)    { name, rgb, tier (0 basic, 1 mixed, 2 rare), recipe (basic colours), sheet (of the dye, 0 none) }
 --   game.dyeBag()        { armour (part 0..5, colour, worn, locked), dyes (colour), pigments (colour, grade),
 --                          materials (colour, grade, worn, locked) }, entries { slot, sheet, quantity, quality, name }
---   game.dyeItemInfo(row, slot)  { dyed } or nil while the server is asked
 --   game.dyeMix, game.dyeFee, game.dyeDuration, game.dyeGradeName, game.dyePreview, game.dyeSend...
 -- and calls DyeMaster:open(), DyeMaster:onState() and DyeMaster:onResult(...). The server checks everything again.
 
@@ -24,10 +23,10 @@ local DM_PER_PIGMENT = 10
 local DM_PERIOD = 200             -- ms between two refreshes of the open window
 
 local dm = {
-	rows = { {}, {}, {}, {}, {}, {} },  -- { slot, sheet (of the piece), dye (bag slot), colour (of the dye), dyed }
+	rows = { {}, {}, {}, {}, {}, {} },  -- { slot, sheet (of the piece), dye (bag slot), colour (of the dye) }
 	grind = { colour = nil, sel = {} },
 	mix = { slots = {}, qty = 1 },
-	work = {},                    -- the pieces sent to be dyed or stripped: bag slot -> "dip", "vat" or "strip"
+	work = {},                    -- the pieces sent to be dyed: bag slot -> "dip" or "vat"
 	lastDye = nil,                -- colour of the dye chosen last (the "on all" button)
 	tab = 0,
 	nextRefresh = 0,
@@ -151,7 +150,7 @@ end
 local function dmSetPiece(row, e)
 	local r = dm.rows[row]
 	if e == nil then
-		r.slot, r.sheet, r.dye, r.colour, r.dyed = nil, nil, nil, nil, false
+		r.slot, r.sheet, r.dye, r.colour = nil, nil, nil, nil
 	else
 		r.slot, r.sheet = dmInt(e.slot), e.sheet
 	end
@@ -190,7 +189,7 @@ local function dmRowDyeable(i, vats)
 	return r.slot ~= nil and vats[r.slot] == nil
 end
 
--- true when the slots of a row cannot be changed now: its piece is in the vat, or pieces are being dipped or stripped
+-- true when the slots of a row cannot be changed now: its piece is in the vat, or pieces are being dipped
 local function dmRowLocked(i, vats)
 	local slot = dm.rows[i].slot
 	return dmDipping() or (slot ~= nil and vats[slot] ~= nil)
@@ -212,14 +211,6 @@ local function dmDyeRows(vats, bag)
 			out[#out + 1] = { row = i, slot = r.slot, dye = r.dye, colour = r.colour, worn = e.worn,
 				fee = game.dyeFee("dye", r.colour, e.quality) }
 		end
-	end
-	return out
-end
-
-local function dmDyedRows(vats)
-	local out = {}
-	for i = 1, 6 do
-		if dmRowDyeable(i, vats) and dm.rows[i].dyed then out[#out + 1] = i end
 	end
 	return out
 end
@@ -262,23 +253,30 @@ local function dmRowWork(slot, state, vat, dip)
 		end
 		return dip.left + game.dyeTime("vat", n), 0, "uiDyeVatLeft"
 	end
-	return dip.left, dip.done, work == "strip" and "uiDyeStripping" or "uiDyeDipping"
+	return dip.left, dip.done, "uiDyeDipping"
+end
+
+-- how long the chosen dyes would take: { dip, vat } seconds, vat with the pieces already in it. The pieces for the vat
+-- wait for the end of the dipping
+local function dmPlan(state, rows)
+	local dipped, vat = 0, 0
+	for _, d in ipairs(rows) do
+		if dmColour(d.colour).tier == 0 then dipped = dipped + 1 else vat = vat + 1 end
+	end
+	return { dip = dipped > 0 and game.dyeTime("dip", dipped) or 0, vat = vat > 0 and game.dyeTime("vat", vat + #state.vat) or 0 }
 end
 
 -- the piece and the dye of a row. The page shows no names: they are in the tooltips
-local function dmRefreshRow(i, state, bag, vats, dip)
+local function dmRefreshRow(i, state, bag, vats, dip, plan)
 	local left = getUI(DM_P0 .. ":armour:s" .. (i - 1))
 	local right = getUI(DM_P0 .. ":dyes:s" .. (i - 1))
 	local r = dm.rows[i]
-	local e, vat, info = nil, nil, nil
+	local e, vat = nil, nil
 	if r.slot ~= nil then
 		e = bag.armourBySlot[r.slot]
 		vat = vats[r.slot]
-		info = game.dyeItemInfo(i - 1, r.slot)
 	end
-	r.dyed = info ~= nil and info.dyed == true
 	dmBind(left.piece, r.slot)
-	left.strip.active = r.dyed and not dmRowLocked(i, vats)
 	if vat ~= nil then
 		-- the dye itself is used up: the picture of its colour
 		local path = "UI:TEMP:DYE_VAT:" .. (i - 1)
@@ -289,10 +287,17 @@ local function dmRefreshRow(i, state, bag, vats, dip)
 	end
 	local left_s, done, doing = nil, nil, nil
 	if e ~= nil then left_s, done, doing = dmRowWork(r.slot, state, vat, dip) end
-	right.work.active = left_s ~= nil
-	if left_s ~= nil then
-		right.work.fill.w = math.max(1, math.floor(34 * math.max(0, math.min(1, done)) + 0.5))
-		right.work.left.hardtext = dmClock(left_s)
+	-- a dye that is only chosen shows its time already: it stands still until the Dye button is used
+	local shown = left_s
+	if shown == nil and e ~= nil and r.dye ~= nil then
+		shown = dmColour(r.colour).tier == 0 and plan.dip or plan.dip + plan.vat
+	end
+	right.work.active = shown ~= nil
+	if shown ~= nil then
+		local width = math.floor(34 * math.max(0, math.min(1, done or 0)) + 0.5)
+		right.work.fill.active = width > 0
+		right.work.fill.w = math.max(1, width)
+		right.work.left.hardtext = dmClock(shown)
 	end
 
 	local name = i18n.get("uiDyePiece" .. (i - 1))
@@ -311,7 +316,9 @@ local function dmRefreshRow(i, state, bag, vats, dip)
 		dmSetTip(right.dye, name .. "\n" .. i18n.get("uiDyeSlotTipDye"))
 	else
 		local after = dmColour(r.colour)
-		local tip = name .. ": " .. after.name .. "\n" .. i18n.get("uiDyeTotal") .. ": " .. dmNum(game.dyeFee("dye", r.colour, e.quality))
+		local tip = name .. ": " .. bag.dyeBySlot[r.dye].name
+		if after.tier ~= 0 then tip = tip .. "\n" .. dmFormat("uiDyeNeedsVat", { time = game.dyeDuration(plan.vat) }) end
+		tip = tip .. "\n" .. i18n.get("uiDyeTotal") .. ": " .. dmNum(game.dyeFee("dye", r.colour, e.quality))
 		if after.tier ~= 0 and e.worn then tip = tip .. "\n" .. i18n.get("uiDyeTakenOff") end
 		dmSetTip(right.dye, tip)
 	end
@@ -325,9 +332,11 @@ local function dmRefreshDye(state, bag)
 		dip = { left = math.max(0, (tend - getDbProp("UI:VARIABLES:CURRENT_SERVER_TICK")) / 10),
 			done = getDbProp("UI:PHRASE:ACT_BAR_LEN") / 92 }
 	end
+	local rows = dmDyeRows(vats, bag)
+	local plan = dmPlan(state, rows)
 	local preview = {}
 	for i = 1, 6 do
-		dmRefreshRow(i, state, bag, vats, dip)
+		dmRefreshRow(i, state, bag, vats, dip, plan)
 		local r = dm.rows[i]
 		local colour = -1
 		if r.slot ~= nil and vats[r.slot] ~= nil then
@@ -360,7 +369,6 @@ local function dmRefreshDye(state, bag)
 	end
 
 	local total = 0
-	local rows = dmDyeRows(vats, bag)
 	for _, d in ipairs(rows) do total = total + d.fee end
 	getUI(DM_P0 .. ":time").hardtext = #rows > 0 and "-  " .. dmDuration(state, rows) or ""
 	local money = dmMoney()
@@ -375,7 +383,6 @@ local function dmRefreshDye(state, bag)
 	local buttons = DM_P0 .. ":buttons"
 	getUI(buttons .. ":dye").frozen = #rows == 0 or total > money
 	getUI(buttons .. ":clear").frozen = #rows == 0
-	getUI(buttons .. ":stripall").frozen = #dmDyedRows(vats) == 0
 
 	-- "<colour> on all": enabled when the bag holds one dye per piece that does not have the colour yet
 	local useAll = getUI(buttons .. ":useall")
@@ -466,37 +473,6 @@ end
 
 function game:dyeCancel()
 	game.dyeSendCancel()
-end
-
--- the strip button of a row (row 0..5), or of the bottom (-1: every dyed piece)
-function game:dyeStripAsk(row)
-	local bag = dmBag()
-	local rows = dmDyedRows(dmBySlot(game.dyeState().vat))
-	if row >= 0 then rows = { row + 1 } end
-	local slots, fee = {}, 0
-	for _, i in ipairs(rows) do
-		local r = dm.rows[i]
-		if r.slot ~= nil then
-			slots[#slots + 1] = r.slot
-			fee = fee + game.dyeFee("strip", bag.armourBySlot[r.slot].quality, 0)
-		end
-	end
-	if #slots == 0 then return end
-	if fee > dmMoney() then
-		dmError(i18n.get("uiDyeNotEnoughMoney"))
-		return
-	end
-	dm.strip = slots
-	validMessageBox(dmFormat("uiDyeConfirmStrip", { n = #slots, fee = dmNum(fee), time = game.dyeDuration(game.dyeTime("strip", #slots)) }), "lua", "game:dyeStripDo()", "", "", "ui:interface")
-end
-
-function game:dyeStripDo()
-	dm.work = {}
-	if dm.strip ~= nil then
-		for _, slot in ipairs(dm.strip) do dm.work[slot] = "strip" end
-		game.dyeSendStrip(dm.strip)
-	end
-	dm.strip = nil
 end
 
 -- ---------------------------------------------------------------- the pop-up and drag and drop
@@ -1207,7 +1183,7 @@ function DyeMaster:onState()
 	game:dyeRefresh()
 end
 
--- action: 0 grind, 1 mix, 2 dye, 3 strip
+-- action: 0 grind, 1 mix, 2 dye
 function DyeMaster:onResult(action, ok, colour, firstDiscovery, quantity)
 	if not ok then
 		dmError(i18n.get("uiDyeRefused"))
@@ -1233,8 +1209,6 @@ function DyeMaster:onResult(action, ok, colour, firstDiscovery, quantity)
 		else
 			dmMessage(dmFormat("uiDyeResultBoth", { n = dyed, vat = vat }))
 		end
-	else
-		dmMessage(i18n.get("uiDyeResultStrip"))
 	end
 	game:dyeRefresh()
 end

@@ -48,12 +48,6 @@
 		<ctrl type="sheet" id="piece" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:DYE_EMPTY" tx_noitem="#tx" col_noitem="true" tooltip="uiDyeSlotTipPiece" dragable="false" use_quantity="false" use_quality="true"
 			oncandrop="lua" params_candrop="game:dyeCanDropPiece(#p,'%%src')" ondrop="lua" params_drop="game:dyeDropPiece(#p,'%%src')"
 			onclick_l="lua" params_l="game:dyeChoosePiece(#p)" />
-		<!-- back to the crafted colour (only for a dyed piece) -->
-		<group id="strip" posref="TL TL" x="3" y="-3" w="12" h="12" active="false">
-			<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" w="12" h="12" scale="true" texture="blank.tga" color="150 50 40 220" global_color="false" render_layer="4" />
-			<view type="text" id="t" posref="MM MM" x="0" y="0" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="x" render_layer="5" />
-			<ctrl type="button" id="b" posref="TL TL" x="0" y="0" w="12" h="12" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="255 255 255 80" col_pushed="255 255 255 140" onclick_l="lua" params_l="game:dyeStripAsk(#p)" render_layer="5" />
-		</group>
 	</group>
 </template>
 
@@ -62,7 +56,7 @@
 		<ctrl type="sheet" id="dye" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:DYE_EMPTY" tx_noitem="#tx" col_noitem="true" tooltip="uiDyeSlotTipDye" dragable="false" use_quantity="true" use_quality="false"
 			oncandrop="lua" params_candrop="game:dyeCanDropDye(#p,'%%src')" ondrop="lua" params_drop="game:dyeDropDye(#p,'%%src')"
 			onclick_l="lua" params_l="game:dyeChooseDye(#p)" />
-		<!-- the piece is dipped, stripped or in the vat: the time left and a progress bar over the dye -->
+		<!-- a dye is chosen (the time it takes), or the piece is dipped or in the vat: the time left and a progress bar over the dye -->
 		<group id="work" posref="TL TL" x="2" y="-2" w="38" h="38" active="false">
 			<view type="bitmap" id="back" posref="TL TL" x="0" y="0" w="38" h="38" scale="true" texture="blank.tga" color="0 0 0 130" global_color="false" render_layer="4" />
 			<view type="bitmap" id="track" posref="BL BL" x="1" y="1" w="36" h="6" scale="true" texture="blank.tga" color="0 0 0 230" global_color="false" render_layer="4" />
@@ -250,8 +244,7 @@
 			<group id="buttons" posref="TL TL" x="0" y="-384" w="648" h="22">
 				<ctrl style="text_button_16" id="dye" posref="TR TR" x="-16" y="0" hardtext="uiDyeButtonDye" onclick_l="lua" params_l="game:dyeDyeAsk()" />
 				<ctrl style="text_button_16" id="clear" posparent="dye" posref="TL TR" x="-8" y="0" hardtext="uiDyeButtonClear" onclick_l="lua" params_l="game:dyeClear()" />
-				<ctrl style="text_button_16" id="stripall" posparent="clear" posref="TL TR" x="-8" y="0" hardtext="uiDyeButtonStripAll" onclick_l="lua" params_l="game:dyeStripAsk(-1)" />
-				<ctrl style="text_button_16" id="useall" posparent="stripall" posref="TL TR" x="-8" y="0" hardtext="uiDyeButtonUseAll" onclick_l="lua" params_l="game:dyeUseAll()" />
+				<ctrl style="text_button_16" id="useall" posparent="clear" posref="TL TR" x="-8" y="0" hardtext="uiDyeButtonUseAll" onclick_l="lua" params_l="game:dyeUseAll()" />
 			</group>
 			<group id="dipping" posref="TL TL" x="0" y="-384" w="648" h="22" active="false">
 				<ctrl style="text_button_16" id="cancel" posref="TR TR" x="-16" y="0" hardtext="uiDyeButtonCancel" onclick_l="lua" params_l="game:dyeCancel()" />

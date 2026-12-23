@@ -39,7 +39,9 @@ namespace CDyeingClient
 
 	/// the name of a dye colour (uiDyeColor<n>)
 	const std::string &colourName(uint8 colour);
-	/// "42 min", "1 h 05 min", "12 s"
+	/// "Requires 1 hour in the vat" for a dye that is not a basic colour, else empty
+	std::string vatRequirement(const NLMISC::CSheetId &sheet);
+	/// "42 min", "1 hour", "1 h 05 min", "12 s"
 	std::string durationText(uint32 seconds);
 }
 

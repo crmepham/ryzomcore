@@ -2267,27 +2267,6 @@ void cbClientDyeingDye( NLNET::CMessage& msgin, const std::string &serviceName, 
 	user->setAfkState(false);
 }
 
-// DYEING:STRIP (6 x u16 bag slot)
-void cbClientDyeingStrip( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
-{
-	H_AUTO(cbClientDyeingStrip);
-	CEntityId userId;
-	msgin.serial(userId);
-	std::vector<uint32> slots;
-	for (uint i = 0; i < DYEING::MaxPieces; ++i)
-	{
-		uint16 slot;
-		msgin.serial(slot);
-		if (slot != NoDyeSlot)
-			slots.push_back(slot);
-	}
-	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingStrip");
-	if ( !user )
-		return;
-	user->stripDye(slots);
-	user->setAfkState(false);
-}
-
 // DYEING:CANCEL
 void cbClientDyeingCancel( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
 {
@@ -4254,7 +4233,6 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:DYEING:GRIND",					cbClientDyeingGrind },
 	{ "CLIENT:DYEING:MIX",						cbClientDyeingMix },
 	{ "CLIENT:DYEING:DYE",						cbClientDyeingDye },
-	{ "CLIENT:DYEING:STRIP",					cbClientDyeingStrip },
 	{ "CLIENT:DYEING:CANCEL",					cbClientDyeingCancel },
 
 	{ "CLIENT:BOTCHAT:START_CREATE_GUILD",		cbClientBotChatStartGuildCreation },

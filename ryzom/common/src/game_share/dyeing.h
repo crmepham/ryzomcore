@@ -33,7 +33,7 @@ namespace DYEING
 	/// no dye on an item
 	const uint8 NoColor = 255;
 
-	/// armour pieces dyed or stripped in one request (a full set)
+	/// armour pieces dyed in one request (a full set)
 	const uint32 MaxPieces = 6;
 	/// bag stacks ground in one request
 	const uint32 MaxGrindStacks = 8;
@@ -41,7 +41,7 @@ namespace DYEING
 	const uint32 MaxPigments = 3;
 
 	/// actions of DYEING:RESULT
-	enum TAction { ActionGrind = 0, ActionMix, ActionDye, ActionStrip };
+	enum TAction { ActionGrind = 0, ActionMix, ActionDye };
 
 	enum TTier { TierBasic = 0, TierMixed, TierRare };
 
@@ -88,14 +88,11 @@ namespace DYEING
 	inline uint32 mixFee(uint32 dyes) { return MixFeePerDye * dyes; }
 	inline uint32 basicFee(uint32 quality) { return BasicFeeBase + BasicFeePerQuality * quality; }
 	inline uint32 advancedFee(uint32 quality) { return AdvancedFeeBase + AdvancedFeePerQuality * quality; }
-	inline uint32 stripFee(uint32 quality) { return StripFeeBase + StripFeePerQuality * quality; }
 	/// the fee to dye a piece of this quality with this colour
 	inline uint32 dyeFee(uint8 color, uint32 quality) { return isBasicColor(color) ? basicFee(quality) : advancedFee(quality); }
 
 	/// seconds to dye several pieces together: the time of one piece, and half of it more for each other piece
 	inline uint32 batchSeconds(uint32 pieceSeconds, uint32 pieces) { return pieces < 2 ? pieceSeconds : pieceSeconds + (pieceSeconds * (pieces - 1) + 1) / 2; }
-	/// seconds to strip pieces: half of the dipping
-	inline uint32 stripSeconds(uint32 dippingSeconds, uint32 pieces) { return (batchSeconds(dippingSeconds, pieces) + 1) / 2; }
 
 	enum TSheetKind { SheetOther = 0, SheetPigment, SheetDye };
 

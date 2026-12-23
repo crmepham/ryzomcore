@@ -146,11 +146,6 @@ TEST(Dyeing, Times)
 	EXPECT_EQ(35u, batchSeconds(10, 6));
 	EXPECT_EQ(3600u, batchSeconds(3600, 1));
 	EXPECT_EQ(12600u, batchSeconds(3600, 6));
-	// stripping: half of the dipping, rounded up
-	EXPECT_EQ(5u, stripSeconds(10, 1));
-	EXPECT_EQ(8u, stripSeconds(10, 2));
-	EXPECT_EQ(18u, stripSeconds(10, 6));
-	EXPECT_EQ(0u, stripSeconds(0, 1));
 }
 
 TEST(Dyeing, Fees)
@@ -159,7 +154,6 @@ TEST(Dyeing, Fees)
 	EXPECT_EQ(0u, mixFee(20));
 	EXPECT_EQ(3000u, basicFee(250));
 	EXPECT_EQ(12000u, advancedFee(250));
-	EXPECT_EQ(3000u, stripFee(250));
 	EXPECT_EQ(510u, dyeFee(7, 1));
 	EXPECT_EQ(2040u, dyeFee(8, 1));
 }

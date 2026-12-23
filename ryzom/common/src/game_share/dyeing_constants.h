@@ -21,8 +21,6 @@ namespace DYEING
 	const uint32 BasicFeePerQuality = 10;
 	const uint32 AdvancedFeeBase = 2000;
 	const uint32 AdvancedFeePerQuality = 40;
-	const uint32 StripFeeBase = 500;
-	const uint32 StripFeePerQuality = 10;
 }
 
 #endif // RY_DYEING_CONSTANTS_H

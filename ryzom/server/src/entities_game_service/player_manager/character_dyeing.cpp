@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-// Classic+ armour dyeing: grinding, mixing, dyeing, stripping, the dye vat and the Dye Book.
+// Classic+ armour dyeing: grinding, mixing, dyeing, the dye vat and the Dye Book.
 // The rules (palette, mixing, fees) are in game_share/dyeing.h.
 // Every request is checked completely before anything changes: it does all it asks, or nothing.
 
@@ -488,16 +488,15 @@ void CCharacter::dyeArmour(const vector<pair<uint32, uint32> > &pieces)
 	if (dipped == 0)
 		applyDye(checked, fee);
 	else
-		startDipping(checked, false, DYEING::batchSeconds(DyeDippingSeconds.get(), dipped));
+		startDipping(checked, DYEING::batchSeconds(DyeDippingSeconds.get(), dipped));
 }
 
 //-----------------------------------------------------------------------------
-void CCharacter::startDipping(const vector<CDyePiece> &pieces, bool strips, uint32 seconds)
+void CCharacter::startDipping(const vector<CDyePiece> &pieces, uint32 seconds)
 {
 	const TGameCycle duration = std::max((TGameCycle)1, (TGameCycle)(seconds / CTickEventHandler::getGameTimeStep()));
 	setCurrentAction(CLIENT_ACTION_TYPE::Dye, CTickEventHandler::getGameCycle() + duration);
 	_DippingPieces = pieces;
-	_DippingStrips = strips;
 	_DippingMaster = _CurrentInterlocutor;
 	_DippingEndCycle = CTickEventHandler::getGameCycle() + duration;
 	setDippingHold(true);
@@ -540,7 +539,7 @@ void CCharacter::cancelDipping(bool clearBar, bool tell)
 	if (tell && getEnterFlag())
 	{
 		sendDynamicSystemMessage(_EntityRowId, "DYEING_DIPPING_STOPPED");
-		sendDyeResult(_DippingStrips ? DYEING::ActionStrip : DYEING::ActionDye, false, DYEING::NoColor, false, 0);
+		sendDyeResult(DYEING::ActionDye, false, DYEING::NoColor, false, 0);
 	}
 }
 
@@ -569,17 +568,6 @@ void CCharacter::endDipping()
 	}
 	vector<CDyePiece> checked;
 	uint32 fee = 0;
-	if (_DippingStrips)
-	{
-		vector<uint32> slots;
-		for (uint i = 0; i < pieces.size(); ++i)
-			slots.push_back(pieces[i].first);
-		if (same && checkStripPieces(slots, checked, fee))
-			applyStrip(checked, fee);
-		else
-			sendDyeResult(DYEING::ActionStrip, false, DYEING::NoColor, false, 0);
-		return;
-	}
 	if (!same || !checkDyePieces(pieces, checked, fee))
 	{
 		sendDyeResult(DYEING::ActionDye, false, DYEING::NoColor, false, 0);
@@ -645,91 +633,6 @@ void CCharacter::applyDye(const vector<CDyePiece> &pieces, uint32 fee)
 		refreshDyeVat();
 		sendDyeState();
 	}
-}
-
-//-----------------------------------------------------------------------------
-void CCharacter::stripDye(const vector<uint32> &slots)
-{
-	if (!checkDyeRequest())
-		return;
-	vector<CDyePiece> checked;
-	uint32 fee;
-	if (checkStripPieces(slots, checked, fee))
-		startDipping(checked, true, DYEING::stripSeconds(DyeDippingSeconds.get(), (uint32)checked.size()));
-}
-
-//-----------------------------------------------------------------------------
-bool CCharacter::checkStripPieces(const vector<uint32> &slots, vector<CDyePiece> &checked, uint32 &fee)
-{
-	checked.clear();
-	fee = 0;
-	CInventoryPtr bag = getInventory(INVENTORIES::bag);
-	if (bag == NULL || slots.empty() || slots.size() > DYEING::MaxPieces)
-		return false;
-
-	uint64 total = 0;
-	for (uint i = 0; i < slots.size(); ++i)
-	{
-		for (uint j = 0; j < i; ++j)
-		{
-			if (slots[j] == slots[i])
-			{
-				nlwarning("HACK: %s sent DYEING:STRIP with the bag slot %u twice", _Id.toString().c_str(), slots[i]);
-				return false;
-			}
-		}
-		CGameItemPtr item = slots[i] < bag->getSlotCount() ? bag->getItem(slots[i]) : CGameItemPtr();
-		if (item == NULL)
-		{
-			sendDynamicSystemMessage(_EntityRowId, "DYEING_CANT_DO");
-			return false;
-		}
-		if (refuseIfBeingDyed(item))
-			return false;
-		if (item->getLockCount() != 0)
-		{
-			sendItemMessage(*this, "DYEING_ITEM_LOCKED", item->getSheetId());
-			return false;
-		}
-		if (item->getDyeColor() == DYEING::NoColor)
-		{
-			sendItemMessage(*this, "DYEING_NOT_DYED", item->getSheetId());
-			return false;
-		}
-		total += DYEING::stripFee(item->quality());
-
-		// the piece stands for its dye too: the hold and the check at the end of the dipping follow both
-		CDyePiece piece;
-		piece.Slot = piece.DyeSlot = slots[i];
-		piece.ItemId = piece.DyeItemId = item->getItemId();
-		piece.Color = DYEING::NoColor;
-		checked.push_back(piece);
-	}
-	if (getMoney() < total)
-	{
-		sendIntMessage(*this, "DYEING_NOT_ENOUGH_MONEY", (sint32)total);
-		return false;
-	}
-
-	fee = (uint32)total;
-	return true;
-}
-
-//-----------------------------------------------------------------------------
-void CCharacter::applyStrip(const vector<CDyePiece> &pieces, uint32 fee)
-{
-	CInventoryPtr bag = getInventory(INVENTORIES::bag);
-	nlassert(bag != NULL);
-	if (fee != 0)
-		spendMoney(fee);
-	for (uint i = 0; i < pieces.size(); ++i)
-	{
-		CGameItemPtr item = bag->getItem(pieces[i].Slot);
-		item->setDyeColor(DYEING::NoColor);
-		updateDyedPieceVisual(item);
-		sendItemMessage(*this, "DYEING_STRIPPED", item->getSheetId());
-	}
-	sendDyeResult(DYEING::ActionStrip, true, DYEING::NoColor, false, (uint32)pieces.size());
 }
 
 //-----------------------------------------------------------------------------

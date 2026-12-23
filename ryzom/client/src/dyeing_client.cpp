@@ -150,13 +150,23 @@ namespace CDyeingClient
 		return CI18N::get("uiDyeColor" + toString((uint)colour));
 	}
 
+	string vatRequirement(const CSheetId &sheet)
+	{
+		DYEING::CSheetInfo info;
+		if (!DYEING::getSheetInfo(sheet, info) || info.Kind != DYEING::SheetDye || DYEING::isBasicColor(info.Color))
+			return string();
+		string text = CI18N::get("uiDyeNeedsVat");
+		strFindReplace(text, "%time", durationText(DYEING::batchSeconds(VatSeconds, 1)));
+		return text;
+	}
+
 	string durationText(uint32 seconds)
 	{
 		string text;
 		if (seconds >= 3600)
 		{
 			const uint32 minutes = (seconds + 59) / 60;
-			text = CI18N::get(minutes % 60 ? "uiDyeHoursMinutes" : "uiDyeHours");
+			text = CI18N::get(minutes == 60 ? "uiDyeOneHour" : minutes % 60 ? "uiDyeHoursMinutes" : "uiDyeHours");
 			strFindReplace(text, "%h", toString(minutes / 60));
 			strFindReplace(text, "%m", toString(minutes % 60));
 		}
@@ -305,23 +315,6 @@ namespace CDyeingClient
 			CInterfaceHelp::refreshItemWindows(0);
 		}
 	}
-
-	// ***** item infos (whether a piece carries a dye)
-
-	class CInfoWaiter : public IItemInfoWaiter
-	{
-	public:
-		CInfoWaiter() : Waiting(false) {}
-		virtual void infoReceived() NL_OVERRIDE
-		{
-			getInventory().removeItemInfoWaiter(this);
-			Waiting = false;
-			++InfoStamp;
-		}
-		bool	Waiting;
-	};
-	/// one per row of the window
-	static CInfoWaiter Waiters[NbParts];
 
 	// ***** Lua
 
@@ -502,37 +495,6 @@ namespace CDyeingClient
 		return 1;
 	}
 
-	// game.dyeItemInfo(row, slot) -> { dyed } when the info of the bag piece is known, nil while the server is asked
-	// (the stamp of game.dyeState changes when it arrives)
-	static int luaItemInfo(CLuaState &ls)
-	{
-		const sint32 row = (sint32)argNumber(ls, "dyeItemInfo", 1);
-		const sint32 slot = (sint32)argNumber(ls, "dyeItemInfo", 2);
-		uint32 sheet = 0;
-		if (row < 0 || row >= NbParts || !bagItem(slot, &sheet))
-			return 0;
-		CInventoryManager *inventory = CInventoryManager::getInstance();
-		const uint16 slotId = inventory->getItemSlotId("SERVER:INVENTORY:BAG", slot);
-		if (inventory->isItemInfoAvailable(slotId) && inventory->isItemInfoUpToDate(slotId))
-		{
-			ls.newTable();
-			CLuaObject t(ls);
-			t.setValue("dyed", inventory->getItemInfo(slotId).DyeColor != DYEING::NoColor);
-			t.push();
-			return 1;
-		}
-		CInfoWaiter &waiter = Waiters[row];
-		if (!waiter.Waiting || waiter.ItemSlotId != slotId || waiter.ItemSheet != sheet)
-		{
-			getInventory().removeItemInfoWaiter(&waiter);
-			waiter.ItemSlotId = slotId;
-			waiter.ItemSheet = sheet;
-			waiter.Waiting = true;
-			getInventory().addItemInfoWaiter(&waiter);
-		}
-		return 0;
-	}
-
 	// game.dyeMix({ { colour, grade }, ... }) -> result (0 ok, 1 not a mix, 2 grade too low), colour
 	static int luaMix(CLuaState &ls)
 	{
@@ -558,22 +520,18 @@ namespace CDyeingClient
 		return 2;
 	}
 
-	// game.dyeTime(kind, pieces) -> seconds: "dip", "vat" (pieces with those already in it) or "strip"
+	// game.dyeTime(kind, pieces) -> seconds: "dip", or "vat" (pieces with those already in it)
 	static int luaTime(CLuaState &ls)
 	{
 		CLuaIHM::checkArgType(ls, "dyeTime", 1, LUA_TSTRING);
 		const string kind = ls.toString(1);
 		const uint32 pieces = (uint32)std::max(0.0, argNumber(ls, "dyeTime", 2));
-		uint32 seconds;
-		if (kind == "strip")
-			seconds = DYEING::stripSeconds(DippingSeconds, pieces);
-		else
-			seconds = DYEING::batchSeconds(kind == "vat" ? VatSeconds : DippingSeconds, pieces);
+		const uint32 seconds = DYEING::batchSeconds(kind == "vat" ? VatSeconds : DippingSeconds, pieces);
 		ls.push((double)seconds);
 		return 1;
 	}
 
-	// game.dyeFee(kind, a, b): "dye" (colour, quality), "strip" (quality), "grind" (pigments), "mix" (dyes)
+	// game.dyeFee(kind, a, b): "dye" (colour, quality), "grind" (pigments), "mix" (dyes)
 	static int luaFee(CLuaState &ls)
 	{
 		CLuaIHM::checkArgType(ls, "dyeFee", 1, LUA_TSTRING);
@@ -582,8 +540,6 @@ namespace CDyeingClient
 		uint32 fee = 0;
 		if (kind == "dye")
 			fee = DYEING::dyeFee((uint8)a, (uint32)argNumber(ls, "dyeFee", 3));
-		else if (kind == "strip")
-			fee = DYEING::stripFee(a);
 		else if (kind == "grind")
 			fee = DYEING::grindFee(a);
 		else if (kind == "mix")
@@ -699,17 +655,6 @@ namespace CDyeingClient
 		return 0;
 	}
 
-	// game.dyeSendStrip({ armour slots })
-	static int luaSendStrip(CLuaState &ls)
-	{
-		CLuaIHM::checkArgType(ls, "dyeSendStrip", 1, LUA_TTABLE);
-		const vector<sint32> slots = popNumbers(ls, DYEING::MaxPieces);
-		vector<uint16> out(slots.begin(), slots.end());
-		if (!out.empty())
-			sendValues("DYEING:STRIP", out, DYEING::MaxPieces);
-		return 0;
-	}
-
 	static int luaSendCancel(CLuaState &/* ls */)
 	{
 		sendEmpty("DYEING:CANCEL");
@@ -724,7 +669,6 @@ namespace CDyeingClient
 			{ "dyeColour", luaColour },
 			{ "dyeGradeName", luaGradeName },
 			{ "dyeBag", luaBag },
-			{ "dyeItemInfo", luaItemInfo },
 			{ "dyeMix", luaMix },
 			{ "dyeFee", luaFee },
 			{ "dyeTime", luaTime },
@@ -733,7 +677,6 @@ namespace CDyeingClient
 			{ "dyeSendGrind", luaSendGrind },
 			{ "dyeSendMix", luaSendMix },
 			{ "dyeSendDye", luaSendDye },
-			{ "dyeSendStrip", luaSendStrip },
 			{ "dyeSendCancel", luaSendCancel },
 		};
 		ls.executeScript("if game == nil then game = {} end\n");

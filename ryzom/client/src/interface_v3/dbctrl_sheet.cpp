@@ -4156,6 +4156,14 @@ void	CDBCtrlSheet::getContextHelpToolTip(std::string &help) const
 	// Default
 	getContextHelp(help);
 
+	// Classic+: how long a dye takes in the vat
+	if (getType() == CCtrlSheetInfo::SheetType_Item)
+	{
+		const string vat = CDyeingClient::vatRequirement(CSheetId(getSheetId()));
+		if (!vat.empty())
+			help += "\n" + vat;
+	}
+
 	// Classic+: a stanza not learnt yet that needs other stanzas first says which ones (the red icons of the
 	// Action Progression window and the trainer lists)
 	if (getType() == CCtrlSheetInfo::SheetType_SPhrase)
