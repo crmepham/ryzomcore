@@ -441,6 +441,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 //	_NextDecayTickTime = CTickEventHandler::getGameCycle() + uint32(CarriedItemsDecayRate / CTickEventHandler::getGameTimeStep());
 	_LastTickSufferGooDamage= CTickEventHandler::getGameCycle();
 	_LastTickSaved = CTickEventHandler::getGameCycle();
+	_LastJumpCycle = 0;
 	_LastTickCompassUpdated = CTickEventHandler::getGameCycle();
 
 	// harvest related
@@ -23830,9 +23831,37 @@ void CCharacter::addCreationBricks()
 	searchCreateRoleSheet( _Race, ROLES::fighter, nbPointsFighter, true );
 }
 
-//
-// sendEmote
-//
+//--------------------------------------------------------------
+//	CCharacter::jump()
+//--------------------------------------------------------------
+void CCharacter::jump()
+{
+	// the shortest time between two jumps of a client is above this
+	static const NLMISC::TGameCycle minCycles = 4;
+
+	setAfkState(false);
+
+	const NLMISC::TGameCycle now = CTickEventHandler::getGameCycle();
+	if( now - _LastJumpCycle < minCycles )
+		return;
+	const MBEHAV::EMode mode = getMode();
+	if( (mode != MBEHAV::NORMAL && mode != MBEHAV::COMBAT) || isDead() || isStunned() || isInWater() )
+		return;
+	// The client does not jump in a sprint. This is not checked by the movement: a sprinter that stands may jump.
+	_LastJumpCycle = now;
+
+	CMirrorPropValue<TYPE_VISUAL_FX> visualFx( TheDataset, _EntityRowId, DSPropertyVISUAL_FX );
+	CVisualFX fx;
+	fx.unpack( visualFx.getValue() );
+	fx.Jump = (fx.Jump % 7) + 1;
+	sint64 prop;
+	fx.pack( prop );
+	visualFx = (sint16)prop;
+}
+
+//--------------------------------------------------------------
+//	CCharacter::sendEmote()
+//--------------------------------------------------------------
 void CCharacter::sendEmote( const NLMISC::CEntityId& id, MBEHAV::EBehaviour behaviour, uint16 emoteTextId, bool checkPrivilege )
 {
 	const CStaticTextEmotes & emotes = CSheets::getTextEmoteList();

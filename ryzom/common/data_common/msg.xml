@@ -1,5 +1,5 @@
 <client_messages_description>
-  <!-- deployed_signature content="0564329637d564aa1e667fdf36064f12" md5="f7d4ab2f8a69ab8078bd13d6e2630f48" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
+  <!-- deployed_signature content="da4b8c85e21e2c979103691de71f7bf6" md5="f8856103d4d2e0f106114f4467f8d8ec" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
   <!-- stream_class:
     The classes of messages that the frontend sends on QUIC streams instead of in the datagrams, to the clients of
     protocol level ryzomcore/4.2. Each class is one stream, in this order, of which a client allows 16. A branch or a
@@ -295,6 +295,7 @@
     <leaf name="REMOTE_ADMIN_ANSWER" sendto="EGS" format="u32 s s" description="client send the answer of the remote command" />
     <leaf name="SIT" sendto="EGS" format="b" description="client send to the server the sitting state" />
     <leaf name="AFK" sendto="EGS" format="b" description="AFK command is sent to EGS" />
+    <leaf name="JUMP" sendto="EGS" format="" description="the player jumps (only an animation): the others are to see it" />
     <leaf name="RANDOM" sendto="EGS" format="s16 s16" description="client asks EGS to roll a dice and tell result around" />
     <leaf name="GUILDMOTD" sendto="EGS" format="s" description="client asks EGS to set the guild message of the day" />
   </branch>

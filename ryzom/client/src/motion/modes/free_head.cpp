@@ -498,6 +498,6 @@ void CUserControls::freeHeadMode()
 	updateViewHeading();
 
 	// Set the view.
-	View.viewPos(UserEntity->pos() + CVector(0,0, UserEntity->eyesHeight()) + CVector(0,0,_ZOscil));
+	View.viewPos(UserEntity->pos() + CVector(0,0, UserEntity->eyesHeight() + 0.7f*UserEntity->getJumpHeight()) + CVector(0,0,_ZOscil));
 	View.view(UserEntity->head());
 }// freeHeadMode //

@@ -1395,6 +1395,69 @@ std::string CInterfaceManager::getSaveFileName(const std::string &module, const 
 }
 
 // ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+// Classic+: bind the jump and target keys of a jump key scheme in the game actions: "space" (Space jumps, Tab
+// targets the enemy, Ctrl+Tab the friend) or "e" (E jumps, Space targets the enemy, Ctrl+Space the friend, the Ryzom
+// default; Tab goes back to cycle_tell when it is free). CActionsManager::addCombo drops the old combo of the action
+// and the old action of the combo; they are removed here too, so that nothing relies on it.
+static void applyJumpKeyScheme(const std::string &scheme)
+{
+	const ::CAction::CName jump("jump");
+	const ::CAction::CName ennemy("front_selection", "ennemy");
+	const ::CAction::CName ally("front_selection", "friend");
+	const ::CAction::CName cycleTell("cycle_tell");
+
+	// the old combos of the actions that get new ones
+	const ::CAction::CName movedActions[] = { jump, ennemy, ally };
+	for (uint i = 0; i < sizeof(movedActions) / sizeof(movedActions[0]); ++i)
+	{
+		CActionsManager::TActionComboMap::const_iterator it = Actions.getActionComboMap().find(movedActions[i]);
+		if (it != Actions.getActionComboMap().end())
+		{
+			const CCombo old = it->second;
+			Actions.removeCombo(old);
+		}
+	}
+
+	CCombo plain[3], withCtrl[2];
+	plain[0].init(KeySPACE, noKeyButton);
+	plain[1].init(KeyTAB, noKeyButton);
+	plain[2].init(KeyE, noKeyButton);
+	withCtrl[0].init(KeySPACE, ctrlKeyButton);
+	withCtrl[1].init(KeyTAB, ctrlKeyButton);
+
+	if (scheme == "space")
+	{
+		// whatever sits on the five keys goes
+		Actions.removeCombo(plain[0]);
+		Actions.removeCombo(plain[1]);
+		Actions.removeCombo(withCtrl[0]);
+		Actions.removeCombo(withCtrl[1]);
+		Actions.addCombo(jump, plain[0]);
+		Actions.addCombo(ennemy, plain[1]);
+		Actions.addCombo(ally, withCtrl[1]);
+	}
+	else if (scheme == "e")
+	{
+		Actions.removeCombo(plain[2]);
+		Actions.removeCombo(plain[0]);
+		Actions.removeCombo(withCtrl[0]);
+		// a target action kept on Tab (the "space" scheme or a Wow-like layout) goes: Tab gets cycle_tell back
+		const CCombo tabs[2] = { plain[1], withCtrl[1] };
+		for (uint i = 0; i < 2; ++i)
+		{
+			CActionsManager::TComboActionMap::const_iterator it = Actions.getComboActionMap().find(tabs[i]);
+			if (it != Actions.getComboActionMap().end() && it->second.Name == "front_selection")
+				Actions.removeCombo(tabs[i]);
+		}
+		Actions.addCombo(jump, plain[2]);
+		Actions.addCombo(ennemy, plain[0]);
+		Actions.addCombo(ally, withCtrl[0]);
+		if (!Actions.isComboAssociated(plain[1]) && !Actions.isActionAssociated(cycleTell))
+			Actions.addCombo(cycleTell, plain[1]);
+	}
+}
+
 void CInterfaceManager::loadKeys()
 {
 	if (ClientCfg.R2EDEnabled) // in R2ED mode the CEditor class deals with it
@@ -1421,6 +1484,21 @@ void CInterfaceManager::loadKeys()
 	}
 
 	_KeysLoaded = true;
+	// Classic+: the jump and target key scheme of the character (save/jumpkeys_<file>.txt), applied once: the keys
+	// are saved at once with it, and only then the file stops saying it is pending. The player is free to change
+	// the keys afterwards.
+	if (!PlayerSelectedFileName.empty())
+	{
+		std::string jumpScheme;
+		bool jumpPending;
+		if (readJumpKeyScheme(PlayerSelectedFileName, jumpScheme, jumpPending) && jumpPending)
+		{
+			applyJumpKeyScheme(jumpScheme);
+			if (saveKeys())
+				writeJumpKeyScheme(PlayerSelectedFileName, jumpScheme, false);
+		}
+	}
+
 }
 
 // ------------------------------------------------------------------------------------------------

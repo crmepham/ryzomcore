@@ -308,6 +308,7 @@ CCharacterCL::CCharacterCL()
 
 	// Scale for the skeleton according to the gabarit. Default : 1
 	_CustomScalePos = 1.f;
+	_JumpCreationTime = TimeInSec;
 
 	// Start with "unknown mode wanted by the server"
 	_ModeWanted = MBEHAV::UNKNOWN_MODE; //MBEHAV::NORMAL;
@@ -6212,7 +6213,9 @@ void CCharacterCL::animEventsProcessing(double startTime, double stopTime)
 			// use the first cluster if at leat one available
 			if (!clusters.empty())
 				pcluster = clusters.front();
-			sndMngr->playAnimation(_SoundId[MOVE], (float) startTime, (float) stopTime, pcluster, _SoundContext);
+			// no steps in the air
+			if(!isJumpAirborne())
+				sndMngr->playAnimation(_SoundId[MOVE], (float) startTime, (float) stopTime, pcluster, _SoundContext);
 		}
 	}
 
@@ -7475,6 +7478,34 @@ ADD_METHOD(void CCharacterCL::updateDisplay(CEntityCL *parent))
 			weight = 1.0f;
 		_PlayList->setWeight(MOVE,           weight*(float)(1.0-runFactor()));
 		_PlayList->setWeight(MOVE_BLEND_OUT, weight*(float)runFactor());
+		// Classic+: the jump plays over the three others, which go on below it. The weights are normalized by the mixer:
+		// the others keep a little of theirs, and so all of the bones that the jump does not take
+		if(parent != nullptr)
+			_Jump.Active = false;
+		const bool jumping = updateJump();
+		if(jumping)
+		{
+			const float jumpWeight = std::min(_Jump.Weight, 0.98f);
+			const float others = 1.f - jumpWeight;
+			const float actionWeight = _BlendRemaining > 0 ? (float)_BlendRemaining/(float)(ClientCfg.BlendFrameNumber+1) : 0.f;
+			_PlayList->setWeight(MOVE,           weight*(float)(1.0-runFactor())*others);
+			_PlayList->setWeight(MOVE_BLEND_OUT, weight*(float)runFactor()*others);
+			_PlayList->setWeight(ACTION,         actionWeight*others);
+			if(_PlayList->getAnimation(CJumpAnimations::PlayListSlot) != _Jump.Anim)
+			{
+				_PlayList->setAnimation(CJumpAnimations::PlayListSlot, _Jump.Anim);
+				_PlayList->setSpeedFactor(CJumpAnimations::PlayListSlot, 1.f);
+				_PlayList->setWrapMode(CJumpAnimations::PlayListSlot, UPlayList::Clamp);
+			}
+			_PlayList->setSkeletonWeight(CJumpAnimations::PlayListSlot, _Jump.Mask);
+			_PlayList->setTimeOrigin(CJumpAnimations::PlayListSlot, TimeInSec-_Jump.Time);
+			_PlayList->setWeight(CJumpAnimations::PlayListSlot, jumpWeight);
+		}
+		else if(_PlayList->getAnimation(CJumpAnimations::PlayListSlot) != UPlayList::empty)
+		{
+			_PlayList->setAnimation(CJumpAnimations::PlayListSlot, UPlayList::empty);
+			_PlayList->setWeight(CJumpAnimations::PlayListSlot, 0.f);
+		}
 		// If the animation exist update the display.
 		if(animIndex(MOVE) != CAnimation::UnknownAnim)
 		{
@@ -7632,6 +7663,16 @@ ADD_METHOD(void CCharacterCL::updateDisplay(CEntityCL *parent))
 					currentAnimRotRun = CQuat::Identity;
 				currentAnimRotRun.makeClosest(currentAnimRot);
 				currentAnimRot = CQuat::slerp(currentAnimRot, currentAnimRotRun, (float)runFactor());
+			}
+
+			// Classic+: the root of the jump, which carries the height of it
+			CVector jumpPos;
+			CQuat jumpRot;
+			if(jumping && getJumpRoot(_Jump.Time, jumpPos, jumpRot))
+			{
+				currentAnimPos = currentAnimPos*(1.f-_Jump.RootWeight) + jumpPos*_Jump.RootWeight;
+				jumpRot.makeClosest(currentAnimRot);
+				currentAnimRot = CQuat::slerp(currentAnimRot, jumpRot, _Jump.Weight);
 			}
 
 			// Animation Matrix
@@ -9614,6 +9655,222 @@ void CCharacterCL::applyVisualFX(sint64 prop)
 	const CAnimationFX *dispellFX = nullptr;
 	dispellFX = CAttackListManager::getInstance().getLinks().getFX(0);
 	setLinkFX(linkFX, dispellFX);
+
+	// Classic+: the counter of the jumps. The own character jumped at the key already. The first one received is only
+	// the state of the entity when it came with the entity itself.
+	if (isPlayer() && _Slot != 0)
+	{
+		const bool isNew = _JumpCounter >= 0 ? vfx.Jump != (uint)_JumpCounter : TimeInSec - _JumpCreationTime > 3.0;
+		_JumpCounter = (sint8)vfx.Jump;
+		if (isNew && vfx.Jump != 0)
+			jump();
+	}
+}
+
+//-----------------------------------------------
+// JUMP (Classic+), see CJumpAnimations
+//-----------------------------------------------
+// The jump takes the body in JumpIn seconds. In a walk or a run it gives it back around the touch down, so that the legs
+// land in the stride that went on below; on the spot it plays its own landing and gives the body back at the end.
+// The jump plays faster than its animation was made, for a snappier jump: all of the times below are times of the
+// animation, and one second of the animation lasts 1/JumpSpeed seconds
+static const float JumpSpeed = 1.4f;
+static const float JumpIn = 0.10f;
+static const float JumpOutLead = 0.14f;
+static const float JumpOutMoving = 0.24f;
+static const float JumpRootOutLead = 0.04f;
+static const float JumpRootOutMoving = 0.14f;
+static const float JumpOutStanding = 0.30f;
+static const float JumpOutAgain = 0.15f;
+static const float JumpOutCancel = 0.12f;
+
+static float jumpSmooth(float x)
+{
+	clamp(x, 0.f, 1.f);
+	return x * x * (3.f - 2.f * x);
+}
+
+//-----------------------------------------------
+bool CCharacterCL::canJump() const // virtual
+{
+	return (_Mode == MBEHAV::NORMAL || _Mode == MBEHAV::COMBAT) && !isRiding() && !isDead() && !isSwimming();
+}
+
+//-----------------------------------------------
+bool CCharacterCL::areArmsBusy() const
+{
+	if (modeWithHiddenItems())
+		return false;
+	// the values of item_animset.typ. The arms are free with a one-handed weapon; what both hands hold would slip out of
+	// one of them, a shield would swing in front of the face, and a tool stays in its pose
+	const CItemSheet *left = _Items.size() > SLOTTYPE::LEFT_HAND_SLOT ? _Items[SLOTTYPE::LEFT_HAND_SLOT].Sheet : nullptr;
+	if (left && toLowerAscii(left->getAnimSet()) == "s")
+		return true;
+	const CItemSheet *right = _Items.size() > SLOTTYPE::RIGHT_HAND_SLOT ? _Items[SLOTTYPE::RIGHT_HAND_SLOT].Sheet : nullptr;
+	if (right == nullptr)
+		return false;
+	const std::string set = toLowerAscii(right->getAnimSet());
+	return !(set.empty() || set == "1h" || set == "1hsw" || set == "d");
+}
+
+//-----------------------------------------------
+bool CCharacterCL::jump()
+{
+	if (ClientCfg.Light || !canJump())
+		return false;
+	if (updateJump())
+	{
+		// near the ground again: the next one follows this one
+		if (_Jump.Time < _Jump.TouchDown - 0.30f)
+			return false;
+		_Jump.Again = true;
+		return true;
+	}
+	startJump();
+	return _Jump.Active;
+}
+
+//-----------------------------------------------
+void CCharacterCL::startJump()
+{
+	_Jump = CJump();
+	if (EAM == nullptr || _PlayList == nullptr)
+		return;
+	const CJumpAnimations &anims = CJumpAnimations::getInstance();
+	const EGSPD::CPeople::TPeople race = people();
+
+	CJumpAnimations::TKind kind = CJumpAnimations::Stand;
+	float first = 0.f;
+	if (_CurrentState && _CurrentState->Move)
+	{
+		const bool blended = runFactor() > 0.5 && animId(MOVE_BLEND_OUT) != UPlayList::empty;
+		const TAnimationType slot = blended ? MOVE_BLEND_OUT : MOVE;
+		const TAnimStateId state = animState(slot);
+		if (!_AnimReversed[slot] && (state == CAnimationStateSheet::Run || state == CAnimationStateSheet::Walk))
+		{
+			// the leg that leads is the one that is nearest to the stride, at the start and at the landing
+			const CJumpAnimations::TKind left = state == CAnimationStateSheet::Run ? CJumpAnimations::RunL : CJumpAnimations::WalkL;
+			const CJumpAnimations::TKind right = state == CAnimationStateSheet::Run ? CJumpAnimations::RunR : CJumpAnimations::WalkR;
+			const double length = std::max(EAM->getAnimationLength(animId(slot)), 0.01);
+			const double landing = CJumpAnimations::getTouchDown(race, left) + 0.06;
+			float distance[2];
+			for (uint i = 0; i < 2; ++i)
+			{
+				const uint32 anim = anims.getAnim(race, _Gender, i == 0 ? left : right);
+				distance[i] = CJumpAnimations::getLegDistance(animId(slot), fmod(animOffset(slot) + 0.07 / JumpSpeed, length), anim, 0.07)
+				    + 0.8f * CJumpAnimations::getLegDistance(animId(slot), fmod(animOffset(slot) + landing / JumpSpeed, length), anim, landing);
+			}
+			kind = distance[0] <= distance[1] ? left : right;
+		}
+		else
+		{
+			// backward or sideways: the jump on the spot, with less of the crouch as the feet do not stay in place
+			first = 0.09f;
+		}
+	}
+
+	const uint32 anim = anims.getAnim(race, _Gender, kind);
+	if (anim == UPlayList::empty)
+		return;
+	_Jump.Kind = kind;
+	_Jump.Anim = anim;
+	_Jump.Mask = anims.getMask(!areArmsBusy());
+	_Jump.First = first;
+	_Jump.Time = first;
+	_Jump.StartTime = TimeInSec - first / JumpSpeed;
+	_Jump.TakeOff = CJumpAnimations::getTakeOff(kind);
+	_Jump.TouchDown = CJumpAnimations::getTouchDown(race, kind);
+	_Jump.Length = (float)EAM->getAnimationLength(anim);
+	_Jump.Active = true;
+	onJumpStarted();
+}
+
+//-----------------------------------------------
+bool CCharacterCL::updateJump()
+{
+	if (!_Jump.Active)
+		return false;
+	const float last = _Jump.Time;
+	_Jump.Time = (float)((TimeInSec - _Jump.StartTime) * JumpSpeed);
+
+	if (!canJump())
+	{
+		// sits down, mounts, dies...: the new state takes the body at once
+		if (_Jump.OutStart < 0.f || _Jump.OutStart + _Jump.OutLength > last + JumpOutCancel)
+		{
+			_Jump.OutStart = _Jump.RootOutStart = last;
+			_Jump.OutLength = _Jump.RootOutLength = JumpOutCancel;
+		}
+		_Jump.Again = false;
+	}
+	else if (_Jump.OutStart < 0.f)
+	{
+		// the character may start to move or stop during the jump
+		const bool moving = _CurrentState && _CurrentState->Move;
+		float out = _Jump.Length - JumpOutStanding;
+		if (moving)
+			out = _Jump.TouchDown - JumpOutLead;
+		else if (_Jump.Again)
+			out = std::min(out, _Jump.TouchDown + 0.05f);
+		if (_Jump.Time >= out)
+		{
+			_Jump.OutStart = _Jump.RootOutStart = std::max(out, last);
+			_Jump.OutLength = _Jump.RootOutLength = _Jump.Again && !moving ? JumpOutAgain : JumpOutStanding;
+			if (moving)
+			{
+				_Jump.OutLength = JumpOutMoving;
+				_Jump.RootOutStart = _Jump.OutStart + JumpOutLead - JumpRootOutLead;
+				_Jump.RootOutLength = JumpRootOutMoving;
+			}
+		}
+	}
+
+	const float in = jumpSmooth((_Jump.Time - _Jump.First) / JumpIn);
+	_Jump.Weight = _Jump.RootWeight = in;
+	if (_Jump.OutStart >= 0.f)
+	{
+		_Jump.Weight = in * (1.f - jumpSmooth((_Jump.Time - _Jump.OutStart) / _Jump.OutLength));
+		_Jump.RootWeight = in * (1.f - jumpSmooth((_Jump.Time - _Jump.RootOutStart) / _Jump.RootOutLength));
+		if (_Jump.Time >= std::max(_Jump.OutStart + _Jump.OutLength, _Jump.RootOutStart + _Jump.RootOutLength))
+		{
+			const bool again = _Jump.Again;
+			_Jump.Active = false;
+			if (again && canJump())
+				startJump();
+		}
+	}
+	return _Jump.Active;
+}
+
+//-----------------------------------------------
+bool CCharacterCL::getJumpRoot(double time, CVector &position, CQuat &rotation) const
+{
+	if (!EAM->interpolate(_Jump.Anim, time, position) || !EAM->interpolate(_Jump.Anim, time, rotation))
+		return false;
+	position *= _CharacterScalePos * _CustomScalePos;
+	return true;
+}
+
+//-----------------------------------------------
+bool CCharacterCL::isJumpAirborne()
+{
+	return updateJump() && _Jump.Time > _Jump.TakeOff && _Jump.Time < _Jump.TouchDown;
+}
+
+//-----------------------------------------------
+bool CCharacterCL::isJumpPlaying()
+{
+	return updateJump();
+}
+
+//-----------------------------------------------
+float CCharacterCL::getJumpHeight()
+{
+	CVector now, rest;
+	CQuat rotation;
+	if (!updateJump() || !getJumpRoot(_Jump.Time, now, rotation) || !getJumpRoot(0.0, rest, rotation))
+		return 0.f;
+	return (now.z - rest.z) * _Jump.RootWeight;
 }
 
 // *********************************************************************************************

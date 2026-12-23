@@ -81,6 +81,14 @@ std::string buildPlayerNameForSaveFile(const std::string &playerNameIn);
 // name alone: one shard)
 std::string buildCharacterFileName(const std::string &playerNameIn, TSessionId homeSessionId);
 
+// Classic+: the jump and target key scheme of a character ("space" or "e"), kept in save/jumpkeys_<file name>.txt
+// (the file name of buildCharacterFileName). "pending" is set until the keys of the character have been changed to
+// the scheme (CInterfaceManager::loadKeys). false: the character has no recorded scheme.
+bool readJumpKeyScheme(const std::string &charFileName, std::string &scheme, bool &pending);
+void writeJumpKeyScheme(const std::string &charFileName, const std::string &scheme, bool pending);
+// the scheme chosen for the character being created (keyset screen)
+extern std::string NewKeysJumpScheme;
+
 
 void globalMenuMovieShooter();
 

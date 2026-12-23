@@ -314,6 +314,9 @@ private:
 	/// when true the next forward action will cancel any moveto
 	bool _NextForwardCancelMoveTo;
 
+	/// Classic+: forward was released during a jump, and the move forward goes on until the jump ends
+	bool _JumpCarryForward;
+
 	NLMISC::CRefPtr<NLMISC::CCDBNodeLeaf> _UiVarMkMoveDB;
 };
 

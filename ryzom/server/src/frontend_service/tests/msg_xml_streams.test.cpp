@@ -125,7 +125,7 @@ TEST(MsgXmlStreams, SignatureLeavesTheClassesOut)
 	const char *current = currentFile.c_str();
 	// The file as it was before it had stream classes (the chat-translation leaves belong to it), known by its MD5
 	const std::string old = stripped(now);
-	CHECK(md5Of(old).toString() == "f7d4ab2f8a69ab8078bd13d6e2630f48");
+	CHECK(md5Of(old).toString() == "f8856103d4d2e0f106114f4467f8d8ec");
 	const std::string before = dir + "/before.xml";
 	writeFile(before, old);
 	CHECK(!now.empty() && !old.empty() && now != old);
@@ -161,8 +161,8 @@ TEST(MsgXmlStreams, SignatureLeavesTheClassesOut)
 	// The file of the repository names that signature for what it says, so it has it whatever its line ends are,
 	// and will have it in another layout
 	CHECK(repository != now);
-	CHECK(CGenericXmlMsgHeaderManager::getSignature(RYZOM_MSG_XML, false).toString() == "f7d4ab2f8a69ab8078bd13d6e2630f48");
-	CHECK(CGenericXmlMsgHeaderManager::getSignature(RYZOM_MSG_XML, true).toString() == "f7d4ab2f8a69ab8078bd13d6e2630f48");
+	CHECK(CGenericXmlMsgHeaderManager::getSignature(RYZOM_MSG_XML, false).toString() == "f8856103d4d2e0f106114f4467f8d8ec");
+	CHECK(CGenericXmlMsgHeaderManager::getSignature(RYZOM_MSG_XML, true).toString() == "f8856103d4d2e0f106114f4467f8d8ec");
 	CHECK(CGenericXmlMsgHeaderManager::checkStreamClassesText(RYZOM_MSG_XML).empty());
 	std::string repositoryCrlf;
 	for (size_t i = 0; i < repository.size(); ++i)

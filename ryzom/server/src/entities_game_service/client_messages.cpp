@@ -2640,6 +2640,22 @@ void cbClientLearnAllBricks( NLNET::CMessage& msgin, const std::string &serviceN
 
 	CCharacter * c = PlayerManager.getChar( id );
 	if( c && c->havePriv(PriviliegeGameMaster))
+// the player jumps, which is only an animation: the server shows it to the others
+void cbClientJump( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientJump);
+
+	CEntityId id;
+	msgin.serial( id );
+
+	CCharacter * c = PlayerManager.getChar( id );
+	if( c && c->getEnterFlag() )
+		c->jump();
+	else
+		nlwarning("<cbClientJump> received message from unknown client %s", id.toString().c_str() );
+}
+
+
 	{
 		c->giveSeed( CSeeds( vb, b, m, s ) );
 	}
@@ -4194,6 +4210,7 @@ TUnifiedCallbackItem CbClientArray[]=
 	// Classic+ achievements window opened
 	{ "CLIENT:ACHIEVEMENTS:REQUEST",			cbClientAchievementsRequest },
 	// Classic+ Hall of Fame window
+	{ "CLIENT:COMMAND:JUMP",				cbClientJump },
 	{ "CLIENT:HALL_OF_FAME:REQUEST",			cbClientHallOfFameRequest },
 	{ "CLIENT:HALL_OF_FAME:REQUEST_POINTS",		cbClientHallOfFameRequestPoints },
 	{ "CLIENT:HALL_OF_FAME:REQUEST_MONTHLY",	cbClientHallOfFameRequestMonthly },

@@ -68,7 +68,7 @@ void CActionSint64::registerNumericPropertiesRyzom()
 	CActionSint64::registerNumericProperty( PROPERTY_CONTEXTUAL, 16 );
 	CActionSint64::registerNumericProperty( PROPERTY_BARS, 32 ); // please do not lower it (or tell Olivier, used for forage sources)
 	CActionSint64::registerNumericProperty( PROPERTY_TARGET_LIST, USER_DEFINED_PROPERTY_NB_BITS );
-	CActionSint64::registerNumericProperty( PROPERTY_VISUAL_FX, 11 ); // please do not lower it (or tell Olivier, used for forage sources)
+	CActionSint64::registerNumericProperty( PROPERTY_VISUAL_FX, 14 ); // please do not lower it (or tell Olivier, used for forage sources)
 	CActionSint64::registerNumericProperty( PROPERTY_GUILD_SYMBOL, 60 );
 	CActionSint64::registerNumericProperty( PROPERTY_GUILD_NAME_ID, 32 );
 	CActionSint64::registerNumericProperty( PROPERTY_EVENT_FACTION_ID, 32 );
