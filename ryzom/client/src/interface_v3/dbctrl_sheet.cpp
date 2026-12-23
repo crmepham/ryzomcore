@@ -2916,13 +2916,12 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 				// Classic+: a drop of the colour to come on a piece in the dye vat
 				if (CDyeingClient::hasVat())
 					drawDyeMarker(x, y, curSheetColor.A);
-				// Classic+: a tick on an item that is wholly in the window of the Dye Master
+				// Classic+: a dye pot on an item that is wholly in the window of the Dye Master
 				if (dyeUsedAll)
 				{
-					const sint32 tickId = rVR.getTextureIdFromName("w_answer_16_valid.tga");
-					const sint32 tickSize = std::min(wSheet, hSheet) / 2 + 2;
-					if (tickId >= 0)
-						rVR.drawRotFlipBitmap(_RenderLayer+2, x + (wSheet - tickSize) / 2, y + (hSheet - tickSize) / 2, tickSize, tickSize, 0, false, tickId,
+					const sint32 potId = rVR.getTextureIdFromName("ico_dye_pot_mark.tga");
+					if (potId >= 0)
+						rVR.drawRotFlipBitmap(_RenderLayer+2, x, y, wSheet, hSheet, 0, false, potId,
 							CRGBA(255, 255, 255, CWidgetManager::getInstance()->getGlobalColorForContent().A));
 				}
 
