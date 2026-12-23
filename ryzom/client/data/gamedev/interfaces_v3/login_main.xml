@@ -30,7 +30,7 @@
   <group id="content" x="0" y="0" w="1024" h="768" posref="TL TL" >
 
     <!-- BACKGROUND -->
-    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" global_color="false" render_layer="-1" />
+    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" scale="true" w="1024" h="1024" global_color="false" render_layer="-1" />
     <!-- With RYZOM_CLASSIC the screen has the original layout: the login panel is a picture, and the fields and
          the buttons sit on it. The other layout is the one of Ryzom Core, with the account buttons. -->
     <if flags="ryzom_classic" />
@@ -245,7 +245,7 @@
   <group id="content" x="0" y="0" w="1024" h="768" posref="TL TL" >
 
     <!-- BACKGROUND -->
-    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" global_color="false" render_layer="-2" />
+    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" scale="true" w="1024" h="1024" global_color="false" render_layer="-2" />
     <instance template="log_box" id="window" y="-8" posref="MM MM" w="800" h="440" />
     <view type="bitmap" id="kami" posparent="window" posref="TR TR" x="-50" y="-24" texture="log_kami.tga" global_color="false" render_layer="-1" />
 
@@ -353,7 +353,7 @@ on_enter="leave_modal" options="no_bordure" mouse_pos="false" exit_key_pushed="t
   <group id="content" x="0" y="0" w="1024" h="768" posref="TL TL" >
 
     <!-- BACKGROUND -->
-    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" global_color="false" render_layer="-2" />
+    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" scale="true" w="1024" h="1024" global_color="false" render_layer="-2" />
     <instance template="log_box" id="window" y="-8" posref="MM MM" w="800" h="440" />
 
     <!-- EXIT BUTTON -->
@@ -408,7 +408,7 @@ on_enter="leave_modal" options="no_bordure" mouse_pos="false" exit_key_pushed="t
   <group id="content" x="0" y="0" w="1024" h="768" posref="TL TL" >
 
     <!-- BACKGROUND -->
-    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" global_color="false" render_layer="-2" />
+    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" scale="true" w="1024" h="1024" global_color="false" render_layer="-2" />
     <instance template="log_box" id="window" y="-8" posref="MM MM" w="800" h="440" />
 
     <!-- EXIT BUTTON -->
@@ -465,7 +465,7 @@ on_enter="leave_modal" options="no_bordure" mouse_pos="false" exit_key_pushed="t
   <group id="content" x="0" y="0" w="1024" h="768" posref="TL TL" >
 
     <!-- BACKGROUND -->
-    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" global_color="false" render_layer="-2" />
+    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" scale="true" w="1024" h="1024" global_color="false" render_layer="-2" />
     <instance template="log_box" id="window" y="-8" posref="MM MM" w="800" h="440" />
 
     <!-- EXIT BUTTON -->
@@ -576,7 +576,7 @@ on_enter="leave_modal" options="no_bordure" mouse_pos="false" exit_key_pushed="t
 <group id="eula" w="1024" h="768" posref="MM MM" active="false" >
 
   <!-- BACKGROUND -->
-  <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" global_color="false" render_layer="-2" />
+  <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" scale="true" w="1024" h="1024" global_color="false" render_layer="-2" />
   <instance template="log_box" id="window" y="-8" posref="MM MM" w="800" h="440" />
 
   <!-- EXIT BUTTON -->
@@ -621,7 +621,7 @@ on_enter="leave_modal" options="no_bordure" mouse_pos="false" exit_key_pushed="t
   <group id="content" x="0" y="0" w="1024" h="768" posref="TL TL" >
 
     <!-- BACKGROUND -->
-    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" global_color="false" render_layer="-2" />
+    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" scale="true" w="1024" h="1024" global_color="false" render_layer="-2" />
     <instance template="log_box" id="window" y="-8" posref="MM MM" w="800" h="440" />
 
     <!-- EXIT BUTTON -->
@@ -701,7 +701,7 @@ on_enter="leave_modal" options="no_bordure" mouse_pos="false" exit_key_pushed="t
   <group id="content" x="0" y="0" w="1024" h="768" posref="TL TL" >
 
     <!-- BACKGROUND -->
-    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" global_color="false" render_layer="-2" />
+    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" scale="true" w="1024" h="1024" global_color="false" render_layer="-2" />
     <instance template="log_box" id="window" y="-8" posref="MM MM" w="800" h="440" />
 
     <!-- Window -->
@@ -837,7 +837,7 @@ on_enter="leave_modal" options="no_bordure" mouse_pos="false" exit_key_pushed="t
 -->
     <!-- BACKGROUND -->
 <!--
-    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" global_color="false" render_layer="-2" />
+    <view type="bitmap" posref="TL TL" id="bl" texture="launcher_bg.tga" scale="true" w="1024" h="1024" global_color="false" render_layer="-2" />
     <instance template="log_box" id="window" y="-8" posref="MM MM" w="800" h="440" />
 
 	<instance template="html_text_button" id="back_to_login" text="BACK TO LOGIN" posparent="parent" posref="TL TL" y="-15"
