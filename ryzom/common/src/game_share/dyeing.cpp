@@ -34,6 +34,12 @@ static const CColorInfo Palette[] =
 #include "dyeing_palette.inl"
 };
 
+static const CRecipe Recipes[] =
+{
+#include "dyeing_recipes.inl"
+};
+nlctassert(sizeof(Recipes) / sizeof(Recipes[0]) == NbRecipes);
+
 static const char *GradeKeys[] =
 {
 #include "dyeing_grades.inl"
@@ -44,6 +50,13 @@ const CColorInfo &colorInfo(uint8 color)
 {
 	nlassert(color < NbColors);
 	return Palette[color];
+}
+
+//-----------------------------------------------------------------------------
+const CRecipe &recipe(uint32 index)
+{
+	nlassert(index < NbRecipes);
+	return Recipes[index];
 }
 
 //-----------------------------------------------------------------------------
@@ -59,32 +72,32 @@ TMixResult mix(const vector<CPigment> &pigments, uint8 &color)
 	if (pigments.empty() || pigments.size() > MaxPigments)
 		return MixInvalid;
 
-	uint8 recipe[MaxPigments] = { 0, 0, 0 };
-	bool allGood = true;
+	uint8 colors[MaxPigments] = { 0, 0, 0 };
+	uint32 low = 0;
 	for (uint i = 0; i < pigments.size(); ++i)
 	{
 		if (pigments[i].Color >= NbBasicColors || (uint32)pigments[i].Grade >= NbGrades)
 			return MixInvalid;
-		recipe[i] = pigments[i].Color;
-		allGood = allGood && (uint32)pigments[i].Grade >= RareMinGrade;
+		colors[i] = pigments[i].Color;
+		if ((uint32)pigments[i].Grade < RareMinGrade)
+			++low;
 	}
-	sort(recipe, recipe + pigments.size());
+	sort(colors, colors + pigments.size());
 	for (uint i = 1; i < pigments.size(); ++i)
 	{
-		if (recipe[i] == recipe[i - 1])
+		if (colors[i] == colors[i - 1])
 			return MixInvalid;
 	}
 
-	color = (uint8)UnlistedColor;
-	for (uint c = 0; c < NbColors; ++c)
+	for (uint r = 0; r < NbRecipes; ++r)
 	{
-		if (Palette[c].RecipeSize == pigments.size() && equal(recipe, recipe + pigments.size(), Palette[c].Recipe))
+		if (Recipes[r].Size == pigments.size() && equal(colors, colors + pigments.size(), Recipes[r].Pigments))
 		{
-			color = (uint8)c;
-			break;
+			color = Recipes[r].Color;
+			return (Palette[color].Tier == TierRare && low > RareMaxLowPigments) ? MixGradeTooLow : MixOk;
 		}
 	}
-	return (Palette[color].Tier == TierRare && !allGood) ? MixGradeTooLow : MixOk;
+	return MixInvalid;
 }
 
 //-----------------------------------------------------------------------------

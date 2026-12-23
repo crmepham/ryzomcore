@@ -422,6 +422,27 @@ namespace CDyeingClient
 			ls.pop(1);
 		}
 		t.setValue("recipe", recipe);
+		// all its recipes, that one first
+		ls.newTable();
+		CLuaObject recipes(ls);
+		uint nbRecipes = 0;
+		for (uint32 r = 0; r < DYEING::NbRecipes; ++r)
+		{
+			if (DYEING::recipe(r).Color != c)
+				continue;
+			recipes.push();
+			ls.push((double)++nbRecipes);
+			ls.newTable();
+			for (uint i = 0; i < DYEING::recipe(r).Size; ++i)
+			{
+				ls.push((double)(i + 1));
+				ls.push((double)DYEING::recipe(r).Pigments[i]);
+				ls.setTable(-3);
+			}
+			ls.setTable(-3);
+			ls.pop(1);
+		}
+		t.setValue("recipes", recipes);
 		// the sheets of the pigments of a basic colour, by grade + 1
 		ls.newTable();
 		CLuaObject pigments(ls);

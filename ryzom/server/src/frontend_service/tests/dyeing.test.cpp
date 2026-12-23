@@ -75,8 +75,9 @@ TEST(Dyeing, EveryRecipe)
 
 TEST(Dyeing, EveryCombination)
 {
-	// the 8 single, 28 pairs and 56 triples: listed ones give their colour, the others Umber
-	uint32 listed = 0, total = 0;
+	// the 8 single, 28 pairs and 56 triples: each has exactly one recipe. Basic and rare colours have one recipe, mixed ones several
+	uint32 total = 0;
+	uint32 count[NbColors] = { 0 };
 	for (uint set = 1; set < 256; ++set)
 	{
 		std::vector<uint8> colors;
@@ -90,18 +91,29 @@ TEST(Dyeing, EveryCombination)
 		const TMixResult result = mixOf(colors, GradeSupreme, color);
 		EXPECT_EQ(MixOk, result);
 		ASSERT_LT(color, NbColors);
-		const CColorInfo &info = colorInfo(color);
-		if (info.RecipeSize == colors.size() && std::vector<uint8>(info.Recipe, info.Recipe + info.RecipeSize) == colors)
-			++listed;
-		else
-			EXPECT_EQ(13, color);
+		++count[color];
+		uint32 found = 0;
+		for (uint32 r = 0; r < NbRecipes; ++r)
+			if (std::vector<uint8>(recipe(r).Pigments, recipe(r).Pigments + recipe(r).Size) == colors)
+			{
+				++found;
+				EXPECT_EQ(color, recipe(r).Color);
+			}
+		EXPECT_EQ(1u, found);
 	}
 	EXPECT_EQ(92u, total);
-	EXPECT_EQ(32u, listed);
+	EXPECT_EQ(92u, NbRecipes);
+	for (uint8 c = 0; c < NbColors; ++c)
+	{
+		if (colorInfo(c).Tier == TierMixed)
+			EXPECT_GE(count[c], 3u);
+		else
+			EXPECT_EQ(1u, count[c]);
+	}
 
 	uint8 color;
-	EXPECT_EQ(MixOk, mixOf({ 3, 4 }, GradeBasic, color)); // turquoise and blue: unlisted
-	EXPECT_EQ(13, color);
+	EXPECT_EQ(MixOk, mixOf({ 3, 4 }, GradeBasic, color)); // turquoise and blue: sky
+	EXPECT_EQ(19, color);
 	EXPECT_EQ(MixOk, mixOf({ 6, 0 }, GradeBasic, color)); // white and red: rose
 	EXPECT_EQ(8, color);
 }
@@ -124,14 +136,31 @@ TEST(Dyeing, RareNeedsExcellentPigments)
 	EXPECT_EQ(MixGradeTooLow, mixOf({ 0, 1, 6 }, GradeChoice, color));
 	EXPECT_EQ(24, color);
 	EXPECT_EQ(MixOk, mixOf({ 0, 1, 6 }, GradeExcellent, color));
-	// every pigment counts
+	// one pigment may be lower, whichever it is, but not two
 	for (uint weak = 0; weak < 3; ++weak)
 	{
-		std::vector<CPigment> pigments = { CPigment(0, GradeSupreme), CPigment(1, GradeSupreme), CPigment(6, GradeSupreme) };
-		pigments[weak].Grade = GradeChoice;
+		std::vector<CPigment> pigments = { CPigment(0, GradeSupreme), CPigment(1, GradeExcellent), CPigment(6, GradeSupreme) };
+		pigments[weak].Grade = GradeBasic;
+		EXPECT_EQ(MixOk, mix(pigments, color));
+		EXPECT_EQ(24, color);
+		pigments[(weak + 1) % 3].Grade = GradeChoice;
 		EXPECT_EQ(MixGradeTooLow, mix(pigments, color));
 	}
-	// an unlisted triple and a pair have no grade to reach
+	// green, turquoise and violet materials are Fine at best: every rare colour can still be made
+	for (uint8 c = 0; c < NbColors; ++c)
+	{
+		if (colorInfo(c).Tier != TierRare)
+			continue;
+		std::vector<CPigment> pigments;
+		for (uint i = 0; i < 3; ++i)
+		{
+			const uint8 p = colorInfo(c).Recipe[i];
+			pigments.push_back(CPigment(p, p == 2 || p == 3 || p == 5 ? GradeFine : GradeSupreme));
+		}
+		EXPECT_EQ(MixOk, mix(pigments, color));
+		EXPECT_EQ(c, color);
+	}
+	// a triple of a mixed colour and a pair have no grade to reach
 	EXPECT_EQ(MixOk, mixOf({ 0, 2, 4 }, GradeBasic, color));
 	EXPECT_EQ(13, color);
 	EXPECT_EQ(MixOk, mixOf({ 0, 6 }, GradeBasic, color));

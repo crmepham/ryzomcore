@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Generate game_share/dyeing_constants.h and dyeing_palette.inl from dye_palette.py (the versioned source of the
+"""Generate game_share/dyeing_constants.h, dyeing_palette.inl, dyeing_recipes.inl and dyeing_grades.inl from dye_palette.py (the versioned source of the
 armour dyeing palette, next to this script). Usage: gen_dye_palette.py [palette.py]"""
 import os
 import runpy
@@ -23,14 +23,15 @@ const('NbColors', len(palette))
 const('NbBasicColors', sum(1 for c in palette if c[3] == p['BASIC']))
 const('NbGrades', len(p['GRADES']))
 const('RareMinGrade', p['RARE_MIN_GRADE'])
+const('RareMaxLowPigments', p['RARE_MAX_LOW'])
 const('MaterialsPerPigment', p['MATERIALS_PER_PIGMENT'])
-const('UnlistedColor', p['UNLISTED'])
+const('NbRecipes', len(p['RECIPES']))
 const('DefaultDippingSeconds', p['BASIC_SECONDS'])
 const('DefaultVatSeconds', p['VAT_SECONDS'])
 fees = p['FEES']
 const('GrindFeePerPigment', fees['grind'])
 const('MixFeePerDye', fees['mix'])
-for key, name in (('basic', 'Basic'), ('advanced', 'Advanced'), ('strip', 'Strip')):
+for key, name in (('basic', 'Basic'), ('advanced', 'Advanced')):
     const(name + 'FeeBase', fees[key][0])
     const(name + 'FeePerQuality', fees[key][1])
 h.append('}\n\n#endif // RY_DYEING_CONSTANTS_H\n')
@@ -41,9 +42,14 @@ for index, key, recipe, tier, rgb in (c[:5] for c in palette):
     r, g, b = (int(rgb[i:i + 2], 16) for i in (1, 3, 5))
     inl.append('{ "%s", { %d, %d, %d }, %d, %s, %d, %d, %d },\t// %d\n' % ((key,) + tuple(full) + (len(recipe), tiers[tier], r, g, b, index)))
 
+recipes = [NOTE, '\n// every combination of 1 to 3 basic pigments: recipe, size, the colour it gives; that of the palette first for each colour\n']
+for index, key in (c[:2] for c in palette):
+    for r in p['recipes'](index):
+        recipes.append('{ { %d, %d, %d }, %d, %d },\t// %s\n' % (tuple(list(r) + [0] * (3 - len(r))) + (len(r), index, key)))
+
 grades = [NOTE, '\n'] + ['"%s",\n' % g for g in p['GRADES']]
 
-for name, text in (('dyeing_constants.h', h), ('dyeing_palette.inl', inl), ('dyeing_grades.inl', grades)):
+for name, text in (('dyeing_constants.h', h), ('dyeing_palette.inl', inl), ('dyeing_recipes.inl', recipes), ('dyeing_grades.inl', grades)):
     with open(os.path.join(out, name), 'w', encoding='utf-8', newline='\n') as f:
         f.write(''.join(text))
     print('wrote', name)

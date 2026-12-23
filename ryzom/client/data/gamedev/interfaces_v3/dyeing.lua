@@ -1,7 +1,7 @@
 -- Classic+ armour dyeing (dyeing.xml): the window of the Dye Master, tabs "Dye armour", "Make dyes", "Grind pigments" and "Dye book".
 -- The C++ (dyeing_client.cpp) provides
 --   game.dyeState()      { stamp, bookMask, vatSeconds, dippingSeconds, vat = { { slot, colour, left, text } } }
---   game.dyeColour(i)    { name, rgb, tier (0 basic, 1 mixed, 2 rare), recipe (basic colours), sheet (of the dye, 0 none),
+--   game.dyeColour(i)    { name, rgb, tier (0 basic, 1 mixed, 2 rare), recipe (basic colours), recipes (all of them), sheet (of the dye, 0 none),
 --                          pigments (their sheets, by grade + 1) }
 --   game.dyeBag()        { armour (part 0..5, colour, worn, locked), dyes (colour), pigments (colour, grade),
 --                          materials (colour, grade, worn, locked) }, entries { slot, sheet, quantity, quality, name }
@@ -28,6 +28,7 @@ local DM_MAX_COLOURS = 3          -- of a dye
 local DM_OUT_CELLS = 8            -- pigments of a grinding: one per basic colour
 local DM_MAX_DYES = 99            -- a full stack
 local DM_RARE_GRADE = 3           -- Excellent
+local DM_RARE_LOW = 1             -- colours of a rare dye that may be of a lower grade
 local DM_POT_CELLS = 12           -- slots of the pot
 local DM_BOTTLES = { "basic", "mixed", "rare" }  -- by the number of colours
 local DM_MAKE_TIMEOUT = 8000      -- ms without an answer of the server
@@ -643,8 +644,7 @@ local function dmWorstFirst(a, b)
 	return a.slot < b.slot
 end
 
-local function dmRecipeText(colour)
-	local recipe = dmColour(colour).recipe
+local function dmRecipeText(recipe)
 	local names = {}
 	for i = 1, #recipe do names[i] = dmColour(recipe[i]).name end
 	return table.concat(names, " + ")
@@ -706,14 +706,13 @@ local function dmPotResult(colours)
 	local result, colour = mix(0)
 	if result == 0 then return colour, false end
 	result, colour = mix(DM_RARE_GRADE)
+	local low = 0
 	for _, g in ipairs(colours) do
-		for _, list in ipairs({ g.pigments, g.materials }) do
-			for _, item in ipairs(list) do
-				if item.grade < DM_RARE_GRADE then return colour, true end
-			end
-		end
+		-- the worst first in both lists
+		local p, m = g.pigments[1], g.materials[1]
+		if (p ~= nil and p.grade < DM_RARE_GRADE) or (m ~= nil and m.grade < DM_RARE_GRADE) then low = low + 1 end
 	end
-	return colour, false
+	return colour, low > DM_RARE_LOW
 end
 
 -- what is done to make "count" dyes: the grindings { colour, grade, stacks, count }, and the mixes { quantity, pigments }:
@@ -1201,11 +1200,20 @@ local function dmRefreshBook(state)
 			chip.active = recipeShown and i <= n
 			if i <= n then dmSetSwatch(chip, dmColour(colour.recipe[i]).rgb) end
 		end
-		if recipeShown then
-			card.b.tooltip = colour.name .. "\n" .. dmRecipeText(c) .. "\n" .. i18n.get("uiDyeBookHint")
+		card.more.active = recipeShown and #colour.recipes > 1
+		card.more.hardtext = "+" .. (#colour.recipes - 1)
+		card.more.x = 34 + n * 13
+		local tip = colour.name
+		if not recipeShown then
+			tip = tip .. "\n" .. i18n.get("uiDyeRecipeUnknown")
 		else
-			card.b.tooltip = colour.name .. "\n" .. i18n.get("uiDyeRecipeUnknown")
+			if n > 1 then
+				for i = 1, #colour.recipes do tip = tip .. "\n" .. dmRecipeText(colour.recipes[i]) end
+			end
+			if colour.tier == 2 then tip = tip .. "\n" .. i18n.get("uiDyeRareGrade") end
+			tip = tip .. "\n" .. i18n.get("uiDyeBookHint")
 		end
+		dmSetTip(card.b, tip)
 	end
 	getUI(DM_P3 .. ":counter").hardtext = count .. " / 32"
 end
@@ -1222,16 +1230,33 @@ function game:dyeRecipe(c)
 	dm.tab = DM_MAKE
 	local bag = dmBag()
 	local info = dmColour(c)
-	local pot = {}
-	for i = 1, #info.recipe do
-		local items = dmPotFor(bag, dmInt(info.recipe[i]), info.tier == 2 and DM_RARE_GRADE or 0,
-			math.min(DM_MAX_STACKS, math.floor(DM_POT_CELLS / #info.recipe)))
-		if items == nil then
-			dm.tab = 3
-			dmError(i18n.get("uiDyeRecipeMissing"))
-			return
+	-- the first of its recipes that the bag has the ingredients of
+	local pot = nil
+	for r = 1, #info.recipes do
+		local recipe, items = info.recipes[r], {}
+		local low = info.tier == 2 and DM_RARE_LOW or 0
+		for i = 1, #recipe do
+			local cells = math.min(DM_MAX_STACKS, math.floor(DM_POT_CELLS / #recipe))
+			local part = dmPotFor(bag, dmInt(recipe[i]), info.tier == 2 and DM_RARE_GRADE or 0, cells)
+			if part == nil and low > 0 then
+				low = low - 1
+				part = dmPotFor(bag, dmInt(recipe[i]), 0, cells)
+			end
+			if part == nil then
+				items = nil
+				break
+			end
+			for _, p in ipairs(part) do items[#items + 1] = p end
 		end
-		for _, p in ipairs(items) do pot[#pot + 1] = p end
+		if items ~= nil then
+			pot = items
+			break
+		end
+	end
+	if pot == nil then
+		dm.tab = 3
+		dmError(i18n.get("uiDyeRecipeMissing"))
+		return
 	end
 	dm.pots[DM_MAKE] = pot
 	dmUI("header_opened:tabs").selection = DM_MAKE

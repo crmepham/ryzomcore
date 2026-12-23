@@ -32,7 +32,7 @@ PALETTE = [
     (23, 'ash',        (6, 7),    MIXED, '#85858A', 'Ash', 'Cendre', 'Aschgrau', 'Ceniza', 'Пепельный'),
     (24, 'saffron',    (0, 1, 6), RARE,  '#D9A021', 'Saffron', 'Safran', 'Safran', 'Azafrán', 'Шафрановый'),
     (25, 'copper',     (0, 1, 7), RARE,  '#8F4F2A', 'Copper', 'Cuivre', 'Kupfer', 'Cobre', 'Медный'),
-    (26, 'jade',       (2, 3, 6), RARE,  '#58B08A', 'Jade', 'Jade', 'Jade', 'Jade', 'Нефритовый'),
+    (26, 'jade',       (2, 4, 6), RARE,  '#58B08A', 'Jade', 'Jade', 'Jade', 'Jade', 'Нефритовый'),
     (27, 'moss',       (1, 2, 7), RARE,  '#4C5528', 'Moss', 'Mousse', 'Moosgrün', 'Musgo', 'Моховой'),
     (28, 'cobalt',     (4, 5, 6), RARE,  '#3F4FD0', 'Cobalt', 'Cobalt', 'Kobalt', 'Cobalto', 'Кобальтовый'),
     (29, 'indigo',     (4, 5, 7), RARE,  '#312A6E', 'Indigo', 'Indigo', 'Indigo', 'Índigo', 'Индиго'),
@@ -40,24 +40,57 @@ PALETTE = [
     (31, 'slate',      (4, 6, 7), RARE,  '#56687E', 'Slate', 'Ardoise', 'Schiefer', 'Pizarra', 'Сланцевый'),
 ]
 
+# the other recipes of the mixed colours, so that every pair and triple of basic pigments gives a colour (basic and rare
+# colours only have the recipe above). r red, e beige, g green, t turquoise, b blue, v violet, w white, k black
+LETTERS = 'regtbvwk'
+EXTRA = {
+    'rose':       'ev evw rev rwk',
+    'maroon':     'rgv reb rvk',
+    'terracotta': 'rg reg ret',
+    'magenta':    'rb rbv rtv',
+    'ivory':      'rgw ewk',
+    'umber':      'rt rgk rtk rgb egv',
+    'olive':      'rgt egt egb',
+    'forest':     'gtk gvk gwk etk',
+    'mint':       'et gt egw gtw',
+    'ice':        'etw etb twk',
+    'teal':       'gb gbk gtb gtv tbk',
+    'sky':        'tb tbw tvw',
+    'navy':       'tv bv tvk gbv tbv',
+    'lilac':      'rbw ebv etv',
+    'plum':       'rbk rtb evk vwk',
+    'ash':        'eb gv ebw ebk gvw rtw',
+}
+
+
+def recipes(index):
+    """All recipes of a colour, the one of the palette first, as sorted tuples of basic colours."""
+    extra = EXTRA.get(PALETTE[index][1], '').split()
+    return [PALETTE[index][2]] + [tuple(sorted(LETTERS.index(c) for c in s)) for s in extra]
+
+
+# recipe -> colour: each of the 92 combinations of 1 to 3 different basic pigments has exactly one
+RECIPES = {}
+for _p in PALETTE:
+    for _r in recipes(_p[0]):
+        assert _r not in RECIPES, ('recipe given twice', _p[1], _r)
+        RECIPES[_r] = _p[0]
+assert len(RECIPES) == 92, len(RECIPES)
+
 # grade index -> quality class of the raw material (RM_FABER_STAT energy): lowest material decides
 GRADES = ['basic', 'fine', 'choice', 'excellent', 'supreme']
-RARE_MIN_GRADE = 3          # every pigment of a rare mix must be Excellent or better
+RARE_MIN_GRADE = 3          # the pigments of a rare mix must be Excellent or better
+RARE_MAX_LOW = 1            # but this many of them may be lower: green, turquoise and violet materials only exist as Basic and Fine
 MATERIALS_PER_PIGMENT = 10
-UNLISTED = 13               # any pair or triple that is not in the table gives Umber
 
-FEES = dict(grind=100, mix=0, basic=(500, 10), advanced=(2000, 40), strip=(500, 10))  # base, + per quality level
+FEES = dict(grind=100, mix=0, basic=(500, 10), advanced=(2000, 40))  # base, + per quality level
 BASIC_SECONDS = 10
 VAT_SECONDS = 3600          # server variable DyeVatSeconds; 120 on the dev shard
 
 
 def mix(pigments):
     """Colour index of a set of 1 to 3 different basic pigments."""
-    key = tuple(sorted(pigments))
-    for p in PALETTE:
-        if p[2] == key:
-            return p[0]
-    return UNLISTED
+    return RECIPES[tuple(sorted(pigments))]
 
 
 if __name__ == '__main__':
@@ -66,5 +99,5 @@ if __name__ == '__main__':
     assert len({p[2] for p in PALETTE}) == 32 and all(p[2] == tuple(sorted(p[2])) for p in PALETTE)
     for lang in range(5, 10):
         assert len({p[lang] for p in PALETTE}) == 32, lang
-    assert mix((6, 0)) == 8 and mix((3, 4)) == UNLISTED
+    assert mix((6, 0)) == 8 and mix((3, 4)) == 19
     print('palette ok')

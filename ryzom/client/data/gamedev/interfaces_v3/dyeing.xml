@@ -139,6 +139,7 @@
 		<instance template="dye_swatch" id="r1" x="34" y="-20" s="10" si="8" />
 		<instance template="dye_swatch" id="r2" x="47" y="-20" s="10" si="8" />
 		<instance template="dye_swatch" id="r3" x="60" y="-20" s="10" si="8" />
+		<view type="text" id="more" posref="TL TL" x="60" y="-20" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" active="false" />
 		<ctrl type="button" id="b" posref="TL TL" x="0" y="0" w="101" h="35" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="255 255 255 28" col_pushed="255 255 255 64" onclick_l="lua" params_l="game:dyeRecipe(#c)" />
 	</group>
 </template>

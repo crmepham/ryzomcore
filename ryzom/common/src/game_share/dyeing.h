@@ -51,11 +51,22 @@ namespace DYEING
 	struct CColorInfo
 	{
 		const char	*Key;			// "red", as in the sheet names
-		uint8		Recipe[3];		// the basic pigment colours, sorted
+		uint8		Recipe[3];		// the basic pigment colours, sorted: the first recipe of the colour
 		uint8		RecipeSize;
 		TTier		Tier;
 		uint8		R, G, B;
 	};
+
+	/// a combination of basic pigments and the colour it gives; a mixed colour has several
+	struct CRecipe
+	{
+		uint8	Pigments[3];		// basic colours, sorted
+		uint8	Size;
+		uint8	Color;
+	};
+
+	/// \param index 0 to NbRecipes-1, by colour
+	const CRecipe &recipe(uint32 index);
 
 	/// \param color 0 to NbColors-1
 	const CColorInfo &colorInfo(uint8 color);
@@ -77,10 +88,10 @@ namespace DYEING
 	{
 		MixOk = 0,
 		MixInvalid,			// not 1 to 3 different basic colours
-		MixGradeTooLow		// a rare colour with a pigment below RareMinGrade
+		MixGradeTooLow		// a rare colour with more than RareMaxLowPigments pigments below RareMinGrade
 	};
 
-	/** The dye that 1 to 3 different pigments give. Unlisted pairs and triples give UnlistedColor.
+	/** The dye that 1 to 3 different pigments give: every combination gives one.
 	 *  \param color set unless the result is MixInvalid (with MixGradeTooLow it is the colour asked for) */
 	TMixResult mix(const std::vector<CPigment> &pigments, uint8 &color);
 
