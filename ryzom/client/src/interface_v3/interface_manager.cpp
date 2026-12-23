@@ -1395,7 +1395,6 @@ std::string CInterfaceManager::getSaveFileName(const std::string &module, const 
 }
 
 // ------------------------------------------------------------------------------------------------
-// ------------------------------------------------------------------------------------------------
 // Classic+: bind the jump and target keys of a jump key scheme in the game actions: "space" (Space jumps, Tab
 // targets the enemy, Ctrl+Tab the friend) or "e" (E jumps, Space targets the enemy, Ctrl+Space the friend, the Ryzom
 // default; Tab goes back to cycle_tell when it is free). CActionsManager::addCombo drops the old combo of the action
@@ -1458,6 +1457,7 @@ static void applyJumpKeyScheme(const std::string &scheme)
 	}
 }
 
+// ------------------------------------------------------------------------------------------------
 void CInterfaceManager::loadKeys()
 {
 	if (ClientCfg.R2EDEnabled) // in R2ED mode the CEditor class deals with it
@@ -1483,7 +1483,6 @@ void CInterfaceManager::loadKeys()
 		createFileBackup("Error loading keys", userKeyFileName);
 	}
 
-	_KeysLoaded = true;
 	// Classic+: the jump and target key scheme of the character (save/jumpkeys_<file>.txt), applied once: the keys
 	// are saved at once with it, and only then the file stops saying it is pending. The player is free to change
 	// the keys afterwards.
@@ -1499,6 +1498,7 @@ void CInterfaceManager::loadKeys()
 		}
 	}
 
+	_KeysLoaded = true;
 }
 
 // ------------------------------------------------------------------------------------------------

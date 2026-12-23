@@ -506,13 +506,13 @@ public:
 	}
 
 protected:
+	virtual bool canJump() const NL_OVERRIDE;
+	virtual void onJumpStarted() NL_OVERRIDE;
+
 	class CSpeedFactor : public NLMISC::ICDBNode::IPropertyObserver
 	{
 	public:
 		/// Initialize
-	virtual bool canJump() const NL_OVERRIDE;
-	virtual void onJumpStarted() NL_OVERRIDE;
-
 		void init();
 		/// Release
 		void release();

@@ -440,9 +440,9 @@ void impulseUserChars(NLMISC::CBitMemStream &impulse)
 				std::string charFileName = buildCharacterFileName(NewKeysCharNameValidated, CharacterSummaries[k].Mainland);
 				copyKeySet(lookupSrcKeyFile(GameKeySet), "save/keys_" + charFileName + ".xml");
 				copyKeySet(lookupSrcKeyFile(RingEditorKeySet), "save/keys_r2ed_" + charFileName + ".xml");
-				// once: the list of characters comes again after a far TP or a return to the selection, and the
 				// Classic+: the jump and target keys chosen on the keyset screen, applied when the character first loads its keys
 				writeJumpKeyScheme(charFileName, NewKeysJumpScheme, true);
+				// once: the list of characters comes again after a far TP or a return to the selection, and the
 				// keys of the character are its own by then
 				NewKeysCharNameValidated.clear();
 				break;

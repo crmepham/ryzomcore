@@ -1775,6 +1775,9 @@ public:
 	void sendEmote( const NLMISC::CEntityId& id, MBEHAV::EBehaviour behaviour, uint16 emoteTextId, bool checkPrivilege = true );
 	void sendCustomEmote( const NLMISC::CEntityId& id, MBEHAV::EBehaviour behaviour, ucstring& emoteCustomText );
 
+	/// Classic+: the client plays a jump, which is only an animation. Show it to the others (CVisualFX::Jump).
+	void jump();
+
 	uint32 getActionsSPValue() const;
 	uint32 getStartActionsSPValue() const;
 	void getRoleStartActions(EGSPD::CPeople::TPeople people, ROLES::ERole role, uint8 nbPoints, std::vector<NLMISC::CSheetId> &phrases) const;
@@ -1797,9 +1800,6 @@ public:
 	void assignWelcomeMission();
 
 	uint getMissionsCount();
-	/// Classic+: the client plays a jump, which is only an animation. Show it to the others (CVisualFX::Jump).
-	void jump();
-
 	std::map<TAIAlias, CMission*>::iterator getMissionsBegin();
 	std::map<TAIAlias, CMission*>::iterator getMissionsEnd();
 
@@ -3846,6 +3846,8 @@ private:
 	sint32								_OldFocusBarSentToPlayer;
 	
 	NLMISC::TGameCycle					_LastTickSaved;
+	/// last jump shown to the others
+	NLMISC::TGameCycle					_LastJumpCycle;
 	NLMISC::TGameCycle					_LastTickCompassUpdated;
 
 	/// permanent score modifiers (given by bricks)
@@ -3900,8 +3902,6 @@ private:
 	bool								_ExchangeAccepted;
 	
 	// money in exchange
-	/// last jump shown to the others
-	NLMISC::TGameCycle					_LastJumpCycle;
 	uint64								_ExchangeMoney;
 
 	// accepting a player exchange started the current static action

@@ -2592,10 +2592,6 @@ void CUserEntity::updateSound(const TTime &time)
 		}
 	}
 
-	if( SoundMngr && _Mode == MBEHAV::NORMAL)
- 	{
-		if (!getVelocity().isNull())
-		{
 	// Classic+: no steps in the air, and one when a jump lands
 	static bool wasAirborne = false;
 	const bool airborne = isJumpAirborne();
@@ -2613,6 +2609,10 @@ void CUserEntity::updateSound(const TTime &time)
 			leftStep->play(SoundMngr->getMixer(), nullptr, _SoundContext);
 	}
 
+	if( SoundMngr && _Mode == MBEHAV::NORMAL)
+ 	{
+		if (!getVelocity().isNull())
+		{
 			if (stepTime > 0 && time-previousTime>=stepTime)
 			{
 				previousTime = time;
@@ -3138,10 +3138,6 @@ bool CUserEntity::canSit() const
 }// canSit //
 
 //-----------------------------------------------
-// setAFK
-//-----------------------------------------------
-void CUserEntity::setAFK(bool b, string afkTxt)
-//-----------------------------------------------
 // canJump :
 // Classic+: no jump in a sprint, nor in the middle of an extraction or a craft.
 //-----------------------------------------------
@@ -3171,6 +3167,10 @@ void CUserEntity::onJumpStarted() // virtual
 		nlwarning("UE:onJumpStarted: unknown message named '%s'.", msgName.c_str());
 }// onJumpStarted //
 
+//-----------------------------------------------
+// setAFK
+//-----------------------------------------------
+void CUserEntity::setAFK(bool b, string afkTxt)
 {
 	if( isAFK() == b ) return;
 
