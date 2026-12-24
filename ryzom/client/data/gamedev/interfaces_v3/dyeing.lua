@@ -26,6 +26,7 @@ local DM_EMPTY = "UI:TEMP:DYE_EMPTY"
 local DM_MAKE, DM_GRIND = 1, 2     -- the tabs with a pot
 local DM_BOOK, DM_PIGMENTS = 3, 4  -- the books
 local DM_LAST_TAB = 4
+local DM_CARD_GRADE = 2           -- the grade whose picture the cards of the Pigment book have (Choice)
 local DM_RECIPE_ROWS = 5          -- recipes of a page of the Pigment book
 local DM_DIP_ACTION = 16          -- CLIENT_ACTION_TYPE::Dye
 local DM_MAX_STACKS = 8           -- bag stacks of one grinding
@@ -1361,10 +1362,9 @@ local function dmRefreshPigments()
 	for c = 0, DM_OUT_CELLS - 1 do
 		local card = page["c" .. c]
 		local colour = dmColour(c)
-		local best = by[c][1]
-		local known = best ~= nil
-		-- the pigment of the best grade of its recipes
-		local sheet = known and colour.pigments[best.grade + 1] or 0
+		local known = by[c][1] ~= nil
+		-- one picture for every colour, the full bowl, whatever the grades: the recipes below show those
+		local sheet = known and colour.pigments[DM_CARD_GRADE + 1] or 0
 		setDbProp64("UI:TEMP:DYE_PIG:" .. c .. ":SHEET", sheet)
 		card.name.hardtext = known and colour.name or ""
 		card.icon.active = sheet ~= 0
