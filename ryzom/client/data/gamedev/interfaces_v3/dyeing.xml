@@ -253,8 +253,8 @@
 					<view type="text" id="fee" posparent="coin" posref="MR ML" x="4" y="0" fontsize="10" shadow="true" color="135 243 28 255" global_color="false" hardtext="" />
 				</group>
 			</group>
-			<view type="text" id="start" posref="BL BL" x="6" y="35" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="uiDyePotStart" multi_line="true" line_maxw="262" multi_line_space="3" />
-			<view type="text" id="note" posref="BL BL" x="6" y="35" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="" multi_line="true" line_maxw="262" multi_line_space="2" />
+			<view type="text" id="start" posref="BL BL" x="6" y="35" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyePotStart" multi_line="true" line_maxw="262" multi_line_space="2" />
+			<view type="text" id="note" posref="BL BL" x="6" y="35" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" multi_line="true" line_maxw="262" multi_line_space="2" />
 			<view type="text" id="help" posref="BL BL" x="6" y="35" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyePotHelp" multi_line="true" line_maxw="262" multi_line_space="2" active="false" />
 			<group id="buttons" posref="BL BL" x="0" y="0" w="429" h="16">
 				<ctrl style="text_button_16" id="make" posref="TR TR" x="-6" y="0" hardtext="uiDyeButtonMake" onclick_l="lua" params_l="game:dyeMake()" />
@@ -281,8 +281,8 @@
 					<view type="text" id="fee" posparent="coin" posref="MR ML" x="4" y="0" fontsize="10" shadow="true" color="135 243 28 255" global_color="false" hardtext="" />
 				</group>
 			</group>
-			<view type="text" id="start" posref="TL TL" x="6" y="-102" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="uiDyeGrindStart" multi_line="true" line_maxw="262" multi_line_space="3" />
-			<view type="text" id="note" posref="TL TL" x="6" y="-102" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="" multi_line="true" line_maxw="262" multi_line_space="2" />
+			<view type="text" id="start" posref="TL TL" x="6" y="-102" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeGrindStart" multi_line="true" line_maxw="262" multi_line_space="2" />
+			<view type="text" id="note" posref="TL TL" x="6" y="-102" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" multi_line="true" line_maxw="262" multi_line_space="2" />
 			<view type="text" id="help" posref="BL BL" x="6" y="41" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeGrindHelp" multi_line="true" line_maxw="262" multi_line_space="2" active="false" />
 			<group id="buttons" posref="BL BL" x="0" y="0" w="429" h="16">
 				<ctrl style="text_button_16" id="make" posref="TR TR" x="-6" y="0" hardtext="uiDyeButtonGrind" onclick_l="lua" params_l="game:dyeGrind()" />
