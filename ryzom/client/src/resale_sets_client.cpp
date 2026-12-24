@@ -34,6 +34,7 @@ namespace CResaleSetsClient
 		uint32	Sheet;
 		uint32	Quality;
 		uint32	Weight;		// database scale (DB_WEIGHT_SCALE per kg)
+		uint8	Buffs;		// CHARAC_BUFFS: the HP/Sap/Stamina/Focus bonus icons
 		string	Name;
 	};
 	struct SSet
@@ -87,12 +88,14 @@ namespace CResaleSetsClient
 			{
 				setLeaf(base + ":PIECE:" + toString(k) + ":SHEET", 0);
 				setLeaf(base + ":PIECE:" + toString(k) + ":QUALITY", 0);
+				setLeaf(base + ":PIECE:" + toString(k) + ":CHARAC_BUFFS", 0);
 			}
 		}
 		for (uint n = 0; n < RingSize; ++n)
 		{
 			setLeaf(string(RingBranch) + ":" + toString(n) + ":SHEET", 0);
 			setLeaf(string(RingBranch) + ":" + toString(n) + ":QUALITY", 0);
+			setLeaf(string(RingBranch) + ":" + toString(n) + ":CHARAC_BUFFS", 0);
 		}
 	}
 
@@ -130,6 +133,7 @@ namespace CResaleSetsClient
 				const SPiece *p = (set && k < set->Pieces.size()) ? &set->Pieces[k] : NULL;
 				setLeaf(base + ":PIECE:" + toString(k) + ":SHEET", p ? (sint32)p->Sheet : 0);
 				setLeaf(base + ":PIECE:" + toString(k) + ":QUALITY", p ? (sint32)p->Quality : 0);
+				setLeaf(base + ":PIECE:" + toString(k) + ":CHARAC_BUFFS", p ? (sint32)p->Buffs : 0);
 			}
 		}
 	}
@@ -180,6 +184,7 @@ namespace CResaleSetsClient
 				impulse.serial(p.Sheet);
 				impulse.serial(quality);
 				impulse.serial(p.Weight);
+				impulse.serial(p.Buffs);
 				p.Quality = quality;
 				const char *name = STRING_MANAGER::CStringManagerClient::getItemLocalizedName(CSheetId(p.Sheet));
 				p.Name = name ? name : "";
@@ -489,6 +494,7 @@ namespace CResaleSetsClient
 		const string branch = string(RingBranch) + ":" + toString(n);
 		setLeaf(branch + ":SHEET", (sint32)piece.Sheet);
 		setLeaf(branch + ":QUALITY", (sint32)piece.Quality);
+		setLeaf(branch + ":CHARAC_BUFFS", (sint32)piece.Buffs);
 		// the armour preview of the item window reads this leaf without checking it exists
 		setLeaf(branch + ":USER_COLOR", 1);
 		setLeaf(branch + ":WEIGHT", (sint32)piece.Weight);

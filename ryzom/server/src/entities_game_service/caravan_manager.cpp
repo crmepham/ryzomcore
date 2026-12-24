@@ -888,7 +888,12 @@ void CCaravanManager::updatePlayers()
 		}
 		if (!near)
 		{
-			c->CaravanSitCount = 0;
+			// stopped sitting (stood up, walked or teleported away): the blessing runs again, send its real end (it was shown paused)
+			if (c->CaravanSitCount != 0)
+			{
+				c->CaravanSitCount = 0;
+				c->caravanBlessingToDatabase();
+			}
 			continue;
 		}
 		if (++c->CaravanSitCount == 1)

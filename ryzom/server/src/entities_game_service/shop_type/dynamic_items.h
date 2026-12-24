@@ -67,6 +67,9 @@ public:
 	// return item in _DynamicItems for character
 	void getItemsOfCharacter( const NLMISC::CEntityId& charId, std::vector< TItemTradePtr >& itemsForSaleOfCharacter );
 
+	// append every item for sale of every character (a snapshot: the store is modified by purchases)
+	void getAllItems( std::vector< TItemTradePtr >& items ) const;
+
 	// return true if dynamic items store initialized (= loaded)
 	inline bool isInit() { return _InitOk; }
 

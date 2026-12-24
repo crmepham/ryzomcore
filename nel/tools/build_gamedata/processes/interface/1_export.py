@@ -69,6 +69,10 @@ for dir in InterfaceDxtcSourceDirectories:
 	copyFilesExtNoSubdirIfNeeded(log, DatabaseDirectory + "/" + dir, ExportBuildDirectory + "/" + InterfaceDxtcExportDirectory, ".png")
 printLog(log, "")
 
+# The real maps are drawn much smaller than their size when zoomed out: they need mipmaps
+def mipmapArgs(file):
+	return [ "-m" ] if "_map_real." in file else [ ]
+
 # For each interface fullscreen directory compress independently all in dds
 printLog(log, ">>> Export interface fullscreen <<<")
 if TgaToDds == "":
@@ -82,13 +86,13 @@ else:
 			sourceFile = DatabaseDirectory + "/" + dir + "/" + file
 			destFile = ExportBuildDirectory + "/" + InterfaceFullscreenExportDirectory + "/" + os.path.basename(file)[0:-len(".tga")] + ".dds"
 			if needUpdateLogRemoveDest(log, sourceFile, destFile):
-				subprocess.call([ TgaToDds, sourceFile, "-o", destFile, "-a", "5" ])
+				subprocess.call([ TgaToDds, sourceFile, "-o", destFile, "-a", "5" ] + mipmapArgs(file))
 		files = findFiles(log, DatabaseDirectory + "/" + dir, "", ".png")
 		for file in files:
 			sourceFile = DatabaseDirectory + "/" + dir + "/" + file
 			destFile = ExportBuildDirectory + "/" + InterfaceFullscreenExportDirectory + "/" + os.path.basename(file)[0:-len(".png")] + ".dds"
 			if needUpdateLogRemoveDest(log, sourceFile, destFile):
-				subprocess.call([ TgaToDds, sourceFile, "-o", destFile, "-a", "5" ])
+				subprocess.call([ TgaToDds, sourceFile, "-o", destFile, "-a", "5" ] + mipmapArgs(file))
 printLog(log, "")
 
 # For each interface 3d directory

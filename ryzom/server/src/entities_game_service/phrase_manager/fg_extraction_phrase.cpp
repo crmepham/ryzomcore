@@ -277,13 +277,13 @@ bool CFgExtractionPhrase::build( const TDataSetRow & actorRowId, const std::vect
 					_Props.Extraction.ObtainedProps[CHarvestSource::A] = _Source->aperture();
 					_Props.Extraction.ObtainedProps[CHarvestSource::Q] = _Source->quality();
 
-					// Classic+: the pick caps the quality that can be extracted at its own quality + 49
+					// Classic+: the pick caps the quality that can be extracted at its own quality, at least q50 (as on Atys live)
 					if ( _RequestedProps[CHarvestSource::A] != 0 )
 					{
 						CGameItemPtr tool = player->getItem( INVENTORIES::handling, INVENTORIES::right );
 						if ( (tool != NULL) && tool->getStaticForm() && (tool->getStaticForm()->Family == ITEMFAMILY::HARVEST_TOOL) )
 						{
-							const uint32 qualityCap = tool->recommended() + 49;
+							const uint32 qualityCap = std::max( (uint32)tool->recommended(), (uint32)50 );
 							if ( _RequestedProps[CHarvestSource::Q] > (float)qualityCap )
 							{
 								_RequestedProps[CHarvestSource::Q] = (float)qualityCap;

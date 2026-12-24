@@ -501,6 +501,39 @@ std::string CClientChatManager::getDefaultTranslationLanguage()
 	return translationLanguageIndex(ClientCfg.LanguageCode) >= 0 ? normaliseChatTranslationLanguageCode(ClientCfg.LanguageCode) : std::string("en");
 }
 
+// The Configuration window ("Translate to" combo, "Don't translate" checkboxes) works on UI:TEMP leaves that
+// always hold the effective settings: TO = index in TranslationLanguages (the saved 0 = client language is
+// resolved here), IGN<i> = 1 when TranslationLanguages[i] is in the opt-out list.
+static bool TranslationConfigSyncing = false;
+
+static CCDBNodeLeaf *translationConfigLeaf(const std::string &name)
+{
+	return NLGUI::CDBManager::getInstance()->getDbProp("UI:TEMP:TRANSLATION:" + name, false);
+}
+
+static void syncTranslationConfigLeaves(const CChatTranslationSettingsMsg &settings)
+{
+	TranslationConfigSyncing = true;
+	CCDBNodeLeaf *to = translationConfigLeaf("TO");
+	if (to)
+	{
+		const sint32 idx = translationLanguageIndex(settings.TargetLanguage);
+		to->setValue32(idx >= 0 ? idx : 0);
+	}
+	for (uint i = 0; i < NbTranslationLanguages; ++i)
+	{
+		CCDBNodeLeaf *ign = translationConfigLeaf(NLMISC::toString("IGN%u", i));
+		if (!ign)
+			continue;
+		bool on = false;
+		for (uint j = 0; j < settings.OptOut.size(); ++j)
+			if (translationLanguageIndex(settings.OptOut[j]) == (sint32)i)
+				on = true;
+		ign->setValue32(on ? 1 : 0);
+	}
+	TranslationConfigSyncing = false;
+}
+
 void CClientChatManager::saveTranslationSettings(const CChatTranslationSettingsMsg &settings)
 {
 	CCDBNodeLeaf *on = translationSaveLeaf("ON");
@@ -525,6 +558,7 @@ void CClientChatManager::saveTranslationSettings(const CChatTranslationSettingsM
 		}
 		ignore->setValue32(mask);
 	}
+	syncTranslationConfigLeaves(settings);
 }
 
 CChatTranslationSettingsMsg CClientChatManager::loadTranslationSettings()
@@ -571,6 +605,63 @@ public:
 };
 static CTranslationOnObserver TranslationOnObserver;
 
+static sint32 translationOptOutMask(const CChatTranslationSettingsMsg &settings)
+{
+	sint32 mask = 0;
+	for (uint i = 0; i < settings.OptOut.size(); ++i)
+	{
+		const sint32 idx = translationLanguageIndex(settings.OptOut[i]);
+		if (idx >= 0)
+			mask |= (1 << idx);
+	}
+	return mask;
+}
+
+// Sends the new target / opt-out when the player changes "Translate to" or "Don't translate" in the game config
+// (UI:TEMP:TRANSLATION:*). The target language is never sent as an opt-out: its checkbox is frozen, and a
+// target change clears its bit here.
+class CTranslationLangObserver : public ICDBNode::IPropertyObserver
+{
+public:
+	virtual void update(ICDBNode *node)
+	{
+		if (TranslationConfigSyncing)
+			return;
+		CCDBNodeLeaf *to = translationConfigLeaf("TO");
+		if (!to)
+			return;
+		const sint32 target = to->getValue32();
+		if (target < 0 || target >= (sint32)NbTranslationLanguages)
+			return;
+
+		CChatTranslationSettingsMsg settings = ChatMngr.getTranslationSettings();
+		settings.TargetLanguage = TranslationLanguages[target];
+		settings.OptOut.clear();
+		for (uint i = 0; i < NbTranslationLanguages; ++i)
+		{
+			CCDBNodeLeaf *ign = translationConfigLeaf(NLMISC::toString("IGN%u", i));
+			if (!ign || ign->getValue32() == 0)
+				continue;
+			if ((sint32)i == target)
+			{
+				// the new target was ticked as "don't translate": untick it, silently
+				TranslationConfigSyncing = true;
+				ign->setValue32(0);
+				TranslationConfigSyncing = false;
+				continue;
+			}
+			settings.OptOut.push_back(TranslationLanguages[i]);
+		}
+
+		// the save of setTranslationSettings writes the same values back: nothing to send then
+		const CChatTranslationSettingsMsg &current = ChatMngr.getTranslationSettings();
+		if (translationLanguageIndex(current.TargetLanguage) == target && translationOptOutMask(current) == translationOptOutMask(settings))
+			return;
+		ChatMngr.setTranslationSettings(settings);
+	}
+};
+static CTranslationLangObserver TranslationLangObserver;
+
 void CClientChatManager::sendSavedTranslationSettings()
 {
 	setTranslationSettings(loadTranslationSettings());
@@ -582,6 +673,16 @@ void CClientChatManager::sendSavedTranslationSettings()
 		ICDBNode::CTextId textId;
 		on->removeObserver(&TranslationOnObserver, textId);
 		on->addObserver(&TranslationOnObserver, textId);
+	}
+
+	for (uint i = 0; i <= NbTranslationLanguages; ++i)
+	{
+		CCDBNodeLeaf *leaf = translationConfigLeaf(i == 0 ? std::string("TO") : NLMISC::toString("IGN%u", i - 1));
+		if (!leaf)
+			continue;
+		ICDBNode::CTextId textId;
+		leaf->removeObserver(&TranslationLangObserver, textId);
+		leaf->addObserver(&TranslationLangObserver, textId);
 	}
 }
 
@@ -711,19 +812,19 @@ void CClientChatManager::processChatTranslationString( NLMISC::CBitMemStream& bm
 
 	// only these channels are translated: never touch a line of another one
 	if (type != CChatGroup::universe && type != CChatGroup::guild && type != CChatGroup::team
-		&& type != CChatGroup::region && type != CChatGroup::say && type != CChatGroup::shout)
+		&& type != CChatGroup::region && type != CChatGroup::say && type != CChatGroup::shout && type != CChatGroup::tell)
 		return;
 
 	// the translated content goes through the same display transforms as the original content did
 	string translated = translationMsg.Translated.toUtf8();
 	stripChatDisplayTokens(translated);
 
-	// mark the language the line was translated from, so a translated line is recognisable: "[EN] ...".
+	// mark the language the line was translated from, so a translated line is recognisable: "[en] ...".
 	// The chat window adds the coloured marker to the rendered line; the message carries the code.
 	for (string::size_type i = 0; i < translationMsg.SourceLanguage.size(); ++i)
 	{
-		if (translationMsg.SourceLanguage[i] >= 'a' && translationMsg.SourceLanguage[i] <= 'z')
-			translationMsg.SourceLanguage[i] = (char)(translationMsg.SourceLanguage[i] - 'a' + 'A');
+		if (translationMsg.SourceLanguage[i] >= 'A' && translationMsg.SourceLanguage[i] <= 'Z')
+			translationMsg.SourceLanguage[i] = (char)(translationMsg.SourceLanguage[i] - 'A' + 'a');
 	}
 
 	// the filter whose listening windows own the matching mode, exactly as in displayChat's routing

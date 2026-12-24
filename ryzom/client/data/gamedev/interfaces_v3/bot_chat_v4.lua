@@ -411,6 +411,7 @@ local function rsNewClearSlot(k)
 	rs.new.bag[k + 1] = nil
 	setDbProp64(rsSlotDb(k, "SHEET"), 0)
 	setDbProp64(rsSlotDb(k, "QUALITY"), 0)
+	setDbProp64(rsSlotDb(k, "CHARAC_BUFFS"), 0)
 end
 
 local function rsNewError(text)
@@ -506,6 +507,7 @@ local function rsFill(k, bag, branch)
 	rs.new.bag[k + 1] = bag
 	setDbProp64(rsSlotDb(k, "SHEET"), getDbProp64(branch .. ":SHEET"))
 	setDbProp64(rsSlotDb(k, "QUALITY"), getDbProp64(branch .. ":QUALITY"))
+	setDbProp64(rsSlotDb(k, "CHARAC_BUFFS"), getDbProp64(branch .. ":CHARAC_BUFFS"))
 	rsNewError("")
 	rsNewUpdate()
 end
@@ -566,7 +568,8 @@ local function rsChooseOpen(k)
 		end
 	end
 	local shown = math.min(rows, 6)
-	list.h = shown * 44
+	-- a list's visible height is its max_h (taken from the xml h when loaded); its h follows its rows
+	list.max_h = shown * 44
 	getUI(RS_CHOOSE).h = shown * 44 + 8
 	getUI(RS_CHOOSE .. ":scroll_list").active = (rows > 6)
 	runAH(getUI(RS_NEW .. ":content:" .. (rs.new.type == 0 and "j" or "a") .. k .. ":s"), "enter_modal", "group=" .. RS_CHOOSE)

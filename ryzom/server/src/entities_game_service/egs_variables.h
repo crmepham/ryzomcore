@@ -84,6 +84,8 @@ extern NLMISC::CVariable<uint32>				KillCreditNonPlayerDamage;
 extern NLMISC::CVariable<sint32>				SkillFightValueLimiter;
 extern NLMISC::CVariable<sint32>				SkillMagicValueLimiter;
 extern NLMISC::CVariable<sint32>				SkillCraftValueLimiter;
+extern NLMISC::CVariable<float>				CraftCatchUpXPFactor;
+extern NLMISC::CVariable<float>				CraftCatchUpFullGap;
 extern NLMISC::CVariable<sint32>				SkillHarvestValueLimiter;
 
 extern NLMISC::CVariable<uint32>				MagicSkillStartValue;
@@ -515,6 +517,7 @@ extern NLMISC::CVariable<sint32>				CompanionBagPercent;
 extern NLMISC::CVariable<sint32>				CompanionBagBranchPercent;
 // Classic+ companions scared in the Prime Roots
 extern NLMISC::CVariable<float>				CompanionPrimeRootsFear;
+extern NLMISC::CVariable<uint32>				CompanionSwapCallDelay;
 extern NLMISC::CVariable<float>				CompanionPrimeRootsFearlessSkill;
 extern NLMISC::CVariable<float>				CompanionPrimeRootsBoltChancePercent;
 extern NLMISC::CVariable<float>				CompanionPrimeRootsBoltCooldownSeconds;

@@ -170,7 +170,9 @@ class CAIPetProfileGuard
 : public CBotProfileFight
 {
 public:
-	CAIPetProfileGuard(CSpawnBotPet* bot, TDataSetRow const& ownerRow, CAIEntityPhysical* target, float maxChaseMeters);
+	/// sentry: the Sentry option of the Command action: maxChaseMeters is then the distance from the post (postX, postY, in meters),
+	/// not from the owner, and the pet goes back to hold the post when the fight is over
+	CAIPetProfileGuard(CSpawnBotPet* bot, TDataSetRow const& ownerRow, CAIEntityPhysical* target, float maxChaseMeters, bool sentry = false, CAIVector const& post = CAIVector());
 	
 	virtual std::string getOneLineInfoString() const NL_OVERRIDE { return std::string("guard pet profile"); }
 	
@@ -189,6 +191,43 @@ public:
 private:
 	TDataSetRow	_OwnerRow;
 	float		_MaxChaseMeters;
+	bool		_Sentry;
+	CAIVector	_Post;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+// CAIPetProfileSentry                                                      //
+//////////////////////////////////////////////////////////////////////////////
+
+/// Classic+ Predators: the Sentry option of the Command action: the companion runs to a post (a spot, where its owner stood when it gave
+/// the command) and holds it, it does not follow its owner. It fights only when the EGS gives it a target (CAIPetProfileGuard, with the
+/// post) and comes back here after. The EGS ends it with a stop order (the pet follows its owner again)
+class CAIPetProfileSentry
+: public CAIBaseProfile
+{
+public:
+	CAIPetProfileSentry(CSpawnBotPet* bot, TDataSetRow const& ownerRow, CAIVector const& post);
+	
+	bool isValid() const { return _Valid; }
+	
+	virtual void beginProfile() NL_OVERRIDE { }
+	virtual void updateProfile(uint ticksSinceLastUpdate) NL_OVERRIDE;
+	virtual void endProfile() NL_OVERRIDE { }
+	
+	virtual std::string getOneLineInfoString() const NL_OVERRIDE { return std::string("sentry pet profile"); }
+	
+	AITYPES::TProfiles getAIProfileType() const NL_OVERRIDE { return AITYPES::PET_GOTO; }
+	
+	/// true if this profile holds this post
+	bool holds(CAIVector const& post) const { return (post - _Post).quickNorm() < 0.5f; }
+	
+private:
+	NLMISC::CDbgPtr<CSpawnBotPet>	_Bot;
+	TDataSetRow						_OwnerRow;
+	CPathCont						_PathCont;
+	CAIVector						_Post;
+	bool							_Arrived;
+	bool							_Valid;
 };
 
 #endif

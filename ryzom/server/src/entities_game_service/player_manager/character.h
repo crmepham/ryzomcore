@@ -1102,7 +1102,11 @@ public:
 	{
 		CompanionModeHealAlternate	= 1 << 0,
 		CompanionModeKillingBlow	= 1 << 1,	// Classic+ Predators: the Command was given with Guard and Killing Blow (bttol02)
-		CompanionModeTaunt			= 1 << 2	// Classic+ Predators: the Command was given with Guard and Taunt (bttkt01)
+		CompanionModeTaunt			= 1 << 2,	// Classic+ Predators: the Command was given with Guard and Taunt (bttkt01)
+		CompanionModeSentry			= 1 << 5,	// Classic+ Predators: the Command was given with Guard and Sentry (bttks01), see startCompanionSentry
+		// Classic+ Range bricks (bttkn01-03): two bits, the Range level (0 to 3) of the Command, see getCompanionRangeLevel
+		CompanionModeRangeShift		= 3,
+		CompanionModeRangeMask		= 3 << CompanionModeRangeShift
 	};
 
 	/// xp a companion skill needs to go from 'level' to the next level
@@ -1151,6 +1155,10 @@ public:
 	/// the Guard role is on and the companion is out: it is vulnerable to creatures (never to players) and fights the creatures that
 	/// hurt its owner
 	bool isCompanionGuardActive();
+	/// Classic+ Range bricks of the Call Companion stanza: the Range level (0 to 3) of the last Command, the meters it adds to the Guard chase and Heal ranges, and the Guard chase range with it
+	uint8 getCompanionRangeLevel() const;
+	float getCompanionRangeBonusMeters() const;
+	float getCompanionGuardChaseMeters() const;
 	/// the companion hits its target now (the Guard role): the damage a hit does, replaced for a Guard companion (see CCombatAttackerAI),
 	/// 0 if this creature is not the Guard companion of this character
 	float getCompanionGuardDamage( const TDataSetRow& companionRow, sint32 *skillLevel = NULL, sint32 *hitSkill = NULL );
@@ -1186,6 +1194,9 @@ public:
 	void onCompanionKnockedOut();
 	/// seconds left of the knock-out of the companion (0: it can be called). Not saved: a relog clears it
 	uint32 getCompanionKnockoutSecondsLeft() const;
+	/// Classic+: seconds left before a companion can be called after its item was equipped or unequipped (0: it can)
+	uint32 getCompanionSwapSecondsLeft() const;
+	void startCompanionSwapDelay();
 	/// companion care skill: while the owner extracts a forage source, the companion goes next to it and lowers its D and E
 	/// meters like a player care action (rate-limited internally, cheap when the owner is not foraging)
 	void updateCompanionCare();
@@ -1216,12 +1227,25 @@ public:
 	/// Classic+ Predators: the Rest order of the Command action: the companion lies down to recover energy and hp, while its owner does
 	/// not fight nor go far. Returns the system message that tells why not (NULL: it rests, or the exhausted rest already does)
 	const char * commandCompanionRest();
+	/// Classic+ Predators: Sentry (the brick bttks01, an option of the Command action with Guard): the post becomes the spot where the
+	/// owner stands now (CompanionModeSentry is set in the modes of the Command). The companion holds it, and fights only the creatures that
+	/// fight its owner or itself within CompanionSentryMeters of it. It ends (follow again) with another order, a Command without Sentry,
+	/// the owner farther than CompanionSentryLeashMeters from the post, a teleport, the death of the owner, a dismiss
+	void startCompanionSentry();
+	/// the Sentry ends; tellAis: the companion follows its owner again
+	void stopCompanionSentry( bool tellAis );
+	bool isCompanionSentry() const { return ( _CompanionModes & CompanionModeSentry ) != 0; }
+	/// Classic+ Predators: called from updateCompanionFastActions: the end conditions, the targets of the post, the order again to the AIS
+	void updateCompanionSentry();
+	/// true if a Guard target is where the companion may fight it: within the chase range of the owner, or of the post of a sentry
+	bool isCompanionGuardTargetInRange( const CCreature& target ) const;
 	/// Classic+ Predators: the commanded rest ends (no effect on the rest of an exhausted companion); tellAis: the companion gets up
 	void stopCompanionCommandRest( bool tellAis );
 	/// Classic+ Predators: the commanded rest, called from updateCompanionFastActions: its end, its hp regeneration, the order again to the AIS
 	void updateCompanionCommandRest();
 	/// Classic+ Predators: true while the owner or its companion fights (see commandCompanionRest)
-	bool isCompanionOwnerInFight();
+	/// (report: when set, every condition is checked and described there, see the dev command companionFightState)
+	bool isCompanionOwnerInFight( std::vector< std::string > * report = NULL );
 	/// Classic+: the Prime Roots Taming level of this character (the best level any skill of the Prime Roots branch reached)
 	sint32 getPrimeRootsTamingLevel() const;
 	/// Classic+: true if the character is in the Prime Roots (the continents BAGNE, ROUTE_GOUFFRE, SOURCES and TERRE)
@@ -1751,6 +1775,9 @@ public:
 	void sendEmote( const NLMISC::CEntityId& id, MBEHAV::EBehaviour behaviour, uint16 emoteTextId, bool checkPrivilege = true );
 	void sendCustomEmote( const NLMISC::CEntityId& id, MBEHAV::EBehaviour behaviour, ucstring& emoteCustomText );
 
+	/// Classic+: the client plays a jump, which is only an animation. Show it to the others (CVisualFX::Jump).
+	void jump();
+
 	uint32 getActionsSPValue() const;
 	uint32 getStartActionsSPValue() const;
 	void getRoleStartActions(EGSPD::CPeople::TPeople people, ROLES::ERole role, uint8 nbPoints, std::vector<NLMISC::CSheetId> &phrases) const;
@@ -1773,9 +1800,6 @@ public:
 	void assignWelcomeMission();
 
 	uint getMissionsCount();
-	/// Classic+: the client plays a jump, which is only an animation. Show it to the others (CVisualFX::Jump).
-	void jump();
-
 	std::map<TAIAlias, CMission*>::iterator getMissionsBegin();
 	std::map<TAIAlias, CMission*>::iterator getMissionsEnd();
 
@@ -3604,7 +3628,11 @@ private:
 	 * \return the remaining XP --that can be distribued-- to same or upper skills. Warning! if allowXPCat, the returned value 
 	 *	may even be bigger than the original XpGain!
 	 */
-	double addXpToSkillInternal( double XpGain, const std::string& ContSkill, TAddXpToSkillMode addXpMode, std::map<SKILLS::ESkills,CXpProgressInfos> &gainBySkill );
+	// Returns the XP above the level reached (every mode), for the caller to add again in AddXpToSkillBranch mode
+	// (Classic+, as on Atys live); silent: no XP gain message (the remainder was reported with the gain)
+	double addXpToSkillInternal( double XpGain, const std::string& ContSkill, TAddXpToSkillMode addXpMode, std::map<SKILLS::ESkills,CXpProgressInfos> &gainBySkill, bool silent = false );
+	/// Classic+: add again in AddXpToSkillBranch mode (silent) the XP that went past a level, until none is left
+	void addXpRemainderToSkill( double remainder, const std::string& Skill, std::map<SKILLS::ESkills,CXpProgressInfos> &gainBySkill );
 
 public:
 	/**
@@ -3614,6 +3642,8 @@ public:
 	 * 
 eturn false when the gain would add nothing (skill at its limit, no XP...)
 	 */
+	/// Classic+: XP multiplier of a crafting skill behind the best skill of its crafting branch (1: none)
+	double getCraftCatchUpFactor( SKILLS::ESkills skillEnum );
 	bool previewXpToSkill( double xpGain, SKILLS::ESkills skill, double &totalGain, double &xpForLevel, SKILLS::ESkills &usedSkill );
 
 	/// Classic+: true (and starts the delay) if the character may ask a craft XP preview now: asks are rate limited
@@ -3816,6 +3846,8 @@ private:
 	sint32								_OldFocusBarSentToPlayer;
 	
 	NLMISC::TGameCycle					_LastTickSaved;
+	/// last jump shown to the others
+	NLMISC::TGameCycle					_LastJumpCycle;
 	NLMISC::TGameCycle					_LastTickCompassUpdated;
 
 	/// permanent score modifiers (given by bricks)
@@ -3870,8 +3902,6 @@ private:
 	bool								_ExchangeAccepted;
 	
 	// money in exchange
-	/// last jump shown to the others
-	NLMISC::TGameCycle					_LastJumpCycle;
 	uint64								_ExchangeMoney;
 
 	// accepting a player exchange started the current static action
@@ -4022,6 +4052,8 @@ private:
 	// Classic+ Predators (not saved): no call of the companion before this cycle (0: none), the creature the Guard companion fights
 	// (null: none) and the newest creature that hurt the owner meanwhile, next Guard check, the Guard xp not yet given
 	NLMISC::TGameCycle			_CompanionKnockoutEndCycle;
+	// Classic+ (not saved): no call of a companion before this cycle (0: none), set when the companion slot changes
+	NLMISC::TGameCycle			_CompanionSwapEndCycle;
 	TDataSetRow					_CompanionGuardTarget;
 	TDataSetRow					_CompanionGuardPending;
 	// Classic+ Attack order: the creature that fights the companion back once the companion's first hit lands on it
@@ -4029,6 +4061,10 @@ private:
 	NLMISC::TGameCycle			_CompanionGuardCheckCycle;
 	NLMISC::TGameCycle			_CompanionGuardRegenCycle;
 	NLMISC::TGameCycle			_CompanionTauntCycle;	// game cycle of the next taunt of the Guard companion (Taunt option), not saved
+	// Sentry (not saved): the post in meters, and the game cycle the AIS is told again to hold it
+	float						_CompanionSentryX;
+	float						_CompanionSentryY;
+	NLMISC::TGameCycle			_CompanionSentryOrderCycle;
 	uint32						_CompanionGuardXpRemainder;
 	// scuffle between two predator companions (not saved): the other owner (null: no scuffle) and its id, the pets of both sides, the end of
 	// the scuffle, the next start check (0: none yet) and the next time the AIS gets its order again

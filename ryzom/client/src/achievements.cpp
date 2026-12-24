@@ -211,14 +211,14 @@ namespace CAchievements
 					const std::string desc = description(done[i].Id);
 					std::string line = CI18N::get("uiAchAnnounce");
 					strFindReplace(line, "%1", desc.empty() ? name(done[i].Id) : desc);
-					pIM->displaySystemInfo(line, "SYS");
+					pIM->displaySystemInfo(line, "ACH");
 				}
 			}
 			else
 			{
 				std::string line = CI18N::get("uiAchCatchUp");
 				strFindReplace(line, "%1", toString((uint)done.size()));
-				pIM->displaySystemInfo(line, "SYS");
+				pIM->displaySystemInfo(line, "ACH");
 			}
 		}
 		refreshWindow();

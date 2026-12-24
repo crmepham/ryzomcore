@@ -141,6 +141,13 @@
 <variable entry="UI:TEMP:SOUND_DRIVER" type="sint32" value="0" />
 <variable entry="UI:TEMP:CONNECTION_PREFERENCE" type="sint32" value="-1" />
 <variable entry="UI:TEMP:CONNECTION_RATE" type="sint32" value="-1" />
+<variable entry="UI:TEMP:TRANSLATION:TO" type="sint32" value="0" />
+<variable entry="UI:TEMP:TRANSLATION:IGN0" type="sint32" value="0" />
+<variable entry="UI:TEMP:TRANSLATION:IGN1" type="sint32" value="0" />
+<variable entry="UI:TEMP:TRANSLATION:IGN2" type="sint32" value="0" />
+<variable entry="UI:TEMP:TRANSLATION:IGN3" type="sint32" value="0" />
+<variable entry="UI:TEMP:TRANSLATION:IGN4" type="sint32" value="0" />
+<variable entry="UI:TEMP:TRANSLATION:IGN5" type="sint32" value="0" />
 
 <define id="game_config_screen_ratio_eb" value="ui:interface:game_config:content:general:screen_ratio:edit:eb" />
 <define id="game_config_screen_ratio_cb" value="ui:interface:game_config:content:general:screen_ratio:combo" />
@@ -512,13 +519,44 @@
 			<instance template="tgcw_checkbox" id="enter_dontquit_cb" text="uiEnterDontQuitCB" tooltip="uittChatEnter" posparent="cc_dyn7" posref="BL TL" x="0" y="-8" />
 			<instance template="tgcw_checkbox" id="show_times_in_chat_cb" text="uiShowTimesInChatCB" tooltip="uittShowTimesInChat" posparent="enter_dontquit_cb" posref="BL TL" x="0" y="-8" />
 			<instance template="tgcw_checkbox" id="translate_chat_cb" text="uiTranslateChatCB" tooltip="uittTranslateChat" posparent="show_times_in_chat_cb" posref="BL TL" x="0" y="-8" />
-			<instance template="tgcw_checkbox" id="show_dyn_channel_name_in_chat_cb" text="uiShowDynChannelNameInChatCB" tooltip="uittShowDynChannelNameInChat" posparent="translate_chat_cb" posref="BL TL" x="0" y="-8" />
+			<group id="translate_to" posparent="translate_chat_cb" posref="BL TL" x="0" y="-8" w="200" h="20">
+				<view type="text" id="text" posref="ML ML" x="0" y="-1" color="255 255 255 192" fontsize="12" shadow="true" hardtext="uiTranslateTo" />
+				<group type="combo_box" id="combo" posref="MR MR" x="0" y="0" w="110" h="20" value="UI:TEMP:TRANSLATION:TO">
+					<instance template="combo_box_def1" />
+					<combo_text name="uigcEnglish" />
+					<combo_text name="uigcFrancais" />
+					<combo_text name="uigcDeutch" />
+					<combo_text name="uigcSpanish" />
+					<combo_text name="uigcRussian" />
+					<combo_text name="uigcJapanese" />
+				</group>
+			</group>
+			<view type="text" id="translate_ignore_text" posparent="translate_to" posref="BL TL" x="0" y="-8" color="255 255 255 192" fontsize="12" shadow="true" hardtext="uiTranslateIgnore" />
+			<instance template="tgcw_checkbox" id="translate_ign0" text="uigcEnglish" tooltip="uittTranslateIgnore" posparent="translate_ignore_text" posref="BL TL" x="0" y="-4" />
+			<instance template="tgcw_checkbox" id="translate_ign1" text="uigcFrancais" tooltip="uittTranslateIgnore" posparent="translate_ign0" posref="TR TL" x="10" y="0" />
+			<instance template="tgcw_checkbox" id="translate_ign2" text="uigcDeutch" tooltip="uittTranslateIgnore" posparent="translate_ign1" posref="TR TL" x="10" y="0" />
+			<instance template="tgcw_checkbox" id="translate_ign3" text="uigcSpanish" tooltip="uittTranslateIgnore" posparent="translate_ign0" posref="BL TL" x="0" y="-4" />
+			<instance template="tgcw_checkbox" id="translate_ign4" text="uigcRussian" tooltip="uittTranslateIgnore" posparent="translate_ign3" posref="TR TL" x="10" y="0" />
+			<instance template="tgcw_checkbox" id="translate_ign5" text="uigcJapanese" tooltip="uittTranslateIgnore" posparent="translate_ign4" posref="TR TL" x="10" y="0" />
+			<instance template="tgcw_checkbox" id="show_dyn_channel_name_in_chat_cb" text="uiShowDynChannelNameInChatCB" tooltip="uittShowDynChannelNameInChat" posparent="translate_ign3" posref="BL TL" x="0" y="-8" />
 			<instance template="tgcw_checkbox" id="show_online_offline_notifications_cb" text="uiShowOnlineOfflineNotifications" tooltip="uittShowOnlineOfflineNotifications" posparent="show_dyn_channel_name_in_chat_cb" posref="BL TL" x="0" y="-8" />
 			<instance template="tgcw_scrollbarint" id="font_size" text="uiFontSize" posref="BL TL" posparent="show_online_offline_notifications_cb" x="0" y="-8" />
 
 			<link expr="@UI:SAVE:CHAT:ENTER_DONT_QUIT_CB" target="enter_dontquit_cb:c:pushed" />
 			<link expr="@UI:SAVE:CHAT:SHOW_TIMES_IN_CHAT_CB" target="show_times_in_chat_cb:c:pushed" />
 			<link expr="@UI:SAVE:TRANSLATION_ON" target="translate_chat_cb:c:pushed" />
+			<link expr="@UI:TEMP:TRANSLATION:IGN0" target="translate_ign0:c:pushed" />
+			<link expr="or(eq(@UI:TEMP:TRANSLATION:TO,0),not(@UI:SAVE:TRANSLATION_ON))" target="translate_ign0:c:frozen" />
+			<link expr="@UI:TEMP:TRANSLATION:IGN1" target="translate_ign1:c:pushed" />
+			<link expr="or(eq(@UI:TEMP:TRANSLATION:TO,1),not(@UI:SAVE:TRANSLATION_ON))" target="translate_ign1:c:frozen" />
+			<link expr="@UI:TEMP:TRANSLATION:IGN2" target="translate_ign2:c:pushed" />
+			<link expr="or(eq(@UI:TEMP:TRANSLATION:TO,2),not(@UI:SAVE:TRANSLATION_ON))" target="translate_ign2:c:frozen" />
+			<link expr="@UI:TEMP:TRANSLATION:IGN3" target="translate_ign3:c:pushed" />
+			<link expr="or(eq(@UI:TEMP:TRANSLATION:TO,3),not(@UI:SAVE:TRANSLATION_ON))" target="translate_ign3:c:frozen" />
+			<link expr="@UI:TEMP:TRANSLATION:IGN4" target="translate_ign4:c:pushed" />
+			<link expr="or(eq(@UI:TEMP:TRANSLATION:TO,4),not(@UI:SAVE:TRANSLATION_ON))" target="translate_ign4:c:frozen" />
+			<link expr="@UI:TEMP:TRANSLATION:IGN5" target="translate_ign5:c:pushed" />
+			<link expr="or(eq(@UI:TEMP:TRANSLATION:TO,5),not(@UI:SAVE:TRANSLATION_ON))" target="translate_ign5:c:frozen" />
 			<link expr="@UI:SAVE:CHAT:SHOW_DYN_CHANNEL_NAME_IN_CHAT_CB" target="show_dyn_channel_name_in_chat_cb:c:pushed" />
 			<link expr="@UI:SAVE:CHAT:SHOW_ONLINE_OFFLINE_NOTIFICATIONS_CB" target="show_online_offline_notifications_cb:c:pushed" />
 		</group>
@@ -917,6 +955,12 @@
 			<param ui="chat_colors:enter_dontquit_cb:c" type="db" widget="boolbut" link="UI:SAVE:CHAT:ENTER_DONT_QUIT_CB" realtime="true" />
 			<param ui="chat_colors:show_times_in_chat_cb:c" type="db" widget="boolbut" link="UI:SAVE:CHAT:SHOW_TIMES_IN_CHAT_CB" realtime="true" />
 			<param ui="chat_colors:translate_chat_cb:c" type="db" widget="boolbut" link="UI:SAVE:TRANSLATION_ON" realtime="true" />
+			<param ui="chat_colors:translate_ign0:c" type="db" widget="boolbut" link="UI:TEMP:TRANSLATION:IGN0" realtime="true" />
+			<param ui="chat_colors:translate_ign1:c" type="db" widget="boolbut" link="UI:TEMP:TRANSLATION:IGN1" realtime="true" />
+			<param ui="chat_colors:translate_ign2:c" type="db" widget="boolbut" link="UI:TEMP:TRANSLATION:IGN2" realtime="true" />
+			<param ui="chat_colors:translate_ign3:c" type="db" widget="boolbut" link="UI:TEMP:TRANSLATION:IGN3" realtime="true" />
+			<param ui="chat_colors:translate_ign4:c" type="db" widget="boolbut" link="UI:TEMP:TRANSLATION:IGN4" realtime="true" />
+			<param ui="chat_colors:translate_ign5:c" type="db" widget="boolbut" link="UI:TEMP:TRANSLATION:IGN5" realtime="true" />
 			<param ui="chat_colors:show_dyn_channel_name_in_chat_cb:c" type="db" widget="boolbut" link="UI:SAVE:CHAT:SHOW_DYN_CHANNEL_NAME_IN_CHAT_CB" realtime="true" />
 			<param ui="chat_colors:show_online_offline_notifications_cb:c" type="db" widget="boolbut" link="UI:SAVE:CHAT:SHOW_ONLINE_OFFLINE_NOTIFICATIONS_CB" realtime="true" />
 			<param ui="chat_colors:font_size:c" type="db" widget="sbint" link="UI:SAVE:CHAT:FONT_SIZE" min="9" max="20" realtime="true" />

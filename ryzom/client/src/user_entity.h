@@ -228,6 +228,9 @@ public:
 	/// Return true if the user can sit.
 	bool canSit() const;
 
+	/// Is the server speed bonus of a sprint on
+	bool isSprinting() const { return _SpeedFactor.isIncreased(); }
+
 	/// Set the user away from keyboard (or not), txt can be customized
 	void setAFK(bool b, std::string afkTxt="");
 
@@ -506,18 +509,20 @@ public:
 	}
 
 protected:
+	virtual bool canJump() const NL_OVERRIDE;
+	virtual void onJumpStarted() NL_OVERRIDE;
+
 	class CSpeedFactor : public NLMISC::ICDBNode::IPropertyObserver
 	{
 	public:
 		/// Initialize
-	virtual bool canJump() const NL_OVERRIDE;
-	virtual void onJumpStarted() NL_OVERRIDE;
-
 		void init();
 		/// Release
 		void release();
 		/// Return the speed factor.
 		float getValue() const 	{ return _Value * _ServerFactor; }
+		/// Does the server make the user faster than the normal speed
+		bool isIncreased() const { return _Value > 1.05f; }
 		void setFactorValue(float value) {_ServerFactor = value;}
 		void addFactorValue(float value) {
 			_ServerFactor += value;

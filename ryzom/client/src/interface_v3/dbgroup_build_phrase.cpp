@@ -358,7 +358,7 @@ void			CDBGroupBuildPhrase::startComposition(const CSPhraseCom &phrase)
 						numParam+= (uint)brick->ParameterFamilies.size();
 				}
 				// Classic+ Predators: Killing Blow / Taunt go in the slots of the Guard row, not in a row of their own
-				else if( brick && (brick->BrickFamily == BRICK_FAMILIES::BTTOL || brick->BrickFamily == BRICK_FAMILIES::BTTKT) && getGuardIndex() )
+				else if( brick && (brick->BrickFamily == BRICK_FAMILIES::BTTOL || brick->BrickFamily == BRICK_FAMILIES::BTTKT || brick->BrickFamily == BRICK_FAMILIES::BTTKS) && getGuardIndex() )
 				{
 					validateNewOpCredit(brick);
 				}
@@ -518,8 +518,8 @@ void			CDBGroupBuildPhrase::fillSelectionParam(uint index, uint paramIndex)
 	if( index && index == getGuardIndex() && paramIndex >= _MainWords[index].NumTotalParams )
 	{
 		std::vector<CSheetId>	options;
-		const uint16	families[2]= { (uint16)BRICK_FAMILIES::BTTOL, (uint16)BRICK_FAMILIES::BTTKT };
-		for(uint f=0;f<2;f++)
+		const uint16	families[3]= { (uint16)BRICK_FAMILIES::BTTOL, (uint16)BRICK_FAMILIES::BTTKT, (uint16)BRICK_FAMILIES::BTTKS };
+		for(uint f=0;f<3;f++)
 		{
 			if(guardHasOption(families[f]))	continue;
 			const std::vector<CSheetId>	&famBricks= pBM->getFamilyBricks(families[f]);
@@ -553,7 +553,7 @@ void			CDBGroupBuildPhrase::fillSelectionParam(uint index, uint paramIndex)
 			bricks.erase(std::remove(bricks.begin(), bricks.end(), other->Id), bricks.end());
 	}
 	// Classic+ Predators: a Killing Blow / Taunt slot of the Guard row can be removed
-	if( brick->BrickFamily == BRICK_FAMILIES::BTTOL || brick->BrickFamily == BRICK_FAMILIES::BTTKT )
+	if( brick->BrickFamily == BRICK_FAMILIES::BTTOL || brick->BrickFamily == BRICK_FAMILIES::BTTKT || brick->BrickFamily == BRICK_FAMILIES::BTTKS )
 		bricks.insert(bricks.begin(), pBM->getInterfaceRemoveBrick());
 	// fill db
 	fillSelection(bricks);
@@ -688,7 +688,7 @@ void			CDBGroupBuildPhrase::validateParam(uint index, uint paramIndex, const CSB
 
 	// Classic+ Predators: a brick picked in an empty slot of the Guard row becomes an option of the action
 	if( sheet && index && index == getGuardIndex() && paramIndex >= _MainWords[index].NumTotalParams &&
-		(sheet->BrickFamily == BRICK_FAMILIES::BTTOL || sheet->BrickFamily == BRICK_FAMILIES::BTTKT) )
+		(sheet->BrickFamily == BRICK_FAMILIES::BTTOL || sheet->BrickFamily == BRICK_FAMILIES::BTTKT || sheet->BrickFamily == BRICK_FAMILIES::BTTKS) )
 	{
 		addGuardOption(sheet);
 		updateAllDisplay();
@@ -727,7 +727,7 @@ void			CDBGroupBuildPhrase::validateNewOpCredit(const CSBrickSheet *sheet)
 		return;
 
 	// Classic+ Predators: Killing Blow / Taunt are shown in the slots of the Guard row (still options of the root in the phrase)
-	if( (sheet->BrickFamily == BRICK_FAMILIES::BTTOL || sheet->BrickFamily == BRICK_FAMILIES::BTTKT) && addGuardOption(sheet) )
+	if( (sheet->BrickFamily == BRICK_FAMILIES::BTTOL || sheet->BrickFamily == BRICK_FAMILIES::BTTKT || sheet->BrickFamily == BRICK_FAMILIES::BTTKS) && addGuardOption(sheet) )
 	{
 		updateAllDisplay();
 		return;
@@ -748,7 +748,7 @@ void			CDBGroupBuildPhrase::validateNewOpCredit(const CSBrickSheet *sheet)
 
 	// Classic+ Predators: Killing Blow and Taunt are options of Command Guard: they go right after the Guard brick (after
 	// the other one if it is there already), not at the end of the options
-	if(sheet->BrickFamily == BRICK_FAMILIES::BTTOL || sheet->BrickFamily == BRICK_FAMILIES::BTTKT)
+	if(sheet->BrickFamily == BRICK_FAMILIES::BTTOL || sheet->BrickFamily == BRICK_FAMILIES::BTTKT || sheet->BrickFamily == BRICK_FAMILIES::BTTKS)
 	{
 		for(uint j=1+_NumMandatories;j<1+_NumMandatories+_NumOptionals;j++)
 		{
@@ -759,7 +759,7 @@ void			CDBGroupBuildPhrase::validateNewOpCredit(const CSBrickSheet *sheet)
 				while(index<1+_NumMandatories+_NumOptionals)
 				{
 					const CSBrickSheet	*next= _MainWords[index].Slot.Brick->asSBrickSheet();
-					if(!next || (next->BrickFamily != BRICK_FAMILIES::BTTOL && next->BrickFamily != BRICK_FAMILIES::BTTKT))
+					if(!next || (next->BrickFamily != BRICK_FAMILIES::BTTOL && next->BrickFamily != BRICK_FAMILIES::BTTKT && next->BrickFamily != BRICK_FAMILIES::BTTKS))
 						break;
 					index++;
 				}
@@ -845,7 +845,7 @@ void			CDBGroupBuildPhrase::deleteOpCredit(uint index)
 			for(uint j=1+_NumMandatories;j<1+_NumMandatories+_NumOptionals;j++)
 			{
 				const CSBrickSheet	*brick= _MainWords[j].Slot.Brick->asSBrickSheet();
-				if(brick && (brick->BrickFamily == BRICK_FAMILIES::BTTOL || brick->BrickFamily == BRICK_FAMILIES::BTTKT))
+				if(brick && (brick->BrickFamily == BRICK_FAMILIES::BTTOL || brick->BrickFamily == BRICK_FAMILIES::BTTKT || brick->BrickFamily == BRICK_FAMILIES::BTTKS))
 				{
 					deleteOpCredit(j);
 					found= removedOption= true;
@@ -2212,9 +2212,9 @@ void			CDBGroupBuildPhrase::refreshGuardEmptySlots()
 	CSBrickManager	*pBM= CSBrickManager::getInstance();
 	for(uint k=word.NumTotalParams;k<MaxParam;k++)
 		word.ParamSlot[k].reset();
-	const uint16	families[2]= { (uint16)BRICK_FAMILIES::BTTOL, (uint16)BRICK_FAMILIES::BTTKT };
+	const uint16	families[3]= { (uint16)BRICK_FAMILIES::BTTOL, (uint16)BRICK_FAMILIES::BTTKT, (uint16)BRICK_FAMILIES::BTTKS };
 	uint	slot= word.NumTotalParams;
-	for(uint f=0;f<2 && slot<MaxParam;f++)
+	for(uint f=0;f<3 && slot<MaxParam;f++)
 	{
 		if(guardHasOption(families[f]))	continue;
 		std::vector<CSheetId>	known= pBM->getFamilyBricks(families[f]);
@@ -2288,7 +2288,7 @@ void			CDBGroupBuildPhrase::fillNewOptionalBricks(std::vector<NLMISC::CSheetId> 
 			uint16	f= optionalFamilies[i];
 			// Classic+ Predators: Killing Blow (BTTOL) is an option of Command Guard, it can only be added once the action has a Guard brick
 			// (the same for Taunt, BTTKT, its own family so that both can be in one action)
-			if( (f == BRICK_FAMILIES::BTTOL || f == BRICK_FAMILIES::BTTKT) && !hasGuard )	continue;
+			if( (f == BRICK_FAMILIES::BTTOL || f == BRICK_FAMILIES::BTTKT || f == BRICK_FAMILIES::BTTKS) && !hasGuard )	continue;
 			if( (f == BRICK_FAMILIES::BTTKL || f == BRICK_FAMILIES::BTTKH || f == BRICK_FAMILIES::BTTKC || f == BRICK_FAMILIES::BTTKG) && nbRoles >= bondLevel )	continue;
 			// Classic+: Attack and Rest are actions of their own (Command, a Bond and one order): no order once there is a role
 			// or an order, and nothing else once there is an order

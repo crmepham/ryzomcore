@@ -408,10 +408,12 @@ TProfiles CAIPetProfileGotoPoint::getAIProfileType() const
 // CAIPetProfileGuard                                                       //
 //////////////////////////////////////////////////////////////////////////////
 
-CAIPetProfileGuard::CAIPetProfileGuard(CSpawnBotPet* bot, TDataSetRow const& ownerRow, CAIEntityPhysical* target, float maxChaseMeters)
+CAIPetProfileGuard::CAIPetProfileGuard(CSpawnBotPet* bot, TDataSetRow const& ownerRow, CAIEntityPhysical* target, float maxChaseMeters, bool sentry, CAIVector const& post)
 : CBotProfileFight(bot, target)
 , _OwnerRow(ownerRow)
 , _MaxChaseMeters(maxChaseMeters)
+, _Sentry(sentry)
+, _Post(post)
 {
 }
 
@@ -438,13 +440,70 @@ void CAIPetProfileGuard::updateProfile(uint ticksSinceLastUpdate)
 	if (	owner==NULL
 		||	target==NULL
 		||	!target->isAlive()
-		||	(CAIVector(target->aipos())-CAIVector(owner->aipos())).quickNorm()>_MaxChaseMeters)
+		||	(CAIVector(target->aipos())-(_Sentry ? _Post : CAIVector(owner->aipos()))).quickNorm()>_MaxChaseMeters)
 	{
 		noMoreTarget();
 		return;
 	}
 	
 	CBotProfileFight::updateProfile(ticksSinceLastUpdate);
+}
+
+//////////////////////////////////////////////////////////////////////////////
+// CAIPetProfileSentry                                                      //
+//////////////////////////////////////////////////////////////////////////////
+
+CAIPetProfileSentry::CAIPetProfileSentry(CSpawnBotPet* bot, TDataSetRow const& ownerRow, CAIVector const& post)
+: CAIBaseProfile()
+, _Bot(bot)
+, _OwnerRow(ownerRow)
+, _PathCont(bot->getAStarFlag())
+, _Post(post)
+, _Arrived(false)
+, _Valid(false)
+{
+#ifndef NL_DEBUG
+	nlassert(bot);
+#endif
+	CTopoPosValidator const posValidator(bot->wpos(), bot->getAStarFlag());
+	CWorldPosition postPos;
+	if (!CWorldContainer::calcNearestWPosFromPosAnRadius(vp_auto, postPos, _Post, 16, 300, posValidator))
+		return;
+	// (the post is not moved: the pet holds the spot where its owner stood, or the nearest one it can reach)
+	_PathCont.setDestinationKeepingLayer(vp_auto, postPos);
+	_Valid = true;
+}
+
+void CAIPetProfileSentry::updateProfile(uint ticksSinceLastUpdate)
+{
+	H_AUTO(PetSentry);
+	if (!_Bot->canMove())
+		return;
+	
+	// the owner is gone: the pet follows (what is left of it)
+	if (!CAIS::instance().getEntityPhysical(_OwnerRow))
+	{
+		_Bot->setAIProfile(new CAIPetProfileFollowPlayer(_Bot, _OwnerRow));
+		return;
+	}
+	
+	// at the post it stands; pushed more than 2 m away, it walks back
+	const float dist = (float)(_PathCont.getDestination() - _Bot->wpos().toAIVector()).quickNorm();
+	if (dist <= 0.75f || (_Arrived && dist <= 2.f))
+	{
+		_Arrived = true;
+		return;
+	}
+	_Arrived = false;
+	CFollowPath::TFollowStatus const status = CFollowPath::getInstance()->followPath(
+		_Bot,
+		_Bot->pathPos(),
+		_PathCont,
+		_Bot->runSpeed() * ticksSinceLastUpdate,
+		0.f,
+		.5f);
+	if (status == CFollowPath::FOLLOW_ARRIVED)
+		_Arrived = true;
 }
 
 //////////////////////////////////////////////////////////////////////////////

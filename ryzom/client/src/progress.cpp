@@ -385,28 +385,71 @@ void CProgress::internalProgress (float value)
 					if( !printfCommands.empty() )
 					{
 						TextContext->setHotSpot(UTextContext::MiddleBottom);
+						TextContext->setFontSize( (uint)(16.f * fontFactor));
 
+						// Letter size
+						UTextContext::CStringInfo si = TextContext->getStringInfo("|");
+						uint fontHeight = (uint) si.StringHeight + 2; // we add 2 pixels for the gap
+
+						// Classic+: the texts are word wrapped to the window width; a text that takes more lines than it has pushes
+						// the texts below it down by as much (the texts come twice, shadow and text: they are keyed by their text id)
+						const float maxWidth = 0.9f * (float)Driver->getWindowWidth();
+						std::map<std::string, std::vector<std::string> > wrapped;
+						std::map<std::string, float> textY;
 						vector<CClientConfig::SPrintfCommand>::iterator itpc;
 						for( itpc = printfCommands.begin(); itpc != printfCommands.end(); ++itpc )
 						{
+							if (wrapped.count((*itpc).Text))
+								continue;
+							textY[(*itpc).Text] = ((*itpc).Y / 768.f);
+							vector<string> paragraphs;
+							splitString(CI18N::get((*itpc).Text), string("\n"), paragraphs);
+							vector<string> &lines = wrapped[(*itpc).Text];
+							for (uint p = 0; p < paragraphs.size(); ++p)
+							{
+								vector<string> words;
+								splitString(paragraphs[p], string(" "), words);
+								string line;
+								for (uint w = 0; w < words.size(); ++w)
+								{
+									const string candidate = line.empty() ? words[w] : line + " " + words[w];
+									if (!line.empty() && TextContext->getStringInfo(candidate).StringWidth > maxWidth)
+									{
+										lines.push_back(line);
+										line = words[w];
+									}
+									else
+										line = candidate;
+								}
+								lines.push_back(line);
+							}
+						}
+						std::map<std::string, float> shift; // how far down each text is pushed (screen fraction)
+						for (std::map<std::string, float>::iterator it = textY.begin(); it != textY.end(); ++it)
+						{
+							float s = 0.f;
+							for (std::map<std::string, float>::iterator above = textY.begin(); above != textY.end(); ++above)
+							{
+								if (above->second <= it->second)
+									continue;
+								vector<string> raw;
+								splitString(CI18N::get(above->first), string("\n"), raw);
+								const uint added = wrapped[above->first].size() > raw.size() ? (uint)(wrapped[above->first].size() - raw.size()) : 0;
+								if (Driver->getWindowHeight() > 0)
+									s += (float)(added * fontHeight) / (float)Driver->getWindowHeight();
+							}
+							shift[it->first] = s;
+						}
+
+						for( itpc = printfCommands.begin(); itpc != printfCommands.end(); ++itpc )
+						{
 							float x = 0.5f;//((*itpc).X / 1024.f);
-							float y = ((*itpc).Y / 768.f);
+							float y = ((*itpc).Y / 768.f) - shift[(*itpc).Text];
 							TextContext->setColor( (*itpc).Color );
-							TextContext->setFontSize( (uint)(16.f * fontFactor));
 
-							// build the ucstr(s)
-							string ucstr = CI18N::get((*itpc).Text);
-							vector<string> vucstr;
-							string sep("\n");
-							splitString(ucstr,sep,vucstr);
-
-							// Letter size
-							UTextContext::CStringInfo si = TextContext->getStringInfo("|");
-							uint fontHeight = (uint) si.StringHeight + 2; // we add 2 pixels for the gap
-
-							uint i;
+							const vector<string> &vucstr = wrapped[(*itpc).Text];
 							float newy = y;
-							for( i=0; i<vucstr.size(); ++i )
+							for( uint i=0; i<vucstr.size(); ++i )
 							{
 								TextContext->printAt(x,newy, vucstr[i]);
 								newy = nextLine(fontHeight, Driver->getWindowHeight(), newy);

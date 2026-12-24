@@ -465,11 +465,14 @@ public:
 	///	remove aggressiveness of a creature against player character
 	void removeAggressivenessAgainstPlayerCharacter( TDataSetRow PlayerRowId );
 
+	/// drop all the aggressiveness entries, each player gets its aggro count back once
+	void clearAggressiveness();
+
 	// get number of player in aggro list
 	uint16 getNbOfPlayersInAggroList() const { return _NbOfPlayersInAggroList;	}
 
 	/// return true if creature is agressive against player character
-	bool isAgressive( TDataSetRow PlayerRowId ) { return _Agressiveness.find( PlayerRowId ) != _Agressiveness.end(); }
+	bool isAgressive( TDataSetRow PlayerRowId ) const { return _Agressiveness.find( PlayerRowId ) != _Agressiveness.end(); }
 
 	/// get aggro list
 	inline const std::set<TDataSetRow> &getAggroList() const { return _Agressiveness; }
