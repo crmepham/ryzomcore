@@ -130,6 +130,12 @@ local function dmDipping()
 	return tend ~= 0 and getDbProp("SERVER:USER:ACT_TYPE") == DM_DIP_ACTION, tend
 end
 
+-- the action bar of a dipping or of dyes being made: { left (seconds), done (0 to 1) }
+local function dmProgress(tend)
+	return { left = math.max(0, (tend - getDbProp("UI:VARIABLES:CURRENT_SERVER_TICK")) / 10),
+		done = math.max(0, math.min(1, getDbProp("UI:PHRASE:ACT_BAR_LEN") / 92)) }
+end
+
 -- ---------------------------------------------------------------- tab "Dye armour"
 
 local function dmWornPiece(bag, part)
@@ -329,11 +335,9 @@ end
 local function dmRefreshDye(state, bag)
 	local vats = dmBySlot(state.vat)
 	local dipping, tend = dmDipping()
-	local dip = nil
-	if dipping then
-		dip = { left = math.max(0, (tend - getDbProp("UI:VARIABLES:CURRENT_SERVER_TICK")) / 10),
-			done = getDbProp("UI:PHRASE:ACT_BAR_LEN") / 92 }
-	end
+	-- (dyes being made have the same action bar)
+	if dm.make ~= nil then dipping = false end
+	local dip = dipping and dmProgress(tend) or nil
 	local rows = dmDyeRows(vats, bag)
 	local plan = dmPlan(state, rows)
 	local preview, times = {}, {}
@@ -399,7 +403,7 @@ local function dmRefreshDye(state, bag)
 	if dipping then return end
 
 	local buttons = DM_P0 .. ":buttons"
-	getUI(buttons .. ":dye").frozen = #rows == 0 or total > money
+	getUI(buttons .. ":dye").frozen = #rows == 0 or total > money or dm.make ~= nil
 	getUI(buttons .. ":clear").frozen = #rows == 0
 
 	if total > money then
@@ -654,7 +658,8 @@ local function dmPotColours(bag)
 	local out, by, pot = {}, {}, dmPot()
 	for i = #pot, 1, -1 do
 		local p = pot[i]
-		local e = dmIngredient(bag, p.slot)
+		-- (a locked stack stays: the server frees the pigments a moment after a making that was stopped)
+		local e = dm.tab == DM_MAKE and bag.pigmentBySlot[p.slot] or dmIngredient(bag, p.slot)
 		if e == nil or e.sheet ~= p.sheet then
 			table.remove(pot, i)
 		else
@@ -663,15 +668,17 @@ local function dmPotColours(bag)
 	end
 	for _, p in ipairs(pot) do
 		local e = dmIngredient(bag, p.slot)
-		local c = dmInt(e.colour)
-		local g = by[c]
-		if g == nil then
-			g = { colour = c, items = {}, units = 0 }
-			by[c] = g
-			out[#out + 1] = g
+		if e ~= nil then
+			local c = dmInt(e.colour)
+			local g = by[c]
+			if g == nil then
+				g = { colour = c, items = {}, units = 0 }
+				by[c] = g
+				out[#out + 1] = g
+			end
+			g.items[#g.items + 1] = { slot = p.slot, quantity = p.quantity, grade = dmInt(e.grade), quality = dmInt(e.quality) }
+			g.units = g.units + p.quantity
 		end
-		g.items[#g.items + 1] = { slot = p.slot, quantity = p.quantity, grade = dmInt(e.grade), quality = dmInt(e.quality) }
-		g.units = g.units + p.quantity
 	end
 	for _, g in ipairs(out) do
 		table.sort(g.items, dmWorstFirst)
@@ -720,7 +727,10 @@ end
 -- the end of what is being made when the server does not answer, called at every refresh
 local function dmMakeCheck()
 	local m = dm.make
-	if m == nil or nltime.getLocalTime() <= m.deadline then return end
+	if m == nil then return end
+	-- making dyes takes its time
+	if m.tab == DM_MAKE and dmDipping() then dmMakeWait() end
+	if nltime.getLocalTime() <= m.deadline then return end
 	dm.make = nil
 	dm.pots[m.tab] = {}
 	dmError(i18n.get(m.tab == DM_GRIND and "uiDyeNotGround" or "uiDyeNotMade"))
@@ -757,7 +767,7 @@ end
 
 -- the pot of the tab; an empty slot tells what goes there
 local function dmRefreshPot(page, idle)
-	local pot = idle and dmPot() or {}
+	local pot = (idle or dm.tab == DM_MAKE) and dmPot() or {}
 	for i = 0, DM_POT_CELLS[dm.tab] - 1 do
 		local p, path = pot[i + 1], "UI:TEMP:DYE_POT:" .. i .. ":"
 		setDbProp64(path .. "SHEET", p ~= nil and getDbProp64(DM_BAG .. ":" .. string.format("%d", p.slot) .. ":SHEET") or 0)
@@ -828,6 +838,17 @@ local function dmRefreshMake(bag)
 	product.count.hardtext = colour ~= nil and "x " .. string.format("%d", tooPoor and 0 or count) or ""
 	product.count.color = (count == 0 or tooPoor) and "255 170 60 255" or "255 255 255 255"
 	product.rtext.hardtext = making ~= nil and i18n.get("uiDyeMaking") or ""
+	product.work.active = making ~= nil
+	page.buttons.active = making == nil
+	page.making.active = making ~= nil
+	if making ~= nil then
+		local running, tend = dmDipping()
+		local bar = running and dmProgress(tend) or { left = 0, done = 0 }
+		local width = math.floor(116 * bar.done + 0.5)
+		product.work.fill.active = width > 0
+		product.work.fill.w = math.max(1, width)
+		product.work.left.hardtext = running and dmClock(bar.left) or ""
+	end
 	dmRefreshFee(page, fee, #batches > 0, idle)
 	-- grinding is what costs: unless the server says otherwise, mixing is free
 	product.feeline.active = fee > 0
@@ -1275,6 +1296,8 @@ end
 function DyeMaster:onResult(action, ok, colour, firstDiscovery, quantity)
 	if not ok then
 		dmError(i18n.get("uiDyeRefused"))
+		-- what was in the pot stays there
+		if action ~= 2 then dm.make = nil end
 	elseif action == 0 then
 		-- a colour is ground: the next one
 		local m = dm.make

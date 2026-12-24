@@ -750,4 +750,5 @@ CVariable<float>		CaravanBlessingFameFactor( "egs", "CaravanBlessingFameFactor",
 
 // Classic+ armour dyeing
 CVariable<uint32>	DyeVatSeconds("egs", "DyeVatSeconds", "Classic+: seconds an armour piece stays in the dye vat (advanced dyeing)", DYEING::DefaultVatSeconds, 0, true);
+CVariable<uint32>	DyeMixSeconds("egs", "DyeMixSeconds", "Classic+: seconds it takes to make dyes, however many", DYEING::DefaultMixSeconds, 0, true);
 CVariable<uint32>	DyeDippingSeconds("egs", "DyeDippingSeconds", "Classic+: seconds of the dipping action bar (basic dyeing)", DYEING::DefaultDippingSeconds, 0, true);

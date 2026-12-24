@@ -27,6 +27,7 @@ const('RareMaxLowPigments', p['RARE_MAX_LOW'])
 const('MaterialsPerPigment', p['MATERIALS_PER_PIGMENT'])
 const('NbRecipes', len(p['RECIPES']))
 const('DefaultDippingSeconds', p['BASIC_SECONDS'])
+const('DefaultMixSeconds', p['MIX_SECONDS'])
 const('DefaultVatSeconds', p['VAT_SECONDS'])
 fees = p['FEES']
 const('GrindFeePerPigment', fees['grind'])

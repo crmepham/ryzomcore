@@ -3927,8 +3927,11 @@ private:
 	};
 	/// Dye Book (persistent): the recipes of mixed and rare dyes the character has made (DYEING::recipeKey); basic dyes are always known
 	std::vector<uint8>			_DyeRecipes;
-	/// the dipping going on (not saved): its pieces, the Dye Master and its end (0: none)
+	/// the dipping or the making of dyes going on (not saved): its pieces, or the bag slots of its pigments and how many
+	/// dyes it makes, the Dye Master and its end (0: none)
 	std::vector<CDyePiece>		_DippingPieces;
+	std::vector<std::pair<uint32, INVENTORIES::TItemId> >	_MixingPigments;
+	uint32						_MixingQuantity;
 	NLMISC::CEntityId			_DippingMaster;
 	NLMISC::TGameCycle			_DippingEndCycle;
 	/// when the next piece leaves the vat (seconds since 1970, 0: none), and when to look at the clock again
@@ -3940,10 +3943,13 @@ private:
 	CCreature *getDyeMaster() const;
 	bool checkDyeRequest();
 	bool canReceiveDyeItem(const CGameItemPtr &newItem, const std::vector<std::pair<uint32, uint32> > &consumed);
-	bool exchangeDyeItems(const NLMISC::CSheetId &sheet, uint32 quantity, const std::vector<std::pair<uint32, uint32> > &consumed, uint32 fee);
+	bool exchangeDyeItems(const NLMISC::CSheetId &sheet, uint32 quantity, const std::vector<std::pair<uint32, uint32> > &consumed, uint32 fee, bool checkOnly = false);
 	bool checkDyePieces(const std::vector<std::pair<uint32, uint32> > &pieces, std::vector<CDyePiece> &checked, uint32 &fee);
 	void applyDye(const std::vector<CDyePiece> &pieces, uint32 fee);
+	bool checkMix(const std::vector<uint32> &slots, uint32 quantity, std::vector<DYEING::CPigment> &pigments, std::vector<std::pair<uint32, uint32> > &consumed, uint8 &color);
+	void applyMix(const std::vector<uint32> &slots, uint32 quantity);
 	void startDipping(const std::vector<CDyePiece> &pieces, uint32 seconds);
+	void startDyeTimer(uint32 seconds);
 	void setDippingHold(bool hold);
 	void endDipping();
 	void updateDyedPieceVisual(const CGameItemPtr &item);

@@ -720,6 +720,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_TpTicketSlot = INVENTORIES::INVALID_INVENTORY_SLOT;
 	_MigratedTicketsGiven = 0;
 	_DippingEndCycle = 0;
+	_MixingQuantity = 0;
 	_DyeNextFinish = 0;
 	_DyeNextCheckCycle = 0;
 

@@ -247,6 +247,12 @@
 				<view type="text" id="rname" posref="TM TM" x="0" y="-96" fontsize="12" shadow="true" color="255 255 255 255" global_color="false" hardtext="" multi_line="true" line_maxw="137" multi_line_space="2" justification="centered" />
 				<view type="text" id="count" posparent="rname" posref="BM TM" x="0" y="-5" fontsize="16" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 				<view type="text" id="rtext" posparent="count" posref="BM TM" x="0" y="-5" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
+				<!-- the dyes are being made: how far it is, and the time left -->
+				<group id="work" posparent="rtext" posref="BM TM" x="0" y="-5" w="120" h="12" active="false">
+					<view type="bitmap" id="track" posref="TL TL" x="0" y="0" w="120" h="12" scale="true" texture="blank.tga" color="0 0 0 200" global_color="false" render_layer="4" />
+					<view type="bitmap" id="fill" posref="BL BL" x="2" y="2" w="1" h="8" scale="true" texture="blank.tga" color="214 170 40 255" global_color="false" render_layer="5" />
+					<view type="text" id="left" posref="MM MM" x="0" y="1" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="" render_layer="6" />
+				</group>
 				<group id="feeline" posref="BM BM" x="0" y="7" h="14" child_resize_w="true">
 					<view type="text" id="label" posref="ML ML" x="0" y="0" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeFee" />
 					<view type="bitmap" id="coin" posparent="label" posref="MR ML" x="6" y="0" w="12" h="12" scale="true" texture="money_seve.tga" global_color="false" />
@@ -259,6 +265,9 @@
 			<group id="buttons" posref="BL BL" x="0" y="0" w="429" h="16">
 				<ctrl style="text_button_16" id="make" posref="TR TR" x="-6" y="0" hardtext="uiDyeButtonMake" onclick_l="lua" params_l="game:dyeMake()" />
 				<ctrl style="text_button_16" id="empty" posparent="make" posref="TL TR" x="-8" y="0" hardtext="uiDyeButtonEmpty" onclick_l="lua" params_l="game:dyePotEmpty()" />
+			</group>
+			<group id="making" posref="BL BL" x="0" y="0" w="429" h="16" active="false">
+				<ctrl style="text_button_16" id="cancel" posref="TR TR" x="-6" y="0" hardtext="uiDyeButtonCancel" onclick_l="lua" params_l="game:dyeCancel()" />
 			</group>
 		</group>
 
