@@ -39,12 +39,12 @@ namespace DYEING
 	const uint32 MaxGrindStacks = 8;
 	/// pigments of one mix
 	const uint32 MaxPigments = 3;
-	/// raw materials the Pigment Book keeps; when it is full no more are learnt
-	const uint32 MaxGroundMaterials = 1024;
-	/// sheet ids of one DYEING:MATERIALS message
-	const uint32 MaterialsPerMessage = 64;
-	/// flag of DYEING:MATERIALS: the ids replace the list of the client, else they add to it
-	const uint8 MaterialsReplace = 1;
+	/// recipes the Pigment Book keeps (a recipe: the different raw materials of one grinding); when it is full no more are learnt
+	const uint32 MaxPigmentRecipes = 512;
+	/// sheet ids of one DYEING:PIGMENT_RECIPES message
+	const uint32 RecipeSheetsPerMessage = 64;
+	/// flag of DYEING:PIGMENT_RECIPES: the recipes replace the list of the client, else they add to it
+	const uint8 RecipesReplace = 1;
 
 	/// actions of DYEING:RESULT
 	enum TAction { ActionGrind = 0, ActionMix, ActionDye };

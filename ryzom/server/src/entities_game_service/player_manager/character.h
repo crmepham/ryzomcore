@@ -509,6 +509,13 @@ struct CMapFogChunk
 	CMapFogChunk() { for (uint i = 0; i < MAP_FOG_CHUNK_WORDS; ++i) Bits[i] = 0; }
 };
 
+// Classic+ armour dyeing: a recipe of the Pigment Book, the sheets of the different raw materials of one grinding, sorted
+struct CPigmentRecipe
+{
+	std::vector<NLMISC::CSheetId>	Sheets;
+	DECLARE_PERSISTENCE_METHODS
+};
+
 class CCharacter 
 	:	public CCharacterPersistantData, 
 		public CEntityBase, 
@@ -3927,8 +3934,8 @@ private:
 	};
 	/// Dye Book (persistent): the recipes of mixed and rare dyes the character has made (DYEING::recipeKey); basic dyes are always known
 	std::vector<uint8>			_DyeRecipes;
-	/// Pigment Book (persistent): the sheets of the raw materials the character has ground
-	std::vector<NLMISC::CSheetId>	_GroundMaterials;
+	/// Pigment Book (persistent): the recipes the character has ground pigments with
+	std::vector<CPigmentRecipe>	_PigmentRecipes;
 	/// the dipping or the making of dyes going on (not saved): its pieces, or the bag slots of the request, all the stacks
 	/// of pigments it uses and how many dyes it makes, the Dye Master and its end (0: none)
 	std::vector<CDyePiece>		_DippingPieces;
@@ -3958,13 +3965,14 @@ private:
 	void updateDyedPieceVisual(const CGameItemPtr &item);
 	bool isDyeDiscovered(uint8 color) const;
 	bool learnDyeRecipe(const std::vector<DYEING::CPigment> &pigments);
-	/// adds the ground raw materials to the Pigment Book and returns the ones that are new in it
-	std::vector<NLMISC::CSheetId> learnGroundMaterials(const std::vector<NLMISC::CSheetId> &materials);
+	/** Adds the recipe of a grinding (the sheets of its materials, in any order, the same one more than once too) to the
+	 *  Pigment Book. \return true when it is new in it, "recipe" is it then */
+	bool learnPigmentRecipe(const std::vector<NLMISC::CSheetId> &materials, CPigmentRecipe &recipe);
 	void checkDyeBookTitle();
 	void sendDyeReadyReport();
 	void sendDyeState();
-	/// DYEING:MATERIALS: raw materials of the Pigment Book, replacing the list of the client or adding to it
-	void sendDyeMaterials(const std::vector<NLMISC::CSheetId> &materials, bool replace);
+	/// DYEING:PIGMENT_RECIPES: recipes of the Pigment Book, replacing the list of the client or adding to it
+	void sendPigmentRecipes(const std::vector<CPigmentRecipe> &recipes, bool replace);
 	void sendDyeResult(uint8 action, bool ok, uint8 color, bool firstDiscovery, uint32 quantity);
 
 	// is the player berserk

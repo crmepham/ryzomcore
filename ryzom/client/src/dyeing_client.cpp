@@ -60,7 +60,7 @@ namespace CDyeingClient
 	static uint32		VatSeconds = DYEING::DefaultVatSeconds;
 	static uint32		DippingSeconds = DYEING::DefaultDippingSeconds;
 	static vector<SVat>	Vat;
-	static set<uint32>	Materials;	// sheets of the raw materials the character has ground
+	static set<vector<uint32> >	PigmentRecipes;	// the sheets of the raw materials of each, as sent
 	static map<uint, uint32>	Use;	// bag slot -> what the open window takes of it
 	static uint32		StateStamp = 0;		// changes with each STATE received
 	static uint32		InfoStamp = 0;		// changes with each item info received
@@ -215,7 +215,7 @@ namespace CDyeingClient
 		VatSeconds = DYEING::DefaultVatSeconds;
 		DippingSeconds = DYEING::DefaultDippingSeconds;
 		Vat.clear();
-		Materials.clear();
+		PigmentRecipes.clear();
 		Use.clear();
 		OpenPosSet = false;
 		++StateStamp;
@@ -279,20 +279,31 @@ namespace CDyeingClient
 		callLua("onState()");
 	}
 
-	void impulseMaterials(CBitMemStream &impulse)
+	void impulsePigmentRecipes(CBitMemStream &impulse)
 	{
 		uint8 flags = 0;
 		uint16 count = 0;
 		impulse.serial(flags);
 		impulse.serial(count);
-		if (flags & DYEING::MaterialsReplace)
-			Materials.clear();
+		vector<vector<uint32> > recipes;
 		for (uint i = 0; i < count; ++i)
 		{
-			uint32 sheet = 0;
-			impulse.serial(sheet);
-			Materials.insert(sheet);
+			uint8 size = 0;
+			impulse.serial(size);
+			// a grinding has no more stacks than this
+			if (size == 0 || size > DYEING::MaxGrindStacks)
+			{
+				nlwarning("DYEING:PIGMENT_RECIPES: a recipe of %u materials", (uint)size);
+				return;
+			}
+			vector<uint32> sheets(size);
+			for (uint j = 0; j < size; ++j)
+				impulse.serial(sheets[j]);
+			recipes.push_back(sheets);
 		}
+		if (flags & DYEING::RecipesReplace)
+			PigmentRecipes.clear();
+		PigmentRecipes.insert(recipes.begin(), recipes.end());
 		++StateStamp;
 		callLua("onState()");
 	}
@@ -600,22 +611,46 @@ namespace CDyeingClient
 		return 1;
 	}
 
-	// game.dyeMaterials() -> { { sheet, colour, grade }, ... } : the raw materials the character has ground, of the basic colours
-	static int luaMaterials(CLuaState &ls)
+	// game.dyePigmentRecipes() -> { { colour, grade (the worst), materials = { { sheet, grade }, ... } }, ... } : the recipes
+	// the character has ground pigments with. One with an unknown material, or not of one basic colour, is left out
+	static int luaPigmentRecipes(CLuaState &ls)
 	{
 		ls.newTable();
 		CLuaObject t(ls);
 		uint n = 0;
-		for (set<uint32>::const_iterator it = Materials.begin(); it != Materials.end(); ++it)
+		for (set<vector<uint32> >::const_iterator it = PigmentRecipes.begin(); it != PigmentRecipes.end(); ++it)
 		{
-			const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(CSheetId(*it)));
-			if (!isColouredMaterial(item) || (uint)item->Mp.MpColor >= DYEING::NbBasicColors)
+			vector<const CItemSheet *> items;
+			uint colour = DYEING::NbBasicColors;
+			uint grade = DYEING::GradeSupreme;
+			for (uint i = 0; i < it->size(); ++i)
+			{
+				const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(CSheetId((*it)[i])));
+				if (!isColouredMaterial(item) || (uint)item->Mp.MpColor >= DYEING::NbBasicColors || (i != 0 && (uint)item->Mp.MpColor != colour))
+					break;
+				colour = (uint)item->Mp.MpColor;
+				grade = std::min(grade, (uint)RM_CLASS_TYPE::getItemClass(item->Mp.StatEnergy));
+				items.push_back(item);
+			}
+			if (items.size() != it->size())
 				continue;
+
 			ls.newTable();
-			CLuaObject e(ls);
-			e.setValue("sheet", (double)*it);
-			setupMaterialEntry(e, item);
-			pushField(t, ++n, e, ls);
+			CLuaObject recipe(ls);
+			recipe.setValue("colour", (double)colour);
+			recipe.setValue("grade", (double)grade);
+			ls.newTable();
+			CLuaObject materials(ls);
+			for (uint i = 0; i < items.size(); ++i)
+			{
+				ls.newTable();
+				CLuaObject material(ls);
+				material.setValue("sheet", (double)(*it)[i]);
+				material.setValue("grade", (double)RM_CLASS_TYPE::getItemClass(items[i]->Mp.StatEnergy));
+				pushField(materials, i + 1, material, ls);
+			}
+			recipe.setValue("materials", materials);
+			pushField(t, ++n, recipe, ls);
 		}
 		t.push();
 		return 1;
@@ -810,7 +845,7 @@ namespace CDyeingClient
 			{ "dyeGradeName", luaGradeName },
 			{ "dyeItemName", luaItemName },
 			{ "dyeBag", luaBag },
-			{ "dyeMaterials", luaMaterials },
+			{ "dyePigmentRecipes", luaPigmentRecipes },
 			{ "dyeMix", luaMix },
 			{ "dyeFee", luaFee },
 			{ "dyeTime", luaTime },

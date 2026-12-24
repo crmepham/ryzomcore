@@ -4166,7 +4166,7 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("BOTCHAT:RESALE_SET_TYPES",	CResaleSetsClient::impulseResaleSetTypes);
 	// Classic+: armour dyeing
 	GenericMsgHeaderMngr.setCallback("DYEING:STATE",	CDyeingClient::impulseState);
-	GenericMsgHeaderMngr.setCallback("DYEING:MATERIALS",	CDyeingClient::impulseMaterials);
+	GenericMsgHeaderMngr.setCallback("DYEING:PIGMENT_RECIPES",	CDyeingClient::impulsePigmentRecipes);
 	GenericMsgHeaderMngr.setCallback("DYEING:RESULT",	CDyeingClient::impulseResult);
 	GenericMsgHeaderMngr.setCallback("MISSION:GIVERS_RESULT",	impulseMissionGiversResult);
 	GenericMsgHeaderMngr.setCallback("TARGET_WEAKNESS:SET",		impulseTargetWeaknessSet);
