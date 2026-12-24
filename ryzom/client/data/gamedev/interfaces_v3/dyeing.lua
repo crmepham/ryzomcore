@@ -634,7 +634,7 @@ function game:dyeDropDye(p, src) dmDrop("dye", p + 1, src) end
 
 -- ---------------------------------------------------------------- tab "Make dyes"
 -- The player drags up to three pigments over the bowl, one per colour. The same pigment again adds to its slot, also from another stack. The colours decide the dye, whatever the quantities; a
--- dye takes one pigment of every colour, a rare dye three of each. What is over stays in the bag.
+-- dye takes three pigments of each of its colours. What is over stays in the bag.
 
 -- the free stacks of the same pigment as one of the pot, that one first: the server takes them in this order
 local function dmSamePigment(bag, slot)
@@ -911,13 +911,12 @@ local function dmRefreshMake(bag)
 		product.work.left.hardtext = running and dmClock(bar.left) or ""
 	end
 	dmRefreshFee(page, fee, #batches > 0, idle)
-	-- grinding is what costs: unless the server says otherwise, mixing is free
-	product.feeline.active = fee > 0
+	product.feeline.active = idle
 	dm.next = { tab = DM_MAKE, steps = batches, fee = fee, colour = colour, count = count }
 end
 
 -- ---------------------------------------------------------------- tab "Grind pigments"
--- The raw materials in the pot become pigments: 10 units of a colour give one.
+-- The raw materials in the pot become pigments: 5 units of a colour give one.
 
 local function dmRefreshGrind(bag)
 	local page = getUI(DM_P2)

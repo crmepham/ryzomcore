@@ -81,7 +81,7 @@ assert len(RECIPES) == 92, len(RECIPES)
 MATERIALS_PER_PIGMENT = 5
 PIGMENTS_PER_DYE = 3        # pigments of each of its colours that a dye takes
 
-FEES = dict(grind=50, mix=0, basic=(500, 10), advanced=(2000, 40))  # base, + per quality level
+FEES = dict(grind=50, mix=1000, basic=(500, 10), advanced=(2000, 40))  # base, + per quality level
 BASIC_SECONDS = 10
 MIX_SECONDS = 7       # making dyes, however many
 GRIND_SECONDS = 2     # grinding, for each pigment
