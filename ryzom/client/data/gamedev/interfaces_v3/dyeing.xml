@@ -153,7 +153,6 @@
 	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="101" h="21">
 		<instance template="dye_swatch" id="sw" x="1" y="-1" s="19" si="17" />
 		<ctrl type="sheet" id="icon" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:DYE_BOOK:#c" dragable="false" use_quantity="false" use_quality="false" icon_size="19" slot="false" />
-		<view type="text" id="q" posref="TL TL" x="7" y="-2" fontsize="12" shadow="true" color="190 190 190 255" global_color="false" hardtext="?" render_layer="2" />
 		<view type="text" id="name" posref="ML ML" x="25" y="0" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 		<ctrl type="button" id="b" posref="TL TL" x="0" y="0" w="101" h="21" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="255 255 255 28" col_pushed="255 255 255 64" onclick_l="lua" params_l="game:dyeRecipe(#c)" />
 	</group>
@@ -167,7 +166,6 @@
 		<view type="bitmap" id="sel" posref="TL TL" x="0" y="0" w="101" h="21" scale="true" texture="blank.tga" color="255 255 255 48" global_color="false" active="false" />
 		<instance template="dye_swatch" id="sw" x="1" y="-1" s="19" si="17" />
 		<ctrl type="sheet" id="icon" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:DYE_PIG:#c" dragable="false" use_quantity="false" use_quality="false" icon_size="19" slot="false" />
-		<view type="text" id="q" posref="TL TL" x="7" y="-2" fontsize="12" shadow="true" color="190 190 190 255" global_color="false" hardtext="?" render_layer="2" />
 		<view type="text" id="name" posref="ML ML" x="25" y="0" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 		<ctrl type="button" id="b" posref="TL TL" x="0" y="0" w="101" h="21" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="255 255 255 28" col_pushed="255 255 255 64" onclick_l="lua" params_l="game:dyePigmentColour(#c)" />
 	</group>
@@ -379,7 +377,6 @@
 			<view type="text" id="title2" posref="TL TL" x="7" y="-173" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="uiDyeBookRare" />
 			<instance template="dye_inset" id="box2" x="6" y="-187" w="417" h="47" />
 			<group id="cards" posref="TL TL" x="0" y="0" w="429" h="233" />
-			<view type="text" id="counter" posref="BR BR" x="-6" y="4" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 		</group>
 
 		<!-- ******** TAB 5: PIGMENT BOOK ******** -->
@@ -412,7 +409,6 @@
 				<view type="text" id="page" posref="MM MM" x="0" y="0" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 				<ctrl type="button" id="next" button_type="push_button" posref="MR MR" x="0" y="0" tx_normal="W_arrow_right_0.tga" tx_pushed="W_arrow_right_0.tga" tx_over="W_button_12_over.tga" onclick_l="lua" params_l="game:dyeMaterialPage(1)" />
 			</group>
-			<view type="text" id="counter" posref="BR BR" x="-6" y="4" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 		</group>
 
 		<!-- ******** shared bottom ******** -->

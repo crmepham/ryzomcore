@@ -1235,20 +1235,17 @@ end
 
 local function dmRefreshBook(state)
 	dmBuildCards()
-	local count = 0
 	for c = 0, 31 do
 		local card = getUI(DM_P3 .. ":cards:c" .. c)
 		local colour = dmColour(c)
 		local recipes = dmKnownRecipes(state, c)
 		local known = #recipes > 0
-		if known then count = count + 1 end
 		-- a mixed or rare dye shows its name and its colour only once the player made it
 		card.name.hardtext = known and colour.name or ""
 		local hasIcon = known and colour.sheet ~= 0
 		card.icon.active = hasIcon
 		card.sw.active = known and not hasIcon
 		dmSetSwatch(card.sw, colour.rgb)
-		card.q.active = not known
 		local tip = i18n.get("uiDyeRecipeUnknown")
 		if known then
 			tip = game.dyeItemName(colour.sheet)
@@ -1259,7 +1256,6 @@ local function dmRefreshBook(state)
 		end
 		dmSetTip(card.b, tip)
 	end
-	getUI(DM_P3 .. ":counter").hardtext = count .. " / 32"
 end
 
 -- goes to a tab, as a click on it does
@@ -1334,12 +1330,9 @@ end
 local function dmRefreshPigments()
 	local page = getUI(DM_P4)
 	local by = dmGroundMaterials()
-	local first, count = nil, 0
-	for c = 0, DM_OUT_CELLS - 1 do
-		if #by[c] > 0 then
-			count = count + 1
-			if first == nil then first = c end
-		end
+	local first = nil
+	for c = DM_OUT_CELLS - 1, 0, -1 do
+		if #by[c] > 0 then first = c end
 	end
 	local chosen = dm.pigment
 	if chosen == nil or #by[chosen] == 0 then chosen = first end
@@ -1354,11 +1347,9 @@ local function dmRefreshPigments()
 		card.icon.active = sheet ~= 0
 		card.sw.active = known and sheet == 0
 		dmSetSwatch(card.sw, colour.rgb)
-		card.q.active = not known
 		card.sel.active = c == chosen
 		dmSetTip(card.b, known and colour.name or i18n.get("uiDyePigmentUnknown"))
 	end
-	page.counter.hardtext = string.format("%d / %d", count, DM_OUT_CELLS)
 
 	dm.materials = chosen ~= nil and by[chosen] or {}
 	local pages = math.max(1, math.ceil(#dm.materials / DM_MATERIAL_CELLS))

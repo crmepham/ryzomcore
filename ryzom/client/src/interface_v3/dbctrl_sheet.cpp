@@ -1455,8 +1455,9 @@ void CDBCtrlSheet::setupItem ()
 		{
 			_ItemSheet = (CItemSheet*)pES;
 
-			// Display the item quality?
-			_DisplayItemQuality= _UseQuality &&
+			// Display the item quality? (Classic+: a pigment or a dye has none, it is always 1)
+			DYEING::CSheetInfo dyeInfo;
+			_DisplayItemQuality= _UseQuality && !DYEING::getSheetInfo(sheetId, dyeInfo) &&
 				_ItemSheet->Family != ITEMFAMILY::COSMETIC &&
 				_ItemSheet->Family != ITEMFAMILY::TELEPORT &&
 				_ItemSheet->Family != ITEMFAMILY::SERVICE
