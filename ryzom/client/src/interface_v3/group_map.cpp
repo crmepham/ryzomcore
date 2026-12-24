@@ -1280,7 +1280,8 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 	_SelectionAxisV = nullptr;
 	//
 	_IsIsland = false;
-	_FogFeatherTx = nullptr;
+	_WorldFogTx = nullptr;
+	_WorldFogLastBuild = 0;
 	//
 	_PanStartDateInMs = 0;
 	_DeltaTimeBeforePanInMs = 0;
@@ -1306,8 +1307,8 @@ CGroupMap::~CGroupMap()
 			Driver->deleteMaterial(_PlayerPosMaterial);
 		if (!_FogMaterial.empty())
 			Driver->deleteMaterial(_FogMaterial);
-		if (_FogFeatherTx != nullptr)
-			Driver->deleteTextureMem(_FogFeatherTx);
+		if (_WorldFogTx != nullptr)
+			Driver->deleteTextureMem(_WorldFogTx);
 	}
 	for(TDecos::iterator it = _Decos.begin(); it != _Decos.end(); ++it)
 	{
@@ -1474,12 +1475,6 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 				_FogMaterial.texEnvOpAlpha(0, NL3D::UMaterial::Modulate);
 				_FogMaterial.texEnvArg0Alpha(0, NL3D::UMaterial::Texture, NL3D::UMaterial::InvSrcAlpha);
 				_FogMaterial.texEnvArg1Alpha(0, NL3D::UMaterial::Diffuse, NL3D::UMaterial::SrcAlpha);
-				// stage 1: the feather mask (alpha 255 inside, fading to 0 at the border) multiplies the alpha
-				_FogMaterial.texEnvOpRGB(1, NL3D::UMaterial::Replace);
-				_FogMaterial.texEnvArg0RGB(1, NL3D::UMaterial::Previous, NL3D::UMaterial::SrcColor);
-				_FogMaterial.texEnvOpAlpha(1, NL3D::UMaterial::Modulate);
-				_FogMaterial.texEnvArg0Alpha(1, NL3D::UMaterial::Previous, NL3D::UMaterial::SrcAlpha);
-				_FogMaterial.texEnvArg1Alpha(1, NL3D::UMaterial::Texture, NL3D::UMaterial::SrcAlpha);
 			}
 		}
 		if (_PlayerPosMaterial.empty())
@@ -2807,36 +2802,30 @@ bool CGroupMap::worldMapZoneBox(const std::string &zoneName, NLMISC::CVector2f &
 }
 
 //============================================================================================================
-// Classic+: the fog of war on the world map: each continent's fog texture over that continent's click zone (the continent map's
-// box scaled to the zone's box). Drawn right after the map, so the landmarks and the player arrow (the child views, drawn after)
-// stay above it.
+// Classic+: the fog of war on the world map: ONE texture for the whole map, composited on the CPU from the fog of the continents
+// (each continent's fog is laid over its click zone: the continent map's box scaled to the zone's box). Where zones meet or
+// overlap the fogs are blended with smooth weights, so there are no rectangles; the fog fades out a little beyond the outer
+// zones. Drawn right after the map, so the landmarks and the player arrow (the child views, drawn after) stay above it.
+// The composite is rebuilt only when a continent's fog texture was recomposed (the clouds drift about 13 times a second).
 void CGroupMap::drawWorldMapFog(uint8 alpha)
 {
 	if (_WorldSheet == nullptr || _CurMap == nullptr || _CurMap->Name != "world" || _FogMaterial.empty())
 		return;
+	if (_MapMaxCorner.x <= _MapMinCorner.x || _MapMaxCorner.y <= _MapMinCorner.y)
+		return;
 	CViewRenderer &vr = *CViewRenderer::getInstance();
-	// the feather mask, made once: 64x64, alpha 255 inside, a smooth fall to 0 over the outer 13 texels
-	if (_FogFeatherTx == nullptr)
+	const uint cw = 512, ch = 512;	// the composite covers the whole world map (_MapMinCorner .. _MapMaxCorner)
+
+	struct SFogZone
 	{
-		const uint size = 64, ramp = 13;
-		_FogFeatherTx = Driver->createTextureMem(size, size, NLMISC::CBitmap::RGBA);
-		if (_FogFeatherTx == nullptr)
-			return;
-		_FogFeatherTx->setWrapS(NL3D::UTexture::Clamp);
-		_FogFeatherTx->setWrapT(NL3D::UTexture::Clamp);
-		uint8 *data = _FogFeatherTx->getPointer();
-		for (uint y = 0; y < size; ++y)
-			for (uint x = 0; x < size; ++x)
-			{
-				const uint d = std::min(std::min(x, size - 1 - x), std::min(y, size - 1 - y));
-				const float t = std::min(1.f, ((float)d + 0.5f) / (float)ramp);
-				const float a = t * t * (3.f - 2.f * t);
-				uint8 *px = data + (y * size + x) * 4;
-				px[0] = px[1] = px[2] = 255;
-				px[3] = (uint8)(a * 255.f + 0.5f);
-			}
-		_FogFeatherTx->touch();
-	}
+		CFogOfWar *Fow;
+		const uint8 *Data;
+		NLMISC::CVector2f ZMin, ZMax;	// zone box on the world map
+		NLMISC::CVector2f CMin, CMax;	// the continent map's box, mapped on the zone box
+		float Grow;						// half width of the blending band around the zone box
+	};
+	std::vector<SFogZone> zones;
+	std::vector<uint32> sig;
 	for (uint i = 0; i < _CurMap->Children.size(); ++i)
 	{
 		const SMap::SChild &child = _CurMap->Children[i];
@@ -2856,40 +2845,141 @@ void CGroupMap::drawWorldMapFog(uint8 alpha)
 		if (!fow.fogActive() || fow.getMaxX() == fow.getMinX() || fow.getMaxY() == fow.getMinY()
 			|| fow.getRealWidth() <= 0 || fow.getRealHeight() <= 0)
 			continue;
-		NLMISC::CVector2f zmin, zmax;
-		if (!worldMapZoneBox(child.ZoneName, zmin, zmax))
+		SFogZone z;
+		if (!worldMapZoneBox(child.ZoneName, z.ZMin, z.ZMax) || z.ZMax.x <= z.ZMin.x || z.ZMax.y <= z.ZMin.y)
 			continue;
 		fow.animate();
 		if (fow.Tx == nullptr)
 			continue;
-		// the zone's corners on the screen: left/top = (zmin.x, zmax.y), right/bottom = (zmax.x, zmin.y)
-		NLMISC::CVector2f mapTL, mapBR;
-		worldToMap(mapTL, NLMISC::CVector2f(zmin.x, zmax.y));
-		worldToMap(mapBR, NLMISC::CVector2f(zmax.x, zmin.y));
-		sint32 x0, y0, x1, y1;
-		mapToScreen(x0, y0, mapTL);
-		mapToScreen(x1, y1, mapBR);
-		if (x1 <= x0 || y0 <= y1)
-			continue;
-		// the fog UVs of the continent's box, as on the continent map (top edge = highest world y)
-		const float rw = fow.getMaxX() - fow.getMinX(), rh = fow.getMaxY() - fow.getMinY();
-		const float uRatio = (float)fow.getMapWidth() / favoid0((float)fow.getRealWidth());
-		const float vRatio = (float)fow.getMapHeight() / favoid0((float)fow.getRealHeight());
-		// feather: the quad grows by 10% of each side (the fog UVs follow, the fog texture is clamped and unexplored at its rim) and its
-		// alpha fades to 0 over the outer part of the grown quad, so neighbouring zones cross-fade over each other
-		const float grow = 0.10f;
-		const sint32 gx = (sint32)((x1 - x0) * grow), gy = (sint32)((y0 - y1) * grow);
-		const float cu = (cont->MaxX - cont->MinX) / rw * uRatio * grow, cv = (cont->MaxY - cont->MinY) / rh * vRatio * grow;
-		const float u0 = (cont->MinX - fow.getMinX()) / rw * uRatio, u1 = (cont->MaxX - fow.getMinX()) / rw * uRatio;
-		const float v0 = (cont->MaxY - fow.getMinY()) / rh * vRatio, v1 = (cont->MinY - fow.getMinY()) / rh * vRatio;
-		_FogMaterial.setTexture(0, fow.Tx);
-		_FogMaterial.setTexture(1, _FogFeatherTx);
-		vr.drawCustom(x0 - gx, y1 - gy, (x1 - x0) + 2 * gx, (y0 - y1) + 2 * gy,
-			CUV(u0 - cu, v0 + cv), CUV(u1 + cu, v1 - cv), CUV(0.f, 0.f), CUV(1.f, 1.f),
-			CRGBA(255, 255, 255, alpha), _FogMaterial);
+		z.Fow = &fow;
+		z.Data = fow.Tx->getPointer();
+		z.CMin.set(cont->MinX, cont->MinY);
+		z.CMax.set(cont->MaxX, cont->MaxY);
+		z.Grow = 0.10f * std::min(z.ZMax.x - z.ZMin.x, z.ZMax.y - z.ZMin.y);
+		zones.push_back(z);
+		sig.push_back((uint32)(size_t)fow.Tx);
+		sig.push_back(fow.ComposeCount);
 	}
+	if (zones.empty())
+		return;
+
+	// (re)build the composite if a continent's fog changed
+	if (_WorldFogTx == nullptr)
+	{
+		_WorldFogTx = Driver->createTextureMem(cw, ch, NLMISC::CBitmap::RGBA);
+		if (_WorldFogTx == nullptr)
+			return;
+		_WorldFogTx->setWrapS(NL3D::UTexture::Clamp);
+		_WorldFogTx->setWrapT(NL3D::UTexture::Clamp);
+		_WorldFogSig.clear();
+	}
+	// at most about 10 times a second (the clouds drift slowly)
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	if (sig != _WorldFogSig && (_WorldFogSig.empty() || now - _WorldFogLastBuild >= 100))
+	{
+		_WorldFogLastBuild = now;
+		uint8 *data = _WorldFogTx->getPointer();
+		memset(data, 255, (size_t)cw * ch * 4);	// alpha 255 = explored = no fog, where no zone has fog
+		const float wx0 = _MapMinCorner.x, wy1 = _MapMaxCorner.y;
+		const float sx = (_MapMaxCorner.x - _MapMinCorner.x) / (float)cw, sy = (_MapMaxCorner.y - _MapMinCorner.y) / (float)ch;
+		// per zone and column: the distance to the zone box sides and the fog texel column (clamped, as a float)
+		std::vector<float> colDist(zones.size() * cw), colFu(zones.size() * cw);
+		for (uint k = 0; k < zones.size(); ++k)
+		{
+			const SFogZone &z = zones[k];
+			const CFogOfWar &fow = *z.Fow;
+			for (uint x = 0; x < cw; ++x)
+			{
+				const float px = wx0 + ((float)x + 0.5f) * sx;
+				colDist[k * cw + x] = std::min(px - z.ZMin.x, z.ZMax.x - px);
+				const float fu = (z.CMin.x + (px - z.ZMin.x) / (z.ZMax.x - z.ZMin.x) * (z.CMax.x - z.CMin.x) - fow.getMinX())
+					/ (fow.getMaxX() - fow.getMinX()) * (float)fow.getMapWidth() - 0.5f;
+				colFu[k * cw + x] = std::min(std::max(fu, 0.f), (float)(fow.getMapWidth() - 1));
+			}
+		}
+		for (uint y = 0; y < ch; ++y)
+		{
+			const float py = wy1 - ((float)y + 0.5f) * sy;
+			uint8 *row = data + (size_t)y * cw * 4;
+			// the zones covering this row, with their distance to the top/bottom sides and their fog texel row
+			const SFogZone *rowZones[32];
+			uint rowIndex[32];
+			float rowDist[32], rowFv[32];
+			uint nbRowZones = 0;
+			for (uint k = 0; k < zones.size() && nbRowZones < 32; ++k)
+			{
+				const SFogZone &z = zones[k];
+				if (py <= z.ZMin.y - z.Grow || py >= z.ZMax.y + z.Grow)
+					continue;
+				const CFogOfWar &fow = *z.Fow;
+				const float fv = (z.CMin.y + (py - z.ZMin.y) / (z.ZMax.y - z.ZMin.y) * (z.CMax.y - z.CMin.y) - fow.getMinY())
+					/ (fow.getMaxY() - fow.getMinY()) * (float)fow.getMapHeight() - 0.5f;
+				rowZones[nbRowZones] = &z;
+				rowIndex[nbRowZones] = k;
+				rowDist[nbRowZones] = std::min(py - z.ZMin.y, z.ZMax.y - py);
+				rowFv[nbRowZones] = std::min(std::max(fv, 0.f), (float)(fow.getMapHeight() - 1));
+				++nbRowZones;
+			}
+			if (nbRowZones == 0)
+				continue;
+			for (uint x = 0; x < cw; ++x)
+			{
+				float sumW = 0.f, sumF = 0.f, sumC[3] = { 0.f, 0.f, 0.f };
+				for (uint n = 0; n < nbRowZones; ++n)
+				{
+					const SFogZone &z = *rowZones[n];
+					// signed distance to the zone box (positive inside), smoothstep over the band
+					const float d = std::min(colDist[rowIndex[n] * cw + x], rowDist[n]);
+					if (d <= -z.Grow)
+						continue;
+					float wt = std::min(1.f, (d + z.Grow) / (2.f * z.Grow));
+					wt = wt * wt * (3.f - 2.f * wt);
+					// the continent's fog texel (bilinear; clamped: its rim is unexplored)
+					const float cu = colFu[rowIndex[n] * cw + x], cv = rowFv[n];
+					const sint32 mw = z.Fow->getMapWidth(), mh = z.Fow->getMapHeight(), stride = z.Fow->getRealWidth();
+					const sint32 u0 = (sint32)cu, v0 = (sint32)cv, u1 = std::min(u0 + 1, mw - 1), v1 = std::min(v0 + 1, mh - 1);
+					const float fx = cu - (float)u0, fy = cv - (float)v0;
+					const uint8 *p00 = z.Data + ((size_t)v0 * stride + u0) * 4, *p10 = z.Data + ((size_t)v0 * stride + u1) * 4;
+					const uint8 *p01 = z.Data + ((size_t)v1 * stride + u0) * 4, *p11 = z.Data + ((size_t)v1 * stride + u1) * 4;
+					// the texel's alpha is the explored amount: the colours are weighted by the fog amount (1 - alpha)
+					const float f00 = (255 - p00[3]) * (1.f - fx) * (1.f - fy), f10 = (255 - p10[3]) * fx * (1.f - fy);
+					const float f01 = (255 - p01[3]) * (1.f - fx) * fy, f11 = (255 - p11[3]) * fx * fy;
+					const float fogSum = f00 + f10 + f01 + f11;
+					if (fogSum <= 0.f)
+					{
+						sumW += wt;
+						continue;
+					}
+					sumW += wt;
+					sumF += wt * fogSum * (1.f / 255.f);	// 0..1 fog amount
+					for (uint c = 0; c < 3; ++c)
+						sumC[c] += wt * (f00 * p00[c] + f10 * p10[c] + f01 * p01[c] + f11 * p11[c]) * (1.f / 255.f);
+				}
+				if (sumW <= 0.f || sumF <= 0.f)
+					continue;
+				// coverage: 1 where the zones' weights add up to 1 (inside, or two zones meeting), less in the outer band
+				const float coverage = std::min(1.f, sumW);
+				const float fogA = sumF / sumW * coverage;		// the fog amount of the texel
+				uint8 *px4 = row + x * 4;
+				for (uint c = 0; c < 3; ++c)
+					px4[c] = (uint8)std::min(255.f, sumC[c] / sumF + 0.5f);
+				px4[3] = (uint8)(255.f - fogA * 255.f + 0.5f);	// alpha = explored amount (the material draws 1 - alpha)
+			}
+		}
+		_WorldFogTx->touch();
+		_WorldFogSig = sig;
+	}
+
+	// one quad over the visible part of the map, like the map itself
+	float minU, minV, maxU, maxV;
+	computeUVRect(minU, minV, maxU, maxV);
+	const sint32 mapW = std::min(_MapW, _WReal);
+	const sint32 mapH = std::min(_MapH, _HReal);
+	_FogMaterial.setTexture(0, _WorldFogTx);
+	vr.drawCustom(_XReal + std::max(_MapX, (sint32) 0), _YReal - std::min(_MapY, (sint32) 0), mapW, mapH,
+		CUV(minU, minV), CUV(maxU, maxV), CUV(0.f, 0.f), CUV(1.f, 1.f),
+		CRGBA(255, 255, 255, alpha), _FogMaterial);
 	_FogMaterial.setTexture(0, nullptr);
-	_FogMaterial.setTexture(1, nullptr);
 }
 
 //============================================================================================================
