@@ -60,6 +60,7 @@ namespace CDyeingClient
 	static uint32		VatSeconds = DYEING::DefaultVatSeconds;
 	static uint32		DippingSeconds = DYEING::DefaultDippingSeconds;
 	static vector<SVat>	Vat;
+	static set<uint32>	Materials;	// sheets of the raw materials the character has ground
 	static map<uint, uint32>	Use;	// bag slot -> what the open window takes of it
 	static uint32		StateStamp = 0;		// changes with each STATE received
 	static uint32		InfoStamp = 0;		// changes with each item info received
@@ -214,6 +215,7 @@ namespace CDyeingClient
 		VatSeconds = DYEING::DefaultVatSeconds;
 		DippingSeconds = DYEING::DefaultDippingSeconds;
 		Vat.clear();
+		Materials.clear();
 		Use.clear();
 		OpenPosSet = false;
 		++StateStamp;
@@ -274,6 +276,24 @@ namespace CDyeingClient
 		}
 		++StateStamp;
 		CInterfaceHelp::refreshItemWindows(0);
+		callLua("onState()");
+	}
+
+	void impulseMaterials(CBitMemStream &impulse)
+	{
+		uint8 flags = 0;
+		uint16 count = 0;
+		impulse.serial(flags);
+		impulse.serial(count);
+		if (flags & DYEING::MaterialsReplace)
+			Materials.clear();
+		for (uint i = 0; i < count; ++i)
+		{
+			uint32 sheet = 0;
+			impulse.serial(sheet);
+			Materials.insert(sheet);
+		}
+		++StateStamp;
 		callLua("onState()");
 	}
 
@@ -484,6 +504,19 @@ namespace CDyeingClient
 		return 1;
 	}
 
+	/// true for a raw material of a colour that dyeing knows
+	static bool isColouredMaterial(const CItemSheet *item)
+	{
+		return item && item->Family == ITEMFAMILY::RAW_MATERIAL && RM_COLOR::validColor(item->Mp.MpColor);
+	}
+
+	/// the colour and grade fields of a material
+	static void setupMaterialEntry(CLuaObject &e, const CItemSheet *item)
+	{
+		e.setValue("colour", (double)item->Mp.MpColor);
+		e.setValue("grade", (double)RM_CLASS_TYPE::getItemClass(item->Mp.StatEnergy));
+	}
+
 	static void setupBagEntry(CLuaObject &e, uint slot, uint32 sheet, const CItemSheet *item)
 	{
 		e.setValue("slot", (double)slot);
@@ -537,7 +570,7 @@ namespace CDyeingClient
 				kind = dyeInfo.Kind == DYEING::SheetDye ? 1 : 2;
 			else if ((part = dyeablePart(item)) >= 0)
 				kind = 0;
-			else if (item->Family == ITEMFAMILY::RAW_MATERIAL && RM_COLOR::validColor(item->Mp.MpColor))
+			else if (isColouredMaterial(item))
 				kind = 3;
 			if (kind < 0)
 				continue;
@@ -554,8 +587,7 @@ namespace CDyeingClient
 			}
 			else if (kind == 3)
 			{
-				e.setValue("colour", (double)item->Mp.MpColor);
-				e.setValue("grade", (double)RM_CLASS_TYPE::getItemClass(item->Mp.StatEnergy));
+				setupMaterialEntry(e, item);
 			}
 			else
 			{
@@ -563,6 +595,27 @@ namespace CDyeingClient
 				e.setValue("grade", (double)dyeInfo.Grade);
 			}
 			pushField(lists[kind], ++counts[kind], e, ls);
+		}
+		t.push();
+		return 1;
+	}
+
+	// game.dyeMaterials() -> { { sheet, colour, grade }, ... } : the raw materials the character has ground, of the basic colours
+	static int luaMaterials(CLuaState &ls)
+	{
+		ls.newTable();
+		CLuaObject t(ls);
+		uint n = 0;
+		for (set<uint32>::const_iterator it = Materials.begin(); it != Materials.end(); ++it)
+		{
+			const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(CSheetId(*it)));
+			if (!isColouredMaterial(item) || (uint)item->Mp.MpColor >= DYEING::NbBasicColors)
+				continue;
+			ls.newTable();
+			CLuaObject e(ls);
+			e.setValue("sheet", (double)*it);
+			setupMaterialEntry(e, item);
+			pushField(t, ++n, e, ls);
 		}
 		t.push();
 		return 1;
@@ -757,6 +810,7 @@ namespace CDyeingClient
 			{ "dyeGradeName", luaGradeName },
 			{ "dyeItemName", luaItemName },
 			{ "dyeBag", luaBag },
+			{ "dyeMaterials", luaMaterials },
 			{ "dyeMix", luaMix },
 			{ "dyeFee", luaFee },
 			{ "dyeTime", luaTime },

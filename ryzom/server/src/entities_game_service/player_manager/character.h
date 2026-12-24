@@ -3927,6 +3927,8 @@ private:
 	};
 	/// Dye Book (persistent): the recipes of mixed and rare dyes the character has made (DYEING::recipeKey); basic dyes are always known
 	std::vector<uint8>			_DyeRecipes;
+	/// Pigment Book (persistent): the sheets of the raw materials the character has ground
+	std::vector<NLMISC::CSheetId>	_GroundMaterials;
 	/// the dipping or the making of dyes going on (not saved): its pieces, or the bag slots of the request, all the stacks
 	/// of pigments it uses and how many dyes it makes, the Dye Master and its end (0: none)
 	std::vector<CDyePiece>		_DippingPieces;
@@ -3956,9 +3958,13 @@ private:
 	void updateDyedPieceVisual(const CGameItemPtr &item);
 	bool isDyeDiscovered(uint8 color) const;
 	bool learnDyeRecipe(const std::vector<DYEING::CPigment> &pigments);
+	/// adds the ground raw materials to the Pigment Book and returns the ones that are new in it
+	std::vector<NLMISC::CSheetId> learnGroundMaterials(const std::vector<NLMISC::CSheetId> &materials);
 	void checkDyeBookTitle();
 	void sendDyeReadyReport();
 	void sendDyeState();
+	/// DYEING:MATERIALS: raw materials of the Pigment Book, replacing the list of the client or adding to it
+	void sendDyeMaterials(const std::vector<NLMISC::CSheetId> &materials, bool replace);
 	void sendDyeResult(uint8 action, bool ok, uint8 color, bool firstDiscovery, uint32 quantity);
 
 	// is the player berserk

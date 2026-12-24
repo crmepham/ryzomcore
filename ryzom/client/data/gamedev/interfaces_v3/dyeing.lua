@@ -1,10 +1,12 @@
--- Classic+ armour dyeing (dyeing.xml): the window of the Dye Master, tabs "Dye armour", "Make dyes", "Grind pigments" and "Dye book".
+-- Classic+ armour dyeing (dyeing.xml): the window of the Dye Master, tabs "Dye armour", "Make dyes", "Grind pigments", "Dye book" and
+-- "Pigment book".
 -- The C++ (dyeing_client.cpp) provides
 --   game.dyeState()      { stamp, recipes, vatSeconds, dippingSeconds, vat = { { slot, colour, left, text } } }
 --   game.dyeColour(i)    { name, rgb, tier (0 basic, 1 mixed, 2 rare), recipe (basic colours), recipes (all of them), sheet (of the dye, 0 none),
 --                          pigments (their sheets, by grade + 1) }
 --   game.dyeBag()        { armour (part 0..5, colour, worn, locked), dyes (colour), pigments (colour, grade),
 --                          materials (colour, grade, worn, locked) }, entries { slot, sheet, quantity, quality, name }
+--   game.dyeMaterials()  the raw materials ground so far { { sheet, colour (0..7), grade } }
 --   game.dyeMix, game.dyeFee, game.dyeDuration, game.dyeGradeName, game.dyeItemName(sheet), game.dyePreview, game.dyeSend...
 -- and calls DyeMaster:open(), DyeMaster:onState() and DyeMaster:onResult(...). The server checks everything again.
 
@@ -16,11 +18,15 @@ local DM_P0 = DM_CONTENT .. ":page0"
 local DM_P1 = DM_CONTENT .. ":page1"
 local DM_P2 = DM_CONTENT .. ":page2"
 local DM_P3 = DM_CONTENT .. ":page3"
+local DM_P4 = DM_CONTENT .. ":page4"
 local DM_QUANTITY = "ui:interface:dye_quantity"
 local DM_CHOOSE = "ui:interface:dye_choose"
 local DM_BAG = "SERVER:INVENTORY:BAG"
 local DM_EMPTY = "UI:TEMP:DYE_EMPTY"
 local DM_MAKE, DM_GRIND = 1, 2     -- the tabs with a pot
+local DM_BOOK, DM_PIGMENTS = 3, 4  -- the books
+local DM_LAST_TAB = 4
+local DM_MATERIAL_CELLS = 27      -- materials of a page of the Pigment book (9 x 3)
 local DM_DIP_ACTION = 16          -- CLIENT_ACTION_TYPE::Dye
 local DM_MAX_STACKS = 8           -- bag stacks of one grinding
 local DM_PER_PIGMENT = 10
@@ -50,6 +56,9 @@ local dm = {
 	choosing = nil,               -- { what = "piece" | "dye", k }
 	cards = false,
 	colours = {},
+	pigment = nil,                -- the colour chosen in the Pigment book (nil: the first known one)
+	materials = {},               -- the materials of that colour, in the order of the grid
+	materialPage = 1,
 }
 
 local function dmUI(path)
@@ -1218,6 +1227,13 @@ local function dmRefreshBook(state)
 	getUI(DM_P3 .. ":counter").hardtext = count .. " / 32"
 end
 
+-- goes to a tab, as a click on it does
+local function dmShowTab(tab)
+	dmUI("header_opened:tabs").selection = tab
+	for i = 0, DM_LAST_TAB do getUI(DM_CONTENT .. ":page" .. i).active = i == tab end
+	game:dyeTab(tab)
+end
+
 -- a card was clicked: put the pigments of its recipe in the mix
 function game:dyeRecipe(c)
 	local recipes = dmKnownRecipes(game.dyeState(), c)
@@ -1258,9 +1274,153 @@ function game:dyeRecipe(c)
 		return
 	end
 	dm.pots[DM_MAKE] = pot
-	dmUI("header_opened:tabs").selection = DM_MAKE
-	for i = 0, 3 do getUI(DM_CONTENT .. ":page" .. i).active = i == DM_MAKE end
-	game:dyeTab(DM_MAKE)
+	dmShowTab(DM_MAKE)
+end
+
+-- ---------------------------------------------------------------- tab "Pigment book"
+-- Any raw materials of a colour make its pigment: what the book remembers is the materials ground so far.
+
+-- the materials ground so far by colour (0..7), each list the best grade first, then by name
+local function dmGroundMaterials()
+	local by = {}
+	for c = 0, DM_OUT_CELLS - 1 do by[c] = {} end
+	for _, m in ipairs(game.dyeMaterials()) do
+		local list = by[dmInt(m.colour)]
+		list[#list + 1] = { sheet = m.sheet, grade = dmInt(m.grade), name = game.dyeItemName(m.sheet) }
+	end
+	for c = 0, DM_OUT_CELLS - 1 do
+		table.sort(by[c], function(a, b)
+			if a.grade ~= b.grade then return a.grade > b.grade end
+			if a.name ~= b.name then return a.name < b.name end
+			return a.sheet < b.sheet
+		end)
+	end
+	return by
+end
+
+-- shows a text, or hides it
+local function dmSetText(view, text)
+	view.active = text ~= ""
+	view.hardtext = text
+end
+
+local function dmRefreshPigments()
+	local page = getUI(DM_P4)
+	local by = dmGroundMaterials()
+	local first, count = nil, 0
+	for c = 0, DM_OUT_CELLS - 1 do
+		if #by[c] > 0 then
+			count = count + 1
+			if first == nil then first = c end
+		end
+	end
+	local chosen = dm.pigment
+	if chosen == nil or #by[chosen] == 0 then chosen = first end
+
+	for c = 0, DM_OUT_CELLS - 1 do
+		local card = page["c" .. c]
+		local colour = dmColour(c)
+		local best = by[c][1]
+		local known = best ~= nil
+		-- the pigment of the best grade that its materials give
+		local sheet = known and colour.pigments[best.grade + 1] or 0
+		setDbProp64("UI:TEMP:DYE_PIG:" .. c .. ":SHEET", sheet)
+		card.name.hardtext = known and colour.name or ""
+		card.icon.active = sheet ~= 0
+		card.sw.active = known and sheet == 0
+		dmSetSwatch(card.sw, colour.rgb)
+		card.q.active = not known
+		card.sel.active = c == chosen
+		dmSetTip(card.b, known and colour.name or i18n.get("uiDyePigmentUnknown"))
+	end
+	page.counter.hardtext = string.format("%d / %d", count, DM_OUT_CELLS)
+
+	dm.materials = chosen ~= nil and by[chosen] or {}
+	local pages = math.max(1, math.ceil(#dm.materials / DM_MATERIAL_CELLS))
+	dm.materialPage = math.max(1, math.min(pages, dm.materialPage))
+	for i = 0, DM_MATERIAL_CELLS - 1 do
+		local m = dm.materials[(dm.materialPage - 1) * DM_MATERIAL_CELLS + i + 1]
+		setDbProp64("UI:TEMP:DYE_MAT:" .. i .. ":SHEET", m ~= nil and m.sheet or 0)
+		local cell = page["m" .. i]
+		cell.active = m ~= nil
+		if m ~= nil then
+			dmSetTip(cell, m.name .. "\n" .. game.dyeGradeName(m.grade) .. "\n" .. i18n.get("uiDyeMaterialHint"))
+		end
+	end
+	dmSetText(page.title1, chosen ~= nil and dmFormat("uiDyeMaterialsFor", { colour = dmColour(chosen).name }) or "")
+	page.empty.active = chosen == nil
+	page.pager.active = pages > 1
+	page.pager.page.hardtext = string.format("%d / %d", dm.materialPage, pages)
+	page.pager.prev.frozen = dm.materialPage == 1
+	page.pager.next.frozen = dm.materialPage == pages
+end
+
+function game:dyePigmentColour(c)
+	if #dmGroundMaterials()[c] == 0 then
+		dmError(i18n.get("uiDyePigmentUnknown"))
+		return
+	end
+	dm.pigment, dm.materialPage = c, 1
+	game:dyeRefresh()
+end
+
+function game:dyeMaterialPage(step)
+	dm.materialPage = dm.materialPage + step
+	game:dyeRefresh()
+end
+
+-- a material was clicked: what the bag has of it goes into the pot of "Grind pigments", whole pigments only when it has enough
+function game:dyeMaterialClick(i)
+	local m = dm.materials[(dm.materialPage - 1) * DM_MATERIAL_CELLS + i + 1]
+	if m == nil or dm.make ~= nil then return end
+	local bag = dmBag()
+	local stacks = {}
+	for _, e in ipairs(bag.materials) do
+		if e.sheet == m.sheet and not e.locked and not e.worn and dmInt(e.colour) < DM_OUT_CELLS then stacks[#stacks + 1] = e end
+	end
+	if #stacks == 0 then
+		dmError(dmFormat("uiDyeMaterialNone", { name = m.name }))
+		return
+	end
+	local tab = dm.tab
+	dm.tab = DM_GRIND
+	-- (this drops from the pot what left the bag)
+	local colours = dmPotColours(bag)
+	local pot = dmPot()
+	for _, p in ipairs(pot) do
+		if p.sheet == m.sheet then
+			dmShowTab(DM_GRIND)
+			return
+		end
+	end
+	local mine = 0
+	for _, g in ipairs(colours) do
+		if g.colour == dmInt(stacks[1].colour) then mine = #g.items end
+	end
+	local room = math.min(DM_POT_CELLS[DM_GRIND] - #pot, DM_MAX_STACKS - mine)
+	if room <= 0 then
+		dm.tab = tab
+		if #pot >= DM_POT_CELLS[DM_GRIND] then
+			dmError(i18n.get("uiDyePotFull"))
+		else
+			dmError(dmFormat("uiDyeTooManyStacks", { n = DM_MAX_STACKS }))
+		end
+		return
+	end
+	-- the largest stacks: as few as possible
+	table.sort(stacks, function(a, b)
+		if a.quantity ~= b.quantity then return a.quantity > b.quantity end
+		return a.slot < b.slot
+	end)
+	local units = 0
+	for k = 1, math.min(room, #stacks) do units = units + dmInt(stacks[k].quantity) end
+	if units >= DM_PER_PIGMENT then units = units - units % DM_PER_PIGMENT end
+	for k = 1, math.min(room, #stacks) do
+		local q = math.min(units, dmInt(stacks[k].quantity))
+		if q > 0 then pot[#pot + 1] = { slot = dmInt(stacks[k].slot), sheet = stacks[k].sheet, quantity = q } end
+		units = units - q
+	end
+	dmShowTab(DM_GRIND)
 end
 
 -- ---------------------------------------------------------------- the window
@@ -1295,8 +1455,10 @@ function game:dyeRefresh()
 		dmRefreshMake(bag)
 	elseif dm.tab == DM_GRIND then
 		dmRefreshGrind(bag)
-	else
+	elseif dm.tab == DM_BOOK then
 		dmRefreshBook(state)
+	else
+		dmRefreshPigments()
 	end
 	dmRefreshUse(bag)
 end
@@ -1320,6 +1482,7 @@ function DyeMaster:open()
 	if win == nil then return end
 	dm.rows = { {}, {}, {}, {}, {}, {} }
 	dm.pots, dm.make = { {}, {} }, nil
+	dm.pigment, dm.materialPage = nil, 1
 	dm.msgUntil = 0
 	getUI(DM_CONTENT .. ":msgbox:msg").hardtext = ""
 	-- the pieces worn now

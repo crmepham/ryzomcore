@@ -141,6 +141,7 @@ void CCharacter::openDyeing()
 		return;
 	refreshDyeVat();
 	sendDyeState();
+	sendDyeMaterials(_GroundMaterials, true);
 }
 
 //-----------------------------------------------------------------------------
@@ -247,6 +248,8 @@ void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
 	uint8 color = DYEING::NoColor;
 	uint32 grade = DYEING::GradeSupreme;
 	uint32 total = 0;
+	// their sheets, taken now: the grinding uses the items up
+	vector<CSheetId> materials;
 	for (uint i = 0; i < stacks.size(); ++i)
 	{
 		const uint32 slot = stacks[i].first;
@@ -286,6 +289,7 @@ void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
 		color = form->Mp->MpColor;
 		grade = std::min(grade, (uint32)RM_CLASS_TYPE::getItemClass(form->Mp->StatEnergy));
 		total += quantity;
+		materials.push_back(item->getSheetId());
 	}
 	if (total % DYEING::MaterialsPerPigment != 0)
 	{
@@ -302,6 +306,10 @@ void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
 	params[0].Int = pigments;
 	params[1].SheetId = sheet;
 	sendDynamicSystemMessage(_EntityRowId, "DYEING_GROUND", params);
+	// before the result: the window that it refreshes shows them
+	const vector<CSheetId> learnt = learnGroundMaterials(materials);
+	if (!learnt.empty())
+		sendDyeMaterials(learnt, false);
 	sendDyeResult(DYEING::ActionGrind, true, color, false, pigments);
 }
 
@@ -456,6 +464,20 @@ bool CCharacter::learnDyeRecipe(const vector<DYEING::CPigment> &pigments)
 		return false;
 	_DyeRecipes.push_back(key);
 	return true;
+}
+
+//-----------------------------------------------------------------------------
+vector<CSheetId> CCharacter::learnGroundMaterials(const vector<CSheetId> &materials)
+{
+	vector<CSheetId> learnt;
+	for (uint i = 0; i < materials.size() && _GroundMaterials.size() < DYEING::MaxGroundMaterials; ++i)
+	{
+		if (find(_GroundMaterials.begin(), _GroundMaterials.end(), materials[i]) != _GroundMaterials.end())
+			continue;
+		_GroundMaterials.push_back(materials[i]);
+		learnt.push_back(materials[i]);
+	}
+	return learnt;
 }
 
 //-----------------------------------------------------------------------------
@@ -885,6 +907,38 @@ void CCharacter::sendDyeState()
 	}
 	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
 	CUnifiedNetwork::getInstance()->send(NLNET::TServiceId(id.getDynamicId()), msgout);
+}
+
+//-----------------------------------------------------------------------------
+void CCharacter::sendDyeMaterials(const vector<CSheetId> &materials, bool replace)
+{
+	uint first = 0;
+	// (an empty list is still sent when it replaces the one of the client)
+	do
+	{
+		CMessage msgout("IMPULSION_ID");
+		CEntityId id = _Id;
+		msgout.serial(id);
+		CBitMemStream bms;
+		if (!GenericMsgManager.pushNameToStream("DYEING:MATERIALS", bms))
+		{
+			nlwarning("<CCharacter::sendDyeMaterials> Msg name DYEING:MATERIALS not found");
+			return;
+		}
+		uint8 flags = replace && first == 0 ? DYEING::MaterialsReplace : 0;
+		uint16 count = (uint16)min((size_t)DYEING::MaterialsPerMessage, materials.size() - first);
+		bms.serial(flags);
+		bms.serial(count);
+		for (uint i = 0; i < count; ++i)
+		{
+			uint32 sheet = materials[first + i].asInt();
+			bms.serial(sheet);
+		}
+		first += count;
+		msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
+		CUnifiedNetwork::getInstance()->send(NLNET::TServiceId(id.getDynamicId()), msgout);
+	}
+	while (first < materials.size());
 }
 
 //-----------------------------------------------------------------------------
