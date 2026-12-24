@@ -22,6 +22,8 @@
 
 
 #include "stdpch.h"
+#include "../dyeing_client.h"
+#include "game_share/dyeing.h"
 
 #include "dbctrl_sheet.h"
 #include "interface_manager.h"
@@ -74,7 +76,7 @@ CDBCtrlSheet *CDBCtrlSheet::_CurrMenuSheet = nullptr;
 UMaterial CDBCtrlSheet::_GuildMat;
 
 
-NLMISC::CRGBA CDBCtrlSheet::_ArmourColor[RM_COLOR::NumColors];
+NLMISC::CRGBA CDBCtrlSheet::_ArmourColor[DYEING::NbColors];
 
 REGISTER_UI_CLASS(CDBCtrlSheet)
 
@@ -1453,8 +1455,9 @@ void CDBCtrlSheet::setupItem ()
 		{
 			_ItemSheet = (CItemSheet*)pES;
 
-			// Display the item quality?
-			_DisplayItemQuality= _UseQuality &&
+			// Display the item quality? (Classic+: a pigment or a dye has none, it is always 1)
+			DYEING::CSheetInfo dyeInfo;
+			_DisplayItemQuality= _UseQuality && !DYEING::getSheetInfo(sheetId, dyeInfo) &&
 				_ItemSheet->Family != ITEMFAMILY::COSMETIC &&
 				_ItemSheet->Family != ITEMFAMILY::TELEPORT &&
 				_ItemSheet->Family != ITEMFAMILY::SERVICE
@@ -2702,6 +2705,10 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 	else
 		numberColor= CWidgetManager::getInstance()->getGlobalColorForContent();
 
+	// Classic+: what the window of the Dye Master takes of this item
+	uint32	dyeUsed = 0;
+	bool	dyeUsedAll = false;
+
 	// Different draws according to Sheet Type.
 	switch (_ActualType)
 	{
@@ -2726,6 +2733,15 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 				curSheetColor.modulateFromColor(redifyColor, curSheetColor);
 			else if (_Grayed || _ItemWeared || _ItemBeastGrayed)
 				curSheetColor.modulateFromColor(grayColor, curSheetColor);
+
+			// Classic+: the bag window shows what is left of an item put in the window of the Dye Master, gray when nothing is
+			if (CDyeingClient::hasUse() && _DbBranchName.compare(0, 20, "LOCAL:INVENTORY:BAG:") == 0
+				&& CDyeingClient::getUse((uint)atoi(_DbBranchName.c_str() + 20), dyeUsed))
+			{
+				dyeUsedAll = (sint32)dyeUsed >= std::max((sint32)1, _Quantity.getSInt32());
+				if (dyeUsedAll)
+					curSheetColor.modulateFromColor(grayColor, curSheetColor);
+			}
 
 			// if worned display an icon over the item's icon (a red cross for exemple)
 			if (_Worned.getBool())
@@ -2879,6 +2895,7 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 					{
 						quantity -= getLockValuePtr()->getValue32();
 					}
+					quantity = std::max((sint32)0, quantity - (sint32)dyeUsed);
 
 					// Classic+: a single teleporter ticket shows no "x1"
 					const bool singleTeleport = quantity == 1 && _ItemSheet && _ItemSheet->Family == ITEMFAMILY::TELEPORT;
@@ -2896,6 +2913,15 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 
 				// if a raw material for example, must add special icon text.
 				displayCharBitmaps(_RenderLayer+2, x, y, curSheetColor);
+
+				// Classic+: a dye pot on an item that is wholly in the window of the Dye Master
+				if (dyeUsedAll)
+				{
+					const sint32 potId = rVR.getTextureIdFromName("ico_dye_pot_mark.tga");
+					if (potId >= 0)
+						rVR.drawRotFlipBitmap(_RenderLayer+2, x, y, wSheet, hSheet, 0, false, potId,
+							CRGBA(255, 255, 255, CWidgetManager::getInstance()->getGlobalColorForContent().A));
+				}
 
 				// Add the lock overlay if needed
 				if (getLockedByOwner())
@@ -5249,7 +5275,7 @@ void CDBCtrlSheet::initArmourColors()
 {
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
 
-	for(uint col = 0; col < RM_COLOR::NumColors; ++col)
+	for(uint col = 0; col < DYEING::NbColors; ++col)
 	{
 		_ArmourColor[col] = CRGBA::White;
 		std::string defineName= "armour_color_" + toString(col);
@@ -5343,7 +5369,7 @@ void	CDBCtrlSheet::updateArmourColor(sint8 col)
 	// bkup index cache (bkup -1 too)
 	_ArmourColorIndex= col;
 
-	if(_ArmourColorIndex>=0 && _ArmourColorIndex<=7)
+	if(_ArmourColorIndex>=0 && _ArmourColorIndex<(sint)DYEING::NbColors)
 	{
 		CInterfaceManager	*pIM= CInterfaceManager::getInstance();
 		CViewRenderer		&rVR= *CViewRenderer::getInstance();

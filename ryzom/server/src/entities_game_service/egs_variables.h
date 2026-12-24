@@ -545,6 +545,9 @@ extern NLMISC::CVariable<float>				CaravanBlessingRegenFactor;
 extern NLMISC::CVariable<float>				CaravanBlessingAuraFactor;
 extern NLMISC::CVariable<float>				CaravanBlessingFameFactor;
 
+extern NLMISC::CVariable<uint32>				DyeMixSeconds;			// Classic+
+extern NLMISC::CVariable<uint32>				DyeDippingSeconds;		// Classic+
+
 #endif // RY_EGS_VARIABLES_H
 
 /* End of egs_variables.h */

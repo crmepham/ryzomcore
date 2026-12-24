@@ -22,6 +22,7 @@
 
 
 #include "stdpch.h"
+#include "../dyeing_client.h"
 
 #include <sstream>
 #include <locale>
@@ -313,6 +314,19 @@ public:
 	}
 };
 REGISTER_ACTION_HANDLER( CHandlerContextTradeItem, "context_trade_item");
+
+// ***************************************************************************
+// GCM Classic+: armour dyeing (the Dye Master)
+// ***************************************************************************
+class CHandlerContextDye : public IActionHandler
+{
+public:
+	void execute (CCtrlBase * /* pCaller */, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		CDyeingClient::open();
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerContextDye, "context_dye");
 
 // ***************************************************************************
 // GCM Trade Teleport (with bot)

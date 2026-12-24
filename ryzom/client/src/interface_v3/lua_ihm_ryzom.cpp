@@ -72,6 +72,7 @@
 #include "../achievements.h"
 #include "../hall_of_fame.h"
 #include "../resale_sets_client.h"
+#include "../dyeing_client.h"
 #include "nel/gui/lua_helper.h"
 #include "nel/gui/lua_object.h"
 
@@ -518,6 +519,7 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 	ls.registerFunc("getHallOfFamePoints", getHallOfFamePoints);
 	ls.registerFunc("getHallOfFameMonthly", getHallOfFameMonthly);
 	CResaleSetsClient::registerLua(ls);
+	CDyeingClient::registerLua(ls);
 	ls.registerFunc("displayBubble", displayBubble);
 	ls.registerFunc("getIslandId", getIslandId);
 	ls.registerFunc("getClientCfgVar", getClientCfgVar);

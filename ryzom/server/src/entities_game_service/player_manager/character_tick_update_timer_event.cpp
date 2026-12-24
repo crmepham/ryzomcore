@@ -70,6 +70,8 @@ void CCharacterBarUpdateTimerEvent::timerCallback(CTimer *owner)
 	_Parent->barUpdate();
 	// Classic+: the companion loot fetching and source care react within 2 game cycles (the tick update is every 8 to 16)
 	_Parent->updateCompanionFastActions();
+	// Classic+: the dipping and the grinding
+	_Parent->dyeTick();
 	owner->setRemaining(2,this);
 }
 

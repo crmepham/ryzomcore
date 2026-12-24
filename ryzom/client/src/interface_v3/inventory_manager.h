@@ -612,6 +612,7 @@ struct SBagOptions
 	NLMISC::CCDBNodeLeaf *DbFilterMP;
 	NLMISC::CCDBNodeLeaf *DbFilterMissMP;
 	NLMISC::CCDBNodeLeaf *DbFilterTP;
+	NLMISC::CCDBNodeLeaf *DbFilterDye;	// Classic+ dyes and pigments
 
 	bool LastDbFilterArmor;
 	bool LastDbFilterWeapon;
@@ -620,6 +621,7 @@ struct SBagOptions
 	bool LastDbFilterMP;
 	bool LastDbFilterMissMP;
 	bool LastDbFilterTP;
+	bool LastDbFilterDye;
 
 	bool SearchFilterChanged;
 	uint16 SearchQualityMin;
@@ -630,8 +632,8 @@ struct SBagOptions
 	SBagOptions()
 	{
 		InvType = CInventoryManager::InvUnknown;
-		DbFilterArmor = DbFilterWeapon = DbFilterTool = DbFilterPet = DbFilterMP = DbFilterMissMP = DbFilterTP = nullptr;
-		LastDbFilterArmor = LastDbFilterWeapon = LastDbFilterTool = LastDbFilterPet = LastDbFilterMP = LastDbFilterMissMP = LastDbFilterTP = false;
+		DbFilterArmor = DbFilterWeapon = DbFilterTool = DbFilterPet = DbFilterMP = DbFilterMissMP = DbFilterTP = DbFilterDye = nullptr;
+		LastDbFilterArmor = LastDbFilterWeapon = LastDbFilterTool = LastDbFilterPet = LastDbFilterMP = LastDbFilterMissMP = LastDbFilterTP = LastDbFilterDye = false;
 		SearchFilterChanged = false;
 		SearchQualityMin = 0;
 		SearchQualityMax = 999;
@@ -684,6 +686,12 @@ struct SBagOptions
 	{
 		if (DbFilterTP == nullptr) return true;
 		return (DbFilterTP->getValue8() != 0);
+	}
+
+	bool getFilterDye() const
+	{
+		if (DbFilterDye == nullptr) return true;
+		return (DbFilterDye->getValue8() != 0);
 	}
 
 	// Return true if the sheet can be displayed due to filters

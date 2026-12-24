@@ -22,6 +22,9 @@
 
 
 #include "stdpch.h"
+#include "../dyeing_client.h"
+#include "game_share/dyeing.h"
+#include "game_share/player_visual_properties.h"
 
 
 #include "nel/gui/action_handler.h"
@@ -2024,6 +2027,33 @@ static string itemBullet(const string &line)
 }
 
 // ***************************************************************************
+// Classic+ armour dyeing: the colour of a dyeable armour piece: its colour, or its dye
+static string dyeColourLine(CDBCtrlSheet *item, const CItemSheet *pIS)
+{
+	const sint32 colour = item->getItemColor();
+	if (pIS->Color != -1 || colour < 0 || colour >= (sint32)DYEING::NbColors)
+		return string();
+
+	const uint slotId = getInventory().getItemSlotId(item);
+	const CClientItemInfo &info = getInventory().getItemInfo(slotId);
+	const bool known = getInventory().isItemInfoAvailable(slotId) && getInventory().isItemInfoUpToDate(slotId);
+
+	string line;
+	if (known && info.DyeColor < DYEING::NbColors && info.CraftedColor < DYEING::NbColors)
+	{
+		line = CI18N::get("uiDyeInfoDyed");
+		strFindReplace(line, "%colour", CDyeingClient::colourName(info.DyeColor));
+		strFindReplace(line, "%crafted", CDyeingClient::colourName(info.CraftedColor));
+	}
+	else
+	{
+		line = CI18N::get("uiDyeInfoColour");
+		strFindReplace(line, "%colour", CDyeingClient::colourName((uint8)colour));
+	}
+	return line;
+}
+
+// ***************************************************************************
 void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 {
 	if ((item == nullptr) || (pIS == nullptr))
@@ -2132,6 +2162,10 @@ void getItemText (CDBCtrlSheet *item, string &itemText, const CItemSheet*pIS)
 			getBuffText(item, itemText);
 			// action malus
 			getActionMalus(item, itemText);
+			// Classic+: the colour of the piece
+			const string colourLine = dyeColourLine(item, pIS);
+			if (!colourLine.empty())
+				bullets += itemBullet(colourLine);
 		}
 		break;
 	case ITEMFAMILY::MELEE_WEAPON :
@@ -3064,7 +3098,8 @@ void setupItemPreview(CSheetHelpSetup &setup, CItemSheet *pIS)
 		{
 			CCDBNodeLeaf *color = dbBranch->getLeaf( setup.SrcSheet->getSheet()+":USER_COLOR", false );
 			cs.VisualPropB.PropertySubData.FeetModel = CVisualSlotManager::getInstance()->sheet2Index( CSheetId(setup.SrcSheet->getSheetId()), SLOTTYPE::FEET_SLOT );
-			cs.VisualPropB.PropertySubData.FeetColor = color->getValue32();
+			cs.VisualPropB.PropertySubData.FeetColor = armourColorLow(color->getValue32());
+			cs.VisualPropB.PropertySubData.FeetColorHi = armourColorHigh(color->getValue32());
 			SCharacter3DSetup::setupDBFromCharacterSummary("UI:TEMP:CHAR3D", cs);
 			camHeight = -1.15f;
 		}
@@ -3072,7 +3107,8 @@ void setupItemPreview(CSheetHelpSetup &setup, CItemSheet *pIS)
 		{
 			CCDBNodeLeaf *color = dbBranch->getLeaf( setup.SrcSheet->getSheet()+":USER_COLOR", false );
 			cs.VisualPropB.PropertySubData.HandsModel = CVisualSlotManager::getInstance()->sheet2Index( CSheetId(setup.SrcSheet->getSheetId()), SLOTTYPE::HANDS_SLOT );
-			cs.VisualPropB.PropertySubData.HandsColor = color->getValue32();
+			cs.VisualPropB.PropertySubData.HandsColor = armourColorLow(color->getValue32());
+			cs.VisualPropB.PropertySubData.HandsColorHi = armourColorHigh(color->getValue32());
 			SCharacter3DSetup::setupDBFromCharacterSummary("UI:TEMP:CHAR3D", cs);
 			//cs.VisualPropB.PropertySubData.HandsColor = pIS->Color;
 		}
@@ -3080,7 +3116,8 @@ void setupItemPreview(CSheetHelpSetup &setup, CItemSheet *pIS)
 		{
 			CCDBNodeLeaf *color = dbBranch->getLeaf( setup.SrcSheet->getSheet()+":USER_COLOR", false );
 			cs.VisualPropA.PropertySubData.ArmModel = CVisualSlotManager::getInstance()->sheet2Index( CSheetId(setup.SrcSheet->getSheetId()), SLOTTYPE::ARMS_SLOT );
-			cs.VisualPropA.PropertySubData.ArmColor = color->getValue32();
+			cs.VisualPropA.PropertySubData.ArmColor = armourColorLow(color->getValue32());
+			cs.VisualPropB.PropertySubData.ArmColorHi = armourColorHigh(color->getValue32());
 			SCharacter3DSetup::setupDBFromCharacterSummary("UI:TEMP:CHAR3D", cs);
 			//cs.VisualPropA.PropertySubData.ArmColor = pIS->Color;
 			camHeight = -0.55f;
@@ -3089,7 +3126,8 @@ void setupItemPreview(CSheetHelpSetup &setup, CItemSheet *pIS)
 		{
 			CCDBNodeLeaf *color = dbBranch->getLeaf( setup.SrcSheet->getSheet()+":USER_COLOR", false );
 			cs.VisualPropA.PropertySubData.TrouserModel = CVisualSlotManager::getInstance()->sheet2Index( CSheetId(setup.SrcSheet->getSheetId()), SLOTTYPE::LEGS_SLOT );
-			cs.VisualPropA.PropertySubData.TrouserColor = color->getValue32();
+			cs.VisualPropA.PropertySubData.TrouserColor = armourColorLow(color->getValue32());
+			cs.VisualPropB.PropertySubData.TrouserColorHi = armourColorHigh(color->getValue32());
 			SCharacter3DSetup::setupDBFromCharacterSummary("UI:TEMP:CHAR3D", cs);
 			camHeight = -1.00f;
 		}
@@ -3097,7 +3135,8 @@ void setupItemPreview(CSheetHelpSetup &setup, CItemSheet *pIS)
 		{
 			CCDBNodeLeaf *color = dbBranch->getLeaf( setup.SrcSheet->getSheet()+":USER_COLOR", false );
 			cs.VisualPropA.PropertySubData.JacketModel = CVisualSlotManager::getInstance()->sheet2Index( CSheetId(setup.SrcSheet->getSheetId()), SLOTTYPE::CHEST_SLOT );
-			cs.VisualPropA.PropertySubData.JacketColor = color->getValue32();
+			cs.VisualPropA.PropertySubData.JacketColor = armourColorLow(color->getValue32());
+			cs.VisualPropB.PropertySubData.JacketColorHi = armourColorHigh(color->getValue32());
 			SCharacter3DSetup::setupDBFromCharacterSummary("UI:TEMP:CHAR3D", cs);
 			camHeight = -0.55f;
 		}
@@ -3105,7 +3144,8 @@ void setupItemPreview(CSheetHelpSetup &setup, CItemSheet *pIS)
 		{
 			CCDBNodeLeaf *color = dbBranch->getLeaf( setup.SrcSheet->getSheet()+":USER_COLOR", false );
 			cs.VisualPropA.PropertySubData.HatModel = CVisualSlotManager::getInstance()->sheet2Index( CSheetId(setup.SrcSheet->getSheetId()), SLOTTYPE::HEAD_SLOT );
-			cs.VisualPropA.PropertySubData.HatColor = color->getValue32();
+			cs.VisualPropA.PropertySubData.HatColor = armourColorLow(color->getValue32());
+			cs.VisualPropB.PropertySubData.HatColorHi = armourColorHigh(color->getValue32());
 			SCharacter3DSetup::setupDBFromCharacterSummary("UI:TEMP:CHAR3D", cs);
 			camHeight = -0.35f;
 		}

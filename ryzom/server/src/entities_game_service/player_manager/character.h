@@ -36,6 +36,7 @@
 #include "game_share/people.h"
 #include "game_share/pvp_clan.h"
 #include "game_share/map_fog.h"
+#include "game_share/dyeing.h"
 #include "player_manager/achievement_manager.h"
 #include "game_share/string_manager_sender.h"
 #include "game_share/r2_types.h"
@@ -2839,6 +2840,32 @@ public:
 	/// tell the player what migrateTeleportTickets() did (once it is in the world)
 	void sendTeleportMigrationReport();
 
+	// Classic+ armour dyeing (character_dyeing.cpp, rules in game_share/dyeing.h)
+	/// start the bot chat with the targeted Dye Master
+	void openDyeing();
+	/// grind raw materials of one colour into pigments, it takes DYEING::grindSeconds(). stacks: (bag slot, quantity)
+	void grindPigments(const std::vector<std::pair<uint32, uint32> > &stacks);
+	/// mix 1 to 3 pigments (bag slots) into quantity dyes
+	void mixDye(const std::vector<uint32> &slots, uint32 quantity);
+	/// dye armour pieces. pieces: (bag slot of the armour, bag slot of the dye)
+	void dyeArmour(const std::vector<std::pair<uint32, uint32> > &pieces);
+	/// stop the dipping, nothing is used up. clearBar: false when the action bar is already being replaced
+	void cancelDipping(bool clearBar, bool tell);
+	bool isDipping() const { return _DippingEndCycle != 0; }
+	/// stop the grinding, nothing is used up
+	void cancelGrinding(bool tell);
+	bool isGrinding() const { return _GrindingEndCycle != 0; }
+	/// end the dipping and the grinding, called every other game cycle
+	void dyeTick();
+	/// true, with a message, when the item is held by a dipping, a making of dyes or a grinding
+	bool refuseIfBeingDyed(const CGameItemPtr &item) const;
+	/// an armour piece that can take a dye
+	static bool isDyeable(const CGameItemPtr &item);
+	/// armour pieces worn that are dyed (not in the colour they were crafted in), all or only those in a rare colour (achievements)
+	uint32 countDyedPiecesWorn(bool rareOnly) const;
+	/// mixed and rare dyes made and colours of pigments ground: DYEING::NbColors when both books are complete (achievements)
+	uint32 countDyesFound() const;
+
 	/// set building exit zone
 	void setBuildingExitZone(uint16 zoneIdx);
 
@@ -3926,6 +3953,59 @@ private:
 	std::set<NLMISC::CSheetId>	_AcquiredTeleporters;
 	NLMISC::CSheetId			_TpPendingDest;
 	uint32						_MigratedTicketsGiven;
+
+	// Classic+ armour dyeing
+	struct CDyePiece
+	{
+		uint32					Slot;
+		INVENTORIES::TItemId	ItemId;
+		uint32					DyeSlot;
+		INVENTORIES::TItemId	DyeItemId;
+		uint8					Color;
+	};
+	/// Dye Book (persistent): the recipes of mixed and rare dyes the character has made (DYEING::recipeKey); basic dyes are always known
+	std::vector<uint8>			_DyeRecipes;
+	/// Pigment Book (persistent): the sheets of the raw materials the character has ground
+	std::vector<NLMISC::CSheetId>	_GroundMaterials;
+	/// the dipping or the making of dyes going on (not saved): its pieces, or the bag slots of the request, all the stacks
+	/// of pigments it uses and how many dyes it makes, the Dye Master and its end (0: none)
+	std::vector<CDyePiece>		_DippingPieces;
+	std::vector<std::pair<uint32, INVENTORIES::TItemId> >	_MixingPigments;
+	std::vector<uint32>			_MixingSlots;
+	uint32						_MixingQuantity;
+	NLMISC::CEntityId			_DippingMaster;
+	NLMISC::TGameCycle			_DippingEndCycle;
+	/// the grinding going on (not saved), also during a dipping: its bag slots with the quantities, their items, the Dye Master
+	/// and its end (0: none)
+	std::vector<std::pair<uint32, uint32> >	_GrindingStacks;
+	std::vector<INVENTORIES::TItemId>	_GrindingItems;
+	NLMISC::CEntityId			_GrindingMaster;
+	NLMISC::TGameCycle			_GrindingEndCycle;
+
+	CCreature *getDyeMaster() const;
+	bool checkDyeRequest(bool whileBusy = false);
+	bool canReceiveDyeItem(const CGameItemPtr &newItem, const std::vector<std::pair<uint32, uint32> > &consumed);
+	bool exchangeDyeItems(const NLMISC::CSheetId &sheet, uint32 quantity, const std::vector<std::pair<uint32, uint32> > &consumed, uint32 fee, bool checkOnly = false);
+	bool checkDyePieces(const std::vector<std::pair<uint32, uint32> > &pieces, std::vector<CDyePiece> &checked, uint32 &fee);
+	void applyDye(const std::vector<CDyePiece> &pieces, uint32 fee);
+	bool checkMix(const std::vector<uint32> &slots, uint32 quantity, std::vector<uint8> &pigments, std::vector<std::pair<uint32, uint32> > &consumed, uint8 &color);
+	void applyMix(const std::vector<uint32> &slots, uint32 quantity);
+	void startDipping(const std::vector<CDyePiece> &pieces, uint32 seconds);
+	void startDyeTimer(uint32 seconds);
+	void setDippingHold(bool hold);
+	void endDipping();
+	bool checkGrind(const std::vector<std::pair<uint32, uint32> > &stacks, uint8 &color, uint32 &pigments, std::vector<NLMISC::CSheetId> &materials);
+	void setGrindingHold(bool hold);
+	void endGrinding();
+	void updateDyedPieceVisual(const CGameItemPtr &item);
+	bool isDyeDiscovered(uint8 color) const;
+	bool learnDyeRecipe(const std::vector<uint8> &pigments);
+	/// adds the ground raw materials to the Pigment Book and returns the ones that are new in it
+	std::vector<NLMISC::CSheetId> learnGroundMaterials(const std::vector<NLMISC::CSheetId> &materials);
+	void sendDyeState();
+	/// DYEING:MATERIALS: raw materials of the Pigment Book, replacing the list of the client or adding to it
+	void sendDyeMaterials(const std::vector<NLMISC::CSheetId> &materials, bool replace);
+	void sendDyeResult(uint8 action, bool ok, uint8 color, bool firstDiscovery, uint32 quantity);
 
 	// is the player berserk
 	bool						_IsBerserk;

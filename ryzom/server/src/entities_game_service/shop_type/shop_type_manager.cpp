@@ -588,9 +588,14 @@ IShopUnit * CShopTypeManager::getDynamicShopUnit( const TItemTradePtr& item, uin
 			case ITEMFAMILY::ITEM_SAP_RECHARGE:
 			case ITEMFAMILY::CONSUMABLE:
 			case ITEMFAMILY::TAMING_TOOL:	// Classic+: crafted taming sticks, in the TAMING_STICK category (shop_category.cfg)
+			case ITEMFAMILY::GENERIC_ITEM:	// Classic+: only pigments and dyes (checked below)
 				{
+					// the other generic items cannot be resold
+					if( itemForm->Family == ITEMFAMILY::GENERIC_ITEM && !ITEMFAMILY::isResellable( itemForm->Family, itemForm->Type ) )
+						return 0;
 					uint32 itemType = itemForm->Type;
-					uint32 itemOrigin = itemForm->Origin;
+					// Classic+: pigments and dyes are of every people, whatever their sheets say
+					uint32 itemOrigin = itemForm->Family == ITEMFAMILY::GENERIC_ITEM ? (uint32)ITEM_ORIGIN::COMMON : (uint32)itemForm->Origin;
 					uint32 quality = 1; //todo set right quality when this stats are managed in CGameItem
 					uint32 level = item->getItemPtr()->quality();
 					return getDynamicShopUnit( IShopType::item, itemType, itemOrigin, quality, level );
