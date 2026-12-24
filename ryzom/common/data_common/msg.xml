@@ -1,5 +1,5 @@
 <client_messages_description>
-  <!-- deployed_signature content="913ee7b178f2471b40b327d911d62506" md5="e27676c882fa8ffcda308069fc57a2e4" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
+  <!-- deployed_signature content="e6ce8705cf9c85965b4f5a3c68d28bc1" md5="190bc8e4ca6557869b904a45049a1cd9" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
   <!-- stream_class:
     The classes of messages that the frontend sends on QUIC streams instead of in the datagrams, to the clients of
     protocol level ryzomcore/4.2. Each class is one stream, in this order, of which a client allows 16. A branch or a
