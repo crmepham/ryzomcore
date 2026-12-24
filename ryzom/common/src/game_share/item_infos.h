@@ -161,8 +161,6 @@ public:
 	// Classic+ armour dyeing, always sent, after the companion data
 	uint8 CraftedColor;					// colour given by the craft (0 to 7)
 	uint8 DyeColor;						// colour of the dye worn now, 255: none
-	uint8 DyePendingColor;				// colour it takes when it leaves the vat, 255: not in the vat
-	uint32 DyeSecondsLeft;				// seconds left in the vat
 
 	//@}
 };

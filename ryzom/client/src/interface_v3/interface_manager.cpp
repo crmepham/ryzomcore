@@ -1632,7 +1632,7 @@ void CInterfaceManager::updateFrameEvents()
 
 	// Classic+: the item window of a resale set piece clicked in Lua
 	CResaleSetsClient::update();
-	// Classic+: armour dyeing (the window closes when the player walks away, item windows follow the dye vat)
+	// Classic+: armour dyeing (the window closes when the player walks away)
 	CDyeingClient::update();
 
 	flushDebugWindow();

@@ -2828,13 +2828,9 @@ public:
 	/// stop the grinding, nothing is used up
 	void cancelGrinding(bool tell);
 	bool isGrinding() const { return _GrindingEndCycle != 0; }
-	/// end the dipping and the grinding, and take out of the vat what is ready, called every other game cycle
+	/// end the dipping and the grinding, called every other game cycle
 	void dyeTick();
-	/// look for the next piece to leave the vat
-	void refreshDyeVat();
-	/// the pieces whose time is up (all: every piece in the vat) take their colour; return their number
-	uint32 finishDyeVat(bool all);
-	/// true, with a message, when the item is in the vat or in a dipping
+	/// true, with a message, when the item is held by a dipping, a making of dyes or a grinding
 	bool refuseIfBeingDyed(const CGameItemPtr &item) const;
 	/// an armour piece that can take a dye
 	static bool isDyeable(const CGameItemPtr &item);
@@ -3950,11 +3946,6 @@ private:
 	std::vector<INVENTORIES::TItemId>	_GrindingItems;
 	NLMISC::CEntityId			_GrindingMaster;
 	NLMISC::TGameCycle			_GrindingEndCycle;
-	/// when the next piece leaves the vat (seconds since 1970, 0: none), and when to look at the clock again
-	uint32						_DyeNextFinish;
-	NLMISC::TGameCycle			_DyeNextCheckCycle;
-	/// pieces that left the vat, not told yet: sheet and colour
-	std::vector<std::pair<NLMISC::CSheetId, uint8> >	_DyeReadyReport;
 
 	CCreature *getDyeMaster() const;
 	bool checkDyeRequest(bool whileBusy = false);
@@ -3976,7 +3967,6 @@ private:
 	bool learnDyeRecipe(const std::vector<uint8> &pigments);
 	/// adds the ground raw materials to the Pigment Book and returns the ones that are new in it
 	std::vector<NLMISC::CSheetId> learnGroundMaterials(const std::vector<NLMISC::CSheetId> &materials);
-	void sendDyeReadyReport();
 	void sendDyeState();
 	/// DYEING:MATERIALS: raw materials of the Pigment Book, replacing the list of the client or adding to it
 	void sendDyeMaterials(const std::vector<NLMISC::CSheetId> &materials, bool replace);

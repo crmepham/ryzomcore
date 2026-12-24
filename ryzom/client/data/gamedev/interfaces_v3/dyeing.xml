@@ -21,8 +21,6 @@
 <variable entry="UI:TEMP:DYE_PIG:$i:QUALITY" type="sint64" value="0" size="8" />
 <variable entry="UI:TEMP:DYE_MAT:$i:SHEET" type="sint64" value="0" size="10" />
 <variable entry="UI:TEMP:DYE_MAT:$i:QUALITY" type="sint64" value="0" size="10" />
-<variable entry="UI:TEMP:DYE_VAT:$i:SHEET" type="sint64" value="0" size="6" />
-<variable entry="UI:TEMP:DYE_VAT:$i:QUALITY" type="sint64" value="0" size="6" />
 <!-- what is in the pot of the tab that is shown, with the units used; the pigments that a grinding gives -->
 <variable entry="UI:TEMP:DYE_POT:$i:SHEET" type="sint64" value="0" size="12" />
 <variable entry="UI:TEMP:DYE_POT:$i:QUALITY" type="sint64" value="0" size="12" />
@@ -68,7 +66,7 @@
 		<ctrl type="sheet" id="dye" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:DYE_EMPTY" tx_noitem="#tx" col_noitem="true" tooltip="uiDyeSlotTipDye" dragable="false" use_quantity="true" use_quality="false"
 			oncandrop="lua" params_candrop="game:dyeCanDropDye(#p,'%%src')" ondrop="lua" params_drop="game:dyeDropDye(#p,'%%src')"
 			onclick_l="lua" params_l="game:dyeChooseDye(#p)" />
-		<!-- a dye is chosen (the time it takes), or the piece is dipped or in the vat: the time left and a progress bar over the dye -->
+		<!-- a dye is chosen (the time it takes), or the piece is dipped: the time left and a progress bar over the dye -->
 		<group id="work" posref="TL TL" x="2" y="-2" w="38" h="38" active="false">
 			<view type="bitmap" id="back" posref="TL TL" x="0" y="0" w="38" h="38" scale="true" texture="blank.tga" color="0 0 0 130" global_color="false" render_layer="4" />
 			<view type="bitmap" id="track" posref="BL BL" x="1" y="1" w="36" h="6" scale="true" texture="blank.tga" color="0 0 0 230" global_color="false" render_layer="4" />
@@ -260,8 +258,7 @@
 			<instance template="dye_set" id="armour" slot="dye_piece_slot" x="239" y="-8" />
 			<instance template="dye_set" id="dyes" slot="dye_dye_slot" x="337" y="-8" />
 
-			<!-- the total, in the middle between the slots and the bottom of the preview; with the pieces in the vat that the slots do not show
-			     below it, the Lua moves the line up so that both are in the middle -->
+			<!-- the total, in the middle between the slots and the bottom of the preview -->
 			<group id="sum" posref="TL TL" x="239" y="-186" w="184" h="47">
 				<group id="line" posref="MM MM" x="0" y="0" h="14" child_resize_w="true">
 					<view type="text" id="totallabel" posref="ML ML" x="0" y="0" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeTotal" />
@@ -269,11 +266,10 @@
 					<view type="text" id="total" posparent="coin" posref="MR ML" x="4" y="0" fontsize="10" shadow="true" color="135 243 28 255" global_color="false" hardtext="" />
 					<view type="text" id="time" posparent="total" posref="MR ML" x="10" y="0" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
 				</group>
-				<view type="text" id="alsovat" posparent="line" posref="BM TM" x="0" y="-4" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" multi_line="true" line_maxw="184" multi_line_space="2" />
 			</group>
 			<!-- below the shared line -->
 			<group id="buttons" posref="BL BL" x="0" y="0" w="429" h="16">
-				<ctrl style="text_button_16" id="dye" posref="TR TR" x="-6" y="0" hardtext="uiDyeButtonDye" onclick_l="lua" params_l="game:dyeDyeAsk()" />
+				<ctrl style="text_button_16" id="dye" posref="TR TR" x="-6" y="0" hardtext="uiDyeButtonDye" onclick_l="lua" params_l="game:dyeDye()" />
 				<ctrl style="text_button_16" id="clear" posparent="dye" posref="TL TR" x="-8" y="0" hardtext="uiDyeButtonClear" onclick_l="lua" params_l="game:dyeClear()" />
 			</group>
 			<group id="dipping" posref="BL BL" x="0" y="0" w="429" h="16" active="false">

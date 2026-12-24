@@ -722,8 +722,6 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_DippingEndCycle = 0;
 	_GrindingEndCycle = 0;
 	_MixingQuantity = 0;
-	_DyeNextFinish = 0;
-	_DyeNextCheckCycle = 0;
 
 	// setup timer for tickUpdate() calling
 	_TickUpdateTimer.setRemaining( 1, new CCharacterTickUpdateTimerEvent( this ), CharacterTickUpdatePeriodGc );
@@ -1827,7 +1825,6 @@ void CCharacter::setEnterFlag( bool b )
 		sendTamingRefundReport();
 
 		// Classic+ armour dyeing
-		sendDyeReadyReport();
 		sendDyeState();
 
 		// Classic+: the apartments and the guild hall for the map
@@ -3389,9 +3386,6 @@ void CCharacter::postLoadTreatment()
 
 	// the old acquired teleporters become tickets, a ticket is owned once (told to the player once it is in the world)
 	migrateTeleportTickets();
-
-	// Classic+: pieces whose time in the dye vat ran out offline take their colour (told once in the world)
-	finishDyeVat(false);
 
 	// if EId translator has been initialized by SU, check contact list
 	{

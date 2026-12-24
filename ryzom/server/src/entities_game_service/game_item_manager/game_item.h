@@ -454,23 +454,15 @@ public :
 
 	/// Classic+ armour dyeing (game_share/dyeing.h); 255: no dye
 	uint8 getDyeColor() const { return _DyeColor; }
-	/// colour the piece takes when it leaves the vat, 255: not in the vat
-	uint8 getDyePendingColor() const { return isInDyeVat() ? _DyePendingColor : 255; }
-	/// seconds since 1970, 0: not in the vat
-	uint32 getDyeFinishTime() const { return _DyeFinishTime; }
-	bool isInDyeVat() const { return _DyeFinishTime != 0; }
-	/** in the vat, or held while a dipping goes on: it cannot be equipped, traded, sold, destroyed, moved or used
+	/** held while a dipping, a making of dyes or a grinding goes on: it cannot be equipped, traded, sold, destroyed, moved or used
 	 *  (getNonLockedStackSize() is 0 whatever the lock count is) */
-	bool isBeingDyed() const { return _DyeFinishTime != 0 || _DippingHold; }
+	bool isBeingDyed() const { return _DippingHold; }
 	/// dye the piece now, 255 strips it
 	void setDyeColor(uint8 color);
-	void putInDyeVat(uint8 color, uint32 finishTime);
-	/// the piece takes its new colour
-	void finishDyeVat();
 	/// hold the item during a dipping (not saved)
 	void setDippingHold(bool hold);
-	/// drop the vat and dipping state without applying it, for an item that is deleted
-	void resetDyeingState() { _DyePendingColor = 255; _DyeFinishTime = 0; _DippingHold = false; }
+	/// drop the dipping state, for an item that is deleted
+	void resetDyeingState() { _DippingHold = false; }
 
 	// get one of the three possible protection, legal protection number are 1,2 or 3
 	void magicProtection(uint32 protectionNumber, PROTECTION_TYPE::TProtectionType& protectionType, uint32& protectionValue) const;
@@ -962,8 +954,6 @@ private:
 
 	/// Classic+ armour dyeing
 	uint8				_DyeColor;
-	uint8				_DyePendingColor;
-	uint32				_DyeFinishTime;
 	bool				_DippingHold;
 
 	/// true if the object is destroyable

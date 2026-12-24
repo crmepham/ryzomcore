@@ -1520,8 +1520,6 @@ private:
 	LPROP(uint32, _CompanionKills, if (_CompanionKills != 0))\
 	LPROP(uint32, _CompanionTamedDate, if (_CompanionTamedDate != 0))\
 	LPROP(uint8, _DyeColor, if (_DyeColor != 255))\
-	LPROP(uint8, _DyePendingColor, if (_DyeFinishTime != 0))\
-	LPROP(uint32, _DyeFinishTime, if (_DyeFinishTime != 0))\
 	LPROP(bool, _Movable, if (_Movable))\
 	LPROP(bool, _UnMovable, if (_UnMovable))\
 	LPROP(bool, _LockedByOwner, if (_LockedByOwner))	/* Classic+: was "if (!...)": a lock (and Movable, UnMovable) was never saved */\

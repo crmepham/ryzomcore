@@ -928,8 +928,6 @@ private:
 
 	// update armour color, and cache
 	void		updateArmourColor(sint8 col);
-	// Classic+: the drop on a bag item in the dye vat (x, y: where the 40 x 40 item icon is drawn)
-	void		drawDyeMarker(sint32 x, sint32 y, uint8 alpha);
 
 	// setup sheet DB. _DbBranchName must be ok, and _SecondIndexInDb and _IndexInDb as well
 	void	    setupSheetDbLinks ();

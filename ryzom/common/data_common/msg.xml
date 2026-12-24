@@ -1,5 +1,5 @@
 <client_messages_description>
-  <!-- deployed_signature content="b7c7bd053f4defbd2a69f19187685521" md5="e45e44f0210ec286b30c664b84d44f69" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
+  <!-- deployed_signature content="913ee7b178f2471b40b327d911d62506" md5="e27676c882fa8ffcda308069fc57a2e4" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
   <!-- stream_class:
     The classes of messages that the frontend sends on QUIC streams instead of in the datagrams, to the clients of
     protocol level ryzomcore/4.2. Each class is one stream, in this order, of which a client allows 16. A branch or a
@@ -607,7 +607,7 @@
     <leaf name="MIX" sendto="EGS" format="u16 u16 u16 u16" description="client mixes pigments into dyes: 3 x bag slot of a pigment (65535 unused), then the number of dyes to make" />
     <leaf name="DYE" sendto="EGS" format="u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16" description="client dyes armour: 6 x (bag slot of the armour piece, bag slot of the dye); unused pairs have the armour slot 65535" />
     <leaf name="CANCEL" sendto="EGS" format="u8" description="client stops the grinding (0), or the dipping or making of dyes (1, 2)" />
-    <leaf name="STATE" format="" description="server: 12 x u8 dye book (bit 1 &lt;&lt; index of a recipe made), u32 vat seconds, u32 dipping seconds, u8 n, then n x (u16 bag slot, u8 new colour, u32 seconds left)" />
+    <leaf name="STATE" format="" description="server: 12 x u8 dye book (bit 1 &lt;&lt; index of a recipe made), u32 dipping seconds" />
     <leaf name="RESULT" format="" description="server: u8 action (0 grind, 1 mix, 2 dye), u8 ok, u8 colour (255 none), u8 first discovery, u16 quantity" />
     <leaf name="MATERIALS" format="" description="server: the raw materials the character has ground (Pigment Book): u8 flags (bit 0: they replace the list, else they add to it), u16 count, then count x u32 sheet id" />
   </branch>

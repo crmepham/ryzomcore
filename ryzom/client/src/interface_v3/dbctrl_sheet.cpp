@@ -2914,9 +2914,6 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 				// if a raw material for example, must add special icon text.
 				displayCharBitmaps(_RenderLayer+2, x, y, curSheetColor);
 
-				// Classic+: a drop of the colour to come on a piece in the dye vat
-				if (CDyeingClient::hasVat())
-					drawDyeMarker(x, y, curSheetColor.A);
 				// Classic+: a dye pot on an item that is wholly in the window of the Dye Master
 				if (dyeUsedAll)
 				{
@@ -4179,14 +4176,6 @@ void	CDBCtrlSheet::getContextHelpToolTip(std::string &help) const
 	// Default
 	getContextHelp(help);
 
-	// Classic+: how long a dye takes in the vat (the Dye Master window has its own tooltips, with the time of all its pieces)
-	if (getType() == CCtrlSheetInfo::SheetType_Item && _ContextHelp.empty())
-	{
-		const string vat = CDyeingClient::vatRequirement(CSheetId(getSheetId()));
-		if (!vat.empty())
-			help += "\n" + vat;
-	}
-
 	// Classic+: a stanza not learnt yet that needs other stanzas first says which ones (the red icons of the
 	// Action Progression window and the trainer lists)
 	if (getType() == CCtrlSheetInfo::SheetType_SPhrase)
@@ -5372,47 +5361,6 @@ string CDBCtrlSheet::getItemActualName() const
 		}
 		return ret;
 	}
-}
-
-// ***************************************************************************
-void	CDBCtrlSheet::drawDyeMarker(sint32 x, sint32 y, uint8 alpha)
-{
-	// the bag window shows the LOCAL: copy of the bag, other windows the SERVER: branch: the same slots
-	uint prefix = 0;
-	if (_DbBranchName.compare(0, 20, "LOCAL:INVENTORY:BAG:") == 0)
-		prefix = 20;
-	else if (_DbBranchName.compare(0, 21, "SERVER:INVENTORY:BAG:") == 0)
-		prefix = 21;
-	else
-		return;
-	uint8 colour;
-	uint32 secondsLeft;
-	if (!CDyeingClient::getVat((uint)atoi(_DbBranchName.c_str() + prefix), colour, secondsLeft))
-		return;
-
-	CViewRenderer &rVR = *CViewRenderer::getInstance();
-	// the painted mark, a 40 x 40 overlay laid like the item icons
-	const sint32 markId = rVR.getTextureIdFromName("ico_dye_vat_mark.tga");
-	if (markId >= 0)
-	{
-		rVR.draw11RotFlipBitmap(_RenderLayer+2, x, y, 0, false, markId, CRGBA(255, 255, 255, alpha));
-		return;
-	}
-	// without it in the interface atlas: a drop of the colour to come, in the bottom left corner
-	const sint32 textureId = rVR.getTextureIdFromName("blank.tga");
-	if (textureId < 0)
-		return;
-	const DYEING::CColorInfo &info = DYEING::colorInfo(colour);
-	// one row of pixels after the other from its tip, with a dark rim
-	const sint32 yTop = y + 13;
-	static const sint32 widths[] = { 2, 2, 4, 6, 8, 8, 8, 6, 4 };
-	const uint nbRows = sizeofarray(widths);
-	const CRGBA rim(0, 0, 0, alpha);
-	const CRGBA fill(info.R, info.G, info.B, alpha);
-	for (uint i = 0; i < nbRows; ++i)
-		rVR.drawRotFlipBitmap(_RenderLayer+2, x + 7 - widths[i] / 2, yTop - (sint32)i - 2, widths[i] + 2, 3, 0, false, textureId, rim);
-	for (uint i = 0; i < nbRows; ++i)
-		rVR.drawRotFlipBitmap(_RenderLayer+3, x + 8 - widths[i] / 2, yTop - (sint32)i - 1, widths[i], 1, 0, false, textureId, fill);
 }
 
 // ***************************************************************************

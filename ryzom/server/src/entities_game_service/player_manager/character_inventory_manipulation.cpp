@@ -2732,12 +2732,6 @@ void CCharacter::sendItemInfos( uint16 slotId, const CGameItemPtr &itemOverride 
 		// Classic+ armour dyeing
 		infos.CraftedColor = item->craftedColor();
 		infos.DyeColor = item->getDyeColor();
-		infos.DyePendingColor = item->getDyePendingColor();
-		if (item->isInDyeVat())
-		{
-			const uint32 now = CTime::getSecondsSince1970();
-			infos.DyeSecondsLeft = item->getDyeFinishTime() > now ? item->getDyeFinishTime() - now : 0;
-		}
 
 		// Classic+: a companion item (a kept tamed beast)
 		if( item->getStaticForm() != NULL && item->getStaticForm()->Type == ITEM_TYPE::COMPANION_TICKET )

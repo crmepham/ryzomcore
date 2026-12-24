@@ -32,14 +32,6 @@ namespace CDyeingClient
 	/// once a frame, outside Lua
 	void update();
 
-	/// true when at least one bag item is in the dye vat
-	bool hasVat();
-	/** The vat of a bag slot.
-	 *  \param colour the colour the item will take
-	 *  \param secondsLeft what is left, on this client's clock
-	 *  \return false when the item of this slot is not in the vat */
-	bool getVat(uint bagSlot, uint8 &colour, uint32 &secondsLeft);
-
 	/// true when items of the bag were put in the window of the Dye Master
 	bool hasUse();
 	/** What the window of the Dye Master takes of a bag slot.
@@ -49,9 +41,7 @@ namespace CDyeingClient
 
 	/// the name of a dye colour (uiDyeColor<n>)
 	const std::string &colourName(uint8 colour);
-	/// "Requires 1 hour in the vat" for a dye that is not a basic colour, else empty
-	std::string vatRequirement(const NLMISC::CSheetId &sheet);
-	/// "42 min", "1 hour", "1 h 05 min", "12 s"
+	/// "2 min", "12 s"
 	std::string durationText(uint32 seconds);
 }
 

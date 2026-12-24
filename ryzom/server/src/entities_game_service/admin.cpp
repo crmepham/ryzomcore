@@ -241,7 +241,6 @@ AdminCommandsInit[] =
 		"clearIgnoreList",					true,
 		"clearIsFriendOfList",				true,
 		"createItemInBag",					true,
-		"dyeVatFinish",						true,
 		"giveDyes",							true,
 		"forgetTeleporter",					true,
 		"createItemInInv",					true,
@@ -1697,15 +1696,6 @@ NLMISC_COMMAND (giveDyes, "Put every pigment and every dye in the player bag", "
 	}
 	log.displayNL("%u of %u pigment and dye stacks given to %s", given, (uint)sheets.size(), eid.toString().c_str());
 	return given != 0;
-}
-
-NLMISC_COMMAND (dyeVatFinish, "Finish the dye vat of the player now", "<eid>")
-{
-	if (args.size() != 1) return false;
-	GET_CHARACTER
-
-	log.displayNL("%u pieces left the dye vat of %s", c->finishDyeVat(true), eid.toString().c_str());
-	return true;
 }
 
 NLMISC_COMMAND (createItemInTmpInv, "Create an item and put it in the player temp inventory", "<eid> <sheetId>|<sheetName> <quantity> <quality>")

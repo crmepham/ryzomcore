@@ -80,7 +80,7 @@ namespace DYEING
 	/// \param color 0 to NbColors-1
 	const CColorInfo &colorInfo(uint8 color);
 
-	/// basic colours are applied by dipping, the others in the vat
+	/// the basic colours are those of the pigments; the others are mixed, and cost more
 	inline bool isBasicColor(uint8 color) { return color < NbBasicColors; }
 	inline bool isAdvancedColor(uint8 color) { return color >= NbBasicColors && color < NbColors; }
 
@@ -102,9 +102,6 @@ namespace DYEING
 	inline uint32 advancedFee(uint32 quality) { return AdvancedFeeBase + AdvancedFeePerQuality * quality; }
 	/// the fee to dye a piece of this quality with this colour
 	inline uint32 dyeFee(uint8 color, uint32 quality) { return isBasicColor(color) ? basicFee(quality) : advancedFee(quality); }
-
-	/// seconds to dye several pieces together: the time of one piece, and half of it more for each other piece
-	inline uint32 batchSeconds(uint32 pieceSeconds, uint32 pieces) { return pieces < 2 ? pieceSeconds : pieceSeconds + (pieceSeconds * (pieces - 1) + 1) / 2; }
 
 	enum TSheetKind { SheetOther = 0, SheetPigment, SheetDye };
 

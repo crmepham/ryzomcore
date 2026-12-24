@@ -2027,7 +2027,7 @@ static string itemBullet(const string &line)
 }
 
 // ***************************************************************************
-// Classic+ armour dyeing: the colour of a dyeable armour piece: its colour, its dye, or its time left in the dye vat
+// Classic+ armour dyeing: the colour of a dyeable armour piece: its colour, or its dye
 static string dyeColourLine(CDBCtrlSheet *item, const CItemSheet *pIS)
 {
 	const sint32 colour = item->getItemColor();
@@ -2038,24 +2038,8 @@ static string dyeColourLine(CDBCtrlSheet *item, const CItemSheet *pIS)
 	const CClientItemInfo &info = getInventory().getItemInfo(slotId);
 	const bool known = getInventory().isItemInfoAvailable(slotId) && getInventory().isItemInfoUpToDate(slotId);
 
-	// the vat: the state of the Dye Master for a piece of the bag (it follows the countdown), else the item info
-	uint8 pending = DYEING::NoColor;
-	uint32 left = 0;
-	const bool inBag = item->getSheet().find("SERVER:INVENTORY:BAG:") == 0;
-	if (!(inBag && CDyeingClient::getVat(item->getIndexInDB(), pending, left)) && known)
-	{
-		pending = info.DyePendingColor;
-		left = info.DyeSecondsLeft;
-	}
-
 	string line;
-	if (pending < DYEING::NbColors)
-	{
-		line = CI18N::get("uiDyeInfoVat");
-		strFindReplace(line, "%colour", CDyeingClient::colourName(pending));
-		strFindReplace(line, "%time", CDyeingClient::durationText(left));
-	}
-	else if (known && info.DyeColor < DYEING::NbColors && info.CraftedColor < DYEING::NbColors)
+	if (known && info.DyeColor < DYEING::NbColors && info.CraftedColor < DYEING::NbColors)
 	{
 		line = CI18N::get("uiDyeInfoDyed");
 		strFindReplace(line, "%colour", CDyeingClient::colourName(info.DyeColor));

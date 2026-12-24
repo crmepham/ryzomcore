@@ -16,7 +16,6 @@
 #include "interface_v3/interface_manager.h"
 #include "interface_v3/inventory_manager.h"
 #include "nel/gui/ctrl_button.h"
-#include "interface_v3/action_handler_help.h"
 #include "interface_v3/character_3d.h"
 #include "client_sheets/item_sheet.h"
 #include "sheet_manager.h"
@@ -49,22 +48,12 @@ namespace CDyeingClient
 	/// pieces of a set, in the order of the rows of the window
 	enum TPart { PartHelmet = 0, PartVest, PartSleeves, PartGloves, PartTrousers, PartBoots, NbParts };
 
-	struct SVat
-	{
-		uint16	Slot;
-		uint8	Colour;
-		TTime	End;		// local time (ms)
-	};
-
 	static uint8		Recipes[DYEING::RecipeSetBytes] = { 0 };	// the ones the character has made, a bit per index
-	static uint32		VatSeconds = DYEING::DefaultVatSeconds;
 	static uint32		DippingSeconds = DYEING::DefaultDippingSeconds;
-	static vector<SVat>	Vat;
 	static set<uint32>	Materials;	// sheets of the raw materials the character has ground
 	static map<uint, uint32>	Use;	// bag slot -> what the open window takes of it
 	static uint32		StateStamp = 0;		// changes with each STATE received
 	static uint32		InfoStamp = 0;		// changes with each item info received
-	static uint32		ShownMinutes = 0;	// sum of the minutes left of the vat, to refresh the item windows
 	static bool			OpenPosSet = false;
 	static CVectorD		OpenPos;
 
@@ -127,26 +116,6 @@ namespace CDyeingClient
 		}
 	}
 
-	bool hasVat()
-	{
-		return !Vat.empty();
-	}
-
-	bool getVat(uint bagSlot, uint8 &colour, uint32 &secondsLeft)
-	{
-		for (uint i = 0; i < Vat.size(); ++i)
-		{
-			if (Vat[i].Slot == bagSlot)
-			{
-				const TTime now = CTime::getLocalTime();
-				colour = Vat[i].Colour;
-				secondsLeft = Vat[i].End > now ? (uint32)((Vat[i].End - now + 999) / 1000) : 0;
-				return true;
-			}
-		}
-		return false;
-	}
-
 	bool hasUse()
 	{
 		return !Use.empty();
@@ -166,27 +135,10 @@ namespace CDyeingClient
 		return CI18N::get("uiDyeColor" + toString((uint)colour));
 	}
 
-	string vatRequirement(const CSheetId &sheet)
-	{
-		DYEING::CSheetInfo info;
-		if (!DYEING::getSheetInfo(sheet, info) || info.Kind != DYEING::SheetDye || DYEING::isBasicColor(info.Color))
-			return string();
-		string text = CI18N::get("uiDyeNeedsVat");
-		strFindReplace(text, "%time", durationText(DYEING::batchSeconds(VatSeconds, 1)));
-		return text;
-	}
-
 	string durationText(uint32 seconds)
 	{
 		string text;
-		if (seconds >= 3600)
-		{
-			const uint32 minutes = (seconds + 59) / 60;
-			text = CI18N::get(minutes == 60 ? "uiDyeOneHour" : minutes % 60 ? "uiDyeHoursMinutes" : "uiDyeHours");
-			strFindReplace(text, "%h", toString(minutes / 60));
-			strFindReplace(text, "%m", toString(minutes % 60));
-		}
-		else if (seconds >= 60)
+		if (seconds >= 60)
 		{
 			text = CI18N::get("uiDyeMinutes");
 			strFindReplace(text, "%m", toString((seconds + 59) / 60));
@@ -212,9 +164,7 @@ namespace CDyeingClient
 	void clear()
 	{
 		fill(Recipes, Recipes + DYEING::RecipeSetBytes, (uint8)0);
-		VatSeconds = DYEING::DefaultVatSeconds;
 		DippingSeconds = DYEING::DefaultDippingSeconds;
-		Vat.clear();
 		Materials.clear();
 		Use.clear();
 		OpenPosSet = false;
@@ -256,26 +206,10 @@ namespace CDyeingClient
 
 	void impulseState(CBitMemStream &impulse)
 	{
-		uint8 n = 0;
 		for (uint i = 0; i < DYEING::RecipeSetBytes; ++i)
 			impulse.serial(Recipes[i]);
-		impulse.serial(VatSeconds);
 		impulse.serial(DippingSeconds);
-		impulse.serial(n);
-		const TTime now = CTime::getLocalTime();
-		Vat.clear();
-		for (uint i = 0; i < n; ++i)
-		{
-			SVat v;
-			uint32 left = 0;
-			impulse.serial(v.Slot);
-			impulse.serial(v.Colour);
-			impulse.serial(left);
-			v.End = now + (TTime)left * 1000;
-			Vat.push_back(v);
-		}
 		++StateStamp;
-		CInterfaceHelp::refreshItemWindows(0);
 		callLua("onState()");
 	}
 
@@ -334,23 +268,6 @@ namespace CDyeingClient
 				window->setActive(false);
 			}
 		}
-
-		// the open item windows follow the countdown
-		if (Vat.empty())
-			return;
-		uint32 minutes = 0;
-		uint8 colour;
-		uint32 left;
-		for (uint i = 0; i < Vat.size(); ++i)
-		{
-			if (getVat(Vat[i].Slot, colour, left))
-				minutes += (left + 59) / 60;
-		}
-		if (minutes != ShownMinutes)
-		{
-			ShownMinutes = minutes;
-			CInterfaceHelp::refreshItemWindows(0);
-		}
 	}
 
 	// ***** Lua
@@ -386,7 +303,7 @@ namespace CDyeingClient
 		return values;
 	}
 
-	// game.dyeState() -> { stamp, recipes, vatSeconds, dippingSeconds, vat = { { slot, colour, left } } }
+	// game.dyeState() -> { stamp, recipes, dippingSeconds (of a dipping, whatever the colours and the pieces) }
 	// recipes: the ones the character has made, [sum of 2 ^ colour of the pigments] = true
 	static int luaState(CLuaState &ls)
 	{
@@ -406,26 +323,7 @@ namespace CDyeingClient
 			ls.pop(1);
 		}
 		t.setValue("recipes", recipes);
-		t.setValue("vatSeconds", (double)VatSeconds);
 		t.setValue("dippingSeconds", (double)DippingSeconds);
-		ls.newTable();
-		CLuaObject vat(ls);
-		uint n = 0;
-		for (uint i = 0; i < Vat.size(); ++i)
-		{
-			uint8 colour;
-			uint32 left;
-			if (!getVat(Vat[i].Slot, colour, left))
-				continue;
-			ls.newTable();
-			CLuaObject v(ls);
-			v.setValue("slot", (double)Vat[i].Slot);
-			v.setValue("colour", (double)colour);
-			v.setValue("left", (double)left);
-			v.setValue("text", durationText(left));
-			pushField(vat, ++n, v, ls);
-		}
-		t.setValue("vat", vat);
 		t.push();
 		return 1;
 	}
@@ -608,14 +506,11 @@ namespace CDyeingClient
 		return 1;
 	}
 
-	// game.dyeTime(kind, pieces) -> seconds: "dip", "vat" (pieces with those already in it), or "grind" (pigments)
-	static int luaTime(CLuaState &ls)
+	// game.dyeGrindTime(pigments) -> seconds it takes to grind them
+	static int luaGrindTime(CLuaState &ls)
 	{
-		CLuaIHM::checkArgType(ls, "dyeTime", 1, LUA_TSTRING);
-		const string kind = ls.toString(1);
-		const uint32 pieces = (uint32)std::max(0.0, argNumber(ls, "dyeTime", 2));
-		const uint32 seconds = kind == "grind" ? DYEING::grindSeconds(pieces) : DYEING::batchSeconds(kind == "vat" ? VatSeconds : DippingSeconds, pieces);
-		ls.push((double)seconds);
+		const uint32 pigments = (uint32)std::max(0.0, argNumber(ls, "dyeGrindTime", 1));
+		ls.push((double)DYEING::grindSeconds(pigments));
 		return 1;
 	}
 
@@ -636,7 +531,7 @@ namespace CDyeingClient
 		return 1;
 	}
 
-	// game.dyeDuration(seconds) -> "10 s", "42 min", "1 h"
+	// game.dyeDuration(seconds) -> "30 s", "2 min"
 	static int luaDuration(CLuaState &ls)
 	{
 		ls.push(durationText((uint32)argNumber(ls, "dyeDuration", 1)));
@@ -781,7 +676,7 @@ namespace CDyeingClient
 			{ "dyeMaterials", luaMaterials },
 			{ "dyeMix", luaMix },
 			{ "dyeFee", luaFee },
-			{ "dyeTime", luaTime },
+			{ "dyeGrindTime", luaGrindTime },
 			{ "dyeDuration", luaDuration },
 			{ "dyePreview", luaPreview },
 			{ "dyeUse", luaUse },

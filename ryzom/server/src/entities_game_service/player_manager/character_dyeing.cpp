@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-// Classic+ armour dyeing: grinding, mixing, dyeing, the dye vat and the Dye Book.
+// Classic+ armour dyeing: grinding, mixing, dyeing and the Dye Book.
 // The rules (palette, mixing, fees) are in game_share/dyeing.h.
 // Every request is checked completely before anything changes: it does all it asks, or nothing.
 
@@ -45,9 +45,6 @@ using namespace NLMISC;
 using namespace NLNET;
 
 extern CGenericXmlMsgHeaderManager	GenericMsgManager;
-
-/// seconds between two looks at the dye vat, in game cycles
-static const TGameCycle DyeVatCheckPeriod = 10;
 
 //-----------------------------------------------------------------------------
 static CSheetId dyeSheet(uint8 color)
@@ -139,7 +136,6 @@ void CCharacter::openDyeing()
 {
 	if (startBotChat(BOTCHATTYPE::DyeFlag) == NULL)
 		return;
-	refreshDyeVat();
 	sendDyeState();
 	sendDyeMaterials(_GroundMaterials, true);
 }
@@ -694,18 +690,8 @@ void CCharacter::dyeArmour(const vector<pair<uint32, uint32> > &pieces)
 	if (!checkDyePieces(pieces, checked, fee))
 		return;
 
-	uint32 dipped = 0;
-	for (uint i = 0; i < checked.size(); ++i)
-	{
-		if (DYEING::isBasicColor(checked[i].Color))
-			++dipped;
-	}
-
-	// basic colours: a dipping, the dyes and the money are taken at its end
-	if (dipped == 0)
-		applyDye(checked, fee);
-	else
-		startDipping(checked, DYEING::batchSeconds(DyeDippingSeconds.get(), dipped));
+	// a dipping: the dyes and the money are taken at its end
+	startDipping(checked, DyeDippingSeconds.get());
 }
 
 //-----------------------------------------------------------------------------
@@ -836,25 +822,8 @@ void CCharacter::applyDye(const vector<CDyePiece> &pieces, uint32 fee)
 {
 	CInventoryPtr bag = getInventory(INVENTORIES::bag);
 	nlassert(bag != NULL);
-	const uint32 now = CTime::getSecondsSince1970();
-	// the pieces already in the vat count: putting them in one by one is not faster
-	uint32 inVat = 0;
-	for (uint slot = 0; slot < bag->getSlotCount(); ++slot)
-	{
-		CGameItemPtr item = bag->getItem(slot);
-		if (item != NULL && item->isInDyeVat())
-			++inVat;
-	}
-	for (uint i = 0; i < pieces.size(); ++i)
-	{
-		if (!DYEING::isBasicColor(pieces[i].Color))
-			++inVat;
-	}
-	const uint32 vatSeconds = std::max((uint32)1, DYEING::batchSeconds(DyeVatSeconds.get(), inVat));
-
 	if (fee != 0)
 		spendMoney(fee);
-	bool vat = false;
 	for (uint i = 0; i < pieces.size(); ++i)
 	{
 		const CDyePiece &piece = pieces[i];
@@ -862,32 +831,11 @@ void CCharacter::applyDye(const vector<CDyePiece> &pieces, uint32 fee)
 		const CSheetId sheet = item->getSheetId();
 		destroyItem(INVENTORIES::bag, piece.DyeSlot, 1, false);
 		nlinfo("<DYEING> %s dyes %s (slot %u) with colour %u", _Id.toString().c_str(), sheet.toString().c_str(), piece.Slot, (uint)piece.Color);
-		if (DYEING::isBasicColor(piece.Color))
-		{
-			item->setDyeColor(piece.Color);
-			updateDyedPieceVisual(item);
-			sendColorMessage(*this, "DYEING_DYED", sheet, piece.Color);
-		}
-		else
-		{
-			// a worn piece comes off before it goes in the vat
-			if (item->getRefInventory() != NULL)
-				unequipCharacter(item->getRefInventory()->getInventoryId(), item->getRefInventorySlot());
-			item->putInDyeVat(piece.Color, now + vatSeconds);
-			vat = true;
-			SM_STATIC_PARAMS_3(params, STRING_MANAGER::item, STRING_MANAGER::item, STRING_MANAGER::integer);
-			params[0].SheetId = sheet;
-			params[1].SheetId = dyeSheet(piece.Color);
-			params[2].Int = (vatSeconds + 59) / 60;
-			sendDynamicSystemMessage(_EntityRowId, "DYEING_IN_VAT", params);
-		}
+		item->setDyeColor(piece.Color);
+		updateDyedPieceVisual(item);
+		sendColorMessage(*this, "DYEING_DYED", sheet, piece.Color);
 	}
 	sendDyeResult(DYEING::ActionDye, true, pieces.front().Color, false, (uint32)pieces.size());
-	if (vat)
-	{
-		refreshDyeVat();
-		sendDyeState();
-	}
 }
 
 //-----------------------------------------------------------------------------
@@ -896,57 +844,6 @@ void CCharacter::updateDyedPieceVisual(const CGameItemPtr &item)
 	const CInventoryPtr ref = item->getRefInventory();
 	if (ref != NULL && ref->getInventoryId() == INVENTORIES::equipment)
 		setVisualPropertyForEquipment((uint16)item->getRefInventorySlot(), item->getStaticForm(), (uint16)item->quality(), item->color());
-}
-
-//-----------------------------------------------------------------------------
-void CCharacter::refreshDyeVat()
-{
-	_DyeNextFinish = 0;
-	CInventoryPtr bag = getInventory(INVENTORIES::bag);
-	if (bag == NULL)
-		return;
-	for (uint slot = 0; slot < bag->getSlotCount(); ++slot)
-	{
-		CGameItemPtr item = bag->getItem(slot);
-		if (item != NULL && item->isInDyeVat() && (_DyeNextFinish == 0 || item->getDyeFinishTime() < _DyeNextFinish))
-			_DyeNextFinish = item->getDyeFinishTime();
-	}
-}
-
-//-----------------------------------------------------------------------------
-uint32 CCharacter::finishDyeVat(bool all)
-{
-	CInventoryPtr bag = getInventory(INVENTORIES::bag);
-	if (bag == NULL)
-		return 0;
-	const uint32 now = CTime::getSecondsSince1970();
-	uint32 count = 0;
-	for (uint slot = 0; slot < bag->getSlotCount(); ++slot)
-	{
-		CGameItemPtr item = bag->getItem(slot);
-		if (item == NULL || !item->isInDyeVat() || (!all && item->getDyeFinishTime() > now))
-			continue;
-		item->finishDyeVat();
-		updateDyedPieceVisual(item);
-		_DyeReadyReport.push_back(make_pair(item->getSheetId(), item->color()));
-		++count;
-	}
-	refreshDyeVat();
-	// told now when the player is in the world, else when it enters (setEnterFlag)
-	if (count != 0 && getEnterFlag())
-	{
-		sendDyeReadyReport();
-		sendDyeState();
-	}
-	return count;
-}
-
-//-----------------------------------------------------------------------------
-void CCharacter::sendDyeReadyReport()
-{
-	for (uint i = 0; i < _DyeReadyReport.size(); ++i)
-		sendColorMessage(*this, "DYEING_READY", _DyeReadyReport[i].first, _DyeReadyReport[i].second);
-	_DyeReadyReport.clear();
 }
 
 //-----------------------------------------------------------------------------
@@ -967,12 +864,6 @@ void CCharacter::dyeTick()
 		else if (now >= _GrindingEndCycle)
 			endGrinding();
 	}
-	if (_DyeNextFinish != 0 && now >= _DyeNextCheckCycle)
-	{
-		_DyeNextCheckCycle = now + DyeVatCheckPeriod;
-		if (CTime::getSecondsSince1970() >= _DyeNextFinish)
-			finishDyeVat(false);
-	}
 }
 
 //-----------------------------------------------------------------------------
@@ -988,44 +879,16 @@ void CCharacter::sendDyeState()
 		return;
 	}
 
-	const uint32 now = CTime::getSecondsSince1970();
-	vector<uint16> slots;
-	vector<uint8> colors;
-	vector<uint32> seconds;
-	CInventoryPtr bag = getInventory(INVENTORIES::bag);
-	if (bag != NULL)
-	{
-		for (uint slot = 0; slot < bag->getSlotCount() && slots.size() < 255; ++slot)
-		{
-			CGameItemPtr item = bag->getItem(slot);
-			if (item == NULL || !item->isInDyeVat())
-				continue;
-			slots.push_back((uint16)slot);
-			colors.push_back(item->getDyePendingColor());
-			seconds.push_back(item->getDyeFinishTime() > now ? item->getDyeFinishTime() - now : 0);
-		}
-	}
-
 	uint8 recipes[DYEING::RecipeSetBytes] = { 0 };
 	for (uint32 r = 0; r < DYEING::NbRecipes; ++r)
 	{
 		if (find(_DyeRecipes.begin(), _DyeRecipes.end(), DYEING::recipeKey(DYEING::recipe(r))) != _DyeRecipes.end())
 			recipes[r / 8] |= 1 << (r % 8);
 	}
-	uint32 vatSeconds = DyeVatSeconds.get();
 	uint32 dippingSeconds = DyeDippingSeconds.get();
-	uint8 count = (uint8)slots.size();
 	for (uint i = 0; i < DYEING::RecipeSetBytes; ++i)
 		bms.serial(recipes[i]);
-	bms.serial(vatSeconds);
 	bms.serial(dippingSeconds);
-	bms.serial(count);
-	for (uint i = 0; i < count; ++i)
-	{
-		bms.serial(slots[i]);
-		bms.serial(colors[i]);
-		bms.serial(seconds[i]);
-	}
 	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
 	CUnifiedNetwork::getInstance()->send(NLNET::TServiceId(id.getDynamicId()), msgout);
 }

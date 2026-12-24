@@ -703,8 +703,8 @@ bool CGameItem::areStackable(const CGameItemPtr item1, const CGameItemPtr item2)
 	if (item1->hasCompanionData() || item2->hasCompanionData())
 		return false;
 
-	// differently dyed pieces never merge, nor does one in the dye vat
-	if (item1->_DyeColor != item2->_DyeColor || item1->isInDyeVat() || item2->isInDyeVat())
+	// differently dyed pieces never merge
+	if (item1->_DyeColor != item2->_DyeColor)
 		return false;
 	
 	// for craftable items test craft params
@@ -1229,26 +1229,6 @@ void CGameItem::setDyeColor(uint8 color)
 	}
 }
 
-void CGameItem::putInDyeVat(uint8 color, uint32 finishTime)
-{
-	nlassert(finishTime != 0);
-	_DyePendingColor = color;
-	_DyeFinishTime = finishTime;
-	callItemChanged(INVENTORIES::TItemChangeFlags(INVENTORIES::itc_lock_state));
-}
-
-void CGameItem::finishDyeVat()
-{
-	if (!isInDyeVat())
-		return;
-	// a colour unknown to this version leaves the piece as it was
-	if (_DyePendingColor < DYEING::NbColors)
-		_DyeColor = _DyePendingColor;
-	_DyePendingColor = 255;
-	_DyeFinishTime = 0;
-	callItemChanged(INVENTORIES::TItemChangeFlags(INVENTORIES::itc_lock_state));
-}
-
 void CGameItem::setDippingHold(bool hold)
 {
 	if (hold != _DippingHold)
@@ -1316,7 +1296,7 @@ CGameItemPtr CGameItem::getItemCopy()
 	item->_RefInventory = NULL;
 	item->_RefInventorySlot = INVENTORIES::INVALID_INVENTORY_SLOT;
 	item->_LockCount = 0;
-	// the dye stays, a vat or dipping state is never duplicated
+	// the dye stays, a dipping state is never duplicated
 	item->resetDyeingState();
 	item->_HP = item->maxDurability();
 	item->_LostHPremains = 0.0f;

@@ -85,8 +85,6 @@ CItemInfos::CItemInfos()
 
 	CraftedColor = 1;
 	DyeColor = 255;
-	DyePendingColor = 255;
-	DyeSecondsLeft = 0;
 
 	DesertMagicResistance = 0;
 	ForestMagicResistance = 0;
@@ -174,7 +172,5 @@ void CItemInfos::serial(NLMISC::IStream & s)
 	// Classic+ armour dyeing, after the companion tail
 	s.serial( CraftedColor );
 	s.serial( DyeColor );
-	s.serial( DyePendingColor );
-	s.serial( DyeSecondsLeft );
 }
 

@@ -142,13 +142,8 @@ TEST(Dyeing, RecipeKeys)
 
 TEST(Dyeing, Times)
 {
-	// each piece after the first takes half as long again
-	EXPECT_EQ(10u, batchSeconds(10, 0));
-	EXPECT_EQ(10u, batchSeconds(10, 1));
-	EXPECT_EQ(15u, batchSeconds(10, 2));
-	EXPECT_EQ(35u, batchSeconds(10, 6));
-	EXPECT_EQ(3600u, batchSeconds(3600, 1));
-	EXPECT_EQ(12600u, batchSeconds(3600, 6));
+	// dyeing armour: flat, whatever the colours and the number of pieces
+	EXPECT_EQ(30u, DefaultDippingSeconds);
 	EXPECT_EQ(2u, grindSeconds(1));
 	EXPECT_EQ(20u, grindSeconds(10));
 }

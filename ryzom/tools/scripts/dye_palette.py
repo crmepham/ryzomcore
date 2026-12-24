@@ -82,10 +82,9 @@ MATERIALS_PER_PIGMENT = 5
 PIGMENTS_PER_DYE = 3        # pigments of each of its colours that a dye takes
 
 FEES = dict(grind=50, mix=500, basic=(500, 10), advanced=(2000, 40))  # base, + per quality level
-BASIC_SECONDS = 10
+DIPPING_SECONDS = 30  # dyeing armour, whatever the colours and the number of pieces
 MIX_SECONDS = 7       # making dyes, however many
 GRIND_SECONDS = 2     # grinding, for each pigment
-VAT_SECONDS = 3600          # server variable DyeVatSeconds; 120 on the dev shard
 
 
 def mix(pigments):
