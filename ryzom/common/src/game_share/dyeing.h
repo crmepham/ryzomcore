@@ -94,9 +94,6 @@ namespace DYEING
 	 *  \param color set when the result is MixOk */
 	TMixResult mix(const std::vector<uint8> &pigments, uint8 &color);
 
-	/// pigments of each of its colours that one dye of this colour takes
-	uint32 pigmentsPerDye(uint8 color);
-
 	inline uint32 grindFee(uint32 pigments) { return GrindFeePerPigment * pigments; }
 	/// seconds to grind that many pigments
 	inline uint32 grindSeconds(uint32 pigments) { return GrindSecondsPerPigment * pigments; }

@@ -481,7 +481,6 @@ namespace CDyeingClient
 		CSheetId pigment;
 		const bool found = DYEING::isBasicColor((uint8)c) && pigment.buildSheetId(DYEING::pigmentSheetName((uint8)c)) && SheetMngr.get(pigment);
 		t.setValue("pigment", (double)(found ? pigment.asInt() : 0));
-		t.setValue("need", (double)DYEING::pigmentsPerDye((uint8)c));
 		t.push();
 		return 1;
 	}

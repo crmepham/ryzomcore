@@ -9,14 +9,14 @@ namespace DYEING
 {
 	const uint32 NbColors = 32;
 	const uint32 NbBasicColors = 8;
-	const uint32 MaterialsPerPigment = 10;
-	const uint32 RarePigmentsPerDye = 3;
+	const uint32 MaterialsPerPigment = 5;
+	const uint32 PigmentsPerDye = 3;
 	const uint32 NbRecipes = 92;
 	const uint32 DefaultDippingSeconds = 10;
 	const uint32 DefaultMixSeconds = 7;
 	const uint32 GrindSecondsPerPigment = 2;
 	const uint32 DefaultVatSeconds = 3600;
-	const uint32 GrindFeePerPigment = 100;
+	const uint32 GrindFeePerPigment = 50;
 	const uint32 MixFeePerDye = 0;
 	const uint32 BasicFeeBase = 500;
 	const uint32 BasicFeePerQuality = 10;

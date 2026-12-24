@@ -22,7 +22,7 @@ def const(name, value):
 const('NbColors', len(palette))
 const('NbBasicColors', sum(1 for c in palette if c[3] == p['BASIC']))
 const('MaterialsPerPigment', p['MATERIALS_PER_PIGMENT'])
-const('RarePigmentsPerDye', p['RARE_PIGMENTS_PER_DYE'])
+const('PigmentsPerDye', p['PIGMENTS_PER_DYE'])
 const('NbRecipes', len(p['RECIPES']))
 const('DefaultDippingSeconds', p['BASIC_SECONDS'])
 const('DefaultMixSeconds', p['MIX_SECONDS'])

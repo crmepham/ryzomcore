@@ -89,12 +89,6 @@ TMixResult mix(const vector<uint8> &pigments, uint8 &color)
 }
 
 //-----------------------------------------------------------------------------
-uint32 pigmentsPerDye(uint8 color)
-{
-	return colorInfo(color).Tier == TierRare ? RarePigmentsPerDye : 1;
-}
-
-//-----------------------------------------------------------------------------
 bool parseSheetName(const string &sheetName, CSheetInfo &info)
 {
 	info = CSheetInfo();

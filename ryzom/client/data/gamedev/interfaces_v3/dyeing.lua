@@ -30,7 +30,8 @@ local DM_LAST_TAB = 4
 local DM_MATERIAL_CELLS = 10      -- raw materials of a page of the Pigment book
 local DM_DIP_ACTION = 16          -- CLIENT_ACTION_TYPE::Dye
 local DM_MAX_STACKS = 8           -- bag stacks of one grinding
-local DM_PER_PIGMENT = 10
+local DM_PER_PIGMENT = 5
+local DM_PER_DYE = 3              -- pigments of each of its colours that a dye takes
 local DM_OUT_CELLS = 8            -- pigments of a grinding: one per basic colour
 local DM_MAX_DYES = 99            -- a full stack
 local DM_ALSO_H = 29              -- room for the pieces in the vat that the slots do not show
@@ -860,26 +861,23 @@ local function dmRefreshMake(bag)
 	dmRefreshPot(page, idle, bag)
 
 	-- how many dyes: the colour with the fewest pigments decides
-	local need = colour ~= nil and dmColour(colour).need or 1
 	local count = #colours > 0 and DM_MAX_DYES or 0
-	for _, g in ipairs(colours) do count = math.min(count, math.floor(g.units / need)) end
-	-- a rare dye and too few pigments of a colour
+	for _, g in ipairs(colours) do count = math.min(count, math.floor(g.units / DM_PER_DYE)) end
+	-- too few pigments of a colour
 	local short = #colours > 0 and count == 0
 
-	-- one line below: what keeps the dye from being made, what is left over, or what a rare dye takes
+	-- one line below: what keeps the dye from being made, or what is left over
 	local note = ""
 	if short then
-		note = dmFormat("uiDyeRareNeed", { n = need })
+		note = dmFormat("uiDyePigmentNeed", { n = DM_PER_DYE })
 	else
 		local left = {}
 		for _, g in ipairs(colours) do
-			local over = g.units - count * need
+			local over = g.units - count * DM_PER_DYE
 			if over > 0 then left[#left + 1] = string.format("%d ", over) .. dmColour(g.colour).name end
 		end
 		if #left > 0 then
 			note = dmFormat("uiDyeLeftOver", { list = table.concat(left, ", ") })
-		elseif need > 1 then
-			note = dmFormat("uiDyeRareNeed", { n = need })
 		end
 	end
 	dmNote(page, note, short)
@@ -1257,7 +1255,6 @@ local function dmRefreshBook(state)
 			if colour.tier > 0 then
 				for _, recipe in ipairs(recipes) do tip = tip .. "\n" .. dmRecipeText(recipe) end
 			end
-			if colour.tier == 2 then tip = tip .. "\n" .. dmFormat("uiDyeRareNeed", { n = colour.need }) end
 			tip = tip .. "\n" .. i18n.get("uiDyeBookHint")
 		end
 		dmSetTip(card.b, tip)
@@ -1281,7 +1278,6 @@ function game:dyeRecipe(c)
 	end
 	if dm.makes[DM_MAKE] ~= nil then return end
 	local bag = dmBag()
-	local need = dmColour(c).need
 	-- the first of its recipes that the bag has the pigments of, or what the nearest one still needs
 	local pot, missing = nil, nil
 	for _, recipe in ipairs(recipes) do
@@ -1289,10 +1285,10 @@ function game:dyeRecipe(c)
 		for _, colour in ipairs(recipe) do
 			colour = dmInt(colour)
 			local e, units = dmPigmentFor(bag, colour)
-			if units >= need then
-				items[#items + 1] = { slot = dmInt(e.slot), sheet = e.sheet, quantity = need }
+			if units >= DM_PER_DYE then
+				items[#items + 1] = { slot = dmInt(e.slot), sheet = e.sheet, quantity = DM_PER_DYE }
 			else
-				lacks[#lacks + 1] = (need > 1 and string.format("%d ", need - units) or "") .. dmColour(colour).name
+				lacks[#lacks + 1] = string.format("%d ", DM_PER_DYE - units) .. dmColour(colour).name
 			end
 		end
 		if #lacks == 0 then

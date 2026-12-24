@@ -405,10 +405,10 @@ bool CCharacter::checkMix(const vector<uint32> &slots, uint32 quantity, vector<u
 	color = DYEING::NoColor;
 	CInventoryPtr bag = getInventory(INVENTORIES::bag);
 	if (bag == NULL || slots.empty() || slots.size() > DYEING::MaxPigments
-		|| quantity == 0 || quantity > 0xffffffff / DYEING::RarePigmentsPerDye)
+		|| quantity == 0 || quantity > 0xffffffff / DYEING::PigmentsPerDye)
 		return false;
 
-	// the colours first: they give the dye, and with it what it takes of each
+	// the colours first: they give the dye
 	for (uint i = 0; i < slots.size(); ++i)
 	{
 		for (uint j = 0; j < i; ++j)
@@ -442,7 +442,7 @@ bool CCharacter::checkMix(const vector<uint32> &slots, uint32 quantity, vector<u
 	}
 
 	// "quantity" is the number of dyes
-	const uint32 needed = quantity * DYEING::pigmentsPerDye(color);
+	const uint32 needed = quantity * DYEING::PigmentsPerDye;
 	for (uint i = 0; i < slots.size(); ++i)
 	{
 		CGameItemPtr item = bag->getItem(slots[i]);

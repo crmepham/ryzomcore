@@ -119,11 +119,10 @@ TEST(Dyeing, InvalidMixes)
 	EXPECT_EQ(MixInvalid, mix({ 8 }, color)); // not a basic colour
 }
 
-TEST(Dyeing, PigmentsPerDye)
+TEST(Dyeing, Amounts)
 {
-	EXPECT_EQ(3u, RarePigmentsPerDye);
-	for (uint8 c = 0; c < NbColors; ++c)
-		EXPECT_EQ(c >= 24 ? 3u : 1u, pigmentsPerDye(c)) << (uint)c;
+	EXPECT_EQ(5u, MaterialsPerPigment);
+	EXPECT_EQ(3u, PigmentsPerDye);
 }
 
 TEST(Dyeing, RecipeKeys)
@@ -156,7 +155,7 @@ TEST(Dyeing, Times)
 
 TEST(Dyeing, Fees)
 {
-	EXPECT_EQ(300u, grindFee(3));
+	EXPECT_EQ(150u, grindFee(3));
 	EXPECT_EQ(0u, mixFee(20));
 	EXPECT_EQ(3000u, basicFee(250));
 	EXPECT_EQ(12000u, advancedFee(250));
