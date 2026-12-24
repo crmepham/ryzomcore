@@ -720,6 +720,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_TpTicketSlot = INVENTORIES::INVALID_INVENTORY_SLOT;
 	_MigratedTicketsGiven = 0;
 	_DippingEndCycle = 0;
+	_GrindingEndCycle = 0;
 	_MixingQuantity = 0;
 	_DyeNextFinish = 0;
 	_DyeNextCheckCycle = 0;
@@ -1871,6 +1872,7 @@ void CCharacter::kill(TDataSetRow killerRowId)
 		return;
 
 	cancelDipping(true, true);
+	cancelGrinding(true);
 
 	// force player to unmount
 	if( TheDataset.isAccessible(_EntityMounted()) )
@@ -5801,6 +5803,7 @@ void CCharacter::teleportCharacter( sint32 x, sint32 y, sint32 z, bool teleportW
 	}
 
 	cancelDipping(true, true);
+	cancelGrinding(true);
 
 	if (IsRingShard)
 	{
@@ -16204,6 +16207,7 @@ void CCharacter::endBotChat(bool newBotChat, bool closeDynChat)
 {
 	// Classic+: leaving the Dye Master stops the dipping
 	cancelDipping(true, true);
+	cancelGrinding(true);
 
 	_TradePagesToUpdate.clear();
 
@@ -23092,6 +23096,7 @@ void CCharacter::onDisconnection(bool bCrashed)
 
 	// nothing is used up by a dipping that is not over
 	cancelDipping(true, false);
+	cancelGrinding(false);
 
 	// indicate to the char that it's going offline
 	online(false);
@@ -23284,7 +23289,10 @@ bool CCharacter::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEntit
 
 	// Classic+: a hit stops the dipping
 	if (deltaValue < 0)
+	{
 		cancelDipping(true, true);
+		cancelGrinding(true);
+	}
 
 	_PhysScores._PhysicalScores[SCORES::hit_points].Current = _PhysScores._PhysicalScores[SCORES::hit_points].Current + deltaValue;
 

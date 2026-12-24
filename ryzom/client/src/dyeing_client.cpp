@@ -609,13 +609,13 @@ namespace CDyeingClient
 		return 1;
 	}
 
-	// game.dyeTime(kind, pieces) -> seconds: "dip", or "vat" (pieces with those already in it)
+	// game.dyeTime(kind, pieces) -> seconds: "dip", "vat" (pieces with those already in it), or "grind" (pigments)
 	static int luaTime(CLuaState &ls)
 	{
 		CLuaIHM::checkArgType(ls, "dyeTime", 1, LUA_TSTRING);
 		const string kind = ls.toString(1);
 		const uint32 pieces = (uint32)std::max(0.0, argNumber(ls, "dyeTime", 2));
-		const uint32 seconds = DYEING::batchSeconds(kind == "vat" ? VatSeconds : DippingSeconds, pieces);
+		const uint32 seconds = kind == "grind" ? DYEING::grindSeconds(pieces) : DYEING::batchSeconds(kind == "vat" ? VatSeconds : DippingSeconds, pieces);
 		ls.push((double)seconds);
 		return 1;
 	}
@@ -758,9 +758,16 @@ namespace CDyeingClient
 		return 0;
 	}
 
-	static int luaSendCancel(CLuaState &/* ls */)
+	// game.dyeSendCancel(action): stops the grinding (0), or the dipping or making of dyes (1, 2)
+	static int luaSendCancel(CLuaState &ls)
 	{
-		sendEmpty("DYEING:CANCEL");
+		uint8 action = (uint8)argNumber(ls, "dyeSendCancel", 1);
+		CBitMemStream out;
+		if (startMessage("DYEING:CANCEL", out))
+		{
+			out.serial(action);
+			NetMngr.push(out);
+		}
 		return 0;
 	}
 

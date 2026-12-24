@@ -237,19 +237,15 @@ bool CCharacter::exchangeDyeItems(const CSheetId &sheet, uint32 quantity, const 
 }
 
 //-----------------------------------------------------------------------------
-void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
+bool CCharacter::checkGrind(const vector<pair<uint32, uint32> > &stacks, uint8 &color, uint32 &pigments, vector<CSheetId> &materials)
 {
-	// also while armour is dipped or dyes are made: what those use is held, so it cannot be ground
-	if (!checkDyeRequest(true))
-		return;
+	color = DYEING::NoColor;
+	materials.clear();
 	CInventoryPtr bag = getInventory(INVENTORIES::bag);
 	if (bag == NULL || stacks.empty() || stacks.size() > DYEING::MaxGrindStacks)
-		return;
+		return false;
 
-	uint8 color = DYEING::NoColor;
 	uint32 total = 0;
-	// their sheets, taken now: the grinding uses the items up
-	vector<CSheetId> materials;
 	for (uint i = 0; i < stacks.size(); ++i)
 	{
 		const uint32 slot = stacks[i].first;
@@ -259,32 +255,32 @@ void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
 			if (stacks[j].first == slot)
 			{
 				nlwarning("HACK: %s sent DYEING:GRIND with the bag slot %u twice", _Id.toString().c_str(), slot);
-				return;
+				return false;
 			}
 		}
 		CGameItemPtr item = slot < bag->getSlotCount() ? bag->getItem(slot) : CGameItemPtr();
 		if (item == NULL || quantity == 0 || quantity > item->getStackSize())
 		{
 			sendDynamicSystemMessage(_EntityRowId, "DYEING_CANT_DO");
-			return;
+			return false;
 		}
 		const CStaticItem *form = item->getStaticForm();
 		if (form == NULL || form->Family != ITEMFAMILY::RAW_MATERIAL || form->Mp == NULL || form->Mp->MpColor >= DYEING::NbBasicColors)
 		{
 			sendItemMessage(*this, "DYEING_NOT_A_MATERIAL", item->getSheetId());
-			return;
+			return false;
 		}
 		if (refuseIfBeingDyed(item))
-			return;
+			return false;
 		if (!isFreeToConsume(item))
 		{
 			sendItemMessage(*this, "DYEING_ITEM_LOCKED", item->getSheetId());
-			return;
+			return false;
 		}
 		if (color != DYEING::NoColor && color != form->Mp->MpColor)
 		{
 			sendDynamicSystemMessage(_EntityRowId, "DYEING_GRIND_COLOR");
-			return;
+			return false;
 		}
 		color = form->Mp->MpColor;
 		total += quantity;
@@ -293,17 +289,106 @@ void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
 	if (total % DYEING::MaterialsPerPigment != 0)
 	{
 		sendIntMessage(*this, "DYEING_GRIND_QUANTITY", DYEING::MaterialsPerPigment);
+		return false;
+	}
+
+	pigments = total / DYEING::MaterialsPerPigment;
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
+{
+	// also while armour is dipped or dyes are made: what those use is held, so it cannot be ground
+	if (!checkDyeRequest(true))
+		return;
+	if (isGrinding())
+	{
+		sendDynamicSystemMessage(_EntityRowId, "DYEING_BUSY");
+		return;
+	}
+	uint8 color;
+	uint32 pigments;
+	vector<CSheetId> materials;
+	if (!checkGrind(stacks, color, pigments, materials)
+		|| !exchangeDyeItems(CSheetId(DYEING::pigmentSheetName(color)), pigments, stacks, DYEING::grindFee(pigments), true))
+	{
+		sendDyeResult(DYEING::ActionGrind, false, DYEING::NoColor, false, 0);
 		return;
 	}
 
-	const uint32 pigments = total / DYEING::MaterialsPerPigment;
-	const CSheetId sheet(DYEING::pigmentSheetName(color));
-	if (!exchangeDyeItems(sheet, pigments, stacks, DYEING::grindFee(pigments)))
+	// the raw materials and the money are taken at the end. It has a time of its own, not the action bar: that one is for the
+	// dipping or the making of dyes that may go on meanwhile
+	CInventoryPtr bag = getInventory(INVENTORIES::bag);
+	_GrindingStacks = stacks;
+	_GrindingItems.clear();
+	for (uint i = 0; i < stacks.size(); ++i)
+		_GrindingItems.push_back(bag->getItem(stacks[i].first)->getItemId());
+	_GrindingMaster = _CurrentInterlocutor;
+	_GrindingEndCycle = CTickEventHandler::getGameCycle()
+		+ std::max((TGameCycle)1, (TGameCycle)(DYEING::grindSeconds(pigments) / CTickEventHandler::getGameTimeStep()));
+	setGrindingHold(true);
+}
+
+//-----------------------------------------------------------------------------
+void CCharacter::setGrindingHold(bool hold)
+{
+	CInventoryPtr bag = getInventory(INVENTORIES::bag);
+	if (bag == NULL)
 		return;
+	// by item id over the whole bag, as setDippingHold()
+	for (uint slot = 0; slot < bag->getSlotCount(); ++slot)
+	{
+		CGameItemPtr item = bag->getItem(slot);
+		if (item != NULL && find(_GrindingItems.begin(), _GrindingItems.end(), item->getItemId()) != _GrindingItems.end())
+			item->setDippingHold(hold);
+	}
+}
+
+//-----------------------------------------------------------------------------
+void CCharacter::cancelGrinding(bool tell)
+{
+	if (!isGrinding())
+		return;
+	_GrindingEndCycle = 0;
+	setGrindingHold(false);
+	_GrindingStacks.clear();
+	_GrindingItems.clear();
+	if (tell && getEnterFlag())
+	{
+		sendDynamicSystemMessage(_EntityRowId, "DYEING_DIPPING_STOPPED");
+		sendDyeResult(DYEING::ActionGrind, false, DYEING::NoColor, false, 0);
+	}
+}
+
+//-----------------------------------------------------------------------------
+void CCharacter::endGrinding()
+{
+	const vector<pair<uint32, uint32> > stacks = _GrindingStacks;
+	const vector<INVENTORIES::TItemId> items = _GrindingItems;
+	cancelGrinding(false);
+
+	// check everything again, on the same items
+	CInventoryPtr bag = getInventory(INVENTORIES::bag);
+	bool same = bag != NULL;
+	for (uint i = 0; same && i < stacks.size(); ++i)
+	{
+		CGameItemPtr item = bag->getItem(stacks[i].first);
+		same = item != NULL && item->getItemId() == items[i];
+	}
+	uint8 color;
+	uint32 pigments;
+	vector<CSheetId> materials;
+	if (!same || !checkGrind(stacks, color, pigments, materials)
+		|| !exchangeDyeItems(CSheetId(DYEING::pigmentSheetName(color)), pigments, stacks, DYEING::grindFee(pigments)))
+	{
+		sendDyeResult(DYEING::ActionGrind, false, DYEING::NoColor, false, 0);
+		return;
+	}
 
 	SM_STATIC_PARAMS_2(params, STRING_MANAGER::integer, STRING_MANAGER::item);
 	params[0].Int = pigments;
-	params[1].SheetId = sheet;
+	params[1].SheetId = CSheetId(DYEING::pigmentSheetName(color));
 	sendDynamicSystemMessage(_EntityRowId, "DYEING_GROUND", params);
 	// before the result: the window that it refreshes shows them
 	const vector<CSheetId> learnt = learnGroundMaterials(materials);
@@ -874,6 +959,13 @@ void CCharacter::dyeTick()
 			cancelDipping(true, true);
 		else if (now >= _DippingEndCycle)
 			endDipping();
+	}
+	if (isGrinding())
+	{
+		if (isDead() || _CurrentInterlocutor != _GrindingMaster || getDyeMaster() == NULL)
+			cancelGrinding(true);
+		else if (now >= _GrindingEndCycle)
+			endGrinding();
 	}
 	if (_DyeNextFinish != 0 && now >= _DyeNextCheckCycle)
 	{

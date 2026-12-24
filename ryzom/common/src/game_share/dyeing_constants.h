@@ -14,6 +14,7 @@ namespace DYEING
 	const uint32 NbRecipes = 92;
 	const uint32 DefaultDippingSeconds = 10;
 	const uint32 DefaultMixSeconds = 7;
+	const uint32 GrindSecondsPerPigment = 2;
 	const uint32 DefaultVatSeconds = 3600;
 	const uint32 GrindFeePerPigment = 100;
 	const uint32 MixFeePerDye = 0;

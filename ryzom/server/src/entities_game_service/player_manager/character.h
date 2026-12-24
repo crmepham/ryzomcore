@@ -2816,7 +2816,7 @@ public:
 	// Classic+ armour dyeing (character_dyeing.cpp, rules in game_share/dyeing.h)
 	/// start the bot chat with the targeted Dye Master
 	void openDyeing();
-	/// grind raw materials of one colour into pigments. stacks: (bag slot, quantity)
+	/// grind raw materials of one colour into pigments, it takes DYEING::grindSeconds(). stacks: (bag slot, quantity)
 	void grindPigments(const std::vector<std::pair<uint32, uint32> > &stacks);
 	/// mix 1 to 3 pigments (bag slots) into quantity dyes
 	void mixDye(const std::vector<uint32> &slots, uint32 quantity);
@@ -2825,7 +2825,10 @@ public:
 	/// stop the dipping, nothing is used up. clearBar: false when the action bar is already being replaced
 	void cancelDipping(bool clearBar, bool tell);
 	bool isDipping() const { return _DippingEndCycle != 0; }
-	/// end the dipping and take out of the vat what is ready, called every other game cycle
+	/// stop the grinding, nothing is used up
+	void cancelGrinding(bool tell);
+	bool isGrinding() const { return _GrindingEndCycle != 0; }
+	/// end the dipping and the grinding, and take out of the vat what is ready, called every other game cycle
 	void dyeTick();
 	/// look for the next piece to leave the vat
 	void refreshDyeVat();
@@ -3941,6 +3944,12 @@ private:
 	uint32						_MixingQuantity;
 	NLMISC::CEntityId			_DippingMaster;
 	NLMISC::TGameCycle			_DippingEndCycle;
+	/// the grinding going on (not saved), also during a dipping: its bag slots with the quantities, their items, the Dye Master
+	/// and its end (0: none)
+	std::vector<std::pair<uint32, uint32> >	_GrindingStacks;
+	std::vector<INVENTORIES::TItemId>	_GrindingItems;
+	NLMISC::CEntityId			_GrindingMaster;
+	NLMISC::TGameCycle			_GrindingEndCycle;
 	/// when the next piece leaves the vat (seconds since 1970, 0: none), and when to look at the clock again
 	uint32						_DyeNextFinish;
 	NLMISC::TGameCycle			_DyeNextCheckCycle;
@@ -3959,6 +3968,9 @@ private:
 	void startDyeTimer(uint32 seconds);
 	void setDippingHold(bool hold);
 	void endDipping();
+	bool checkGrind(const std::vector<std::pair<uint32, uint32> > &stacks, uint8 &color, uint32 &pigments, std::vector<NLMISC::CSheetId> &materials);
+	void setGrindingHold(bool hold);
+	void endGrinding();
 	void updateDyedPieceVisual(const CGameItemPtr &item);
 	bool isDyeDiscovered(uint8 color) const;
 	bool learnDyeRecipe(const std::vector<uint8> &pigments);

@@ -463,8 +463,9 @@ function game:dyeDyeAsk()
 	end
 end
 
-function game:dyeCancel()
-	game.dyeSendCancel()
+-- action: 0 the grinding, 1 the making of dyes, 2 the dipping
+function game:dyeCancel(action)
+	game.dyeSendCancel(action)
 end
 
 -- ---------------------------------------------------------------- the pop-up and drag and drop
@@ -689,8 +690,8 @@ local function dmPotColours(bag)
 	local out, by, pot = {}, {}, dmPot()
 	for i = #pot, 1, -1 do
 		local p = pot[i]
-		-- (a locked stack stays: the server frees the pigments a moment after a making that was stopped)
-		local e = dm.tab == DM_MAKE and bag.pigmentBySlot[p.slot] or dmIngredient(bag, p.slot)
+		-- (a locked stack stays: the server frees it a moment after a making or grinding that was stopped)
+		local e = (dm.tab == DM_MAKE and bag.pigmentBySlot or bag.materialBySlot)[p.slot]
 		if e == nil or e.sheet ~= p.sheet then
 			table.remove(pot, i)
 		else
@@ -741,8 +742,8 @@ local function dmGrindPlan(g)
 	return { colour = g.colour, stacks = stacks, count = g.count }
 end
 
-local function dmMakeWait(m)
-	m.deadline = nltime.getLocalTime() + DM_MAKE_TIMEOUT
+local function dmMakeWait(m, time)
+	m.deadline = nltime.getLocalTime() + DM_MAKE_TIMEOUT + (time or 0)
 end
 
 -- the end of what is being made when the server does not answer, called at every refresh
@@ -763,8 +764,34 @@ end
 local function dmMakeStep(tab)
 	local m = dm.makes[tab]
 	local s = m.steps[m.step]
-	dmMakeWait(m)
-	if tab == DM_GRIND then game.dyeSendGrind(s.stacks) else game.dyeSendMix(s.slots, s.quantity) end
+	if tab == DM_GRIND then
+		-- (it has no action bar: that one may be taken by dyes being made)
+		m.began, m.time = nltime.getLocalTime(), game.dyeTime("grind", s.count) * 1000
+		dmMakeWait(m, m.time)
+		game.dyeSendGrind(s.stacks)
+	else
+		dmMakeWait(m)
+		game.dyeSendMix(s.slots, s.quantity)
+	end
+end
+
+-- how far all the grindings are, as dmProgress(): a colour after the other
+local function dmGrindProgress(m)
+	local before, total = 0, 0
+	for i, s in ipairs(m.steps) do
+		local time = game.dyeTime("grind", s.count) * 1000
+		if i < m.step then before = before + time end
+		total = total + time
+	end
+	local gone = before + math.max(0, math.min(m.time, nltime.getLocalTime() - m.began))
+	return { left = (total - gone) / 1000, done = total > 0 and gone / total or 1 }
+end
+
+-- the bar of what is being made or ground
+local function dmRefreshBar(work, bar)
+	local width = math.floor(116 * bar.done + 0.5)
+	work.fill.active = width > 0
+	work.fill.w = math.max(1, width)
 end
 
 -- the bottle: the shape follows the kind of the dye (an empty one before there is any), the level the number of dyes, the tint the dye
@@ -790,7 +817,7 @@ end
 
 -- the pot of the tab; an empty slot tells what goes there
 local function dmRefreshPot(page, idle, bag)
-	local pot = (idle or dm.tab == DM_MAKE) and dmPot() or {}
+	local pot = dmPot()
 	for i = 0, DM_POT_CELLS[dm.tab] - 1 do
 		local p, path = pot[i + 1], "UI:TEMP:DYE_POT:" .. i .. ":"
 		setDbProp64(path .. "SHEET", p ~= nil and getDbProp64(DM_BAG .. ":" .. string.format("%d", p.slot) .. ":SHEET") or 0)
@@ -800,14 +827,14 @@ local function dmRefreshPot(page, idle, bag)
 			or i18n.get(dm.tab == DM_GRIND and "uiDyeGrindTip" or "uiDyePotTip"))
 		if dm.tab == DM_GRIND then
 			-- a raw material does not show its colour: a drop on it does
-			local e = p ~= nil and dmIngredient(bag, p.slot) or nil
+			local e = p ~= nil and bag.materialBySlot[p.slot] or nil
 			local drop = page.pot["d" .. i]
 			drop.active = e ~= nil
 			if e ~= nil then drop.c.color = dmColour(dmInt(e.colour)).rgb end
 		end
 	end
 	page.start.active = #pot == 0 and idle
-	page.help.active = #pot > 0
+	page.help.active = #pot > 0 and idle
 end
 
 local function dmNote(page, note, warning)
@@ -882,9 +909,7 @@ local function dmRefreshMake(bag)
 	if making ~= nil then
 		local running, tend = dmDipping()
 		local bar = running and dmProgress(tend) or { left = 0, done = 0 }
-		local width = math.floor(116 * bar.done + 0.5)
-		product.work.fill.active = width > 0
-		product.work.fill.w = math.max(1, width)
+		dmRefreshBar(product.work, bar)
 		product.work.left.hardtext = running and dmClock(bar.left) or ""
 	end
 	dmRefreshFee(page, fee, #batches > 0, idle)
@@ -945,6 +970,15 @@ local function dmRefreshGrind(bag)
 	if #shown > 0 then page.mill.dye.color = dmColour(shown[1].colour).rgb end
 	local fee = making ~= nil and making.fee or game.dyeFee("grind", count, 0)
 	dmRefreshFee(page, fee, count > 0, idle)
+	page.product.feeline.active = idle
+	page.product.work.active = not idle
+	page.buttons.active = idle
+	page.making.active = not idle
+	if not idle then
+		local bar = dmGrindProgress(making)
+		dmRefreshBar(page.product.work, bar)
+		page.product.work.left.hardtext = dmClock(bar.left)
+	end
 	dm.next = { tab = DM_GRIND, steps = grinds, fee = fee, count = count }
 end
 
@@ -1501,13 +1535,21 @@ end
 -- action: 0 grind, 1 mix, 2 dye
 function DyeMaster:onResult(action, ok, colour, firstDiscovery, quantity)
 	if not ok then
-		dmError(i18n.get("uiDyeRefused"))
+		local m = action == 0 and dm.makes[DM_GRIND] or nil
+		-- (the first colours of several are ground)
+		dmError(i18n.get(m ~= nil and m.step > 1 and "uiDyeNotGround" or "uiDyeRefused"))
 		-- what was in the pot stays there
 		if action == 0 then dm.makes[DM_GRIND] = nil elseif action == 1 then dm.makes[DM_MAKE] = nil end
 	elseif action == 0 then
 		-- a colour is ground: the next one
 		local m = dm.makes[DM_GRIND]
 		if m ~= nil then
+			local pot, stacks = dmPot(DM_GRIND), m.steps[m.step].stacks
+			for i = #pot, 1, -1 do
+				for k = 1, #stacks, 2 do
+					if pot[i] ~= nil and pot[i].slot == stacks[k] then table.remove(pot, i) end
+				end
+			end
 			m.step = m.step + 1
 			if m.step <= #m.steps then
 				dmMakeStep(DM_GRIND)
@@ -1556,10 +1598,12 @@ end
 
 -- the window was closed: a dipping in progress stops (nothing is paid)
 function game:dyeClosed()
+	local grinding = dm.makes[DM_GRIND] ~= nil
 	dm.makes = {}
 	game.dyeUse({})
 	dmBagBack()
-	if dmDipping() then game.dyeSendCancel() end
+	if dmDipping() then game.dyeSendCancel(2) end
+	if grinding then game.dyeSendCancel(0) end
 end
 
 -- the merchant of the Dye Master: the normal trade window

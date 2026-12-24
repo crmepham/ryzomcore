@@ -2276,7 +2276,13 @@ void cbClientDyeingCancel( NLNET::CMessage& msgin, const std::string &serviceNam
 	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingCancel");
 	if ( !user )
 		return;
-	user->cancelDipping(true, true);
+	// what to stop: the grinding, or the dipping or making of dyes (they can go on together)
+	uint8 action;
+	msgin.serial(action);
+	if (action == DYEING::ActionGrind)
+		user->cancelGrinding(true);
+	else
+		user->cancelDipping(true, true);
 	user->setAfkState(false);
 }
 

@@ -98,6 +98,8 @@ namespace DYEING
 	uint32 pigmentsPerDye(uint8 color);
 
 	inline uint32 grindFee(uint32 pigments) { return GrindFeePerPigment * pigments; }
+	/// seconds to grind that many pigments
+	inline uint32 grindSeconds(uint32 pigments) { return GrindSecondsPerPigment * pigments; }
 	inline uint32 mixFee(uint32 dyes) { return MixFeePerDye * dyes; }
 	inline uint32 basicFee(uint32 quality) { return BasicFeeBase + BasicFeePerQuality * quality; }
 	inline uint32 advancedFee(uint32 quality) { return AdvancedFeeBase + AdvancedFeePerQuality * quality; }

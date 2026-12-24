@@ -1,5 +1,5 @@
 <client_messages_description>
-  <!-- deployed_signature content="9fd0774917180cea1d7477ad952b5cc2" md5="2a15c3c69509dba8f8581fe4b426d042" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
+  <!-- deployed_signature content="ac693d65b2808c77ee2b189e859b86e3" md5="e9eb5ec757947e29b77492bb8a330626" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
   <!-- stream_class:
     The classes of messages that the frontend sends on QUIC streams instead of in the datagrams, to the clients of
     protocol level ryzomcore/4.2. Each class is one stream, in this order, of which a client allows 16. A branch or a
@@ -603,10 +603,10 @@
      program dye_master) and near it. The formats are fixed: 65535 marks an unused bag slot. -->
   <branch name="DYEING">
     <leaf name="OPEN" sendto="EGS" format="" description="client starts the bot chat with the targeted Dye Master (the Dye Master window opens); the server answers DYEING:STATE" />
-    <leaf name="GRIND" sendto="EGS" format="u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16" description="client grinds raw materials of one colour into pigments: 8 x (bag slot, quantity); unused pairs have the slot 65535. The quantities add up to a multiple of 10" />
+    <leaf name="GRIND" sendto="EGS" format="u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16" description="client grinds raw materials of one colour into pigments: 8 x (bag slot, quantity); unused pairs have the slot 65535. The quantities add up to a multiple of 10. The server answers DYEING:RESULT when the time of the grinding is over" />
     <leaf name="MIX" sendto="EGS" format="u16 u16 u16 u16" description="client mixes pigments into dyes: 3 x bag slot of a pigment (65535 unused), then the number of dyes to make" />
     <leaf name="DYE" sendto="EGS" format="u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16 u16" description="client dyes armour: 6 x (bag slot of the armour piece, bag slot of the dye); unused pairs have the armour slot 65535" />
-    <leaf name="CANCEL" sendto="EGS" format="" description="client stops the dipping" />
+    <leaf name="CANCEL" sendto="EGS" format="u8" description="client stops the grinding (0), or the dipping or making of dyes (1, 2)" />
     <leaf name="STATE" format="" description="server: 12 x u8 dye book (bit 1 &lt;&lt; index of a recipe made), u32 vat seconds, u32 dipping seconds, u8 n, then n x (u16 bag slot, u8 new colour, u32 seconds left)" />
     <leaf name="RESULT" format="" description="server: u8 action (0 grind, 1 mix, 2 dye), u8 ok, u8 colour (255 none), u8 first discovery, u16 quantity" />
     <leaf name="MATERIALS" format="" description="server: the raw materials the character has ground (Pigment Book): u8 flags (bit 0: they replace the list, else they add to it), u16 count, then count x u32 sheet id" />

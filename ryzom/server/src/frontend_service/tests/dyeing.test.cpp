@@ -150,6 +150,8 @@ TEST(Dyeing, Times)
 	EXPECT_EQ(35u, batchSeconds(10, 6));
 	EXPECT_EQ(3600u, batchSeconds(3600, 1));
 	EXPECT_EQ(12600u, batchSeconds(3600, 6));
+	EXPECT_EQ(2u, grindSeconds(1));
+	EXPECT_EQ(20u, grindSeconds(10));
 }
 
 TEST(Dyeing, Fees)

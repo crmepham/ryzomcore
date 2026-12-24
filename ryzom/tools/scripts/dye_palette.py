@@ -84,6 +84,7 @@ RARE_PIGMENTS_PER_DYE = 3   # pigments of each colour that a rare dye takes; the
 FEES = dict(grind=100, mix=0, basic=(500, 10), advanced=(2000, 40))  # base, + per quality level
 BASIC_SECONDS = 10
 MIX_SECONDS = 7       # making dyes, however many
+GRIND_SECONDS = 2     # grinding, for each pigment
 VAT_SECONDS = 3600          # server variable DyeVatSeconds; 120 on the dev shard
 
 
