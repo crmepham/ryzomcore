@@ -1827,7 +1827,6 @@ void CCharacter::setEnterFlag( bool b )
 
 		// Classic+ armour dyeing
 		sendDyeReadyReport();
-		checkDyeBookTitle();
 		sendDyeState();
 
 		// Classic+: the apartments and the guild hall for the map

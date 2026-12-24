@@ -6,6 +6,7 @@
 #          the 'everything' metas 100; the joke deaths and clumsy ones 5.
 #          [hidden] (last, after any title): tracked and saved, not shown in the window: the region steps of the continents
 #          kinds: ... meta <ids> [n] (done when n of them are done, all by default); scholar <SF|SM|SC|SH|ST> (bricks that a trainer teaches in a tree, the target comes from the sheets); skill_max <SF|SM|SC|SH|ST|ALL> (ALL: the four classic trees)
+#          dyed_pieces <n> [rare] (dyed pieces of armour worn); dye_books (mixed and rare dyes made and pigment colours ground, 32 in all)
 #          counter tamed_<race> / maxed_<race> / companion_master: the Taming achievements (set by the companion hooks)
 # Order in this file is the order in the window. Texts (uiAchCat_<id>, uiAch_<id>, uiAchDesc_<id>) are in the uxt files.
 # Region args are the region names exactly as written in the region_*.primitive files (the CPlace name of the region zone);
@@ -145,8 +146,10 @@ achievement skill_max_craft skills asc_rolemastercraft.tga skill_max SC title=Ti
 achievement skill_max_all skills ach_grand_master.tga skill_max ALL title=Title00076 points=100
 
 # ================ occupations ================
-# Classic+ armour dyeing: given by the EGS when the Dye Book of a character has the 32 colours
-achievement dye_book occupations ico_hammer.tga manual title=Title00190 points=50
+# Classic+ armour dyeing: six dyed pieces of armour worn, the same in rare dyes, and the Dye Book and the Pigment Book of a character complete
+achievement dyed_set occupations ico_hammer.tga dyed_pieces 6 title=Title00191 points=25
+achievement dyed_set_rare occupations ico_hammer.tga dyed_pieces 6 rare title=Title00192 points=50
+achievement master_dyer occupations ico_hammer.tga dye_books title=Title00190 points=100
 
 # Occupations: one harvest of each material of the 10 supreme nodes (Gate of Obscurity and Windy Gate supernodes, the *_super_special_<type>_supreme deposits; counter supreme_<type>_<raw material family>)
 achievement supreme_sap_m0109 occupations ico_prospecting.tga counter supreme_sap_m0109 1 hidden # redhot_sap_109

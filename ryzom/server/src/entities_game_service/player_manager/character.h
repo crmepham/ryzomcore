@@ -2842,6 +2842,10 @@ public:
 	bool refuseIfBeingDyed(const CGameItemPtr &item) const;
 	/// an armour piece that can take a dye
 	static bool isDyeable(const CGameItemPtr &item);
+	/// armour pieces worn that are dyed (not in the colour they were crafted in), all or only those in a rare colour (achievements)
+	uint32 countDyedPiecesWorn(bool rareOnly) const;
+	/// mixed and rare dyes made and colours of pigments ground: DYEING::NbColors when both books are complete (achievements)
+	uint32 countDyesFound() const;
 
 	/// set building exit zone
 	void setBuildingExitZone(uint16 zoneIdx);
@@ -3968,7 +3972,6 @@ private:
 	/** Adds the recipe of a grinding (the sheets of its materials, in any order, the same one more than once too) to the
 	 *  Pigment Book. \return true when it is new in it, "recipe" is it then */
 	bool learnPigmentRecipe(const std::vector<NLMISC::CSheetId> &materials, CPigmentRecipe &recipe);
-	void checkDyeBookTitle();
 	void sendDyeReadyReport();
 	void sendDyeState();
 	/// DYEING:PIGMENT_RECIPES: recipes of the Pigment Book, replacing the list of the client or adding to it

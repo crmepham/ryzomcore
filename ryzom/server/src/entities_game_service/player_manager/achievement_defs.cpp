@@ -3,6 +3,7 @@
 #include "stdpch.h"
 #include "player_manager/achievement_defs.h"
 #include "game_share/character_title.h"
+#include "game_share/dyeing.h"
 #include "nel/misc/command.h"
 #include "nel/misc/string_common.h"
 
@@ -374,6 +375,21 @@ uint CAchievementDefs::parse(const string &text, TFameResolver fameResolver)
 				def.Kind = AchApartments;
 				bad = args.size() != 1 || !toTarget(args[0], def.Target) || def.Target == 0;
 			}
+			else if (kind == "dyed_pieces")
+			{
+				// dyed_pieces <n> [rare]
+				def.Kind = AchDyedPieces;
+				bad = args.empty() || args.size() > 2 || !toTarget(args[0], def.Target) || def.Target == 0 || (args.size() == 2 && args[1] != "rare");
+				if (!bad && args.size() == 2)
+					def.Flags = AchFlagRare;
+			}
+			else if (kind == "dye_books")
+			{
+				// the target is every dye that is not basic and every pigment colour
+				def.Kind = AchDyeBooks;
+				def.Target = DYEING::NbColors;
+				bad = !args.empty();
+			}
 			else if (kind == "scholar")
 			{
 				// the target is the number of bricks of the tree that a trainer teaches: the manager sets it from the sheets
@@ -618,6 +634,8 @@ static const char *kindName(TAchievementKind kind)
 	case AchPlayedHours: return "played_hours";
 	case AchGuild: return "guild";
 	case AchApartments: return "apartments";
+	case AchDyedPieces: return "dyed_pieces";
+	case AchDyeBooks: return "dye_books";
 	case AchScholar: return "scholar";
 	case AchRegion: return "region";
 	case AchCounter: return "counter";

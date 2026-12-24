@@ -353,7 +353,8 @@ struct CAchievementManager::CGaugeValues
 //-----------------------------------------------------------------------------
 static bool isGauge(TAchievementKind kind)
 {
-	return kind == AchSkill || kind == AchSkillMax || kind == AchFame || kind == AchMoney || kind == AchPlayedHours || kind == AchGuild || kind == AchApartments || kind == AchScholar;
+	return kind == AchSkill || kind == AchSkillMax || kind == AchFame || kind == AchMoney || kind == AchPlayedHours || kind == AchGuild || kind == AchApartments || kind == AchScholar
+		|| kind == AchDyedPieces || kind == AchDyeBooks;
 }
 
 //-----------------------------------------------------------------------------
@@ -523,6 +524,10 @@ static uint32 currentValue(CAchievementManager::CGaugeValues &gauge, CCharacter 
 		return character.getGuildId() != 0 ? 1 : 0;
 	case AchApartments:
 		return gauge.apartments();
+	case AchDyedPieces:
+		return character.countDyedPiecesWorn((def.Flags & AchFlagRare) != 0);
+	case AchDyeBooks:
+		return character.countDyesFound();
 	case AchScholar:
 		return gauge.scholar(def.Arg);
 	case AchRegion:

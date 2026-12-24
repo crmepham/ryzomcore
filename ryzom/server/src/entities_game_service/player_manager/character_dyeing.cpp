@@ -431,7 +431,6 @@ void CCharacter::applyMix(const vector<uint32> &slots, uint32 quantity)
 	if (firstDiscovery)
 	{
 		sendItemMessage(*this, "DYEING_NEW_COLOR", sheet);
-		checkDyeBookTitle();
 	}
 	sendDyeResult(DYEING::ActionMix, true, color, firstDiscovery, quantity);
 	if (newRecipe)
@@ -485,14 +484,45 @@ bool CCharacter::learnPigmentRecipe(const vector<CSheetId> &materials, CPigmentR
 }
 
 //-----------------------------------------------------------------------------
-void CCharacter::checkDyeBookTitle()
+uint32 CCharacter::countDyedPiecesWorn(bool rareOnly) const
 {
+	static const SLOT_EQUIPMENT::TSlotEquipment slots[] = { SLOT_EQUIPMENT::HEAD, SLOT_EQUIPMENT::CHEST, SLOT_EQUIPMENT::ARMS,
+		SLOT_EQUIPMENT::HANDS, SLOT_EQUIPMENT::LEGS, SLOT_EQUIPMENT::FEET };
+	uint32 count = 0;
+	for (uint i = 0; i < sizeofarray(slots); ++i)
+	{
+		const CGameItemPtr item = getItem(INVENTORIES::equipment, slots[i]);
+		if (item == NULL)
+			continue;
+		const uint8 color = item->getDyeColor();
+		if (color < DYEING::NbColors && (!rareOnly || DYEING::colorInfo(color).Tier == DYEING::TierRare))
+			++count;
+	}
+	return count;
+}
+
+//-----------------------------------------------------------------------------
+uint32 CCharacter::countDyesFound() const
+{
+	uint32 count = 0;
 	for (uint32 c = DYEING::NbBasicColors; c < DYEING::NbColors; ++c)
 	{
-		if (!isDyeDiscovered((uint8)c))
-			return;
+		if (isDyeDiscovered((uint8)c))
+			++count;
 	}
-	CAchievementManager::getInstance().grant(*this, "dye_book");
+	// the materials of a recipe have one colour
+	bool ground[DYEING::NbBasicColors] = { false };
+	for (uint i = 0; i < _PigmentRecipes.size(); ++i)
+	{
+		if (_PigmentRecipes[i].Sheets.empty())
+			continue;
+		const CStaticItem *form = CSheets::getForm(_PigmentRecipes[i].Sheets.front());
+		if (form == NULL || form->Mp == NULL || form->Mp->MpColor >= DYEING::NbBasicColors || ground[form->Mp->MpColor])
+			continue;
+		ground[form->Mp->MpColor] = true;
+		++count;
+	}
+	return count;
 }
 
 //-----------------------------------------------------------------------------
