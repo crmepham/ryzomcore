@@ -1,4 +1,4 @@
-// Classic+ armour dyeing (client side): the last DYEING:STATE of the server and the recipes of its DYEING:PIGMENT_RECIPES,
+// Classic+ armour dyeing (client side): the last DYEING:STATE of the server and the materials of its DYEING:MATERIALS,
 // the requests of the Dye Master window (dyeing.xml / dyeing.lua) and the Lua functions it uses (game.dye...). The rules
 // (palette, mixing, fees, sheet names) are in game_share/dyeing.h; the server is authoritative. Messages: DYEING:* of
 // msg.xml.
@@ -21,8 +21,8 @@ namespace CDyeingClient
 	void registerLua(NLGUI::CLuaState &ls);
 	/// DYEING:STATE
 	void impulseState(NLMISC::CBitMemStream &impulse);
-	/// DYEING:PIGMENT_RECIPES
-	void impulsePigmentRecipes(NLMISC::CBitMemStream &impulse);
+	/// DYEING:MATERIALS
+	void impulseMaterials(NLMISC::CBitMemStream &impulse);
 	/// DYEING:RESULT
 	void impulseResult(NLMISC::CBitMemStream &impulse);
 	/// opens the window and starts the bot chat with the targeted Dye Master

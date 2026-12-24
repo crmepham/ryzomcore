@@ -16,13 +16,11 @@
 <variable entry="UI:TEMP:DYE_EMPTY:QUALITY" type="sint64" value="0" />
 <variable entry="UI:TEMP:DYE_BOOK:$i:SHEET" type="sint64" value="0" size="32" />
 <variable entry="UI:TEMP:DYE_BOOK:$i:QUALITY" type="sint64" value="0" size="32" />
-<!-- the Pigment book: the pigments of its cards, the materials of its rows (8 per row) and the pigments they give -->
+<!-- the Pigment book: the pigments of its cards and the materials of its list -->
 <variable entry="UI:TEMP:DYE_PIG:$i:SHEET" type="sint64" value="0" size="8" />
 <variable entry="UI:TEMP:DYE_PIG:$i:QUALITY" type="sint64" value="0" size="8" />
-<variable entry="UI:TEMP:DYE_MAT:$i:SHEET" type="sint64" value="0" size="40" />
-<variable entry="UI:TEMP:DYE_MAT:$i:QUALITY" type="sint64" value="0" size="40" />
-<variable entry="UI:TEMP:DYE_REC:$i:SHEET" type="sint64" value="0" size="5" />
-<variable entry="UI:TEMP:DYE_REC:$i:QUALITY" type="sint64" value="0" size="5" />
+<variable entry="UI:TEMP:DYE_MAT:$i:SHEET" type="sint64" value="0" size="10" />
+<variable entry="UI:TEMP:DYE_MAT:$i:QUALITY" type="sint64" value="0" size="10" />
 <variable entry="UI:TEMP:DYE_VAT:$i:SHEET" type="sint64" value="0" size="6" />
 <variable entry="UI:TEMP:DYE_VAT:$i:QUALITY" type="sint64" value="0" size="6" />
 <!-- what is in the pot of the tab that is shown, with the units used; the pigments that a grinding gives -->
@@ -162,7 +160,7 @@
 </template>
 
 <!-- ******************************************************************************************************* -->
-<!-- * TAB 5: a card per basic colour, as those of the Dye book ("sel": the chosen one), and the recipes      * -->
+<!-- * TAB 5: a card per basic colour, as those of the Dye book ("sel": the chosen one), and the materials   * -->
 <!-- ******************************************************************************************************* -->
 <template name="dye_pig_card" keep="true" id="" c="0" x="0" y="0" posparent="parent" posref="TL TL">
 	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="101" h="21">
@@ -174,29 +172,13 @@
 		<ctrl type="button" id="b" posref="TL TL" x="0" y="0" w="101" h="21" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="255 255 255 28" col_pushed="255 255 255 64" onclick_l="lua" params_l="game:dyePigmentColour(#c)" />
 	</group>
 </template>
-<!-- a recipe: its materials, "=", and the pigment they give with its name. r: row, i0..i7: the entries of its icons. The button
-     is below the icons, which have their own tooltips and the same click -->
-<template name="dye_recipe_row" keep="true" id="" r="0" y="0" i0="0" i1="1" i2="2" i3="3" i4="4" i5="5" i6="6" i7="7" posparent="parent">
-	<group id="#id" posref="TL TL" x="7" y="#y" w="415" h="27" active="false">
-		<ctrl type="button" id="b" posref="TL TL" x="0" y="0" w="415" h="27" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="255 255 255 28" col_pushed="255 255 255 64" onclick_l="lua" params_l="game:dyePigmentRecipe(#r)" />
-		<ctrl type="sheet" id="m0" nature="item" posref="ML ML" x="3" y="0" value="UI:TEMP:DYE_MAT:#i0" dragable="false" use_quantity="false" use_quality="false" icon_size="24" slot="false" onclick_l="lua" params_l="game:dyePigmentRecipe(#r)" />
-		<view type="text" id="p1" posref="ML ML" x="28" y="0" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="+" />
-		<ctrl type="sheet" id="m1" nature="item" posref="ML ML" x="36" y="0" value="UI:TEMP:DYE_MAT:#i1" dragable="false" use_quantity="false" use_quality="false" icon_size="24" slot="false" onclick_l="lua" params_l="game:dyePigmentRecipe(#r)" />
-		<view type="text" id="p2" posref="ML ML" x="61" y="0" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="+" />
-		<ctrl type="sheet" id="m2" nature="item" posref="ML ML" x="69" y="0" value="UI:TEMP:DYE_MAT:#i2" dragable="false" use_quantity="false" use_quality="false" icon_size="24" slot="false" onclick_l="lua" params_l="game:dyePigmentRecipe(#r)" />
-		<view type="text" id="p3" posref="ML ML" x="94" y="0" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="+" />
-		<ctrl type="sheet" id="m3" nature="item" posref="ML ML" x="102" y="0" value="UI:TEMP:DYE_MAT:#i3" dragable="false" use_quantity="false" use_quality="false" icon_size="24" slot="false" onclick_l="lua" params_l="game:dyePigmentRecipe(#r)" />
-		<view type="text" id="p4" posref="ML ML" x="127" y="0" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="+" />
-		<ctrl type="sheet" id="m4" nature="item" posref="ML ML" x="135" y="0" value="UI:TEMP:DYE_MAT:#i4" dragable="false" use_quantity="false" use_quality="false" icon_size="24" slot="false" onclick_l="lua" params_l="game:dyePigmentRecipe(#r)" />
-		<view type="text" id="p5" posref="ML ML" x="160" y="0" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="+" />
-		<ctrl type="sheet" id="m5" nature="item" posref="ML ML" x="168" y="0" value="UI:TEMP:DYE_MAT:#i5" dragable="false" use_quantity="false" use_quality="false" icon_size="24" slot="false" onclick_l="lua" params_l="game:dyePigmentRecipe(#r)" />
-		<view type="text" id="p6" posref="ML ML" x="193" y="0" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="+" />
-		<ctrl type="sheet" id="m6" nature="item" posref="ML ML" x="201" y="0" value="UI:TEMP:DYE_MAT:#i6" dragable="false" use_quantity="false" use_quality="false" icon_size="24" slot="false" onclick_l="lua" params_l="game:dyePigmentRecipe(#r)" />
-		<view type="text" id="p7" posref="ML ML" x="226" y="0" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="+" />
-		<ctrl type="sheet" id="m7" nature="item" posref="ML ML" x="234" y="0" value="UI:TEMP:DYE_MAT:#i7" dragable="false" use_quantity="false" use_quality="false" icon_size="24" slot="false" onclick_l="lua" params_l="game:dyePigmentRecipe(#r)" />
-		<view type="text" id="eq" posref="ML ML" x="265" y="0" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="=" />
-		<ctrl type="sheet" id="out" nature="item" posref="ML ML" x="277" y="0" value="UI:TEMP:DYE_REC:#r" dragable="false" use_quantity="false" use_quality="false" icon_size="24" slot="false" onclick_l="lua" params_l="game:dyePigmentRecipe(#r)" />
-		<view type="text" id="name" posref="ML ML" x="304" y="0" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="" multi_line="true" line_maxw="110" multi_line_space="1" />
+<!-- a raw material of the list: its picture and its name, k: cell. The button is below the picture, which has its own tooltip and the
+     same click -->
+<template name="dye_material_cell" keep="true" id="" k="0" x="0" y="0" posparent="parent">
+	<group id="#id" posref="TL TL" x="#x" y="#y" w="205" h="27" active="false">
+		<ctrl type="button" id="b" posref="TL TL" x="0" y="0" w="205" h="27" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="255 255 255 28" col_pushed="255 255 255 64" onclick_l="lua" params_l="game:dyeMaterialClick(#k)" />
+		<ctrl type="sheet" id="icon" nature="item" posref="ML ML" x="3" y="0" value="UI:TEMP:DYE_MAT:#k" dragable="false" use_quantity="false" use_quality="false" icon_size="24" slot="false" onclick_l="lua" params_l="game:dyeMaterialClick(#k)" />
+		<view type="text" id="name" posref="ML ML" x="32" y="0" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="" multi_line="true" line_maxw="170" multi_line_space="1" />
 	</group>
 </template>
 
@@ -405,16 +387,21 @@
 			<instance template="dye_pig_card" id="c7" c="7" x="321" y="-43" />
 			<view type="text" id="title1" posref="TL TL" x="7" y="-67" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 			<instance template="dye_inset" id="box1" x="6" y="-81" w="417" h="154" />
-			<instance template="dye_recipe_row" id="rec0" r="0" y="-83" i0="0" i1="1" i2="2" i3="3" i4="4" i5="5" i6="6" i7="7" />
-			<instance template="dye_recipe_row" id="rec1" r="1" y="-110" i0="8" i1="9" i2="10" i3="11" i4="12" i5="13" i6="14" i7="15" />
-			<instance template="dye_recipe_row" id="rec2" r="2" y="-137" i0="16" i1="17" i2="18" i3="19" i4="20" i5="21" i6="22" i7="23" />
-			<instance template="dye_recipe_row" id="rec3" r="3" y="-164" i0="24" i1="25" i2="26" i3="27" i4="28" i5="29" i6="30" i7="31" />
-			<instance template="dye_recipe_row" id="rec4" r="4" y="-191" i0="32" i1="33" i2="34" i3="35" i4="36" i5="37" i6="38" i7="39" />
-			<view type="text" id="empty" posref="TM TM" x="0" y="-146" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeRecipesEmpty" multi_line="true" line_maxw="380" multi_line_space="2" justification="centered" active="false" />
+			<instance template="dye_material_cell" id="m0" k="0" x="9" y="-83" />
+			<instance template="dye_material_cell" id="m1" k="1" x="9" y="-110" />
+			<instance template="dye_material_cell" id="m2" k="2" x="9" y="-137" />
+			<instance template="dye_material_cell" id="m3" k="3" x="9" y="-164" />
+			<instance template="dye_material_cell" id="m4" k="4" x="9" y="-191" />
+			<instance template="dye_material_cell" id="m5" k="5" x="215" y="-83" />
+			<instance template="dye_material_cell" id="m6" k="6" x="215" y="-110" />
+			<instance template="dye_material_cell" id="m7" k="7" x="215" y="-137" />
+			<instance template="dye_material_cell" id="m8" k="8" x="215" y="-164" />
+			<instance template="dye_material_cell" id="m9" k="9" x="215" y="-191" />
+			<view type="text" id="empty" posref="TM TM" x="0" y="-146" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeMaterialsEmpty" multi_line="true" line_maxw="380" multi_line_space="2" justification="centered" active="false" />
 			<group id="pager" posref="TL TL" x="164" y="-218" w="101" h="16" active="false">
-				<ctrl type="button" id="prev" button_type="push_button" posref="ML ML" x="0" y="0" tx_normal="W_arrow_left_0.tga" tx_pushed="W_arrow_left_0.tga" tx_over="W_button_12_over.tga" onclick_l="lua" params_l="game:dyeRecipePage(-1)" />
+				<ctrl type="button" id="prev" button_type="push_button" posref="ML ML" x="0" y="0" tx_normal="W_arrow_left_0.tga" tx_pushed="W_arrow_left_0.tga" tx_over="W_button_12_over.tga" onclick_l="lua" params_l="game:dyeMaterialPage(-1)" />
 				<view type="text" id="page" posref="MM MM" x="0" y="0" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
-				<ctrl type="button" id="next" button_type="push_button" posref="MR MR" x="0" y="0" tx_normal="W_arrow_right_0.tga" tx_pushed="W_arrow_right_0.tga" tx_over="W_button_12_over.tga" onclick_l="lua" params_l="game:dyeRecipePage(1)" />
+				<ctrl type="button" id="next" button_type="push_button" posref="MR MR" x="0" y="0" tx_normal="W_arrow_right_0.tga" tx_pushed="W_arrow_right_0.tga" tx_over="W_button_12_over.tga" onclick_l="lua" params_l="game:dyeMaterialPage(1)" />
 			</group>
 			<view type="text" id="counter" posref="BR BR" x="-6" y="4" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
 		</group>

@@ -60,7 +60,7 @@ namespace CDyeingClient
 	static uint32		VatSeconds = DYEING::DefaultVatSeconds;
 	static uint32		DippingSeconds = DYEING::DefaultDippingSeconds;
 	static vector<SVat>	Vat;
-	static set<vector<uint32> >	PigmentRecipes;	// the sheets of the raw materials of each, as sent
+	static set<uint32>	Materials;	// sheets of the raw materials the character has ground
 	static map<uint, uint32>	Use;	// bag slot -> what the open window takes of it
 	static uint32		StateStamp = 0;		// changes with each STATE received
 	static uint32		InfoStamp = 0;		// changes with each item info received
@@ -215,7 +215,7 @@ namespace CDyeingClient
 		VatSeconds = DYEING::DefaultVatSeconds;
 		DippingSeconds = DYEING::DefaultDippingSeconds;
 		Vat.clear();
-		PigmentRecipes.clear();
+		Materials.clear();
 		Use.clear();
 		OpenPosSet = false;
 		++StateStamp;
@@ -279,31 +279,20 @@ namespace CDyeingClient
 		callLua("onState()");
 	}
 
-	void impulsePigmentRecipes(CBitMemStream &impulse)
+	void impulseMaterials(CBitMemStream &impulse)
 	{
 		uint8 flags = 0;
 		uint16 count = 0;
 		impulse.serial(flags);
 		impulse.serial(count);
-		vector<vector<uint32> > recipes;
+		if (flags & DYEING::MaterialsReplace)
+			Materials.clear();
 		for (uint i = 0; i < count; ++i)
 		{
-			uint8 size = 0;
-			impulse.serial(size);
-			// a grinding has no more stacks than this
-			if (size == 0 || size > DYEING::MaxGrindStacks)
-			{
-				nlwarning("DYEING:PIGMENT_RECIPES: a recipe of %u materials", (uint)size);
-				return;
-			}
-			vector<uint32> sheets(size);
-			for (uint j = 0; j < size; ++j)
-				impulse.serial(sheets[j]);
-			recipes.push_back(sheets);
+			uint32 sheet = 0;
+			impulse.serial(sheet);
+			Materials.insert(sheet);
 		}
-		if (flags & DYEING::RecipesReplace)
-			PigmentRecipes.clear();
-		PigmentRecipes.insert(recipes.begin(), recipes.end());
 		++StateStamp;
 		callLua("onState()");
 	}
@@ -585,43 +574,22 @@ namespace CDyeingClient
 		return 1;
 	}
 
-	// game.dyePigmentRecipes() -> { { colour, materials = { sheet, ... } }, ... } : the recipes
-	// the character has ground pigments with. One with an unknown material, or not of one basic colour, is left out
-	static int luaPigmentRecipes(CLuaState &ls)
+	// game.dyeMaterials() -> { { sheet, colour }, ... } : the raw materials the character has ground, of the basic colours
+	static int luaMaterials(CLuaState &ls)
 	{
 		ls.newTable();
 		CLuaObject t(ls);
 		uint n = 0;
-		for (set<vector<uint32> >::const_iterator it = PigmentRecipes.begin(); it != PigmentRecipes.end(); ++it)
+		for (set<uint32>::const_iterator it = Materials.begin(); it != Materials.end(); ++it)
 		{
-			uint colour = DYEING::NbBasicColors;
-			uint known = 0;
-			for (uint i = 0; i < it->size(); ++i)
-			{
-				const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(CSheetId((*it)[i])));
-				if (!isColouredMaterial(item) || (uint)item->Mp.MpColor >= DYEING::NbBasicColors || (i != 0 && (uint)item->Mp.MpColor != colour))
-					break;
-				colour = (uint)item->Mp.MpColor;
-				++known;
-			}
-			if (known != it->size())
+			const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(CSheetId(*it)));
+			if (!isColouredMaterial(item) || (uint)item->Mp.MpColor >= DYEING::NbBasicColors)
 				continue;
-
 			ls.newTable();
-			CLuaObject recipe(ls);
-			recipe.setValue("colour", (double)colour);
-			ls.newTable();
-			CLuaObject materials(ls);
-			for (uint i = 0; i < it->size(); ++i)
-			{
-				materials.push();
-				ls.push((double)(i + 1));
-				ls.push((double)(*it)[i]);
-				ls.setTable(-3);
-				ls.pop(1);
-			}
-			recipe.setValue("materials", materials);
-			pushField(t, ++n, recipe, ls);
+			CLuaObject e(ls);
+			e.setValue("sheet", (double)*it);
+			e.setValue("colour", (double)item->Mp.MpColor);
+			pushField(t, ++n, e, ls);
 		}
 		t.push();
 		return 1;
@@ -804,7 +772,7 @@ namespace CDyeingClient
 			{ "dyeColour", luaColour },
 			{ "dyeItemName", luaItemName },
 			{ "dyeBag", luaBag },
-			{ "dyePigmentRecipes", luaPigmentRecipes },
+			{ "dyeMaterials", luaMaterials },
 			{ "dyeMix", luaMix },
 			{ "dyeFee", luaFee },
 			{ "dyeTime", luaTime },

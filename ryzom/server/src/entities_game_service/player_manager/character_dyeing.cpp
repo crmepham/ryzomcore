@@ -141,7 +141,7 @@ void CCharacter::openDyeing()
 		return;
 	refreshDyeVat();
 	sendDyeState();
-	sendPigmentRecipes(_PigmentRecipes, true);
+	sendDyeMaterials(_GroundMaterials, true);
 }
 
 //-----------------------------------------------------------------------------
@@ -305,10 +305,10 @@ void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
 	params[0].Int = pigments;
 	params[1].SheetId = sheet;
 	sendDynamicSystemMessage(_EntityRowId, "DYEING_GROUND", params);
-	// before the result: the window that it refreshes shows it
-	CPigmentRecipe recipe;
-	if (learnPigmentRecipe(materials, recipe))
-		sendPigmentRecipes(vector<CPigmentRecipe>(1, recipe), false);
+	// before the result: the window that it refreshes shows them
+	const vector<CSheetId> learnt = learnGroundMaterials(materials);
+	if (!learnt.empty())
+		sendDyeMaterials(learnt, false);
 	sendDyeResult(DYEING::ActionGrind, true, color, false, pigments);
 }
 
@@ -468,20 +468,17 @@ bool CCharacter::learnDyeRecipe(const vector<uint8> &pigments)
 }
 
 //-----------------------------------------------------------------------------
-bool CCharacter::learnPigmentRecipe(const vector<CSheetId> &materials, CPigmentRecipe &recipe)
+vector<CSheetId> CCharacter::learnGroundMaterials(const vector<CSheetId> &materials)
 {
-	recipe.Sheets = materials;
-	sort(recipe.Sheets.begin(), recipe.Sheets.end());
-	recipe.Sheets.erase(unique(recipe.Sheets.begin(), recipe.Sheets.end()), recipe.Sheets.end());
-	for (uint i = 0; i < _PigmentRecipes.size(); ++i)
+	vector<CSheetId> learnt;
+	for (uint i = 0; i < materials.size() && _GroundMaterials.size() < DYEING::MaxGroundMaterials; ++i)
 	{
-		if (_PigmentRecipes[i].Sheets == recipe.Sheets)
-			return false;
+		if (find(_GroundMaterials.begin(), _GroundMaterials.end(), materials[i]) != _GroundMaterials.end())
+			continue;
+		_GroundMaterials.push_back(materials[i]);
+		learnt.push_back(materials[i]);
 	}
-	if (recipe.Sheets.empty() || _PigmentRecipes.size() >= DYEING::MaxPigmentRecipes)
-		return false;
-	_PigmentRecipes.push_back(recipe);
-	return true;
+	return learnt;
 }
 
 //-----------------------------------------------------------------------------
@@ -511,13 +508,10 @@ uint32 CCharacter::countDyesFound() const
 		if (isDyeDiscovered((uint8)c))
 			++count;
 	}
-	// the materials of a recipe have one colour
 	bool ground[DYEING::NbBasicColors] = { false };
-	for (uint i = 0; i < _PigmentRecipes.size(); ++i)
+	for (uint i = 0; i < _GroundMaterials.size(); ++i)
 	{
-		if (_PigmentRecipes[i].Sheets.empty())
-			continue;
-		const CStaticItem *form = CSheets::getForm(_PigmentRecipes[i].Sheets.front());
+		const CStaticItem *form = CSheets::getForm(_GroundMaterials[i]);
 		if (form == NULL || form->Mp == NULL || form->Mp->MpColor >= DYEING::NbBasicColors || ground[form->Mp->MpColor])
 			continue;
 		ground[form->Mp->MpColor] = true;
@@ -945,7 +939,7 @@ void CCharacter::sendDyeState()
 }
 
 //-----------------------------------------------------------------------------
-void CCharacter::sendPigmentRecipes(const vector<CPigmentRecipe> &recipes, bool replace)
+void CCharacter::sendDyeMaterials(const vector<CSheetId> &materials, bool replace)
 {
 	uint first = 0;
 	// (an empty list is still sent when it replaces the one of the client)
@@ -955,36 +949,25 @@ void CCharacter::sendPigmentRecipes(const vector<CPigmentRecipe> &recipes, bool 
 		CEntityId id = _Id;
 		msgout.serial(id);
 		CBitMemStream bms;
-		if (!GenericMsgManager.pushNameToStream("DYEING:PIGMENT_RECIPES", bms))
+		if (!GenericMsgManager.pushNameToStream("DYEING:MATERIALS", bms))
 		{
-			nlwarning("<CCharacter::sendPigmentRecipes> Msg name DYEING:PIGMENT_RECIPES not found");
+			nlwarning("<CCharacter::sendDyeMaterials> Msg name DYEING:MATERIALS not found");
 			return;
 		}
-		// the recipes of this message: at least one, up to the number of sheets of a message
-		uint end = first;
-		size_t sheets = 0;
-		while (end < recipes.size() && (end == first || sheets + recipes[end].Sheets.size() <= DYEING::RecipeSheetsPerMessage))
-			sheets += recipes[end++].Sheets.size();
-
-		uint8 flags = replace && first == 0 ? DYEING::RecipesReplace : 0;
-		uint16 count = (uint16)(end - first);
+		uint8 flags = replace && first == 0 ? DYEING::MaterialsReplace : 0;
+		uint16 count = (uint16)min((size_t)DYEING::MaterialsPerMessage, materials.size() - first);
 		bms.serial(flags);
 		bms.serial(count);
-		for (; first < end; ++first)
+		for (uint i = 0; i < count; ++i)
 		{
-			const vector<CSheetId> &recipe = recipes[first].Sheets;
-			uint8 size = (uint8)recipe.size();
-			bms.serial(size);
-			for (uint i = 0; i < size; ++i)
-			{
-				uint32 sheet = recipe[i].asInt();
-				bms.serial(sheet);
-			}
+			uint32 sheet = materials[first + i].asInt();
+			bms.serial(sheet);
 		}
+		first += count;
 		msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
 		CUnifiedNetwork::getInstance()->send(NLNET::TServiceId(id.getDynamicId()), msgout);
 	}
-	while (first < recipes.size());
+	while (first < materials.size());
 }
 
 //-----------------------------------------------------------------------------

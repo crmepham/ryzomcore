@@ -1,5 +1,5 @@
 <client_messages_description>
-  <!-- deployed_signature content="4f150d60544457406641e2fbc1302b49" md5="5b36902c3ef2f8e86968c4c7c56fd3ba" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
+  <!-- deployed_signature content="9fd0774917180cea1d7477ad952b5cc2" md5="2a15c3c69509dba8f8581fe4b426d042" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
   <!-- stream_class:
     The classes of messages that the frontend sends on QUIC streams instead of in the datagrams, to the clients of
     protocol level ryzomcore/4.2. Each class is one stream, in this order, of which a client allows 16. A branch or a
@@ -609,6 +609,6 @@
     <leaf name="CANCEL" sendto="EGS" format="" description="client stops the dipping" />
     <leaf name="STATE" format="" description="server: 12 x u8 dye book (bit 1 &lt;&lt; index of a recipe made), u32 vat seconds, u32 dipping seconds, u8 n, then n x (u16 bag slot, u8 new colour, u32 seconds left)" />
     <leaf name="RESULT" format="" description="server: u8 action (0 grind, 1 mix, 2 dye), u8 ok, u8 colour (255 none), u8 first discovery, u16 quantity" />
-    <leaf name="PIGMENT_RECIPES" format="" description="server: the recipes the character has ground pigments with (Pigment Book): u8 flags (bit 0: they replace the list, else they add to it), u16 count, then count x (u8 n, n x u32 sheet id of a raw material)" />
+    <leaf name="MATERIALS" format="" description="server: the raw materials the character has ground (Pigment Book): u8 flags (bit 0: they replace the list, else they add to it), u16 count, then count x u32 sheet id" />
   </branch>
 </client_messages_description>

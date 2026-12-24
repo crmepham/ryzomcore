@@ -353,21 +353,6 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 }
 
 //-----------------------------------------------------------------------------
-// Persistent data for CPigmentRecipe
-//-----------------------------------------------------------------------------
-
-#define PERSISTENT_CLASS CPigmentRecipe
-
-// (they are compared as sorted lists, whatever ids the sheets have now)
-#define PERSISTENT_POST_APPLY\
-	std::sort(Sheets.begin(), Sheets.end());\
-
-#define PERSISTENT_DATA\
-	PROP_VECT(CSheetId, Sheets)\
-
-#include "game_share/persistent_data_template.h"
-
-//-----------------------------------------------------------------------------
 // Persistent data for CCharacter
 //-----------------------------------------------------------------------------
 
@@ -473,7 +458,7 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 	/* Classic+: seconds left of the Caravan Blessing (counted while online), saved only when not 0 */\
 	LPROP(uint32, _CaravanBlessingSeconds, if (_CaravanBlessingSeconds != 0))\
 	PROP_VECT(uint8, _DyeRecipes)\
-	STRUCT_VECT(_PigmentRecipes)\
+	PROP_VECT(CSheetId, _GroundMaterials)\
 \
 	LPROP_MAP2(FactionPoints, string, uint32,\
 	for(uint32 i = 0; i < (PVP_CLAN::EndClans-PVP_CLAN::BeginClans+1); ++i),\
