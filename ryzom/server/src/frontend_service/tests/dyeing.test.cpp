@@ -156,7 +156,7 @@ TEST(Dyeing, Times)
 TEST(Dyeing, Fees)
 {
 	EXPECT_EQ(150u, grindFee(3));
-	EXPECT_EQ(20000u, mixFee(20));
+	EXPECT_EQ(10000u, mixFee(20));
 	EXPECT_EQ(3000u, basicFee(250));
 	EXPECT_EQ(12000u, advancedFee(250));
 	EXPECT_EQ(510u, dyeFee(7, 1));

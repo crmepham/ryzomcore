@@ -17,7 +17,7 @@ namespace DYEING
 	const uint32 GrindSecondsPerPigment = 2;
 	const uint32 DefaultVatSeconds = 3600;
 	const uint32 GrindFeePerPigment = 50;
-	const uint32 MixFeePerDye = 1000;
+	const uint32 MixFeePerDye = 500;
 	const uint32 BasicFeeBase = 500;
 	const uint32 BasicFeePerQuality = 10;
 	const uint32 AdvancedFeeBase = 2000;
