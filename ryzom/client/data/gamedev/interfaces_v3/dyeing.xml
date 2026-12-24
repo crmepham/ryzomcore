@@ -107,6 +107,13 @@
 		<instance template="dye_potrow" id="r1" y="-44" tip="#tip" i0="6" i1="7" i2="8" i3="9" i4="10" i5="11" />
 	</group>
 </template>
+<!-- tab "Grind pigments": a pigment of the preview and its name -->
+<template name="dye_out_row" keep="true" id="" i="0" y="0" posparent="parent">
+	<group id="#id" posref="TL TL" x="8" y="#y" w="134" h="42" active="false">
+		<ctrl type="sheet" id="sheet" nature="item" posref="TL TL" x="0" y="0" value="UI:TEMP:DYE_OUT:#i" dragable="false" use_quantity="true" use_quality="false" />
+		<view type="text" id="name" posref="ML ML" x="48" y="0" fontsize="8" shadow="true" color="255 255 255 255" global_color="false" hardtext="" multi_line="true" line_maxw="86" multi_line_space="1" />
+	</group>
+</template>
 <!-- tab "Make dyes": a slot per colour over the mixing bowl, whose dye takes the colour of the mix (white in the texture, tinted by dyeing.lua) -->
 <template name="dye_pot3" keep="true" id="" x="0" y="0" tip="" posparent="parent" posref="TL TL">
 	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="262" h="188">
@@ -276,6 +283,13 @@
 			<instance template="dye_pot" id="pot" x="6" y="-8" tip="uiDyeGrindTip" />
 			<group id="product" posref="TL TL" x="276" y="-8" w="147" h="218">
 				<instance template="dye_inset" id="bg" x="0" y="0" w="147" h="218" />
+				<!-- one pigment: in the middle, its name below; up to four: a row each; more: only the pictures, the names are in the tooltips -->
+				<ctrl type="sheet" id="one" nature="item" posref="TM TM" x="0" y="-14" value="UI:TEMP:DYE_OUT:0" dragable="false" use_quantity="true" use_quality="false" />
+				<view type="text" id="onename" posref="TM TM" x="0" y="-64" fontsize="12" shadow="true" color="255 255 255 255" global_color="false" hardtext="" multi_line="true" line_maxw="137" multi_line_space="2" justification="centered" />
+				<instance template="dye_out_row" id="n0" i="0" y="-7" />
+				<instance template="dye_out_row" id="n1" i="1" y="-53" />
+				<instance template="dye_out_row" id="n2" i="2" y="-99" />
+				<instance template="dye_out_row" id="n3" i="3" y="-145" />
 				<ctrl type="sheet" id="o0" nature="item" posref="TL TL" x="30" y="-7" value="UI:TEMP:DYE_OUT:0" dragable="false" use_quantity="true" use_quality="false" />
 				<ctrl type="sheet" id="o1" nature="item" posref="TL TL" x="74" y="-7" value="UI:TEMP:DYE_OUT:1" dragable="false" use_quantity="true" use_quality="false" />
 				<ctrl type="sheet" id="o2" nature="item" posref="TL TL" x="30" y="-51" value="UI:TEMP:DYE_OUT:2" dragable="false" use_quantity="true" use_quality="false" />
@@ -290,9 +304,14 @@
 					<view type="text" id="fee" posparent="coin" posref="MR ML" x="4" y="0" fontsize="10" shadow="true" color="135 243 28 255" global_color="false" hardtext="" />
 				</group>
 			</group>
-			<view type="text" id="start" posref="TL TL" x="6" y="-102" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeGrindStart" multi_line="true" line_maxw="262" multi_line_space="2" />
-			<view type="text" id="note" posref="TL TL" x="6" y="-102" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" multi_line="true" line_maxw="262" multi_line_space="2" />
-			<view type="text" id="help" posref="BL BL" x="6" y="41" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeGrindHelp" multi_line="true" line_maxw="262" multi_line_space="2" active="false" />
+			<!-- the mill, its pigment takes the colour of the one that is ground (white in the texture, tinted by dyeing.lua) -->
+			<group id="mill" posref="TL TL" x="79" y="-97" w="116" h="116">
+				<view type="bitmap" id="wood" posref="TL TL" x="0" y="0" w="116" h="116" scale="true" texture="dye_mill.tga" color="255 255 255 255" global_color="false" render_layer="1" />
+				<view type="bitmap" id="dye" posref="TL TL" x="0" y="0" w="116" h="116" scale="true" texture="dye_mill_dye.tga" color="255 255 255 255" global_color="false" render_layer="2" active="false" />
+			</group>
+			<view type="text" id="start" posref="BL BL" x="6" y="35" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeGrindStart" multi_line="true" line_maxw="262" multi_line_space="2" />
+			<view type="text" id="note" posref="BL BL" x="6" y="35" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" multi_line="true" line_maxw="262" multi_line_space="2" />
+			<view type="text" id="help" posref="BL BL" x="6" y="35" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiDyeGrindHelp" multi_line="true" line_maxw="262" multi_line_space="2" active="false" />
 			<group id="buttons" posref="BL BL" x="0" y="0" w="429" h="16">
 				<ctrl style="text_button_16" id="make" posref="TR TR" x="-6" y="0" hardtext="uiDyeButtonGrind" onclick_l="lua" params_l="game:dyeGrind()" />
 				<ctrl style="text_button_16" id="empty" posparent="make" posref="TL TR" x="-8" y="0" hardtext="uiDyeButtonEmpty" onclick_l="lua" params_l="game:dyePotEmpty()" />

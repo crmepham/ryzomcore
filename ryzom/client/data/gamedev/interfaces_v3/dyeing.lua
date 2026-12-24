@@ -885,24 +885,22 @@ local function dmRefreshGrind(bag)
 	local colours = idle and dmPotColours(bag) or {}
 	dmRefreshPot(page, idle)
 
-	local grinds, left, mixed, count = {}, {}, nil, 0
+	local grinds, left, count = {}, {}, 0
 	for _, g in ipairs(colours) do
 		if g.count > 0 then
-			local plan = dmGrindPlan(g)
-			grinds[#grinds + 1] = plan
+			grinds[#grinds + 1] = dmGrindPlan(g)
 			count = count + g.count
-			if g.items[#g.items].grade > plan.grade then mixed = plan.grade end
 		end
 		local over = g.units - g.count * DM_PER_PIGMENT
 		if over > 0 then left[#left + 1] = string.format("%d ", over) .. dmColour(g.colour).name end
 	end
 	if #colours > 0 and count == 0 then
 		dmNote(page, dmFormat("uiDyeGrindNeed", { n = DM_PER_PIGMENT }), true)
-	elseif mixed ~= nil then
-		dmNote(page, dmFormat("uiDyeLowGrade", { grade = game.dyeGradeName(mixed) }), true)
 	else
 		dmNote(page, #left > 0 and dmFormat("uiDyeLeftOver", { list = table.concat(left, ", ") }) or "", false)
 	end
+	-- (at the place of the help)
+	if page.note.hardtext ~= "" then page.help.active = false end
 
 	-- the pigments: those being ground stay until they are in the bag
 	local making = dm.make
@@ -911,9 +909,23 @@ local function dmRefreshGrind(bag)
 		local g, path = shown[i + 1], "UI:TEMP:DYE_OUT:" .. i .. ":"
 		setDbProp64(path .. "SHEET", g ~= nil and dmColour(g.colour).pigments[g.grade + 1] or 0)
 		setDbProp64(path .. "QUANTITY", g ~= nil and g.count or 0)
-		page.product["o" .. i].active = g ~= nil
-		if g ~= nil then dmSetTip(page.product["o" .. i], game.dyeItemName(dmColour(g.colour).pigments[g.grade + 1])) end
+		local name = g ~= nil and game.dyeItemName(dmColour(g.colour).pigments[g.grade + 1]) or ""
+		page.product["o" .. i].active = g ~= nil and #shown > 4
+		if g ~= nil then dmSetTip(page.product["o" .. i], name) end
+		if i == 0 then
+			page.product.one.active = #shown == 1
+			page.product.onename.hardtext = #shown == 1 and name or ""
+			if g ~= nil then dmSetTip(page.product.one, name) end
+		end
+		if i < 4 then
+			local row = page.product["n" .. i]
+			row.active = g ~= nil and #shown > 1 and #shown <= 4
+			row.name.hardtext = name
+			if g ~= nil then dmSetTip(row.sheet, name) end
+		end
 	end
+	page.mill.dye.active = #shown > 0
+	if #shown > 0 then page.mill.dye.color = dmColour(shown[1].colour).rgb end
 	local fee = making ~= nil and making.fee or game.dyeFee("grind", count, 0)
 	dmRefreshFee(page, fee, count > 0, idle)
 	dm.next = { tab = DM_GRIND, steps = grinds, fee = fee, count = count }
