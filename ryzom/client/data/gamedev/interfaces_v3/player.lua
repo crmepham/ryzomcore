@@ -134,7 +134,7 @@ function game:pvpTagUpdateDisplay()
 	local currentServerTick = getDbPropU('UI:VARIABLES:CURRENT_SERVER_TICK');
 	local pvpServerTagTimer = getDbPropU('SERVER:CHARACTER_INFO:PVP_FACTION_TAG:ACTIVATION_TIME');
 	local pvpServerFlagTimer = getDbPropU('SERVER:CHARACTER_INFO:PVP_FACTION_TAG:FLAG_PVP_TIME_LEFT');
-	local uiPlayer= getUI('ui:interface:player:header_opened');
+	local uiPlayer= getUI('ui:interface:info_player_skills:header_opened');
 
 	-- get the current state
 	local	pvpServerFlag= pvpServerFlagTimer > currentServerTick;
@@ -201,7 +201,7 @@ function game:pvpTagUpdateDisplay()
 	setDbProp("UI:TEMP:PVP_FACTION:DSP_PUSHED", booleanToNumber(buttonPushed));
 	setDbProp("UI:TEMP:PVP_FACTION:DSP_TIMER", booleanToNumber(buttonTimer));
 
-	-- Classic+: the player window has no faction PvP tag button any more: nothing to draw
+	-- the button lives in the Skills and Identity window (info_player.xml); nothing to draw before it exists
 	if (uiPlayer == nil or uiPlayer.pvp_timer == nil) then
 		return;
 	end

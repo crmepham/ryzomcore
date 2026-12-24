@@ -238,6 +238,23 @@
 			
 			<ctrl style="text_button_16" id="inf" posref="TR TR" y="-24" wmargin="8" hardtext="uiInfo" tooltip="uittIdentityInfo" onclick_l="open_title_help" params_l="from=user"/>
 
+			<!-- Classic+: the faction PvP tag button (game:pvpTag), moved here from the player window -->
+			<ctrl type="button" id="pvp_tag_button_0" button_type="toggle_button" posref="TR TR" x="0" y="-42" active="false" tx_normal="no_pvp.tga" tx_pushed="no_pvp.tga" tx_over="W_button_24_over.tga" w="24" h="24" scale="false" global_color_normal="false" global_color_over="false" global_color_pushed="false" over_when_pushed="false" onclick_l="lua:game:pvpTag()" on_tooltip="lua:game:playerTTPvp()" tooltip_parent="win" />
+			<link expr="eq(@UI:TEMP:PVP_FACTION:DSP_MODE, 0)" target="pvp_tag_button_0:active" />
+			<link expr="@UI:TEMP:PVP_FACTION:DSP_PUSHED" target="pvp_tag_button_0:pushed" />
+			<ctrl type="button" id="pvp_tag_button_1" button_type="toggle_button" posref="TR TR" x="0" y="-42" active="false" tx_normal="pvp_tag.tga" tx_pushed="pvp_tag.tga" tx_over="W_button_24_over.tga" w="24" h="24" scale="false" global_color_normal="false" global_color_over="false" global_color_pushed="false" over_when_pushed="false" onclick_l="lua:game:pvpTag()" on_tooltip="lua:game:playerTTPvp()" tooltip_parent="win" />
+			<link expr="eq(@UI:TEMP:PVP_FACTION:DSP_MODE, 1)" target="pvp_tag_button_1:active" />
+			<link expr="@UI:TEMP:PVP_FACTION:DSP_PUSHED" target="pvp_tag_button_1:pushed" />
+			<ctrl type="button" id="pvp_tag_button_2" button_type="toggle_button" posref="TR TR" x="0" y="-42" active="false" tx_normal="pvp_flag.tga" tx_pushed="pvp_flag.tga" tx_over="W_button_24_over.tga" w="24" h="24" scale="false" global_color_normal="false" global_color_over="false" global_color_pushed="false" over_when_pushed="false" onclick_l="lua:game:pvpTag()" on_tooltip="lua:game:playerTTPvp()" tooltip_parent="win" />
+			<link expr="eq(@UI:TEMP:PVP_FACTION:DSP_MODE, 2)" target="pvp_tag_button_2:active" />
+			<link expr="@UI:TEMP:PVP_FACTION:DSP_PUSHED" target="pvp_tag_button_2:pushed" />
+			<!-- pushed == over rotated -->
+			<view type="bitmap" id="pvp_tag_pushed" posref="TR TR" x="0" y="-42" w="24" h="24" scale="true" rot="2" texture="W_button_24_over.tga" color="255 255 255 255" active="false" global_color="false" />
+			<link expr="@UI:TEMP:PVP_FACTION:DSP_PUSHED" target="pvp_tag_pushed:active" />
+			<view type="bitmap" id="pvp_timer_bg" posref="TR TL" x="-24" y="-67" w="24" h="4" scale="true" texture="blank.tga" color="8 60 8 255" active="false" />
+			<view type="bitmap" id="pvp_timer" posref="TR TL" x="-24" y="-68" w="24" h="2" scale="true" texture="blank.tga" color="32 220 32 255" active="false" />
+			<link expr="@UI:TEMP:PVP_FACTION:DSP_TIMER" target="pvp_timer_bg:active, pvp_timer:active" />
+
 			<group id="guild" posref="TL TL" sizeref="w" h="12" y="-52" >
 				<view type="text" id="guild_title" posref="TL TL" x="0" y="0" hardtext="uiGuildMembership" shadow="true" color="255 255 255 255" global_color="false" fontsize="12"/>
 				<view type="text_id" id="name" posparent="guild_title" posref="TR TL" shadow="true" color="255 255 255 255" global_color="true" fontsize="12" textid="SERVER:GUILD:NAME" dynamic_string="false"/>
