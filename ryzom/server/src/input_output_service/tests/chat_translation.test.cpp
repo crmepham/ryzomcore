@@ -953,6 +953,38 @@ TEST(ChatTranslationSettings, TooManyOrTooLongOptOutRefuses)
 	EXPECT_FALSE(validateChatTranslationSettings(msg, "en", out, error));
 }
 
+// What the EGS-saved settings do at registration (cbCharacterNameAndLang), also after an IOS restart.
+TEST(ChatTranslationSettings, RestoreFromTheEgs)
+{
+	CChatTranslationSettingsMsg saved;
+	saved.Enabled = true;
+	saved.TargetLanguage = "FR";
+	saved.OptOut.push_back("de");
+	CChatTranslationSettingsState out;
+
+	// settings the client already sent this session are never replaced
+	EXPECT_EQ(decideChatTranslationRestore(true, true, saved, "en", out), ChatTranslationKeep);
+	EXPECT_EQ(decideChatTranslationRestore(true, false, saved, "en", out), ChatTranslationKeep);
+
+	// not seen yet and a valid saved state: applied, validated like the client's
+	ASSERT_EQ(decideChatTranslationRestore(false, true, saved, "en", out), ChatTranslationApplySaved);
+	EXPECT_TRUE(out.Enabled);
+	EXPECT_EQ(out.TargetLanguage, "fr");
+	ASSERT_EQ(out.OptOut.size(), 1u);
+	EXPECT_EQ(out.OptOut[0], "de");
+
+	// nothing saved: the login language default
+	EXPECT_EQ(decideChatTranslationRestore(false, false, saved, "en", out), ChatTranslationInitDefault);
+
+	// an invalid saved state (unsupported target) is ignored
+	CChatTranslationSettingsMsg bad = saved;
+	bad.TargetLanguage = "xx";
+	EXPECT_EQ(decideChatTranslationRestore(false, true, bad, "en", out), ChatTranslationInitDefault);
+	bad = saved;
+	bad.OptOut.assign(7, "de");
+	EXPECT_EQ(decideChatTranslationRestore(false, true, bad, "en", out), ChatTranslationInitDefault);
+}
+
 // Which lines reach a receiver at all. The target language is the player's own, the ignore list adds
 // further source languages; nothing is compared against the target.
 TEST(ChatTranslationSettings, SkipsLinesInTheOwnOrAnIgnoredLanguage)
@@ -1626,14 +1658,15 @@ TEST(ChatTranslationGuard, OutputGuardRules)
 
 TEST(ChatTranslationModes, ListedModesAreAccepted)
 {
-	const std::string defaults = "universe,guild,team,region,say,shout";
+	const std::string defaults = "universe,guild,team,region,say,shout,tell";
 	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "universe"));
 	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "guild"));
 	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "team"));
 	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "region"));
 	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "say"));
 	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "shout"));
-	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "tell"));
+	EXPECT_TRUE(chatTranslationModeAllowed(defaults, "tell"));
+	EXPECT_FALSE(chatTranslationModeAllowed("universe,guild", "tell"));
 	// anything not listed is rejected: dyn chat channels, civilization, system
 	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "dyn_chat"));
 	EXPECT_FALSE(chatTranslationModeAllowed(defaults, "civilization"));
@@ -2403,6 +2436,44 @@ TEST(ChatTranslationHold, OptedOutSourceIsNotHeld)
 	std::vector<TDataSetRow> held = chooseHeldReaders(s_French, "fr", readers, detected);
 	ASSERT_EQ(held.size(), 1u);
 	EXPECT_EQ(held[0].getIndex(), rowOf(2).getIndex());
+}
+
+TEST(ChatTranslationHold, SingleReceiverTellIsReleasedWithTellMode)
+{
+	CChatHoldTable table;
+	std::vector<CTranslationTarget> targets;
+	targets.push_back(CTranslationTarget("en", rowsOf(4)));
+	ucstring original;
+	original.fromUtf8("salut");
+	const uint64 id = table.add(rowOf(9), (uint8)CChatGroup::tell, NLMISC::CEntityId::Unknown, "Zed", original, targets, 1000);
+	EXPECT_EQ(table.size(), 1u);
+	CHeldRelease rel;
+	ASSERT_TRUE(table.resolve(id, okResult("de", "en", "hi"), rel));
+	EXPECT_EQ(table.size(), 0u);
+	EXPECT_EQ(rel.Mode, (uint8)CChatGroup::tell);
+	ASSERT_EQ(rel.Sends.size(), 1u);
+	EXPECT_EQ(rel.Sends[0].Content.toUtf8(), "[de] hi");
+	EXPECT_EQ(allReceivers(rel), (std::vector<uint32>{4}));
+	// a late second answer is ignored: the tell is delivered once
+	CHeldRelease again;
+	EXPECT_FALSE(table.resolve(id, okResult("de", "en", "hi"), again));
+}
+
+TEST(ChatTranslationHold, ExpiredTellReleasesTheOriginalWithTellMode)
+{
+	CChatHoldTable table;
+	std::vector<CTranslationTarget> targets;
+	targets.push_back(CTranslationTarget("en", rowsOf(4)));
+	ucstring original;
+	original.fromUtf8("salut");
+	table.add(rowOf(9), (uint8)CChatGroup::tell, NLMISC::CEntityId::Unknown, "Zed", original, targets, 1000);
+	std::vector<CHeldRelease> releases;
+	table.expire(100000, 8000, releases);
+	ASSERT_EQ(releases.size(), 1u);
+	EXPECT_EQ(releases[0].Mode, (uint8)CChatGroup::tell);
+	ASSERT_EQ(releases[0].Sends.size(), 1u);
+	EXPECT_FALSE(releases[0].Sends[0].Translated);
+	EXPECT_EQ(releases[0].Sends[0].Content.toUtf8(), "salut");
 }
 
 TEST(ChatTranslationHold, TranslationIsDeliveredOnceWithSourcePrefix)

@@ -2003,6 +2003,8 @@ public:
 
 	/// Register character name in IOS
 	void registerName(const ucstring &newName = std::string()) NL_OVERRIDE;
+	/// Classic+: chat translation settings saved for the IOS (it keeps them in memory only), from CHAT_TRANSLATION_SETTINGS_SAVE
+	void saveChatTranslationSettings(bool enabled, const std::string &target, const std::string &optOut);
 
 	/// Mount a mount
 	void mount( TDataSetRow PetRowId );
@@ -3785,6 +3787,11 @@ private:
 	TMapFog								_MapFog;
 	/// true once the starting areas (capital, respawn points) have been revealed
 	bool								_MapFogStarted;
+	/// Classic+: chat translation settings, kept for the IOS (see registerName); not saved until the player sent them once
+	bool								_ChatTranslationSaved;
+	bool								_ChatTranslationEnabled;
+	std::string							_ChatTranslationTarget;
+	std::string							_ChatTranslationOptOut; // codes separated by a space
 	/// position (metres) of the last marking, valid if _MapFogMarked
 	float								_MapFogLastX;
 	float								_MapFogLastY;

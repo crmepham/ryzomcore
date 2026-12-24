@@ -58,6 +58,17 @@ struct CChatTranslationSettingsState
 /// are dropped, duplicates are dropped. Returns false with a plain error on refusal.
 bool validateChatTranslationSettings(const CChatTranslationSettingsMsg &msg, const std::string &currentTarget, CChatTranslationSettingsState &out, std::string &error);
 
+/// What cbCharacterNameAndLang does with the settings the EGS saved for the character (the IOS keeps them in
+/// memory only, the EGS gives them back at every registration, also after an IOS restart).
+enum TChatTranslationRestore
+{
+	ChatTranslationKeep,		// the client's settings were already seen this session: leave them, this message never changes them
+	ChatTranslationApplySaved,	// not seen yet, the EGS saved a valid state: apply \a out
+	ChatTranslationInitDefault	// not seen yet, nothing (valid) saved: initChatTranslationSettings(login language)
+};
+/// \a saved: the EGS message carried saved settings (\a savedMsg). Invalid saved settings count as not saved.
+TChatTranslationRestore decideChatTranslationRestore(bool settingsSeen, bool saved, const CChatTranslationSettingsMsg &savedMsg, const std::string &currentTarget, CChatTranslationSettingsState &out);
+
 
 /**
  * CChatClient

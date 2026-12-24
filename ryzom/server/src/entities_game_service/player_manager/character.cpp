@@ -56,6 +56,7 @@
 #include "game_share/guild_grade.h"
 #include "game_share/fame.h"
 #include "game_share/send_chat.h"
+#include "game_share/chat_translation.h"
 #include "game_share/animals_orders.h"
 #include "game_share/animal_status.h"
 #include "game_share/animal_type.h"
@@ -409,6 +410,8 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_Enter = false;
 	_InOnlineList = false;
 	_MapFogStarted = false;
+	_ChatTranslationSaved = false;
+	_ChatTranslationEnabled = false;
 	_MapFogLastX = 0.f;
 	_MapFogLastY = 0.f;
 	_MapFogMarked = false;
@@ -19157,7 +19160,30 @@ void CCharacter::registerName(const ucstring &newName)
 	// send to IOS
 	msgName.serialCont(ignores);
 	msgName.serial( playerWithPrivilege );
+
+	// Classic+: the chat translation settings the IOS lost with a restart; a saved state is read after the privilege
+	msgName.serial( _ChatTranslationSaved );
+	if ( _ChatTranslationSaved )
+	{
+		CChatTranslationSettingsMsg settings;
+		settings.Enabled = _ChatTranslationEnabled;
+		settings.TargetLanguage = _ChatTranslationTarget;
+		NLMISC::explode( _ChatTranslationOptOut, std::string(" "), settings.OptOut, true );
+		msgName.serial( settings );
+	}
+
 	sendMessageViaMirror ("IOS", msgName);
+}
+
+//-----------------------------------------------
+// saveChatTranslationSettings
+//-----------------------------------------------
+void CCharacter::saveChatTranslationSettings(bool enabled, const std::string &target, const std::string &optOut)
+{
+	_ChatTranslationSaved = true;
+	_ChatTranslationEnabled = enabled;
+	_ChatTranslationTarget = target;
+	_ChatTranslationOptOut = optOut;
 }
 
 

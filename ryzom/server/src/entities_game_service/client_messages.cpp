@@ -31,6 +31,7 @@
 #include "game_share/resale_set_rules.h"
 #include "game_share/sphrase_com.h"
 #include "game_share/security_check.h"
+#include "game_share/chat_translation.h"
 #include "server_share/log_item_gen.h"
 //egs
 #include "client_messages.h"
@@ -4078,6 +4079,40 @@ void cbGetNpcIconDesc( NLNET::CMessage& msgin, const std::string & serviceName, 
 }
 
 
+//---------------------------------------------------
+// Classic+: the IOS keeps the chat translation settings in memory only; it sends the validated
+// state here so it is saved with the character and given back by registerName after an IOS restart
+//---------------------------------------------------
+static void cbChatTranslationSettingsSave( CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId charId;
+	CChatTranslationSettingsMsg settings;
+	try
+	{
+		msgin.serial( charId );
+		msgin.serial( settings );
+	}
+	catch ( const Exception &e )
+	{
+		nlwarning( "<cbChatTranslationSettingsSave> %s", e.what() );
+		return;
+	}
+	CCharacter *c = PlayerManager.getChar( charId );
+	if ( c == NULL )
+	{
+		nlwarning( "<cbChatTranslationSettingsSave> unknown character %s", charId.toString().c_str() );
+		return;
+	}
+	std::string joined;
+	for ( uint i = 0; i < settings.OptOut.size(); ++i )
+	{
+		if ( !joined.empty() )
+			joined += " ";
+		joined += settings.OptOut[i];
+	}
+	c->saveChatTranslationSettings( settings.Enabled, settings.TargetLanguage, joined );
+}
+
 //----------------------------
 //	CbClientArray
 //----------------------------
@@ -4104,6 +4139,7 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:ITEM:WRITE",                  cbClientItemWrite },
 	{ "CLIENT:ITEM:RENAME_COMPANION",       cbClientItemRenameCompanion },
 	{ "CLIENT:ITEM:VIEW_ROOM",              cbClientItemViewRoom },
+	{ "CHAT_TRANSLATION_SETTINGS_SAVE",     cbChatTranslationSettingsSave },
 
 
 	{ "CLIENT:ITEM_INFO:GET",				cbClientItemInfos },

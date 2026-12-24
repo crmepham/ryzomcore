@@ -473,6 +473,11 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 	/*PROP(uint32,_OrganizationPoints)*/\
 	/* Classic+ map fog of war: explored cells, one 64 hex digit string (4 x uint64) per chunk; additive, an old save loads an empty map */\
 	PROP(bool,_MapFogStarted)\
+	/* Classic+ chat translation settings kept for the IOS: additive, an old save has none (not saved), the other three are written only when saved */\
+	LPROP(bool, _ChatTranslationSaved, if (_ChatTranslationSaved))\
+	LPROP(bool, _ChatTranslationEnabled, if (_ChatTranslationSaved))\
+	LPROP(string, _ChatTranslationTarget, if (_ChatTranslationSaved))\
+	LPROP(string, _ChatTranslationOptOut, if (_ChatTranslationSaved))\
 	LPROP_MAP2(MapFog, uint32, string,\
 	for(TMapFog::const_iterator it = _MapFog.begin(); it != _MapFog.end(); ++it),\
 	it->first,\
