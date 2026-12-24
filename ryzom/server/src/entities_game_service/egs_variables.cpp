@@ -741,7 +741,7 @@ CVariable<float>		CaravanArriveRadius( "egs", "CaravanArriveRadius", "Classic+: 
 CVariable<uint32>		CaravanArrivePercent( "egs", "CaravanArrivePercent", "Classic+: the camp is up once this share (%) of the procession has arrived, at the latest CaravanTravelMinutes after the planned arrival", 75, 0, true );
 CVariable<float>		CaravanFireRadius( "egs", "CaravanFireRadius", "Classic+: radius in metres around the camp fire where sitting counts", 12.0f, 0, true );
 CVariable<uint32>		CaravanSitSeconds( "egs", "CaravanSitSeconds", "Classic+: seconds a player must sit by the camp fire to get the Caravan Blessing", 300, 0, true );
-CVariable<float>		CaravanBlessingPerSitMinute( "egs", "CaravanBlessingPerSitMinute", "Classic+: minutes of Caravan Blessing (counted while online) per minute spent sitting by the fire, added after every full CaravanSitSeconds", 6.0f, 0, true );
+CVariable<float>		CaravanBlessingPerSitMinute( "egs", "CaravanBlessingPerSitMinute", "Classic+: minutes of Caravan Blessing (counted while online) per minute spent sitting by the fire, added after every full CaravanSitSeconds", 12.0f, 0, true );
 CVariable<uint32>		CaravanBlessingMaxMinutes( "egs", "CaravanBlessingMaxMinutes", "Classic+: maximum minutes of Caravan Blessing a player can have", 120, 0, true );
 CVariable<uint32>		CaravanBlessingFxSeconds( "egs", "CaravanBlessingFxSeconds", "Classic+: seconds the aura is shown on a player who just received the Atys Gift Blessing (0 = none)", 8, 0, true );
 CVariable<uint32>		CaravanBlessingFxAura( "egs", "CaravanBlessingFxAura", "Classic+: the aura (MAGICFX::TAuraFX) shown on a player who just received the Atys Gift Blessing", 1, 0, true );
