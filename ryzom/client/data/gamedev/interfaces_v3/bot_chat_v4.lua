@@ -225,7 +225,21 @@ local function rsShowTab(show)
 	button.active = show
 end
 
+-- the MERCHANT tab: a Dye Master sells only what players sell, so the tab would always be empty there
+local BOTCHAT_DYE_FLAG = 2 ^ 20 -- BOTCHATTYPE::DyeFlag (bot_chat_types.h)
+local function rsShowMerchantTab()
+	local first, second = getUI(RS_TAB_BUTTON .. ":tab0"), getUI(RS_TAB_BUTTON .. ":tab1")
+	if first == nil or second == nil then return end
+	local programs = getDbProp("LOCAL:TARGET:CONTEXT_MENU:PROGRAMMES")
+	local dyeMaster = math.floor(programs / BOTCHAT_DYE_FLAG) % 2 == 1
+	getUI(RS_TAB_BUTTON):updateCoords() -- the width of the tab is not known before its first layout
+	first.active = not dyeMaster
+	-- the tabs stand in a row, each at the right of the one before: the next one takes the place of the hidden one
+	second.x = dyeMaster and -first.w_real or 0
+end
+
 function game:rsTradeOpened()
+	rsShowMerchantTab()
 	-- the server sends the set types of the merchant before it opens the trade page (the C++ clears them when a trade ends):
 	-- the tab is right from the start; the list answer confirms it
 	local info = game.getResaleSetsInfo and game.getResaleSetsInfo() or nil
