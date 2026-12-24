@@ -808,6 +808,8 @@ local function dmRefreshMake(bag)
 		if #left > 0 then note = dmFormat("uiDyeLeftOver", { list = table.concat(left, ", ") }) end
 	end
 	dmNote(page, note, tooPoor)
+	-- (at the place of the help)
+	if note ~= "" then page.help.active = false end
 
 	-- the dye
 	local product = page.product
