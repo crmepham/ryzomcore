@@ -815,8 +815,8 @@ local function dmRefreshMake(bag)
 	local product = page.product
 	if making ~= nil then colour, count = making.colour, making.count end
 	dmRefreshBottle(page, colour, count)
-	page.pot.vat.dye.active = colour ~= nil
-	if colour ~= nil then page.pot.vat.dye.color = dmColour(colour).rgb end
+	page.pot.bowl.dye.active = colour ~= nil
+	if colour ~= nil then page.pot.bowl.dye.color = dmColour(colour).rgb end
 	local batches, fee = {}, making ~= nil and making.fee or 0
 	if making == nil and count > 0 and not tooPoor then
 		local slots = {}
