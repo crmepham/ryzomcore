@@ -798,7 +798,7 @@ local function dmRefreshBottle(page, colour, count)
 end
 
 -- the pot of the tab; an empty slot tells what goes there
-local function dmRefreshPot(page, idle)
+local function dmRefreshPot(page, idle, bag)
 	local pot = (idle or dm.tab == DM_MAKE) and dmPot() or {}
 	for i = 0, DM_POT_CELLS[dm.tab] - 1 do
 		local p, path = pot[i + 1], "UI:TEMP:DYE_POT:" .. i .. ":"
@@ -807,6 +807,13 @@ local function dmRefreshPot(page, idle)
 		setDbProp64(path .. "QUANTITY", p ~= nil and p.quantity or 0)
 		dmSetTip(page.pot["s" .. i], p ~= nil and game.dyeItemName(p.sheet)
 			or i18n.get(dm.tab == DM_GRIND and "uiDyeGrindTip" or "uiDyePotTip"))
+		if dm.tab == DM_GRIND then
+			-- a raw material does not show its colour: a drop on it does
+			local e = p ~= nil and dmIngredient(bag, p.slot) or nil
+			local drop = page.pot["d" .. i]
+			drop.active = e ~= nil
+			if e ~= nil then drop.c.color = dmColour(dmInt(e.colour)).rgb end
+		end
 	end
 	page.start.active = #pot == 0 and idle
 	page.help.active = #pot > 0
@@ -832,7 +839,7 @@ local function dmRefreshMake(bag)
 	local idle = making == nil
 	local colours = idle and dmPotColours(bag) or {}
 	local colour, tooPoor = dmPotResult(colours)
-	dmRefreshPot(page, idle)
+	dmRefreshPot(page, idle, bag)
 
 	-- how many dyes
 	local count = #colours > 0 and DM_MAX_DYES or 0
@@ -895,7 +902,7 @@ local function dmRefreshGrind(bag)
 	local making = dm.makes[DM_GRIND]
 	local idle = making == nil
 	local colours = idle and dmPotColours(bag) or {}
-	dmRefreshPot(page, idle)
+	dmRefreshPot(page, idle, bag)
 
 	local grinds, left, count = {}, {}, 0
 	for _, g in ipairs(colours) do

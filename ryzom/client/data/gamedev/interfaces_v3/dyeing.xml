@@ -101,18 +101,31 @@
 		oncandrop="lua" params_candrop="game:dyeCanDropPot('%%src')" ondrop="lua" params_drop="game:dyeDropPot('%%src',#i)"
 		onclick_l="lua" params_l="game:dyePotClick(#i)" onclick_r="lua" params_r="game:dyePotOut(#i)" />
 </template>
-<template name="dye_potrow" keep="true" id="" y="0" tip="" i0="0" i1="1" i2="2" i3="3" i4="4" i5="5" posparent="parent">
+<!-- a drop over a raw material of the pot, in its colour (dye_drop is white, tinted by dyeing.lua) -->
+<template name="dye_drop" keep="true" id="" x="0" y="0" posparent="parent">
+	<group id="#id" posref="TL TL" x="#x" y="#y" w="16" h="16" active="false">
+		<view type="bitmap" id="c" posref="TL TL" x="0" y="0" w="16" h="16" scale="true" texture="dye_drop.tga" color="255 255 255 255" global_color="false" render_layer="4" />
+		<view type="bitmap" id="edge" posref="TL TL" x="0" y="0" w="16" h="16" scale="true" texture="dye_drop_edge.tga" color="255 255 255 255" global_color="false" render_layer="5" />
+	</group>
+</template>
+<template name="dye_potrow" keep="true" id="" y="0" dy="0" tip="" i0="0" i1="1" i2="2" i3="3" i4="4" i5="5" posparent="parent">
 	<instance template="dye_potcell" id="s#i0" i="#i0" x="0" y="#y" tip="#tip" />
 	<instance template="dye_potcell" id="s#i1" i="#i1" x="44" y="#y" tip="#tip" />
 	<instance template="dye_potcell" id="s#i2" i="#i2" x="88" y="#y" tip="#tip" />
 	<instance template="dye_potcell" id="s#i3" i="#i3" x="132" y="#y" tip="#tip" />
 	<instance template="dye_potcell" id="s#i4" i="#i4" x="176" y="#y" tip="#tip" />
 	<instance template="dye_potcell" id="s#i5" i="#i5" x="220" y="#y" tip="#tip" />
+	<instance template="dye_drop" id="d#i0" x="24" y="#dy" />
+	<instance template="dye_drop" id="d#i1" x="68" y="#dy" />
+	<instance template="dye_drop" id="d#i2" x="112" y="#dy" />
+	<instance template="dye_drop" id="d#i3" x="156" y="#dy" />
+	<instance template="dye_drop" id="d#i4" x="200" y="#dy" />
+	<instance template="dye_drop" id="d#i5" x="244" y="#dy" />
 </template>
 <template name="dye_pot" keep="true" id="" x="0" y="0" tip="" posparent="parent" posref="TL TL">
 	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="262" h="86">
-		<instance template="dye_potrow" id="r0" y="0" tip="#tip" i0="0" i1="1" i2="2" i3="3" i4="4" i5="5" />
-		<instance template="dye_potrow" id="r1" y="-44" tip="#tip" i0="6" i1="7" i2="8" i3="9" i4="10" i5="11" />
+		<instance template="dye_potrow" id="r0" y="0" dy="-10" tip="#tip" i0="0" i1="1" i2="2" i3="3" i4="4" i5="5" />
+		<instance template="dye_potrow" id="r1" y="-44" dy="-54" tip="#tip" i0="6" i1="7" i2="8" i3="9" i4="10" i5="11" />
 	</group>
 </template>
 <!-- tab "Grind pigments": a pigment of the preview and its name -->
