@@ -339,13 +339,25 @@ bool CCharacter::checkMix(const vector<uint32> &slots, uint32 quantity, vector<D
 			sendItemMessage(*this, "DYEING_ITEM_LOCKED", item->getSheetId());
 			return false;
 		}
-		if (item->getStackSize() < quantity)
+		pigments.push_back(DYEING::CPigment(info.Color, info.Grade));
+
+		// this stack first, then the other ones of the same pigment
+		uint32 missing = quantity - std::min(quantity, item->getStackSize());
+		consumed.push_back(make_pair(slots[i], quantity - missing));
+		for (uint32 slot = 0; missing != 0 && slot < bag->getSlotCount(); ++slot)
+		{
+			CGameItemPtr other = bag->getItem(slot);
+			if (slot == slots[i] || other == NULL || other->getSheetId() != item->getSheetId() || !isFreeToConsume(other))
+				continue;
+			const uint32 taken = std::min(missing, other->getStackSize());
+			consumed.push_back(make_pair(slot, taken));
+			missing -= taken;
+		}
+		if (missing != 0)
 		{
 			sendItemMessage(*this, "DYEING_NOT_ENOUGH_PIGMENT", item->getSheetId());
 			return false;
 		}
-		pigments.push_back(DYEING::CPigment(info.Color, info.Grade));
-		consumed.push_back(make_pair(slots[i], quantity));
 	}
 
 	const DYEING::TMixResult result = DYEING::mix(pigments, color);
@@ -380,8 +392,9 @@ void CCharacter::mixDye(const vector<uint32> &slots, uint32 quantity)
 	// the pigments and the money are taken at the end
 	CInventoryPtr bag = getInventory(INVENTORIES::bag);
 	startDyeTimer(DyeMixSeconds.get());
-	for (uint i = 0; i < slots.size(); ++i)
-		_MixingPigments.push_back(make_pair(slots[i], bag->getItem(slots[i])->getItemId()));
+	for (uint i = 0; i < consumed.size(); ++i)
+		_MixingPigments.push_back(make_pair(consumed[i].first, bag->getItem(consumed[i].first)->getItemId()));
+	_MixingSlots = slots;
 	_MixingQuantity = quantity;
 	setDippingHold(true);
 }
@@ -574,6 +587,7 @@ void CCharacter::startDyeTimer(uint32 seconds)
 	setCurrentAction(CLIENT_ACTION_TYPE::Dye, CTickEventHandler::getGameCycle() + duration);
 	_DippingPieces.clear();
 	_MixingPigments.clear();
+	_MixingSlots.clear();
 	_MixingQuantity = 0;
 	_DippingMaster = _CurrentInterlocutor;
 	_DippingEndCycle = CTickEventHandler::getGameCycle() + duration;
@@ -621,6 +635,7 @@ void CCharacter::cancelDipping(bool clearBar, bool tell)
 	setDippingHold(false);
 	_DippingPieces.clear();
 	_MixingPigments.clear();
+	_MixingSlots.clear();
 	_MixingQuantity = 0;
 	if (clearBar)
 		clearCurrentAction();
@@ -636,6 +651,7 @@ void CCharacter::endDipping()
 {
 	const vector<CDyePiece> dipped = _DippingPieces;
 	const vector<pair<uint32, INVENTORIES::TItemId> > mixed = _MixingPigments;
+	const vector<uint32> slots = _MixingSlots;
 	const uint32 quantity = _MixingQuantity;
 	const bool atMaster = !isDead() && _CurrentInterlocutor == _DippingMaster && getDyeMaster() != NULL;
 	if (!atMaster)
@@ -650,12 +666,10 @@ void CCharacter::endDipping()
 	bool same = bag != NULL;
 	if (quantity != 0)
 	{
-		vector<uint32> slots;
 		for (uint i = 0; same && i < mixed.size(); ++i)
 		{
 			CGameItemPtr item = bag->getItem(mixed[i].first);
 			same = item != NULL && item->getItemId() == mixed[i].second;
-			slots.push_back(mixed[i].first);
 		}
 		if (same)
 			applyMix(slots, quantity);

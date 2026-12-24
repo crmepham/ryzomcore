@@ -3927,10 +3927,11 @@ private:
 	};
 	/// Dye Book (persistent): the recipes of mixed and rare dyes the character has made (DYEING::recipeKey); basic dyes are always known
 	std::vector<uint8>			_DyeRecipes;
-	/// the dipping or the making of dyes going on (not saved): its pieces, or the bag slots of its pigments and how many
-	/// dyes it makes, the Dye Master and its end (0: none)
+	/// the dipping or the making of dyes going on (not saved): its pieces, or the bag slots of the request, all the stacks
+	/// of pigments it uses and how many dyes it makes, the Dye Master and its end (0: none)
 	std::vector<CDyePiece>		_DippingPieces;
 	std::vector<std::pair<uint32, INVENTORIES::TItemId> >	_MixingPigments;
+	std::vector<uint32>			_MixingSlots;
 	uint32						_MixingQuantity;
 	NLMISC::CEntityId			_DippingMaster;
 	NLMISC::TGameCycle			_DippingEndCycle;
