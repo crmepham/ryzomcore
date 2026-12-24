@@ -3143,7 +3143,7 @@ bool CUserEntity::canSit() const
 
 //-----------------------------------------------
 // canJump :
-// Classic+: no jump in a sprint, nor in the middle of an extraction or a craft.
+// Classic+: no jump in a sprint, nor while the action bar runs (a cast, a craft, a forage, a taming...).
 //-----------------------------------------------
 bool CUserEntity::canJump() const // virtual
 {
@@ -3152,6 +3152,16 @@ bool CUserEntity::canJump() const // virtual
 	const MBEHAV::EBehaviour current = behaviour();
 	if(current == MBEHAV::STUNNED || current == MBEHAV::EXTRACTING || current == MBEHAV::FABER)
 		return false;
+	// the same test as the server (CCharacter::jump)
+	NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+	NLMISC::CCDBNodeLeaf *actType = db->getDbProp("SERVER:USER:ACT_TYPE", false);
+	NLMISC::CCDBNodeLeaf *actEnd = db->getDbProp("SERVER:USER:ACT_TEND", false);
+	if(actType && actType->getValue64() != 0)
+	{
+		const sint64 end = actEnd ? actEnd->getValue64() : 0;
+		if(end == 0 || end > (sint64)NetMngr.getCurrentServerTick())
+			return false;
+	}
 	return !(isSprinting() && !getVelocity().isNull());
 }// canJump //
 

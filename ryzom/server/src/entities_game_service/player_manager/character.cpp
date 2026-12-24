@@ -23883,6 +23883,11 @@ void CCharacter::jump()
 	const MBEHAV::EMode mode = getMode();
 	if( (mode != MBEHAV::NORMAL && mode != MBEHAV::COMBAT) || isDead() || isStunned() || isInWater() )
 		return;
+	// Classic+: no jump while the action bar runs (a cast, a craft, a forage, a taming...)
+	const uint8 actType = CBankAccessor_PLR::getUSER().getACT_TYPE(_PropertyDatabase);
+	const uint32 actEnd = CBankAccessor_PLR::getUSER().getACT_TEND(_PropertyDatabase);
+	if( actType != 0 && (actEnd == 0 || actEnd > now) )
+		return;
 	// The client does not jump in a sprint. This is not checked by the movement: a sprinter that stands may jump.
 	_LastJumpCycle = now;
 
