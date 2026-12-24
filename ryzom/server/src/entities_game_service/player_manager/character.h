@@ -3944,7 +3944,7 @@ private:
 	std::vector<std::pair<NLMISC::CSheetId, uint8> >	_DyeReadyReport;
 
 	CCreature *getDyeMaster() const;
-	bool checkDyeRequest();
+	bool checkDyeRequest(bool whileBusy = false);
 	bool canReceiveDyeItem(const CGameItemPtr &newItem, const std::vector<std::pair<uint32, uint32> > &consumed);
 	bool exchangeDyeItems(const NLMISC::CSheetId &sheet, uint32 quantity, const std::vector<std::pair<uint32, uint32> > &consumed, uint32 fee, bool checkOnly = false);
 	bool checkDyePieces(const std::vector<std::pair<uint32, uint32> > &pieces, std::vector<CDyePiece> &checked, uint32 &fee);

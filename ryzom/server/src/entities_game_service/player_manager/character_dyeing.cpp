@@ -117,7 +117,7 @@ CCreature *CCharacter::getDyeMaster() const
 }
 
 //-----------------------------------------------------------------------------
-bool CCharacter::checkDyeRequest()
+bool CCharacter::checkDyeRequest(bool whileBusy)
 {
 	if (isDead())
 		return false;
@@ -126,7 +126,7 @@ bool CCharacter::checkDyeRequest()
 		sendDynamicSystemMessage(_EntityRowId, "DYEING_NOT_AT_MASTER");
 		return false;
 	}
-	if (isDipping())
+	if (isDipping() && !whileBusy)
 	{
 		sendDynamicSystemMessage(_EntityRowId, "DYEING_BUSY");
 		return false;
@@ -239,7 +239,8 @@ bool CCharacter::exchangeDyeItems(const CSheetId &sheet, uint32 quantity, const 
 //-----------------------------------------------------------------------------
 void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
 {
-	if (!checkDyeRequest())
+	// also while armour is dipped or dyes are made: what those use is held, so it cannot be ground
+	if (!checkDyeRequest(true))
 		return;
 	CInventoryPtr bag = getInventory(INVENTORIES::bag);
 	if (bag == NULL || stacks.empty() || stacks.size() > DYEING::MaxGrindStacks)

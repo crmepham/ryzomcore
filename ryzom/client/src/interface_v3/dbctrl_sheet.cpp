@@ -4178,8 +4178,8 @@ void	CDBCtrlSheet::getContextHelpToolTip(std::string &help) const
 	// Default
 	getContextHelp(help);
 
-	// Classic+: how long a dye takes in the vat
-	if (getType() == CCtrlSheetInfo::SheetType_Item)
+	// Classic+: how long a dye takes in the vat (the Dye Master window has its own tooltips, with the time of all its pieces)
+	if (getType() == CCtrlSheetInfo::SheetType_Item && _ContextHelp.empty())
 	{
 		const string vat = CDyeingClient::vatRequirement(CSheetId(getSheetId()));
 		if (!vat.empty())

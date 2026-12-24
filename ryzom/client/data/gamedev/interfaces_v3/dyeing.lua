@@ -43,7 +43,7 @@ local DM_PERIOD = 200             -- ms between two refreshes of the open window
 local dm = {
 	rows = { {}, {}, {}, {}, {}, {} },  -- { slot, sheet (of the piece), dye (bag slot), colour (of the dye) }
 	pots = { {}, {} },            -- the pots of the tabs DM_MAKE and DM_GRIND: { slot, sheet, quantity }, in the order they were added
-	make = nil,                   -- what is being made: { tab, steps (grindings or mixes), step, fee, count, colour, made, new, deadline }
+	makes = {},                   -- what is being made, by tab: { steps (grindings or mixes), step, fee, count, colour, made, new, deadline }
 	bagPlace = nil,               -- where the bag was before it was put under this window
 	bagMoved = nil,               -- where it was put
 	asking = nil,                 -- the bag slot whose quantity is asked
@@ -346,7 +346,7 @@ local function dmRefreshDye(state, bag)
 	local vats = dmBySlot(state.vat)
 	local dipping, tend = dmDipping()
 	-- (dyes being made have the same action bar)
-	if dm.make ~= nil then dipping = false end
+	if dm.makes[DM_MAKE] ~= nil then dipping = false end
 	local dip = dipping and dmProgress(tend) or nil
 	local rows = dmDyeRows(vats, bag)
 	local plan = dmPlan(state, rows)
@@ -413,7 +413,7 @@ local function dmRefreshDye(state, bag)
 	if dipping then return end
 
 	local buttons = DM_P0 .. ":buttons"
-	getUI(buttons .. ":dye").frozen = #rows == 0 or total > money or dm.make ~= nil
+	getUI(buttons .. ":dye").frozen = #rows == 0 or total > money or dm.makes[DM_MAKE] ~= nil
 	getUI(buttons .. ":clear").frozen = #rows == 0
 
 	if total > money then
@@ -750,28 +750,30 @@ local function dmGrindPlan(g)
 	return { colour = g.colour, grade = g.items[1].grade, stacks = stacks, count = g.count }
 end
 
-local function dmMakeWait()
-	dm.make.deadline = nltime.getLocalTime() + DM_MAKE_TIMEOUT
+local function dmMakeWait(m)
+	m.deadline = nltime.getLocalTime() + DM_MAKE_TIMEOUT
 end
 
 -- the end of what is being made when the server does not answer, called at every refresh
 local function dmMakeCheck()
-	local m = dm.make
-	if m == nil then return end
-	-- making dyes takes its time
-	if m.tab == DM_MAKE and dmDipping() then dmMakeWait() end
-	if nltime.getLocalTime() <= m.deadline then return end
-	dm.make = nil
-	dm.pots[m.tab] = {}
-	dmError(i18n.get(m.tab == DM_GRIND and "uiDyeNotGround" or "uiDyeNotMade"))
+	for tab = DM_MAKE, DM_GRIND do
+		local m = dm.makes[tab]
+		-- making dyes takes its time
+		if m ~= nil and tab == DM_MAKE and dmDipping() then dmMakeWait(m) end
+		if m ~= nil and nltime.getLocalTime() > m.deadline then
+			dm.makes[tab] = nil
+			dm.pots[tab] = {}
+			dmError(i18n.get(tab == DM_GRIND and "uiDyeNotGround" or "uiDyeNotMade"))
+		end
+	end
 end
 
 -- the next grinding or mix
-local function dmMakeStep()
-	local m = dm.make
+local function dmMakeStep(tab)
+	local m = dm.makes[tab]
 	local s = m.steps[m.step]
-	dmMakeWait()
-	if m.tab == DM_GRIND then game.dyeSendGrind(s.stacks) else game.dyeSendMix(s.slots, s.quantity) end
+	dmMakeWait(m)
+	if tab == DM_GRIND then game.dyeSendGrind(s.stacks) else game.dyeSendMix(s.slots, s.quantity) end
 end
 
 -- the bottle: the shape follows the kind of the dye (an empty one before there is any), the level the number of dyes, the tint the dye
@@ -826,8 +828,8 @@ end
 
 local function dmRefreshMake(bag)
 	local page = getUI(DM_P1)
-	local making, idle = dm.make, dm.make == nil
-	if making ~= nil and making.tab ~= DM_MAKE then making = nil end
+	local making = dm.makes[DM_MAKE]
+	local idle = making == nil
 	local colours = idle and dmPotColours(bag) or {}
 	local colour, tooPoor = dmPotResult(colours)
 	dmRefreshPot(page, idle)
@@ -890,7 +892,8 @@ end
 
 local function dmRefreshGrind(bag)
 	local page = getUI(DM_P2)
-	local idle = dm.make == nil
+	local making = dm.makes[DM_GRIND]
+	local idle = making == nil
 	local colours = idle and dmPotColours(bag) or {}
 	dmRefreshPot(page, idle)
 
@@ -912,8 +915,7 @@ local function dmRefreshGrind(bag)
 	if page.note.hardtext ~= "" then page.help.active = false end
 
 	-- the pigments: those being ground stay until they are in the bag
-	local making = dm.make
-	local shown = making ~= nil and making.tab == DM_GRIND and making.steps or grinds
+	local shown = making ~= nil and making.steps or grinds
 	for i = 0, DM_OUT_CELLS - 1 do
 		local g, path = shown[i + 1], "UI:TEMP:DYE_OUT:" .. i .. ":"
 		setDbProp64(path .. "SHEET", g ~= nil and dmColour(g.colour).pigments[g.grade + 1] or 0)
@@ -954,7 +956,7 @@ local function dmRefreshUse(bag)
 			if r.dye ~= nil then used[r.dye] = (used[r.dye] or 0) + 1 end
 		end
 		for slot, n in pairs(used) do add(slot, n) end
-	elseif dm.make == nil then
+	elseif dm.makes[dm.tab] == nil then
 		for _, p in ipairs(dmPot()) do
 			if dm.tab == DM_MAKE then
 				local rest = p.quantity
@@ -981,7 +983,7 @@ end
 
 -- puts a quantity of a bag stack in the pot, 0 takes it out. cell: the slot of the pot it was dropped on; more: added to what is there
 local function dmPotSet(slot, quantity, cell, more)
-	if dm.make ~= nil then return end
+	if dm.makes[dm.tab] ~= nil then return end
 	local bag, pot = dmBag(), dmPot()
 	local e = dmIngredient(bag, slot)
 	local at = dmPotFind(slot, e)
@@ -1055,14 +1057,14 @@ end
 
 function game:dyeCanDropPot(src)
 	local slot = dmBagSlotOf(src)
-	if slot == nil or dm.make ~= nil then return end
+	if slot == nil or dm.makes[dm.tab] ~= nil then return end
 	local bag = dmBag()
 	if dmIngredient(bag, slot) ~= nil or dmToGrind(bag, slot) then getUICaller().can_drop = true end
 end
 
 function game:dyeDropPot(src, cell)
 	local slot = dmBagSlotOf(src)
-	if slot == nil or dm.make ~= nil then return end
+	if slot == nil or dm.makes[dm.tab] ~= nil then return end
 	local bag = dmBag()
 	local e = dmIngredient(bag, slot)
 	if e == nil then
@@ -1083,7 +1085,7 @@ end
 -- a click on a slot of the pot changes its quantity, a right click takes it out
 function game:dyePotClick(i)
 	local p = dmPot()[i + 1]
-	if p ~= nil and dm.make == nil then dmAskQuantity(p.slot, getUICaller(), p.quantity, true) end
+	if p ~= nil and dm.makes[dm.tab] == nil then dmAskQuantity(p.slot, getUICaller(), p.quantity, true) end
 end
 
 function game:dyePotOut(i)
@@ -1100,18 +1102,18 @@ function game:dyePotDragOut(i)
 end
 
 function game:dyePotEmpty()
-	if dm.make ~= nil or dm.pots[dm.tab] == nil then return end
+	if dm.makes[dm.tab] ~= nil or dm.pots[dm.tab] == nil then return end
 	dm.pots[dm.tab] = {}
 	game:dyeRefresh()
 end
 
 local function dmStart(tab)
-	if dm.make ~= nil or dm.tab ~= tab then return end
+	if dm.makes[dm.tab] ~= nil or dm.tab ~= tab then return end
 	game:dyeRefresh()
 	local n = dm.next
 	if n == nil or n.tab ~= tab or #n.steps == 0 or n.fee > dmMoney() then return end
-	dm.make = { tab = tab, steps = n.steps, step = 1, made = 0, new = false, fee = n.fee, colour = n.colour, count = n.count }
-	dmMakeStep()
+	dm.makes[tab] = { steps = n.steps, step = 1, made = 0, new = false, fee = n.fee, colour = n.colour, count = n.count }
+	dmMakeStep(tab)
 	game:dyeRefresh()
 end
 
@@ -1241,7 +1243,7 @@ function game:dyeRecipe(c)
 		dmError(i18n.get("uiDyeRecipeUnknown"))
 		return
 	end
-	if dm.make ~= nil then return end
+	if dm.makes[DM_MAKE] ~= nil then return end
 	local bag = dmBag()
 	local info = dmColour(c)
 	local rare = info.tier == 2
@@ -1372,7 +1374,7 @@ end
 -- a material was clicked: what the bag has of it goes into the pot of "Grind pigments", whole pigments only when it has enough
 function game:dyeMaterialClick(i)
 	local m = dm.materials[(dm.materialPage - 1) * DM_MATERIAL_CELLS + i + 1]
-	if m == nil or dm.make ~= nil then return end
+	if m == nil or dm.makes[DM_GRIND] ~= nil then return end
 	local bag = dmBag()
 	local stacks = {}
 	for _, e in ipairs(bag.materials) do
@@ -1481,7 +1483,7 @@ function DyeMaster:open()
 	local win = getUI(DM)
 	if win == nil then return end
 	dm.rows = { {}, {}, {}, {}, {}, {} }
-	dm.pots, dm.make = { {}, {} }, nil
+	dm.pots, dm.makes = { {}, {} }, {}
 	dm.pigment, dm.materialPage = nil, 1
 	dm.msgUntil = 0
 	getUI(DM_CONTENT .. ":msgbox:msg").hardtext = ""
@@ -1505,34 +1507,34 @@ function DyeMaster:onResult(action, ok, colour, firstDiscovery, quantity)
 	if not ok then
 		dmError(i18n.get("uiDyeRefused"))
 		-- what was in the pot stays there
-		if action ~= 2 then dm.make = nil end
+		if action == 0 then dm.makes[DM_GRIND] = nil elseif action == 1 then dm.makes[DM_MAKE] = nil end
 	elseif action == 0 then
 		-- a colour is ground: the next one
-		local m = dm.make
-		if m ~= nil and m.tab == DM_GRIND then
+		local m = dm.makes[DM_GRIND]
+		if m ~= nil then
 			m.step = m.step + 1
 			if m.step <= #m.steps then
-				dmMakeStep()
+				dmMakeStep(DM_GRIND)
 			else
 				dmMessage(dmFormat("uiDyeResultGrind", { n = m.count }))
-				dm.make = nil
+				dm.makes[DM_GRIND] = nil
 				dm.pots[DM_GRIND] = {}
 			end
 		end
 	elseif action == 1 then
-		local m = dm.make
+		local m = dm.makes[DM_MAKE]
 		if m ~= nil then
 			m.made = m.made + dmInt(quantity)
 			m.new = m.new or firstDiscovery
 			m.step = m.step + 1
 			if m.step <= #m.steps then
-				dmMakeStep()
+				dmMakeStep(DM_MAKE)
 				game:dyeRefresh()
 				return
 			end
 			firstDiscovery, quantity = m.new, m.made
-			dm.make = nil
-			dm.pots[m.tab] = {}
+			dm.makes[DM_MAKE] = nil
+			dm.pots[DM_MAKE] = {}
 		end
 		if firstDiscovery and colour >= 8 then
 			dmMessage(dmFormat("uiDyeDiscovery", { colour = dmColour(colour).name }), "255 215 80 255")
@@ -1558,7 +1560,7 @@ end
 
 -- the window was closed: a dipping in progress stops (nothing is paid)
 function game:dyeClosed()
-	dm.make = nil
+	dm.makes = {}
 	game.dyeUse({})
 	dmBagBack()
 	if dmDipping() then game.dyeSendCancel() end
