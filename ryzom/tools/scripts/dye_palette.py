@@ -77,11 +77,9 @@ for _p in PALETTE:
         RECIPES[_r] = _p[0]
 assert len(RECIPES) == 92, len(RECIPES)
 
-# grade index -> quality class of the raw material (RM_FABER_STAT energy): lowest material decides
-GRADES = ['basic', 'fine', 'choice', 'excellent', 'supreme']
-RARE_MIN_GRADE = 3          # the pigments of a rare mix must be Excellent or better
-RARE_MAX_LOW = 1            # but this many of them may be lower: green, turquoise and violet materials only exist as Basic and Fine
+# 10 raw materials of one basic colour, of any grade, make one pigment
 MATERIALS_PER_PIGMENT = 10
+RARE_PIGMENTS_PER_DYE = 3   # pigments of each colour that a rare dye takes; the other dyes take one
 
 FEES = dict(grind=100, mix=0, basic=(500, 10), advanced=(2000, 40))  # base, + per quality level
 BASIC_SECONDS = 10

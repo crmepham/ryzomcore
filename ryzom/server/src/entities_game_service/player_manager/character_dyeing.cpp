@@ -247,7 +247,6 @@ void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
 		return;
 
 	uint8 color = DYEING::NoColor;
-	uint32 grade = DYEING::GradeSupreme;
 	uint32 total = 0;
 	// their sheets, taken now: the grinding uses the items up
 	vector<CSheetId> materials;
@@ -288,7 +287,6 @@ void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
 			return;
 		}
 		color = form->Mp->MpColor;
-		grade = std::min(grade, (uint32)RM_CLASS_TYPE::getItemClass(form->Mp->StatEnergy));
 		total += quantity;
 		materials.push_back(item->getSheetId());
 	}
@@ -299,7 +297,7 @@ void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
 	}
 
 	const uint32 pigments = total / DYEING::MaterialsPerPigment;
-	const CSheetId sheet(DYEING::pigmentSheetName(color, (DYEING::TGrade)grade));
+	const CSheetId sheet(DYEING::pigmentSheetName(color));
 	if (!exchangeDyeItems(sheet, pigments, stacks, DYEING::grindFee(pigments)))
 		return;
 
@@ -315,15 +313,17 @@ void CCharacter::grindPigments(const vector<pair<uint32, uint32> > &stacks)
 }
 
 //-----------------------------------------------------------------------------
-bool CCharacter::checkMix(const vector<uint32> &slots, uint32 quantity, vector<DYEING::CPigment> &pigments, vector<pair<uint32, uint32> > &consumed, uint8 &color)
+bool CCharacter::checkMix(const vector<uint32> &slots, uint32 quantity, vector<uint8> &pigments, vector<pair<uint32, uint32> > &consumed, uint8 &color)
 {
 	pigments.clear();
 	consumed.clear();
 	color = DYEING::NoColor;
 	CInventoryPtr bag = getInventory(INVENTORIES::bag);
-	if (bag == NULL || slots.empty() || slots.size() > DYEING::MaxPigments || quantity == 0)
+	if (bag == NULL || slots.empty() || slots.size() > DYEING::MaxPigments
+		|| quantity == 0 || quantity > 0xffffffff / DYEING::RarePigmentsPerDye)
 		return false;
 
+	// the colours first: they give the dye, and with it what it takes of each
 	for (uint i = 0; i < slots.size(); ++i)
 	{
 		for (uint j = 0; j < i; ++j)
@@ -348,11 +348,23 @@ bool CCharacter::checkMix(const vector<uint32> &slots, uint32 quantity, vector<D
 			sendItemMessage(*this, "DYEING_ITEM_LOCKED", item->getSheetId());
 			return false;
 		}
-		pigments.push_back(DYEING::CPigment(info.Color, info.Grade));
+		pigments.push_back(info.Color);
+	}
+	if (DYEING::mix(pigments, color) != DYEING::MixOk)
+	{
+		sendDynamicSystemMessage(_EntityRowId, "DYEING_MIX_COLORS");
+		return false;
+	}
+
+	// "quantity" is the number of dyes
+	const uint32 needed = quantity * DYEING::pigmentsPerDye(color);
+	for (uint i = 0; i < slots.size(); ++i)
+	{
+		CGameItemPtr item = bag->getItem(slots[i]);
 
 		// this stack first, then the other ones of the same pigment
-		uint32 missing = quantity - std::min(quantity, item->getStackSize());
-		consumed.push_back(make_pair(slots[i], quantity - missing));
+		uint32 missing = needed - std::min(needed, item->getStackSize());
+		consumed.push_back(make_pair(slots[i], needed - missing));
 		for (uint32 slot = 0; missing != 0 && slot < bag->getSlotCount(); ++slot)
 		{
 			CGameItemPtr other = bag->getItem(slot);
@@ -369,17 +381,6 @@ bool CCharacter::checkMix(const vector<uint32> &slots, uint32 quantity, vector<D
 		}
 	}
 
-	const DYEING::TMixResult result = DYEING::mix(pigments, color);
-	if (result == DYEING::MixGradeTooLow)
-	{
-		sendDynamicSystemMessage(_EntityRowId, "DYEING_RARE_GRADE");
-		return false;
-	}
-	if (result != DYEING::MixOk)
-	{
-		sendDynamicSystemMessage(_EntityRowId, "DYEING_MIX_COLORS");
-		return false;
-	}
 	return true;
 }
 
@@ -388,7 +389,7 @@ void CCharacter::mixDye(const vector<uint32> &slots, uint32 quantity)
 {
 	if (!checkDyeRequest())
 		return;
-	vector<DYEING::CPigment> pigments;
+	vector<uint8> pigments;
 	vector<pair<uint32, uint32> > consumed;
 	uint8 color;
 	if (!checkMix(slots, quantity, pigments, consumed, color)
@@ -411,7 +412,7 @@ void CCharacter::mixDye(const vector<uint32> &slots, uint32 quantity)
 //-----------------------------------------------------------------------------
 void CCharacter::applyMix(const vector<uint32> &slots, uint32 quantity)
 {
-	vector<DYEING::CPigment> pigments;
+	vector<uint8> pigments;
 	vector<pair<uint32, uint32> > consumed;
 	uint8 color;
 	if (!checkMix(slots, quantity, pigments, consumed, color)
@@ -452,14 +453,14 @@ bool CCharacter::isDyeDiscovered(uint8 color) const
 }
 
 //-----------------------------------------------------------------------------
-bool CCharacter::learnDyeRecipe(const vector<DYEING::CPigment> &pigments)
+bool CCharacter::learnDyeRecipe(const vector<uint8> &pigments)
 {
 	// a pigment alone gives its own colour: nothing to learn
 	if (pigments.size() < 2)
 		return false;
 	uint8 key = 0;
 	for (uint i = 0; i < pigments.size(); ++i)
-		key |= 1 << pigments[i].Color;
+		key |= 1 << pigments[i];
 	if (find(_DyeRecipes.begin(), _DyeRecipes.end(), key) != _DyeRecipes.end())
 		return false;
 	_DyeRecipes.push_back(key);

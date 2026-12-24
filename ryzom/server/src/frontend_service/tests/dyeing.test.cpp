@@ -30,15 +30,6 @@ using namespace DYEING;
 
 namespace /* anonymous */ {
 
-// the colour of the pigments of these basic colours, all of one grade
-TMixResult mixOf(const std::vector<uint8> &colors, TGrade grade, uint8 &color)
-{
-	std::vector<CPigment> pigments;
-	for (uint i = 0; i < colors.size(); ++i)
-		pigments.push_back(CPigment(colors[i], grade));
-	return mix(pigments, color);
-}
-
 TEST(Dyeing, Palette)
 {
 	std::set<std::string> keys;
@@ -64,11 +55,11 @@ TEST(Dyeing, EveryRecipe)
 		const CColorInfo &info = colorInfo(c);
 		std::vector<uint8> recipe(info.Recipe, info.Recipe + info.RecipeSize);
 		uint8 color = NoColor;
-		EXPECT_EQ(MixOk, mixOf(recipe, GradeSupreme, color));
+		EXPECT_EQ(MixOk, mix(recipe, color));
 		EXPECT_EQ(c, color);
 		// the order of the pigments does not matter
 		std::vector<uint8> reversed(recipe.rbegin(), recipe.rend());
-		EXPECT_EQ(MixOk, mixOf(reversed, GradeExcellent, color));
+		EXPECT_EQ(MixOk, mix(reversed, color));
 		EXPECT_EQ(c, color);
 	}
 }
@@ -88,7 +79,7 @@ TEST(Dyeing, EveryCombination)
 			continue;
 		++total;
 		uint8 color = NoColor;
-		const TMixResult result = mixOf(colors, GradeSupreme, color);
+		const TMixResult result = mix(colors, color);
 		EXPECT_EQ(MixOk, result);
 		ASSERT_LT(color, NbColors);
 		++count[color];
@@ -112,58 +103,27 @@ TEST(Dyeing, EveryCombination)
 	}
 
 	uint8 color;
-	EXPECT_EQ(MixOk, mixOf({ 3, 4 }, GradeBasic, color)); // turquoise and blue: sky
+	EXPECT_EQ(MixOk, mix({ 3, 4 }, color)); // turquoise and blue: sky
 	EXPECT_EQ(19, color);
-	EXPECT_EQ(MixOk, mixOf({ 6, 0 }, GradeBasic, color)); // white and red: rose
+	EXPECT_EQ(MixOk, mix({ 6, 0 }, color)); // white and red: rose
 	EXPECT_EQ(8, color);
 }
 
 TEST(Dyeing, InvalidMixes)
 {
 	uint8 color;
-	EXPECT_EQ(MixInvalid, mixOf({}, GradeSupreme, color));
-	EXPECT_EQ(MixInvalid, mixOf({ 0, 1, 2, 3 }, GradeSupreme, color));
-	EXPECT_EQ(MixInvalid, mixOf({ 4, 4 }, GradeSupreme, color));
-	EXPECT_EQ(MixInvalid, mixOf({ 0, 6, 0 }, GradeSupreme, color));
-	EXPECT_EQ(MixInvalid, mixOf({ 8 }, GradeSupreme, color)); // not a basic colour
-	std::vector<CPigment> sameColor = { CPigment(2, GradeBasic), CPigment(2, GradeFine) };
-	EXPECT_EQ(MixInvalid, mix(sameColor, color));
+	EXPECT_EQ(MixInvalid, mix({}, color));
+	EXPECT_EQ(MixInvalid, mix({ 0, 1, 2, 3 }, color));
+	EXPECT_EQ(MixInvalid, mix({ 4, 4 }, color));
+	EXPECT_EQ(MixInvalid, mix({ 0, 6, 0 }, color));
+	EXPECT_EQ(MixInvalid, mix({ 8 }, color)); // not a basic colour
 }
 
-TEST(Dyeing, RareNeedsExcellentPigments)
+TEST(Dyeing, PigmentsPerDye)
 {
-	uint8 color = NoColor;
-	EXPECT_EQ(MixGradeTooLow, mixOf({ 0, 1, 6 }, GradeChoice, color));
-	EXPECT_EQ(24, color);
-	EXPECT_EQ(MixOk, mixOf({ 0, 1, 6 }, GradeExcellent, color));
-	// one pigment may be lower, whichever it is, but not two
-	for (uint weak = 0; weak < 3; ++weak)
-	{
-		std::vector<CPigment> pigments = { CPigment(0, GradeSupreme), CPigment(1, GradeExcellent), CPigment(6, GradeSupreme) };
-		pigments[weak].Grade = GradeBasic;
-		EXPECT_EQ(MixOk, mix(pigments, color));
-		EXPECT_EQ(24, color);
-		pigments[(weak + 1) % 3].Grade = GradeChoice;
-		EXPECT_EQ(MixGradeTooLow, mix(pigments, color));
-	}
-	// green, turquoise and violet materials are Fine at best: every rare colour can still be made
+	EXPECT_EQ(3u, RarePigmentsPerDye);
 	for (uint8 c = 0; c < NbColors; ++c)
-	{
-		if (colorInfo(c).Tier != TierRare)
-			continue;
-		std::vector<CPigment> pigments;
-		for (uint i = 0; i < 3; ++i)
-		{
-			const uint8 p = colorInfo(c).Recipe[i];
-			pigments.push_back(CPigment(p, p == 2 || p == 3 || p == 5 ? GradeFine : GradeSupreme));
-		}
-		EXPECT_EQ(MixOk, mix(pigments, color));
-		EXPECT_EQ(c, color);
-	}
-	// a triple of a mixed colour and a pair have no grade to reach
-	EXPECT_EQ(MixOk, mixOf({ 0, 2, 4 }, GradeBasic, color));
-	EXPECT_EQ(13, color);
-	EXPECT_EQ(MixOk, mixOf({ 0, 6 }, GradeBasic, color));
+		EXPECT_EQ(c >= 24 ? 3u : 1u, pigmentsPerDye(c)) << (uint)c;
 }
 
 TEST(Dyeing, RecipeKeys)
@@ -211,22 +171,22 @@ TEST(Dyeing, SheetNames)
 		EXPECT_EQ(SheetDye, info.Kind);
 		EXPECT_EQ(c, info.Color);
 	}
+	const char *pigments[] = { "pigment_red.sitem", "pigment_beige.sitem", "pigment_green.sitem", "pigment_turquoise.sitem",
+		"pigment_blue.sitem", "pigment_violet.sitem", "pigment_white.sitem", "pigment_black.sitem" };
+	ASSERT_EQ(NbBasicColors, sizeof(pigments) / sizeof(pigments[0]));
 	for (uint8 c = 0; c < NbBasicColors; ++c)
 	{
-		for (uint g = 0; g < NbGrades; ++g)
-		{
-			ASSERT_TRUE(parseSheetName(pigmentSheetName(c, (TGrade)g), info));
-			EXPECT_EQ(SheetPigment, info.Kind);
-			EXPECT_EQ(c, info.Color);
-			EXPECT_EQ((TGrade)g, info.Grade);
-		}
+		EXPECT_EQ(pigments[c], pigmentSheetName(c));
+		ASSERT_TRUE(parseSheetName(pigments[c], info));
+		EXPECT_EQ(SheetPigment, info.Kind);
+		EXPECT_EQ(c, info.Color);
 	}
-	EXPECT_EQ("pigment_red_basic.sitem", pigmentSheetName(0, GradeBasic));
 	EXPECT_EQ("dye_slate.sitem", dyeSheetName(31));
 	EXPECT_TRUE(parseSheetName("Dye_Red", info));
 
-	const char *others[] = { "", "dye_", "dye_pink.sitem", "dye_red.sbrick", "pigment_rose_basic.sitem",
-		"pigment_red.sitem", "pigment_red_great.sitem", "pigment_red_basic_x.sitem", "m0001dxacb01.sitem" };
+	const char *others[] = { "", "dye_", "pigment_", "dye_pink.sitem", "dye_red.sbrick", "pigment_rose.sitem", "pigment_red_x.sitem",
+		"pigment_red_basic.sitem", "pigment_red_fine.sitem", "pigment_red_choice.sitem", "pigment_red_excellent.sitem",
+		"pigment_red_supreme.sitem", "m0001dxacb01.sitem" };
 	for (uint i = 0; i < sizeof(others) / sizeof(others[0]); ++i)
 	{
 		EXPECT_FALSE(parseSheetName(others[i], info)) << others[i];

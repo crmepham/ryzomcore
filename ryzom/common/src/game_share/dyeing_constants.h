@@ -9,10 +9,8 @@ namespace DYEING
 {
 	const uint32 NbColors = 32;
 	const uint32 NbBasicColors = 8;
-	const uint32 NbGrades = 5;
-	const uint32 RareMinGrade = 3;
-	const uint32 RareMaxLowPigments = 1;
 	const uint32 MaterialsPerPigment = 10;
+	const uint32 RarePigmentsPerDye = 3;
 	const uint32 NbRecipes = 92;
 	const uint32 DefaultDippingSeconds = 10;
 	const uint32 DefaultMixSeconds = 7;

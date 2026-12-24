@@ -202,7 +202,7 @@
 
 <!-- ******************************************************************************************************* -->
 <!-- * The pop-up of the items that fit a slot (pieces or dyes): 6 per row, 8 rows at most (one stack  * -->
-<!-- * per dye colour and per pigment colour and grade); the first cell empties the slot; tx: its silhouette * -->
+<!-- * per dye colour and per pigment colour); the first cell empties the slot; tx: its silhouette * -->
 <!-- ******************************************************************************************************* -->
 <template name="dye_choice_row" keep="true" id="" n0="0" n1="0" n2="0" n3="0" n4="0" n5="0">
 	<group id="#id" w="264" h="44">

@@ -3960,7 +3960,7 @@ private:
 	bool exchangeDyeItems(const NLMISC::CSheetId &sheet, uint32 quantity, const std::vector<std::pair<uint32, uint32> > &consumed, uint32 fee, bool checkOnly = false);
 	bool checkDyePieces(const std::vector<std::pair<uint32, uint32> > &pieces, std::vector<CDyePiece> &checked, uint32 &fee);
 	void applyDye(const std::vector<CDyePiece> &pieces, uint32 fee);
-	bool checkMix(const std::vector<uint32> &slots, uint32 quantity, std::vector<DYEING::CPigment> &pigments, std::vector<std::pair<uint32, uint32> > &consumed, uint8 &color);
+	bool checkMix(const std::vector<uint32> &slots, uint32 quantity, std::vector<uint8> &pigments, std::vector<std::pair<uint32, uint32> > &consumed, uint8 &color);
 	void applyMix(const std::vector<uint32> &slots, uint32 quantity);
 	void startDipping(const std::vector<CDyePiece> &pieces, uint32 seconds);
 	void startDyeTimer(uint32 seconds);
@@ -3968,7 +3968,7 @@ private:
 	void endDipping();
 	void updateDyedPieceVisual(const CGameItemPtr &item);
 	bool isDyeDiscovered(uint8 color) const;
-	bool learnDyeRecipe(const std::vector<DYEING::CPigment> &pigments);
+	bool learnDyeRecipe(const std::vector<uint8> &pigments);
 	/** Adds the recipe of a grinding (the sheets of its materials, in any order, the same one more than once too) to the
 	 *  Pigment Book. \return true when it is new in it, "recipe" is it then */
 	bool learnPigmentRecipe(const std::vector<NLMISC::CSheetId> &materials, CPigmentRecipe &recipe);

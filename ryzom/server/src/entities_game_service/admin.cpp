@@ -1676,8 +1676,7 @@ NLMISC_COMMAND (giveDyes, "Put every pigment and every dye in the player bag", "
 
 	vector<CSheetId> sheets;
 	for (uint color = 0; color < DYEING::NbBasicColors; ++color)
-		for (uint grade = 0; grade < DYEING::NbGrades; ++grade)
-			sheets.push_back(CSheetId(DYEING::pigmentSheetName((uint8)color, (DYEING::TGrade)grade)));
+		sheets.push_back(CSheetId(DYEING::pigmentSheetName((uint8)color)));
 	for (uint color = 0; color < DYEING::NbColors; ++color)
 		sheets.push_back(CSheetId(DYEING::dyeSheetName((uint8)color)));
 

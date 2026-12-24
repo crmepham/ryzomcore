@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Generate game_share/dyeing_constants.h, dyeing_palette.inl, dyeing_recipes.inl and dyeing_grades.inl from dye_palette.py (the versioned source of the
+"""Generate game_share/dyeing_constants.h, dyeing_palette.inl and dyeing_recipes.inl from dye_palette.py (the versioned source of the
 armour dyeing palette, next to this script). Usage: gen_dye_palette.py [palette.py]"""
 import os
 import runpy
@@ -21,10 +21,8 @@ def const(name, value):
     h.append('\tconst uint32 %s = %d;\n' % (name, value))
 const('NbColors', len(palette))
 const('NbBasicColors', sum(1 for c in palette if c[3] == p['BASIC']))
-const('NbGrades', len(p['GRADES']))
-const('RareMinGrade', p['RARE_MIN_GRADE'])
-const('RareMaxLowPigments', p['RARE_MAX_LOW'])
 const('MaterialsPerPigment', p['MATERIALS_PER_PIGMENT'])
+const('RarePigmentsPerDye', p['RARE_PIGMENTS_PER_DYE'])
 const('NbRecipes', len(p['RECIPES']))
 const('DefaultDippingSeconds', p['BASIC_SECONDS'])
 const('DefaultMixSeconds', p['MIX_SECONDS'])
@@ -48,9 +46,7 @@ for index, key in (c[:2] for c in palette):
     for r in p['recipes'](index):
         recipes.append('{ { %d, %d, %d }, %d, %d },\t// %s\n' % (tuple(list(r) + [0] * (3 - len(r))) + (len(r), index, key)))
 
-grades = [NOTE, '\n'] + ['"%s",\n' % g for g in p['GRADES']]
-
-for name, text in (('dyeing_constants.h', h), ('dyeing_palette.inl', inl), ('dyeing_recipes.inl', recipes), ('dyeing_grades.inl', grades)):
+for name, text in (('dyeing_constants.h', h), ('dyeing_palette.inl', inl), ('dyeing_recipes.inl', recipes)):
     with open(os.path.join(out, name), 'w', encoding='utf-8', newline='\n') as f:
         f.write(''.join(text))
     print('wrote', name)

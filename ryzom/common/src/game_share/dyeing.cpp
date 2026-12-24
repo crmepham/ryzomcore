@@ -40,11 +40,6 @@ static const CRecipe Recipes[] =
 };
 nlctassert(sizeof(Recipes) / sizeof(Recipes[0]) == NbRecipes);
 
-static const char *GradeKeys[] =
-{
-#include "dyeing_grades.inl"
-};
-
 //-----------------------------------------------------------------------------
 const CColorInfo &colorInfo(uint8 color)
 {
@@ -69,44 +64,34 @@ uint8 recipeKey(const CRecipe &recipe)
 }
 
 //-----------------------------------------------------------------------------
-const char *gradeKey(TGrade grade)
-{
-	nlassert((uint32)grade < NbGrades);
-	return GradeKeys[grade];
-}
-
-//-----------------------------------------------------------------------------
-TMixResult mix(const vector<CPigment> &pigments, uint8 &color)
+TMixResult mix(const vector<uint8> &pigments, uint8 &color)
 {
 	if (pigments.empty() || pigments.size() > MaxPigments)
 		return MixInvalid;
 
-	uint8 colors[MaxPigments] = { 0, 0, 0 };
-	uint32 low = 0;
-	for (uint i = 0; i < pigments.size(); ++i)
+	vector<uint8> colors = pigments;
+	sort(colors.begin(), colors.end());
+	for (uint i = 0; i < colors.size(); ++i)
 	{
-		if (pigments[i].Color >= NbBasicColors || (uint32)pigments[i].Grade >= NbGrades)
-			return MixInvalid;
-		colors[i] = pigments[i].Color;
-		if ((uint32)pigments[i].Grade < RareMinGrade)
-			++low;
-	}
-	sort(colors, colors + pigments.size());
-	for (uint i = 1; i < pigments.size(); ++i)
-	{
-		if (colors[i] == colors[i - 1])
+		if (colors[i] >= NbBasicColors || (i != 0 && colors[i] == colors[i - 1]))
 			return MixInvalid;
 	}
 
 	for (uint r = 0; r < NbRecipes; ++r)
 	{
-		if (Recipes[r].Size == pigments.size() && equal(colors, colors + pigments.size(), Recipes[r].Pigments))
+		if (Recipes[r].Size == colors.size() && equal(colors.begin(), colors.end(), Recipes[r].Pigments))
 		{
 			color = Recipes[r].Color;
-			return (Palette[color].Tier == TierRare && low > RareMaxLowPigments) ? MixGradeTooLow : MixOk;
+			return MixOk;
 		}
 	}
 	return MixInvalid;
+}
+
+//-----------------------------------------------------------------------------
+uint32 pigmentsPerDye(uint8 color)
+{
+	return colorInfo(color).Tier == TierRare ? RarePigmentsPerDye : 1;
 }
 
 //-----------------------------------------------------------------------------
@@ -133,17 +118,14 @@ bool parseSheetName(const string &sheetName, CSheetInfo &info)
 	}
 	else if (name.compare(0, 8, "pigment_") == 0)
 	{
+		const string key = name.substr(8);
 		for (uint c = 0; c < NbBasicColors; ++c)
 		{
-			for (uint g = 0; g < NbGrades; ++g)
+			if (key == Palette[c].Key)
 			{
-				if (name == string("pigment_") + Palette[c].Key + "_" + GradeKeys[g])
-				{
-					info.Kind = SheetPigment;
-					info.Color = (uint8)c;
-					info.Grade = (TGrade)g;
-					return true;
-				}
+				info.Kind = SheetPigment;
+				info.Color = (uint8)c;
+				return true;
 			}
 		}
 	}
@@ -170,10 +152,10 @@ bool getSheetInfo(const CSheetId &sheet, CSheetInfo &info)
 }
 
 //-----------------------------------------------------------------------------
-string pigmentSheetName(uint8 basicColor, TGrade grade)
+string pigmentSheetName(uint8 basicColor)
 {
 	nlassert(basicColor < NbBasicColors);
-	return string("pigment_") + Palette[basicColor].Key + "_" + gradeKey(grade) + ".sitem";
+	return string("pigment_") + Palette[basicColor].Key + ".sitem";
 }
 
 //-----------------------------------------------------------------------------

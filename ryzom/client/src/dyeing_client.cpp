@@ -442,7 +442,8 @@ namespace CDyeingClient
 	}
 
 	// game.dyeColour(i) -> { name, rgb = "r g b 255", tier (0 basic, 1 mixed, 2 rare), recipe = { basic colours },
-	// sheet (of the dye item, 0 when the sheet is missing) }
+	// sheet (of the dye item, 0 when the sheet is missing), pigment (the sheet of the pigment of a basic
+	// colour, else 0), need (pigments of each colour per dye) }
 	static int luaColour(CLuaState &ls)
 	{
 		const sint32 c = (sint32)argNumber(ls, "dyeColour", 1);
@@ -488,30 +489,11 @@ namespace CDyeingClient
 			ls.pop(1);
 		}
 		t.setValue("recipes", recipes);
-		// the sheets of the pigments of a basic colour, by grade + 1
-		ls.newTable();
-		CLuaObject pigments(ls);
-		for (uint g = 0; DYEING::isBasicColor((uint8)c) && g < DYEING::NbGrades; ++g)
-		{
-			CSheetId pigment;
-			const bool found = pigment.buildSheetId(DYEING::pigmentSheetName((uint8)c, (DYEING::TGrade)g)) && SheetMngr.get(pigment);
-			pigments.push();
-			ls.push((double)(g + 1));
-			ls.push((double)(found ? pigment.asInt() : 0));
-			ls.setTable(-3);
-			ls.pop(1);
-		}
-		t.setValue("pigments", pigments);
+		CSheetId pigment;
+		const bool found = DYEING::isBasicColor((uint8)c) && pigment.buildSheetId(DYEING::pigmentSheetName((uint8)c)) && SheetMngr.get(pigment);
+		t.setValue("pigment", (double)(found ? pigment.asInt() : 0));
+		t.setValue("need", (double)DYEING::pigmentsPerDye((uint8)c));
 		t.push();
-		return 1;
-	}
-
-	// game.dyeGradeName(grade) -> the name of a pigment grade
-	static int luaGradeName(CLuaState &ls)
-	{
-		const sint32 grade = (sint32)argNumber(ls, "dyeGradeName", 1);
-		// the words of the item names ("Choice Red Pigment"), which the class names of the materials do not match in all languages
-		ls.push(CI18N::get("uiDyeGrade" + toString((uint)clamp(grade, 0, (sint32)DYEING::NbGrades - 1))));
 		return 1;
 	}
 
@@ -519,13 +501,6 @@ namespace CDyeingClient
 	static bool isColouredMaterial(const CItemSheet *item)
 	{
 		return item && item->Family == ITEMFAMILY::RAW_MATERIAL && RM_COLOR::validColor(item->Mp.MpColor);
-	}
-
-	/// the colour and grade fields of a material
-	static void setupMaterialEntry(CLuaObject &e, const CItemSheet *item)
-	{
-		e.setValue("colour", (double)item->Mp.MpColor);
-		e.setValue("grade", (double)RM_CLASS_TYPE::getItemClass(item->Mp.StatEnergy));
 	}
 
 	static void setupBagEntry(CLuaObject &e, uint slot, uint32 sheet, const CItemSheet *item)
@@ -548,7 +523,7 @@ namespace CDyeingClient
 
 	// game.dyeBag() -> { armour = {}, dyes = {}, pigments = {}, materials = {} }, each an array of entries
 	// { slot, sheet, quantity, quality, name } with: armour part, colour, worn, locked - dyes colour -
-	// pigments colour, grade - materials colour, grade, worn, locked
+	// pigments colour - materials colour, worn, locked
 	static int luaBag(CLuaState &ls)
 	{
 		ls.newTable();
@@ -598,12 +573,11 @@ namespace CDyeingClient
 			}
 			else if (kind == 3)
 			{
-				setupMaterialEntry(e, item);
+				e.setValue("colour", (double)item->Mp.MpColor);
 			}
 			else
 			{
 				e.setValue("colour", (double)dyeInfo.Color);
-				e.setValue("grade", (double)dyeInfo.Grade);
 			}
 			pushField(lists[kind], ++counts[kind], e, ls);
 		}
@@ -611,7 +585,7 @@ namespace CDyeingClient
 		return 1;
 	}
 
-	// game.dyePigmentRecipes() -> { { colour, grade (the worst), materials = { { sheet, grade }, ... } }, ... } : the recipes
+	// game.dyePigmentRecipes() -> { { colour, materials = { sheet, ... } }, ... } : the recipes
 	// the character has ground pigments with. One with an unknown material, or not of one basic colour, is left out
 	static int luaPigmentRecipes(CLuaState &ls)
 	{
@@ -620,34 +594,31 @@ namespace CDyeingClient
 		uint n = 0;
 		for (set<vector<uint32> >::const_iterator it = PigmentRecipes.begin(); it != PigmentRecipes.end(); ++it)
 		{
-			vector<const CItemSheet *> items;
 			uint colour = DYEING::NbBasicColors;
-			uint grade = DYEING::GradeSupreme;
+			uint known = 0;
 			for (uint i = 0; i < it->size(); ++i)
 			{
 				const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(CSheetId((*it)[i])));
 				if (!isColouredMaterial(item) || (uint)item->Mp.MpColor >= DYEING::NbBasicColors || (i != 0 && (uint)item->Mp.MpColor != colour))
 					break;
 				colour = (uint)item->Mp.MpColor;
-				grade = std::min(grade, (uint)RM_CLASS_TYPE::getItemClass(item->Mp.StatEnergy));
-				items.push_back(item);
+				++known;
 			}
-			if (items.size() != it->size())
+			if (known != it->size())
 				continue;
 
 			ls.newTable();
 			CLuaObject recipe(ls);
 			recipe.setValue("colour", (double)colour);
-			recipe.setValue("grade", (double)grade);
 			ls.newTable();
 			CLuaObject materials(ls);
-			for (uint i = 0; i < items.size(); ++i)
+			for (uint i = 0; i < it->size(); ++i)
 			{
-				ls.newTable();
-				CLuaObject material(ls);
-				material.setValue("sheet", (double)(*it)[i]);
-				material.setValue("grade", (double)RM_CLASS_TYPE::getItemClass(items[i]->Mp.StatEnergy));
-				pushField(materials, i + 1, material, ls);
+				materials.push();
+				ls.push((double)(i + 1));
+				ls.push((double)(*it)[i]);
+				ls.setTable(-3);
+				ls.pop(1);
 			}
 			recipe.setValue("materials", materials);
 			pushField(t, ++n, recipe, ls);
@@ -656,29 +627,18 @@ namespace CDyeingClient
 		return 1;
 	}
 
-	// game.dyeMix({ { colour, grade }, ... }) -> result (0 ok, 1 not a mix, 2 grade too low), colour
+	// game.dyeMix({ colour, ... }) -> the colour of the dye that the pigments of these basic colours give, nothing when not a mix
 	static int luaMix(CLuaState &ls)
 	{
 		CLuaIHM::checkArgCount(ls, "dyeMix", 1);
 		CLuaIHM::checkArgType(ls, "dyeMix", 1, LUA_TTABLE);
-		CLuaObject table;
-		table.pop(ls);
-		vector<DYEING::CPigment> pigments;
-		for (uint i = 1; i <= DYEING::MaxPigments; ++i)
-		{
-			CLuaObject v = table[(double)i];
-			if (!v.isTable())
-				break;
-			CLuaObject colour = v["colour"], grade = v["grade"];
-			if (!colour.isNumber() || !grade.isNumber())
-				break;
-			pigments.push_back(DYEING::CPigment((uint8)colour.toNumber(), (DYEING::TGrade)(sint)grade.toNumber()));
-		}
+		const vector<sint32> values = popNumbers(ls, DYEING::MaxPigments);
+		const vector<uint8> pigments(values.begin(), values.end());
 		uint8 colour = DYEING::NoColor;
-		const DYEING::TMixResult result = DYEING::mix(pigments, colour);
-		ls.push((double)result);
+		if (DYEING::mix(pigments, colour) != DYEING::MixOk)
+			return 0;
 		ls.push((double)colour);
-		return 2;
+		return 1;
 	}
 
 	// game.dyeTime(kind, pieces) -> seconds: "dip", or "vat" (pieces with those already in it)
@@ -842,7 +802,6 @@ namespace CDyeingClient
 		{
 			{ "dyeState", luaState },
 			{ "dyeColour", luaColour },
-			{ "dyeGradeName", luaGradeName },
 			{ "dyeItemName", luaItemName },
 			{ "dyeBag", luaBag },
 			{ "dyePigmentRecipes", luaPigmentRecipes },

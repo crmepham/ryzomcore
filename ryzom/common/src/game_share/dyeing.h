@@ -51,9 +51,6 @@ namespace DYEING
 
 	enum TTier { TierBasic = 0, TierMixed, TierRare };
 
-	/// grade of a pigment, that of the raw material (RM_CLASS_TYPE has the same order)
-	enum TGrade { GradeBasic = 0, GradeFine, GradeChoice, GradeExcellent, GradeSupreme };
-
 	struct CColorInfo
 	{
 		const char	*Key;			// "red", as in the sheet names
@@ -87,25 +84,18 @@ namespace DYEING
 	inline bool isBasicColor(uint8 color) { return color < NbBasicColors; }
 	inline bool isAdvancedColor(uint8 color) { return color >= NbBasicColors && color < NbColors; }
 
-	const char *gradeKey(TGrade grade);
-
-	struct CPigment
-	{
-		CPigment(uint8 color = 0, TGrade grade = GradeBasic) : Color(color), Grade(grade) {}
-		uint8	Color;		// basic colour
-		TGrade	Grade;
-	};
-
 	enum TMixResult
 	{
 		MixOk = 0,
-		MixInvalid,			// not 1 to 3 different basic colours
-		MixGradeTooLow		// a rare colour with more than RareMaxLowPigments pigments below RareMinGrade
+		MixInvalid			// not 1 to 3 different basic colours
 	};
 
-	/** The dye that 1 to 3 different pigments give: every combination gives one.
-	 *  \param color set unless the result is MixInvalid (with MixGradeTooLow it is the colour asked for) */
-	TMixResult mix(const std::vector<CPigment> &pigments, uint8 &color);
+	/** The dye that the pigments of 1 to 3 different basic colours give: every combination gives one.
+	 *  \param color set when the result is MixOk */
+	TMixResult mix(const std::vector<uint8> &pigments, uint8 &color);
+
+	/// pigments of each of its colours that one dye of this colour takes
+	uint32 pigmentsPerDye(uint8 color);
 
 	inline uint32 grindFee(uint32 pigments) { return GrindFeePerPigment * pigments; }
 	inline uint32 mixFee(uint32 dyes) { return MixFeePerDye * dyes; }
@@ -121,20 +111,19 @@ namespace DYEING
 
 	struct CSheetInfo
 	{
-		CSheetInfo() : Kind(SheetOther), Color(NoColor), Grade(GradeBasic) {}
+		CSheetInfo() : Kind(SheetOther), Color(NoColor) {}
 		TSheetKind	Kind;
 		uint8		Color;
-		TGrade		Grade;		// pigments only
 	};
 
-	/** "pigment_<colourkey>_<grade>.sitem" or "dye_<colourkey>.sitem" (the extension may be left out).
+	/** "pigment_<colourkey>.sitem" or "dye_<colourkey>.sitem" (the extension may be left out).
 	 *  A pigment only has a basic colour. */
 	bool parseSheetName(const std::string &name, CSheetInfo &info);
 
-	/// the colour and grade of a sheet, false when it is neither a pigment nor a dye (cached)
+	/// the kind and colour of a sheet, false when it is neither a pigment nor a dye (cached)
 	bool getSheetInfo(const NLMISC::CSheetId &sheet, CSheetInfo &info);
 
-	std::string pigmentSheetName(uint8 basicColor, TGrade grade);
+	std::string pigmentSheetName(uint8 basicColor);
 	std::string dyeSheetName(uint8 color);
 }
 
