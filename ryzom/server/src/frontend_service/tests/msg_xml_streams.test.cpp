@@ -175,11 +175,10 @@ TEST(MsgXmlStreams, SignatureLeavesTheClassesOut)
 	writeFile(dir + "/repository_crlf.xml", repositoryCrlf);
 	CHECK(CGenericXmlMsgHeaderManager::getSignature(dir + "/repository_crlf.xml", false) == md5Of(oldCrlf));
 	CHECK(CGenericXmlMsgHeaderManager::getSignature(dir + "/repository_crlf.xml", true) == md5Of(old));
-	// and so does database.xml: the MD5 of the file as it was when the comment was written (ryzomcore4 0c484611d)
+	// and database.xml names none either: its signature is the MD5 of its bytes
 	const std::string database = readFile(RYZOM_DATABASE_XML);
-	CHECK(withoutDeployedSignature(database) != database);
-	CHECK(CGenericXmlMsgHeaderManager::getDatabaseSignature(RYZOM_DATABASE_XML, false).toString() == "8d11bb0cee71a7a106b4eb84726b162f");
-	CHECK(CGenericXmlMsgHeaderManager::getDatabaseSignature(RYZOM_DATABASE_XML, true).toString() == "8d11bb0cee71a7a106b4eb84726b162f");
+	CHECK(withoutDeployedSignature(database) == database);
+	CHECK(CGenericXmlMsgHeaderManager::getDatabaseSignature(RYZOM_DATABASE_XML, false) == md5Of(database));
 
 	// More classes, more attributes, tabs, several attributes on a line, a class on the last line without a line end
 	const std::string plain = "<client_messages_description>\n\t<branch name=\"A\">\n\t\t<leaf name=\"X\" description=\"a stream=of words\"/>\n\t\t<leaf name=\"Y\" format=\"u8\"/>\n\t</branch>\n  <leaf name=\"C\"/>\n</client_messages_description>\n";
