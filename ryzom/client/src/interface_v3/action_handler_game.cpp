@@ -3131,6 +3131,9 @@ static vector<UDriver::CMode> VideoModes;
 #define GAME_CONFIG_SOUND_DRIVER_CURRENT	"ui:interface:game_config:content:sound:driver_current"
 #define GAME_CONFIG_SOUND_DEVICE_CURRENT	"ui:interface:game_config:content:sound:device_current"
 
+// High resolution pictures of the interface. The texts of its combo box are in the order of CClientConfig::THiResIcons
+#define GAME_CONFIG_HIRES_ICONS_DB "UI:TEMP:HIRES_ICONS"
+
 // Network connection
 #define GAME_CONFIG_CONNECTION_PREFERENCE_COMBO "ui:interface:game_config:content:network:preference"
 #define GAME_CONFIG_CONNECTION_PREFERENCE_DB "UI:TEMP:CONNECTION_PREFERENCE"
@@ -3499,6 +3502,11 @@ public:
 		updateDriversInUseConfigUI();
 
 		updateConnectionConfigUI();
+
+		// High resolution pictures of the interface
+		// -1 is important to indicate we set this value in edit mode
+		NLGUI::CDBManager::getInstance()->getDbProp( GAME_CONFIG_HIRES_ICONS_DB )->setValue32(-1);
+		NLGUI::CDBManager::getInstance()->getDbProp( GAME_CONFIG_HIRES_ICONS_DB )->setValue32(ClientCfg.HiResIcons);
 
 		// **** Init Texture Size Modes
 		// init the combo box, according to Texture Installed or not
@@ -3926,6 +3934,29 @@ class CHandlerGameConfigChangeConnection : public IActionHandler
 REGISTER_ACTION_HANDLER(CHandlerGameConfigChangeConnection, "game_config_change_connection");
 
 // ***************************************************************************
+// The choice of the high resolution pictures of the interface changed
+class CHandlerGameConfigChangeHiResIcons : public IActionHandler
+{
+	virtual void execute(CCtrlBase * /* pCaller */, const string & /* Params */) NL_OVERRIDE
+	{
+		// the value of an earlier change would count as one
+		if (CInterfaceLink::isUpdatingAllLinks()) return;
+
+		// not at init, which sets -1 first
+		CCDBNodeLeaf *node = NLGUI::CDBManager::getInstance()->getDbProp(GAME_CONFIG_HIRES_ICONS_DB);
+		sint oldChoice = node->getOldValue32();
+		sint newChoice = node->getValue32();
+		if (oldChoice == newChoice || oldChoice == -1 || newChoice == -1) return;
+
+		// dirt the apply button of the DDX
+		CInterfaceDDX *pDDX = CDDXManager::getInstance()->get(GAME_CONFIG_DDX);
+		if (pDDX)
+			pDDX->validateApplyButton();
+	}
+};
+REGISTER_ACTION_HANDLER(CHandlerGameConfigChangeHiResIcons, "game_config_change_hires_icons");
+
+// ***************************************************************************
 class CHandlerGameConfigApply : public IActionHandler
 {
 	virtual void execute (CCtrlBase * /* pCaller */, const string &/* Params */) NL_OVERRIDE
@@ -4069,6 +4100,15 @@ class CHandlerGameConfigApply : public IActionHandler
 				ClientCfg.writeInt("HDEntityTexture", ClientCfg.HDEntityTexture);
 				requestReboot = true;
 			}
+		}
+
+		// **** Apply the high resolution pictures of the interface: they are loaded with the interface
+		sint hiResIcons = NLGUI::CDBManager::getInstance()->getDbProp( GAME_CONFIG_HIRES_ICONS_DB )->getValue32();
+		if (hiResIcons >= CClientConfig::HiResIconsAuto && hiResIcons <= CClientConfig::HiResIconsOff && ClientCfg.HiResIcons != hiResIcons)
+		{
+			ClientCfg.HiResIcons = hiResIcons;
+			ClientCfg.writeInt("HiResIcons", ClientCfg.HiResIcons, true);
+			requestReboot = true;
 		}
 
 		// **** Apply Anisotropic Filtering

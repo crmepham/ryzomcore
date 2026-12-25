@@ -67,6 +67,7 @@ struct CClientConfig
 		OpenGLES3
 	};
 	enum TDriverSound { SoundDrvAuto = 0, SoundDrvFMod, SoundDrvOpenAL, SoundDrvDirectSound, SoundDrvXAudio2 };
+	enum THiResIcons { HiResIconsAuto = 0, HiResIconsOn, HiResIconsOff };
 	enum TStageLCTUsage { StageUseNoLCT = 0, StageUseAllLCT, StageUsePosOnlyLCT };
 
 	// the config file must be always be available
@@ -102,6 +103,8 @@ struct CClientConfig
 	/// Textures for ingame interface and r2 interface
 	std::vector<string> TexturesInterface;
 	std::vector<string> TexturesInterfaceDXTC;
+	/// The same pictures at a higher resolution, loaded before those above when HiResIcons asks for them
+	std::vector<string> TexturesInterfaceHiRes;
 
 	/// vector of XML file names that describe the interfaces config for login
 	std::vector<string> XMLLoginInterfaceFiles;
@@ -169,6 +172,8 @@ struct CClientConfig
 	float			InterfaceScale_max;
 	float			InterfaceScale_step;
 	bool			InterfaceScaleAuto;
+	/// High resolution pictures of the interface: a THiResIcons
+	sint32			HiResIcons;
 	bool			BilinearUI;
 
 	// Window snap
