@@ -149,6 +149,7 @@ public:
 
 	NL3D::UTextureMem *Tx; // Here store the real size
 	bool Loaded; // Classic+: load() was called (Tx may still be null: no map for the continent)
+	uint32 ComposeCount; // Classic+: incremented each time the texture is recomposed (the world map recomposites its fog when it changes)
 
 public:
 
@@ -156,6 +157,7 @@ public:
 	{
 		Tx = nullptr;
 		Loaded = false;
+		ComposeCount = 0;
 		BuiltGeneration = ~0u;
 		LastBuildTime = 0;
 		LastComposeTime = 0;

@@ -212,6 +212,31 @@
 <define id="armour_color_5" value="170 55 110 255" />
 <define id="armour_color_6" value="250 250 250 255" />
 <define id="armour_color_7" value="80 80 120 255" />
+<!-- Classic+ armour dyeing: the dye colours (from the palette, brighter than the cloth as the 8 above) -->
+<define id="armour_color_8" value="255 148 157 255" />	<!-- rose -->
+<define id="armour_color_9" value="148 20 33 255" />	<!-- maroon -->
+<define id="armour_color_10" value="255 105 38 255" />	<!-- terracotta -->
+<define id="armour_color_11" value="249 19 153 255" />	<!-- magenta -->
+<define id="armour_color_12" value="255 235 179 255" />	<!-- ivory -->
+<define id="armour_color_13" value="149 104 61 255" />	<!-- umber -->
+<define id="armour_color_14" value="196 194 55 255" />	<!-- olive -->
+<define id="armour_color_15" value="44 124 60 255" />	<!-- forest -->
+<define id="armour_color_16" value="186 255 183 255" />	<!-- mint -->
+<define id="armour_color_17" value="190 253 255 255" />	<!-- ice -->
+<define id="armour_color_18" value="23 137 145 255" />	<!-- teal -->
+<define id="armour_color_19" value="124 184 255 255" />	<!-- sky -->
+<define id="armour_color_20" value="28 58 137 255" />	<!-- navy -->
+<define id="armour_color_21" value="215 170 255 255" />	<!-- lilac -->
+<define id="armour_color_22" value="113 42 124 255" />	<!-- plum -->
+<define id="armour_color_23" value="200 200 210 255" />	<!-- ash -->
+<define id="armour_color_24" value="255 176 0 255" />	<!-- saffron -->
+<define id="armour_color_25" value="216 95 25 255" />	<!-- copper -->
+<define id="armour_color_26" value="96 255 186 255" />	<!-- jade -->
+<define id="armour_color_27" value="122 141 48 255" />	<!-- moss -->
+<define id="armour_color_28" value="33 57 255 255" />	<!-- cobalt -->
+<define id="armour_color_29" value="53 39 174 255" />	<!-- indigo -->
+<define id="armour_color_30" value="255 115 245 255" />	<!-- orchid -->
+<define id="armour_color_31" value="117 152 194 255" />	<!-- slate -->
 <!-- ****************************** -->
 <!-- *	LANDMARK COLORS      * -->
 <!-- ****************************** -->
@@ -1115,6 +1140,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 	<param name="Refine" value="255 0 255 255" />
 	<param name="Memorize" value="255 255 255 255" />
 	<param name="Harvest" value="255 0 255 255" />
+	<param name="Dye" value="214 170 40 255" />
 </options>
 
 <!-- anim0 is the default animation -->
@@ -1886,6 +1912,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_BAG:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_BAG:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_BAG:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:SORT_TYPE" type="sint32" value="0" />
 <variable entry="UI:SAVE:INV_PA0:ICON_LIST" type="sint32" value="0" />
@@ -1895,6 +1922,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA0:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA0:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA0:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:SORT_TYPE" type="sint32" value="0" />
 <variable entry="UI:SAVE:INV_PA1:ICON_LIST" type="sint32" value="0" />
@@ -1904,6 +1932,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA1:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA1:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA1:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:SORT_TYPE" type="sint32" value="0" />
 <variable entry="UI:SAVE:INV_PA2:ICON_LIST" type="sint32" value="0" />
@@ -1913,6 +1942,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA2:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA2:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA2:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:SORT_TYPE" type="sint32" value="0" />
 <variable entry="UI:SAVE:INV_PA3:ICON_LIST" type="sint32" value="0" />
@@ -1922,6 +1952,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA3:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA3:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA3:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA4:SORT_TYPE" type="sint32" value="0" />
 <variable entry="UI:SAVE:INV_PA4:ICON_LIST" type="sint32" value="0" />
@@ -1931,6 +1962,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_PA4:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA4:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA4:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_PA4:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_PA4:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:SORT_TYPE" type="sint32" value="1" />
 <!-- 1 == SortType -->
@@ -1941,6 +1973,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_GUILD:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_GUILD:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_GUILD:FILTER_TP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:SORT_TYPE" type="sint32" value="1" />
 <!-- 1 == SortType -->
@@ -1951,6 +1984,7 @@ This MUST follow the Enum MISSION_DESC::TIconId
 <variable entry="UI:SAVE:INV_ROOM:FILTER_PET" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_MP" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_MISSMP" type="sint32" value="1" />
+<variable entry="UI:SAVE:INV_ROOM:FILTER_DYE" type="sint32" value="1" />
 <variable entry="UI:SAVE:INV_ROOM:FILTER_TP" type="sint32" value="1" />
 
 

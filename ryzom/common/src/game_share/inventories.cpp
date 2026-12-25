@@ -50,6 +50,7 @@ namespace INVENTORIES
 		NL_STRING_CONVERSION_TABLE_ENTRY(reward_sharing)
 		NL_STRING_CONVERSION_TABLE_ENTRY(guild)
 		NL_STRING_CONVERSION_TABLE_ENTRY(player_room)
+		NL_STRING_CONVERSION_TABLE_ENTRY(bestiary)
 		NL_END_STRING_CONVERSION_TABLE(TInventory, InventoryToString, UNDEFINED)
 
 
@@ -103,15 +104,16 @@ namespace INVENTORIES
 			//	"",				// exchange_proposition
 			"",				// guild
 			"",				// player_room
+			"",				// bestiary
 			""				// unknown
 	};
 	
 
 	//
 	const char *CInventoryCategoryForCharacter::InventoryStr [CInventoryCategoryForCharacter::NbInventoryIds] =
-	{ "BAG",		"PACK_ANIMAL0",	"PACK_ANIMAL1",	"PACK_ANIMAL2",	"PACK_ANIMAL3",	"PACK_ANIMAL4",	"ROOM" };
+	{ "BAG",		"PACK_ANIMAL0",	"PACK_ANIMAL1",	"PACK_ANIMAL2",	"PACK_ANIMAL3",	"PACK_ANIMAL4",	"ROOM",	"BESTIARY" };
 	const uint CInventoryCategoryForCharacter::InventoryNbSlots [CInventoryCategoryForCharacter::NbInventoryIds] =
-	{ NbBagSlots,	NbPackerSlots,	NbPackerSlots,	NbPackerSlots,	NbPackerSlots,	NbPackerSlots,	NbRoomSlots };
+	{ NbBagSlots,	NbPackerSlots,	NbPackerSlots,	NbPackerSlots,	NbPackerSlots,	NbPackerSlots,	NbRoomSlots,	NbBestiarySlots };
 	// Other values to change according to these InventoryNbSlots:
 	// - game_share.h/inventories.h: CInventoryCategoryForCharacter::SlotBitSize
 	// - data_common/database.xml: INVENTORY:BAG count
@@ -131,6 +133,6 @@ namespace INVENTORIES
 	const char *CItemSlot::ItemPropStr [NbItemPropId] =
 	{ "SHEET", "QUALITY", "QUANTITY", "USER_COLOR", "CHARAC_BUFFS", "LOCKED", "ACCESS", "WEIGHT", "NAMEID", "ENCHANT", "RM_CLASS_TYPE", "RM_FABER_STAT_TYPE", "PREREQUISIT_VALID", "PRICE", "RESALE_FLAG", "WORNED" };
 	const uint CItemSlot::DataBitSize [NbItemPropId]  =
-	{ 32,      10,        10,         3,            8,              10,       2,        16,       32,       10,        3,               5,                    1,                   32,      2,             1,       };
+	{ 32,      10,        10,         5,            8,              10,       2,        16,       32,       10,        3,               5,                    1,                   32,      2,             1,       };
 
 }

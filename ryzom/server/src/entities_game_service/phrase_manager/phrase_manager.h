@@ -238,6 +238,10 @@ public:
 	{
 		if (_NextAction)
 			_NextAction->nextCounter(counterValue);
+		// Classic+: no queued action (an action refused while one runs, e.g. Craft clicked again during a craft): the running action
+		// takes the counter, else it would end writing the older NEXT_COUNTER and the client's "next action" slot would stay shown
+		else if (_CurrentAction && !_CurrentAction->cyclic())
+			_CurrentAction->nextCounter(counterValue);
 	}
 
 	// free actor (clear attack actor)

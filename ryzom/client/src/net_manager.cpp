@@ -54,6 +54,7 @@
 #include "achievements.h"
 #include "hall_of_fame.h"
 #include "resale_sets_client.h"
+#include "dyeing_client.h"
 #include "decor_manager.h"
 #include "client_chat_manager.h"
 #include "world_database_manager.h"
@@ -3314,6 +3315,8 @@ void updateInventoryFromStream (NLMISC::CBitMemStream &impulse, const CInventory
 		}
 
 		CInventoryManager::getInstance()->sortBag();
+		// Classic+ Bestiary: a ticket came or left
+		CInventoryManager::getInstance()->refreshBestiaryIfDirty();
 	}
 	catch (const Exception &e)
 	{
@@ -4165,6 +4168,10 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("MISSION:ITEM_USED_IN_RESULT",	impulseItemUsedInResult);
 	GenericMsgHeaderMngr.setCallback("BOTCHAT:RESALE_SETS",	CResaleSetsClient::impulseResaleSets);
 	GenericMsgHeaderMngr.setCallback("BOTCHAT:RESALE_SET_TYPES",	CResaleSetsClient::impulseResaleSetTypes);
+	// Classic+: armour dyeing
+	GenericMsgHeaderMngr.setCallback("DYEING:STATE",	CDyeingClient::impulseState);
+	GenericMsgHeaderMngr.setCallback("DYEING:MATERIALS",	CDyeingClient::impulseMaterials);
+	GenericMsgHeaderMngr.setCallback("DYEING:RESULT",	CDyeingClient::impulseResult);
 	GenericMsgHeaderMngr.setCallback("MISSION:GIVERS_RESULT",	impulseMissionGiversResult);
 	GenericMsgHeaderMngr.setCallback("TARGET_WEAKNESS:SET",		impulseTargetWeaknessSet);
 	GenericMsgHeaderMngr.setCallback("BUILDER:STATE",			impulseBuilderState);

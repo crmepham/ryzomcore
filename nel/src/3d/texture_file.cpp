@@ -36,6 +36,7 @@ namespace NL3D
 {
 
 bool CTextureFile::_SupportNonPowerOfTwoTextures = false;
+ITextureFileGenerator *CTextureFile::_Generator = nullptr;
 
 ///==================================================================
 void CTextureFile::buildBitmapFromFile(NLMISC::CBitmap &dest, const std::string &fileName, bool asyncload, uint8 mipMapSkip, bool enlargeCanvasNonPOW2Tex, uint32 untrustedMaxSize)
@@ -46,6 +47,9 @@ void CTextureFile::buildBitmapFromFile(NLMISC::CBitmap &dest, const std::string 
 	 * ***********************************************/
 
 	H_AUTO( NL3D_buildBitmapFromFile )
+
+	if (_Generator && untrustedMaxSize == 0 && _Generator->generate(dest, fileName, asyncload, mipMapSkip))
+		return;
 
 	NLMISC::CIFile f;
 

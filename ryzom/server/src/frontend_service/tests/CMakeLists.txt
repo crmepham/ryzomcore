@@ -17,6 +17,7 @@ add_test_executable(ryzom_frontend_streams_test
         stream_scheduler.test.cpp
         stream_sim.test.cpp
         msg_xml_streams.test.cpp
+        dyeing.test.cpp
 )
 target_link_libraries(ryzom_frontend_streams_test
         PRIVATE

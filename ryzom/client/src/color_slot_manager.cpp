@@ -26,6 +26,7 @@
 #include "stdpch.h"
 
 #include "color_slot_manager.h"
+#include "armour_dye_texture.h"
 
 #include "nel/misc/path.h"
 #include "nel/misc/common.h"
@@ -66,9 +67,14 @@ void initColorSlotManager()
 	uint startSlot;
 
 	static const char *skins[] = { "FY", "MA", "TR", "ZO" };
-	static const char *user[] = { "U1", "U2", "U3", "U4", "U5", "U6", "U7", "U8" };
+	// U1 to U8 are baked in the game data, the dyes U9 to U32 are made at load time (armour_dye_texture.h)
+	static const char *user[] = { "U1", "U2", "U3", "U4", "U5", "U6", "U7", "U8",
+		"U9", "U10", "U11", "U12", "U13", "U14", "U15", "U16", "U17", "U18", "U19", "U20",
+		"U21", "U22", "U23", "U24", "U25", "U26", "U27", "U28", "U29", "U30", "U31", "U32" };
 	static const char *eyes[] = { "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8" };
 	static const char *hair[] = { "H1", "H2", "H3", "H4", "H5", "H6" };
+
+	initArmourDyeTextures();
 
 	CColorSlotManager::TStringVect sv;
 	// skin
@@ -401,9 +407,9 @@ bool CColorSlotManager::changeTexName(std::string &texName, TIntCouple *slotIDs,
 					}
 					else
 					{
-						nlwarning("Color slot : out of range value found");
-						// Use previous extension
-						texNameNoExt += _Separator + _Slots[srcSlotIDs[m].first][srcSlotIDs[m].second];
+						nlwarning("Color slot : out of range value %u of slot %u for %s", slotIDs[n].second, slotIDs[n].first, texName.c_str());
+						// There is no previous extension: use the default one
+						texNameNoExt += _Separator + _Slots[texIt->second[m]][0];
 						everythingOk = false;
 					}
 					break;
@@ -440,7 +446,7 @@ bool CColorSlotManager::changeTexName(std::string &texName, TIntCouple *slotIDs,
 							}
 							else
 							{
-								nlwarning("Color slot : out of range value found");
+								nlwarning("Color slot : out of range value %u of slot %u for %s", slotIDs[n].second, slotIDs[n].first, texName.c_str());
 								// Use previous extension
 								texNameBuild += _Separator + _Slots[srcSlotIDs[m].first][srcSlotIDs[m].second];
 								everythingOk = false;

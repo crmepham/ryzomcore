@@ -1,0 +1,48 @@
+// Classic+ armour dyeing (client side): the last DYEING:STATE of the server and the materials of its DYEING:MATERIALS,
+// the requests of the Dye Master window (dyeing.xml / dyeing.lua) and the Lua functions it uses (game.dye...). The rules
+// (palette, mixing, fees, sheet names) are in game_share/dyeing.h; the server is authoritative. Messages: DYEING:* of
+// msg.xml.
+
+#ifndef CL_DYEING_CLIENT_H
+#define CL_DYEING_CLIENT_H
+
+#include "nel/misc/types_nl.h"
+#include "nel/misc/rgba.h"
+#include <string>
+
+namespace NLGUI { class CLuaState; }
+namespace NLMISC { class CBitMemStream; }
+
+namespace CDyeingClient
+{
+	/// creates the database nodes of the window (it declares them too)
+	void initDb();
+	/// registers the game.dye* functions in the Lua state
+	void registerLua(NLGUI::CLuaState &ls);
+	/// DYEING:STATE
+	void impulseState(NLMISC::CBitMemStream &impulse);
+	/// DYEING:MATERIALS
+	void impulseMaterials(NLMISC::CBitMemStream &impulse);
+	/// DYEING:RESULT
+	void impulseResult(NLMISC::CBitMemStream &impulse);
+	/// opens the window and starts the bot chat with the targeted Dye Master
+	void open();
+	/// forget everything (leaving the game)
+	void clear();
+	/// once a frame, outside Lua
+	void update();
+
+	/// true when items of the bag were put in the window of the Dye Master
+	bool hasUse();
+	/** What the window of the Dye Master takes of a bag slot.
+	 *  \param quantity the units taken
+	 *  \return false when nothing is taken of this slot */
+	bool getUse(uint bagSlot, uint32 &quantity);
+
+	/// the name of a dye colour (uiDyeColor<n>)
+	const std::string &colourName(uint8 colour);
+	/// "2 min", "12 s"
+	std::string durationText(uint32 seconds);
+}
+
+#endif

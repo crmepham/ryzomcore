@@ -639,6 +639,7 @@ CInventoryPtr getInventory(CCharacter *c, const string &inv)
 			case INVENTORIES::pet_animal4:
 			case INVENTORIES::guild:
 			case INVENTORIES::player_room:
+			case INVENTORIES::bestiary:
 				inventoryPtr = c->getInventory(selectedInv);
 				break;
 
@@ -720,6 +721,7 @@ NLMISC_COMMAND(getItemList, "get list of named items of character by filter", "<
 		inventories.push_back(INVENTORIES::pet_animal4);
 		inventories.push_back(INVENTORIES::guild);
 		inventories.push_back(INVENTORIES::player_room);
+		inventories.push_back(INVENTORIES::bestiary);
 	}
 
 	if (inventories.empty()) {
@@ -821,6 +823,7 @@ NLMISC_COMMAND(getNamedItemList, "get list of named items of character by filter
 		inventories.push_back(INVENTORIES::pet_animal4);
 		inventories.push_back(INVENTORIES::guild);
 		inventories.push_back(INVENTORIES::player_room);
+		inventories.push_back(INVENTORIES::bestiary);
 	}
 
 	for (uint32 i=0; i<inventories.size(); i++)

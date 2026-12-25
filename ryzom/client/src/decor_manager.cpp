@@ -23,7 +23,9 @@
 #include "nel/3d/u_scene.h"
 #include "nel/misc/aabbox.h"
 #include "nel/misc/command.h"
+#include "nel/misc/file.h"
 #include "nel/misc/matrix.h"
+#include "nel/misc/path.h"
 #include "nel/misc/sheet_id.h"
 
 #include "client_sheets/item_sheet.h"
@@ -62,9 +64,25 @@ namespace CDecorClient
 		/// the radius of the pick sphere of a light in the Builder (meters)
 		const float LightPickRadius = 0.5f;
 
+		/// the lights that belong to a model are lit within this distance of the camera (meters)
+		const float LampDistance = 45.f;
+
+		/// an effect (a particle system) or a light that belongs to the model of a sheet, in the space of the model: it moves with it
+		struct SAttached
+		{
+			bool Light = false;
+			std::string Shape; // of an effect
+			NLMISC::CVector Pos;
+			float Scale = 1.f; // of an effect
+			CDecorMsg::SDecor LightData; // colour, radius, intensity, flicker and night flag of a light
+		};
+
 		struct SItem
 		{
 			CDecorMsg::SDecor Data;
+			const std::vector<SAttached> *Attached = nullptr; // what belongs to the model, set with the instance
+			std::vector<NL3D::UInstance> Effects;             // one for each of Attached, empty for a light
+			std::vector<NL3D::UPointLight> Lamps;             // one for each of Attached, empty for an effect or when far
 			NL3D::UInstance Instance;
 			bool NoShape = false; // the sheet has no shape that loads: nothing to show
 			NL3D::UPointLight Light;              // a light (Data.Kind 1): its dynamic light, empty when it is not one of the nearest
@@ -74,6 +92,66 @@ namespace CDecorClient
 		std::map<uint32, SItem> Items;
 		bool BuilderMarkers = false;
 		NL3D::UScene *InstanceScene = nullptr; // the scene the instances belong to
+
+		/**
+		 * decor_effects.txt: the effects and lights of the models, read once. One per line, # starts a comment, positions in the
+		 * space of the model:
+		 *   <sheet> fx <shape.ps> <x> <y> <z> <scale>
+		 *   <sheet> light <x> <y> <z> <r> <g> <b> <radius> <intensity> <flicker 0 none 1 candle 2 fire> <night only 0|1>
+		 */
+		const std::vector<SAttached> *attachedOf(const std::string &sheetName)
+		{
+			static std::map<std::string, std::vector<SAttached> > all;
+			static bool loaded = false;
+			if (!loaded)
+			{
+				loaded = true;
+				const std::string path = CPath::lookup("decor_effects.txt", false, false, false);
+				CIFile file;
+				if (!path.empty() && file.open(path, true))
+				{
+					while (!file.eof())
+					{
+						char line[512];
+						file.getline(line, sizeof(line));
+						if (char *comment = strchr(line, '#'))
+							*comment = 0;
+						char name[128], kind[16], shape[128];
+						int used = 0;
+						if (sscanf(line, "%127s %15s%n", name, kind, &used) != 2)
+							continue;
+						SAttached a;
+						bool ok = false;
+						if (strcmp(kind, "fx") == 0)
+						{
+							ok = sscanf(line + used, "%127s %f %f %f %f", shape, &a.Pos.x, &a.Pos.y, &a.Pos.z, &a.Scale) == 5;
+							a.Shape = ok ? shape : "";
+						}
+						else if (strcmp(kind, "light") == 0)
+						{
+							int cr, cg, cb, flicker, night;
+							a.Light = true;
+							ok = sscanf(line + used, "%f %f %f %d %d %d %f %f %d %d", &a.Pos.x, &a.Pos.y, &a.Pos.z, &cr, &cg, &cb,
+								&a.LightData.Radius, &a.LightData.Intensity, &flicker, &night) == 10;
+							if (ok)
+							{
+								a.LightData.R = (uint8)std::min(255, std::max(0, cr));
+								a.LightData.G = (uint8)std::min(255, std::max(0, cg));
+								a.LightData.B = (uint8)std::min(255, std::max(0, cb));
+								a.LightData.Flicker = (uint8)flicker;
+								a.LightData.NightOnly = night != 0;
+							}
+						}
+						if (ok)
+							all[NLMISC::toLowerAscii(std::string(name))].push_back(a);
+						else
+							nlwarning("Decor: bad line in decor_effects.txt: %s", line);
+					}
+				}
+			}
+			const std::map<std::string, std::vector<SAttached> >::const_iterator it = all.find(NLMISC::toLowerAscii(sheetName));
+			return it == all.end() ? nullptr : &it->second;
+		}
 
 		/// the instances are gone with their scene (relog): forget the handles
 		void checkScene()
@@ -85,13 +163,29 @@ namespace CDecorClient
 					it->second.Instance = nullptr;
 					it->second.Light = nullptr;
 					it->second.Marker = nullptr;
+					it->second.Effects.clear();
+					it->second.Lamps.clear();
 				}
 				InstanceScene = Scene;
 			}
 		}
 
+		void deleteLamp(NL3D::UPointLight &lamp)
+		{
+			if (!lamp.empty() && Scene && Scene == InstanceScene)
+				Scene->deletePointLight(lamp);
+			lamp = nullptr;
+		}
+
 		void deleteInstance(SItem &item)
 		{
+			for (size_t i = 0; i < item.Effects.size(); ++i)
+				if (!item.Effects[i].empty() && Scene && Scene == InstanceScene)
+					Scene->deleteInstance(item.Effects[i]);
+			item.Effects.clear();
+			for (size_t i = 0; i < item.Lamps.size(); ++i)
+				deleteLamp(item.Lamps[i]);
+			item.Lamps.clear();
 			if (!item.Instance.empty())
 			{
 				if (Scene && Scene == InstanceScene)
@@ -130,23 +224,22 @@ namespace CDecorClient
 		}
 
 		/// the brightness (0..1) of a light now: its flicker, and the night level of the light cycle when it is for the night only
-		float lightFactor(const SItem &item, double seconds)
+		float lightFactor(const CDecorMsg::SDecor &d, double seconds)
 		{
 			float f = 1.f;
-			const float phase = (float)(item.Data.Id % 97) * 0.37f;
-			if (item.Data.Flicker == 1) // candle: slow, shallow
+			const float phase = (float)(d.Id % 97) * 0.37f;
+			if (d.Flicker == 1) // candle: slow, shallow
 				f = 1.f - 0.25f * (0.5f - 0.5f * flickerNoise(seconds, 1.3f, phase));
-			else if (item.Data.Flicker == 2) // fire: faster, deeper
+			else if (d.Flicker == 2) // fire: faster, deeper
 				f = 1.f - 0.45f * (0.5f - 0.5f * flickerNoise(seconds, 2.6f, phase));
-			if (item.Data.NightOnly)
+			if (d.NightOnly)
 				f *= LightCycleManager.getLightLevel(); // 0 day, 1 night
 			return f;
 		}
 
-		void setupLight(SItem &item, double seconds)
+		void setupLight(NL3D::UPointLight &light, const CDecorMsg::SDecor &d, double seconds)
 		{
-			const CDecorMsg::SDecor &d = item.Data;
-			const float f = lightFactor(item, seconds) * d.Intensity;
+			const float f = lightFactor(d, seconds) * d.Intensity;
 			NLMISC::CRGBA color;
 			color.R = (uint8)std::min(255.f, d.R * f);
 			color.G = (uint8)std::min(255.f, d.G * f);
@@ -155,21 +248,21 @@ namespace CDecorClient
 			if (color.R == 0 && color.G == 0 && color.B == 0)
 			{
 				// a light that gives nothing costs nothing (a hidden light is not in the lists of the engine)
-				if (!item.Light.empty())
-					item.Light.hide();
+				if (!light.empty())
+					light.hide();
 				return;
 			}
-			if (item.Light.empty())
+			if (light.empty())
 			{
-				item.Light = Scene->createPointLight();
-				if (item.Light.empty())
+				light = Scene->createPointLight();
+				if (light.empty())
 					return;
-				item.Light.setInfluenceLightMap(false);
+				light.setInfluenceLightMap(false);
 			}
-			item.Light.show();
-			item.Light.setPos(NLMISC::CVector(d.X, d.Y, d.Z));
-			item.Light.setColor(color);
-			item.Light.setupAttenuation(d.Radius * 0.35f, d.Radius);
+			light.show();
+			light.setPos(NLMISC::CVector(d.X, d.Y, d.Z));
+			light.setColor(color);
+			light.setupAttenuation(d.Radius * 0.35f, d.Radius);
 		}
 
 		void setupMarker(SItem &item)
@@ -219,7 +312,7 @@ namespace CDecorClient
 				SItem &item = *closest[i].second;
 				if (i < MaxActiveLights)
 				{
-					setupLight(item, seconds);
+					setupLight(item.Light, item.Data, seconds);
 				}
 				else if (!item.Light.empty())
 				{
@@ -256,7 +349,53 @@ namespace CDecorClient
 			if (item.Instance.empty())
 				return;
 			item.Instance.setTransformMode(NL3D::UTransformable::DirectMatrix);
-			item.Instance.setMatrix(poseMatrix(item.Data));
+			const NLMISC::CMatrix pose = poseMatrix(item.Data);
+			item.Instance.setMatrix(pose);
+			for (size_t i = 0; i < item.Effects.size(); ++i)
+			{
+				if (item.Effects[i].empty())
+					continue;
+				NLMISC::CMatrix m = pose;
+				m.setPos(pose * (*item.Attached)[i].Pos);
+				m.scale((*item.Attached)[i].Scale);
+				item.Effects[i].setTransformMode(NL3D::UTransformable::DirectMatrix);
+				item.Effects[i].setMatrix(m);
+			}
+		}
+
+		/// the lights that belong to the models near the camera, where the models are now
+		void updateLamps()
+		{
+			const NLMISC::CVector cam = MainCam.getMatrix().getPos();
+			const double seconds = (double)NLMISC::CTime::getLocalTime() * 0.001;
+			uint lit = 0;
+			for (std::map<uint32, SItem>::iterator it = Items.begin(); it != Items.end(); ++it)
+			{
+				SItem &item = it->second;
+				if (item.Lamps.empty())
+					continue;
+				const NLMISC::CMatrix pose = poseMatrix(item.Data);
+				for (size_t i = 0; i < item.Lamps.size(); ++i)
+				{
+					const SAttached &a = (*item.Attached)[i];
+					if (!a.Light)
+						continue;
+					const NLMISC::CVector pos = pose * a.Pos;
+					if (lit >= MaxActiveLights || (pos - cam).norm() > LampDistance)
+					{
+						deleteLamp(item.Lamps[i]);
+						continue;
+					}
+					++lit;
+					CDecorMsg::SDecor d = a.LightData;
+					d.Id = item.Data.Id + (uint32)i * 31; // each has its own flicker
+					d.X = pos.x;
+					d.Y = pos.y;
+					d.Z = pos.z;
+					d.Radius *= item.Data.Scale;
+					setupLight(item.Lamps[i], d, seconds);
+				}
+			}
 		}
 
 		bool createInstance(SItem &item)
@@ -280,6 +419,15 @@ namespace CDecorClient
 			}
 			if (item.Data.Color >= 0)
 				item.Instance.selectTextureSet((uint)item.Data.Color);
+			item.Attached = attachedOf(item.Data.Sheet);
+			if (item.Attached)
+			{
+				item.Effects.resize(item.Attached->size());
+				item.Lamps.resize(item.Attached->size());
+				for (size_t i = 0; i < item.Attached->size(); ++i)
+					if (!(*item.Attached)[i].Light)
+						item.Effects[i] = Scene->createInstance((*item.Attached)[i].Shape);
+			}
 			applyPose(item);
 			return true;
 		}
@@ -349,6 +497,7 @@ namespace CDecorClient
 		if (Items.empty() || !Scene || !UserEntity)
 			return;
 		updateLights();
+		updateLamps();
 		const NLMISC::CVector player = UserEntity->pos().asVector();
 		uint created = 0;
 		for (std::map<uint32, SItem>::iterator it = Items.begin(); it != Items.end(); ++it)

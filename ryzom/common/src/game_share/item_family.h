@@ -23,6 +23,7 @@
 #define RY_ITEM_FAMILY_H
 
 #include "nel/misc/types_nl.h"
+#include "item_type.h"
 
 namespace ITEMFAMILY
 {
@@ -99,6 +100,8 @@ namespace ITEMFAMILY
 	bool	isSellableByPlayer( EItemFamily fam );
 	/// return true if this family of item can be resold to players
 	bool	isResellable( EItemFamily fam );
+	/// Classic+: the same, with the item type: pigments and dyes can be resold, the other generic items cannot
+	bool	isResellable( EItemFamily fam, ITEM_TYPE::TItemType type );
 	/// return true if this family of item can display a custom text
 	bool	isTextCustomizable( EItemFamily fam );
 	/// is craftable

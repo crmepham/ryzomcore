@@ -122,6 +122,9 @@ private:
 
 	static int getCompleteIslands(CLuaState &ls);
 	static int getAchievements(CLuaState &ls);
+	static int getCompanionTickets(CLuaState &ls);
+	static int getCreatureInfo(CLuaState &ls);
+	static int getTameableSpecies(CLuaState &ls);
 	static int getHallOfFame(CLuaState &ls);
 	static int getHallOfFamePoints(CLuaState &ls);
 	static int getHallOfFameMonthly(CLuaState &ls);

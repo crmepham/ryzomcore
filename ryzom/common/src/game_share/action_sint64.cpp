@@ -61,7 +61,7 @@ void CActionSint64::registerNumericPropertiesRyzom()
 	CActionSint64::registerNumericProperty( PROPERTY_TARGET_ID, 8 ); // slot
 	CActionSint64::registerNumericProperty( PROPERTY_MODE, 44 );
 	CActionSint64::registerNumericProperty( PROPERTY_VPA, 64 );
-	CActionSint64::registerNumericProperty( PROPERTY_VPB, 47 );
+	CActionSint64::registerNumericProperty( PROPERTY_VPB, 59 );
 	CActionSint64::registerNumericProperty( PROPERTY_VPC, 58 );
 	CActionSint64::registerNumericProperty( PROPERTY_ENTITY_MOUNTED_ID, 8 ); // slot
 	CActionSint64::registerNumericProperty( PROPERTY_RIDER_ENTITY_ID, 8 ); // slot

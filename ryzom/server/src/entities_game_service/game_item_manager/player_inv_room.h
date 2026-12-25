@@ -53,4 +53,18 @@ public:
 	virtual void onInventoryChanged(INVENTORIES::TInventoryChangeFlags changeFlags) NL_OVERRIDE;
 };
 
+/** Classic+ Bestiary inventory: the companion tickets the character stored. No weight or bulk limit, only the slots. */
+class CBestiaryInventory : public CInventoryBase
+{
+public:
+	virtual uint32 getMaxSlot() const NL_OVERRIDE;
+};
+
+/** View for the Bestiary inventory (the slots go to the client with the inventory updater, like the other inventories) */
+class CBestiaryInvView : public CCharacterInvView
+{
+public:
+	virtual void onInventoryChanged(INVENTORIES::TInventoryChangeFlags changeFlags) NL_OVERRIDE;
+};
+
 #endif

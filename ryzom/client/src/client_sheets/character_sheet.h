@@ -203,6 +203,17 @@ public:
 
 	bool						R2Npc;
 
+	// Classic+ Bestiary: what the .creature form says of the protections, resists and melee damage of the creature.
+	// ProtectionFactor / ProtectionMax: the 10 damage types in the order of the Protections struct (Piercing, Slashing, Blunt,
+	// Rot, Acid, Cold, Fire, Poison, Electricity, Shock); the factor is a percent. Resist: the 13 atoms of the Resists struct
+	// (Fear, Sleep, Stun, Root, Blind, Snare, Slow, Acid, Cold, Electricity, Fire, Poison, Rot); ResistImmune means immune.
+	// DamageTypes: bit (1 << DMGTYPE::EDamageType) for each type the melee attacks of the creature deal.
+	enum { NumProtections = 10, NumResists = 13, ResistImmune = 32767 };
+	float						ProtectionFactor[NumProtections];
+	sint32						ProtectionMax[NumProtections];
+	sint32						Resist[NumResists];
+	uint32						DamageTypes;
+
 	class CCastRay
 	{
 	public:
@@ -242,6 +253,8 @@ public:
 private:
 	/// Read an equipment slot.
 	void readEquipment(const NLGEORGES::UFormElm &form, const std::string &key, CEquipment &slot);
+	/// Read the protections, resists and melee damage types (the .actionlist and .aiaction forms are loaded when the sheet is built).
+	void readCombat(const NLGEORGES::UFormElm &form);
 };
 
 

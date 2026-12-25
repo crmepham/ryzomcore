@@ -544,6 +544,7 @@ void CFogOfWar::compose(double t)
 			px[3] = (uint8)(wob * 255.f + 0.5f);
 		}
 	}
+	++ComposeCount;
 	Tx->touch();
 }
 

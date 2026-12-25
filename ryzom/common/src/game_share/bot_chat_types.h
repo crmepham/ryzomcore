@@ -49,6 +49,8 @@ namespace BOTCHATTYPE
 		Totem,					//131072  17
 		OutpostFlag,			//262144  18
 		TradeOutpostBuilding,	//524288  19
+		DyeFlag,				//1048576 20 // Classic+: Dye Master
+		OfferingFlag,			//2097152 21 // Classic+: Keeper of Offerings (Atys Blessing)
 		UnknownFlag,
 	};
 

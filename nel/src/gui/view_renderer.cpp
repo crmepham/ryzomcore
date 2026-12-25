@@ -2262,6 +2262,33 @@ namespace NLGUI
 		if (_TextureId>=0)
 			rVR.deleteTexture(_TextureId);
 		_TextureId = rVR.getTextureIdFromName(textureName);
+		// a part of a texture of the interface atlas (txtoffsetx/txtoffsety/txtwidth/txtheight of a view bitmap): an image
+		// of the same atlas with the sub rectangle, made once per rectangle (atlas images are never deleted)
+		if (_TextureId >= 0 && (offsetX != 0 || offsetY != 0 || width > 0 || height > 0))
+		{
+			const SImage &base = *rVR.getSImage(_TextureId);
+			const SGlobalTexture *gt = base.GlobalTexturePtr;
+			if (gt != NULL && gt->FromGlobaleTexture && gt->Width > 0 && gt->Height > 0)
+			{
+				const std::string key = NLMISC::toString("%s#%d,%d,%d,%d", toLowerAscii(std::string(textureName)).c_str(), offsetX, offsetY, width, height);
+				TTextureMap::const_iterator it = rVR._TextureMap.find(key);
+				if (it != rVR._TextureMap.end())
+					_TextureId = it->second;
+				else
+				{
+					const float baseW = (base.UVMax.U - base.UVMin.U) * gt->Width;
+					const float baseH = (base.UVMax.V - base.UVMin.V) * gt->Height;
+					const float w = width > 0 ? (float)width : baseW - offsetX;
+					const float h = height > 0 ? (float)height : baseH - offsetY;
+					SImage sub = base;
+					sub.Name = key;
+					sub.UVMin = CUV(base.UVMin.U + offsetX / (float)gt->Width, base.UVMin.V + offsetY / (float)gt->Height);
+					sub.UVMax = CUV(sub.UVMin.U + w / (float)gt->Width, sub.UVMin.V + h / (float)gt->Height);
+					_TextureId = rVR.addSImage(sub);
+					rVR._TextureMap[key] = _TextureId;
+				}
+			}
+		}
 		if (_TextureId<0)
 			_TextureId = rVR.createTexture (textureName, offsetX, offsetY, width, height, uploadDXTC, bReleasable);
 

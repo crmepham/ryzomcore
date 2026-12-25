@@ -102,3 +102,17 @@ void CPlayerRoomInvView::onInventoryChanged(INVENTORIES::TInventoryChangeFlags c
 {
 }
 
+/////////////////////////////////////////////////////////////
+// CBestiaryInventory
+/////////////////////////////////////////////////////////////
+
+// ****************************************************************************
+uint32 CBestiaryInventory::getMaxSlot() const
+{
+	return INVENTORIES::NbBestiarySlots;
+}
+
+// ****************************************************************************
+void CBestiaryInvView::onInventoryChanged(INVENTORIES::TInventoryChangeFlags changeFlags)
+{
+}

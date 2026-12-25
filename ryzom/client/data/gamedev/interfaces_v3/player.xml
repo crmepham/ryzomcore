@@ -114,12 +114,6 @@
 <!-- ************* -->
 <!-- JAUGES PLAYER -->
 <!-- ************* -->
-<!-- Tag Button -->
-<template name="t_pvp_tag_button" id="" tx="" mode="">
-	<ctrl type="button" id="#id" button_type="toggle_button" posref="TR TR" x="0" y="0" active="false" tx_normal="#tx" tx_pushed="#tx" tx_over="W_button_24_over.tga" w="24" h="24" scale="false" global_color_normal="false" global_color_over="false" global_color_pushed="false" over_when_pushed="false" onclick_l="lua:game:pvpTag()" on_tooltip="lua:game:playerTTPvp()" tooltip_parent="win" />
-	<link expr="eq(@UI:TEMP:PVP_FACTION:DSP_MODE, #mode)" target="#id:active" />
-	<link expr="@UI:TEMP:PVP_FACTION:DSP_PUSHED" target="#id:pushed" />
-</template>
 <!-- Player container -->
 <group type="container" id="player" w="182" h="512" title="" global_color="false" global_color_over="true" resizer="false" header_active="false" right_button="false" movable="true" active="false" opened="true" openable="false" on_active="proc" on_active_params="player_active" on_deactive="set" on_deactive_params="dblink=UI:VARIABLES:ISACTIVE:PLAYER|value=0" on_open="set" on_open_params="dblink=%inventory_touched|value=1" on_close="set" on_close_params="dblink=%inventory_touched|value=1" help_page="interf_my_gauges.html" title_delta_max_w="-42" title_over_extend_view_text="true" group_onclick_l="self_target" on_begin_move="self_target">
 	<group id="header_closed" x="0" y="0" h="34" posref="TL TL" group_onclick_l="self_target"></group>
@@ -132,7 +126,6 @@
 		<view type="bitmap" id="skill_lvl_bg" posref="TR TR" x="0" y="-2" w="28" h="28" scale="true" color="255 255 255 255" global_color="false" texture="cp_level_circle.tga" />
 		<view type="text" id="skill_level" posref="MM MM" posparent="skill_lvl_bg" x="0" y="0" color="255 255 255 255" fontsize="10" shadow="true" hardtext="" global_color="false" />
 		<view type="bitmap" id="skill_death" posref="MM MM" posparent="skill_lvl_bg" x="0" y="-1" w="17" h="17" scale="true" texture="MP_skull.tga" global_color="false" active="false" render_layer="1" />
-		<!-- Classic+: no faction PvP tag button in the player window (game:pvpTagUpdateDisplay skips its widgets) -->
 	</group>
 	<group id="content" x="0" y="-2" w="166" child_resize_h="true" posref="TL TL" group_onclick_l="self_target">
 		<!-- new Jauges -->

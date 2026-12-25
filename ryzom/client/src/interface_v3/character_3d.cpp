@@ -163,9 +163,9 @@ void SCharacter3DSetup::setupFromCharacterSummary (const CCharacterSummary &cs)
 	setupDefault (cs.People, (rPVA.Sex == 0));
 
 	// Setup char3dParts with additionnal info
-	setupFromCS_ModelCol (SLOTTYPE::CHEST_SLOT,			rPVA.JacketModel,		rPVA.JacketColor);
-	setupFromCS_ModelCol (SLOTTYPE::LEGS_SLOT,			rPVA.TrouserModel,		rPVA.TrouserColor);
-	setupFromCS_ModelCol (SLOTTYPE::HEAD_SLOT,			rPVA.HatModel,			rPVA.HatColor);
+	setupFromCS_ModelCol (SLOTTYPE::CHEST_SLOT,			rPVA.JacketModel,		armourColor(rPVA.JacketColor, rPVB.JacketColorHi));
+	setupFromCS_ModelCol (SLOTTYPE::LEGS_SLOT,			rPVA.TrouserModel,		armourColor(rPVA.TrouserColor, rPVB.TrouserColorHi));
+	setupFromCS_ModelCol (SLOTTYPE::HEAD_SLOT,			rPVA.HatModel,			armourColor(rPVA.HatColor, rPVB.HatColorHi));
 
 	// Should have to hide the face ?
 	{
@@ -177,16 +177,16 @@ void SCharacter3DSetup::setupFromCharacterSummary (const CCharacterSummary &cs)
 			HideFace = false;
 	}
 
-	setupFromCS_ModelCol (SLOTTYPE::ARMS_SLOT,			rPVA.ArmModel,			rPVA.ArmColor);
+	setupFromCS_ModelCol (SLOTTYPE::ARMS_SLOT,			rPVA.ArmModel,			armourColor(rPVA.ArmColor, rPVB.ArmColorHi));
 	// setupFromCS_Model (SLOTTYPE::FACE_SLOT,			?????????????);
-	setupFromCS_ModelCol (SLOTTYPE::FEET_SLOT,			rPVB.FeetModel,			rPVB.FeetColor);
+	setupFromCS_ModelCol (SLOTTYPE::FEET_SLOT,			rPVB.FeetModel,			armourColor(rPVB.FeetColor, rPVB.FeetColorHi));
 	setupFromCS_ModelCol (SLOTTYPE::RIGHT_HAND_SLOT,	rPVA.WeaponRightHand,	0);
 	setupFromCS_ModelCol (SLOTTYPE::LEFT_HAND_SLOT,		rPVA.WeaponLeftHand,	0);
 	// armor gloves are not displayed if character has the 'weapon' magician gloves
 	{
 		CItemSheet *item = SheetMngr.getItem (SLOTTYPE::RIGHT_HAND_SLOT, rPVA.WeaponRightHand);
 		if( ! ((item != nullptr) &&(item->ItemType == ITEM_TYPE::MAGICIAN_STAFF) ) )
-			setupFromCS_ModelCol (SLOTTYPE::HANDS_SLOT,			rPVB.HandsModel,		rPVB.HandsColor);
+			setupFromCS_ModelCol (SLOTTYPE::HANDS_SLOT,			rPVB.HandsModel,		armourColor(rPVB.HandsColor, rPVB.HandsColorHi));
 	}
 	Tattoo = rPVC.Tattoo;
 	HairColor = rPVA.HatColor; // TODO : For the moment no diff between hair color and head color !!!
@@ -252,27 +252,33 @@ void SCharacter3DSetup::setupFromSERVERDataBase (uint8 nEntity)
 }
 
 // ------------------------------------------------------------------------------------------------
+// the DB branches of the previews hold the whole armour colour, the visual properties hold it in two parts
+// (the parts are bit fields: they cannot be passed by reference)
+#define setArmourColor(low, high, color) \
+	do { const uint value = (uint)(color); (low) = armourColorLow(value); (high) = armourColorHigh(value); } while (0)
+
+// ------------------------------------------------------------------------------------------------
 void SCharacter3DSetup::setupDBFromCharacterSummary (const string &branchName, const CCharacterSummary &CS)
 {
 	setDB (branchName+":PEOPLE",				CS.People);
 
 	setDB (branchName+":VPA:SEX",				CS.VisualPropA.PropertySubData.Sex);
 	setDB (branchName+":VPA:JACKETMODEL",		CS.VisualPropA.PropertySubData.JacketModel);
-	setDB (branchName+":VPA:JACKETCOLOR",		CS.VisualPropA.PropertySubData.JacketColor);
+	setDB (branchName+":VPA:JACKETCOLOR",		armourColor(CS.VisualPropA.PropertySubData.JacketColor, CS.VisualPropB.PropertySubData.JacketColorHi));
 	setDB (branchName+":VPA:TROUSERMODEL",		CS.VisualPropA.PropertySubData.TrouserModel);
-	setDB (branchName+":VPA:TROUSERCOLOR",		CS.VisualPropA.PropertySubData.TrouserColor);
+	setDB (branchName+":VPA:TROUSERCOLOR",		armourColor(CS.VisualPropA.PropertySubData.TrouserColor, CS.VisualPropB.PropertySubData.TrouserColorHi));
 	setDB (branchName+":VPA:WEAPONRIGHTHAND",	CS.VisualPropA.PropertySubData.WeaponRightHand);
 	setDB (branchName+":VPA:WEAPONLEFTHAND",	CS.VisualPropA.PropertySubData.WeaponLeftHand);
 	setDB (branchName+":VPA:ARMMODEL",			CS.VisualPropA.PropertySubData.ArmModel);
-	setDB (branchName+":VPA:ARMCOLOR",			CS.VisualPropA.PropertySubData.ArmColor);
+	setDB (branchName+":VPA:ARMCOLOR",			armourColor(CS.VisualPropA.PropertySubData.ArmColor, CS.VisualPropB.PropertySubData.ArmColorHi));
 	setDB (branchName+":VPA:HATMODEL",			CS.VisualPropA.PropertySubData.HatModel);
-	setDB (branchName+":VPA:HATCOLOR",			CS.VisualPropA.PropertySubData.HatColor);
+	setDB (branchName+":VPA:HATCOLOR",			armourColor(CS.VisualPropA.PropertySubData.HatColor, CS.VisualPropB.PropertySubData.HatColorHi));
 
 	setDB (branchName+":VPB:NAME",				CS.VisualPropB.PropertySubData.Name);
 	setDB (branchName+":VPB:HANDSMODEL",		CS.VisualPropB.PropertySubData.HandsModel);
-	setDB (branchName+":VPB:HANDSCOLOR",		CS.VisualPropB.PropertySubData.HandsColor);
+	setDB (branchName+":VPB:HANDSCOLOR",		armourColor(CS.VisualPropB.PropertySubData.HandsColor, CS.VisualPropB.PropertySubData.HandsColorHi));
 	setDB (branchName+":VPB:FEETMODEL",			CS.VisualPropB.PropertySubData.FeetModel);
-	setDB (branchName+":VPB:FEETCOLOR",			CS.VisualPropB.PropertySubData.FeetColor);
+	setDB (branchName+":VPB:FEETCOLOR",			armourColor(CS.VisualPropB.PropertySubData.FeetColor, CS.VisualPropB.PropertySubData.FeetColorHi));
 
 	setDB (branchName+":VPC:MORPHTARGET1",		CS.VisualPropC.PropertySubData.MorphTarget1);
 	setDB (branchName+":VPC:MORPHTARGET2",		CS.VisualPropC.PropertySubData.MorphTarget2);
@@ -298,21 +304,27 @@ void SCharacter3DSetup::setupCharacterSummaryFromDB (CCharacterSummary &CS, cons
 
 	CS.VisualPropA.PropertySubData.Sex				= getDB (branchName+":VPA:SEX");
 	CS.VisualPropA.PropertySubData.JacketModel		= getDB (branchName+":VPA:JACKETMODEL");
-	CS.VisualPropA.PropertySubData.JacketColor		= getDB (branchName+":VPA:JACKETCOLOR");
+	setArmourColor(CS.VisualPropA.PropertySubData.JacketColor, CS.VisualPropB.PropertySubData.JacketColorHi,
+		getDB (branchName+":VPA:JACKETCOLOR"));
 	CS.VisualPropA.PropertySubData.TrouserModel		= getDB (branchName+":VPA:TROUSERMODEL");
-	CS.VisualPropA.PropertySubData.TrouserColor		= getDB (branchName+":VPA:TROUSERCOLOR");
+	setArmourColor(CS.VisualPropA.PropertySubData.TrouserColor, CS.VisualPropB.PropertySubData.TrouserColorHi,
+		getDB (branchName+":VPA:TROUSERCOLOR"));
 	CS.VisualPropA.PropertySubData.WeaponRightHand	= getDB (branchName+":VPA:WEAPONRIGHTHAND");
 	CS.VisualPropA.PropertySubData.WeaponLeftHand	= getDB (branchName+":VPA:WEAPONLEFTHAND");
 	CS.VisualPropA.PropertySubData.ArmModel			= getDB (branchName+":VPA:ARMMODEL");
-	CS.VisualPropA.PropertySubData.ArmColor			= getDB (branchName+":VPA:ARMCOLOR");
+	setArmourColor(CS.VisualPropA.PropertySubData.ArmColor, CS.VisualPropB.PropertySubData.ArmColorHi,
+		getDB (branchName+":VPA:ARMCOLOR"));
 	CS.VisualPropA.PropertySubData.HatModel			= getDB (branchName+":VPA:HATMODEL");
-	CS.VisualPropA.PropertySubData.HatColor			= getDB (branchName+":VPA:HATCOLOR");
+	setArmourColor(CS.VisualPropA.PropertySubData.HatColor, CS.VisualPropB.PropertySubData.HatColorHi,
+		getDB (branchName+":VPA:HATCOLOR"));
 
 	CS.VisualPropB.PropertySubData.Name				= getDB (branchName+":VPB:NAME");
 	CS.VisualPropB.PropertySubData.HandsModel		= getDB (branchName+":VPB:HANDSMODEL");
-	CS.VisualPropB.PropertySubData.HandsColor		= getDB (branchName+":VPB:HANDSCOLOR");
+	setArmourColor(CS.VisualPropB.PropertySubData.HandsColor, CS.VisualPropB.PropertySubData.HandsColorHi,
+		getDB (branchName+":VPB:HANDSCOLOR"));
 	CS.VisualPropB.PropertySubData.FeetModel		= getDB (branchName+":VPB:FEETMODEL");
-	CS.VisualPropB.PropertySubData.FeetColor		= getDB (branchName+":VPB:FEETCOLOR");
+	setArmourColor(CS.VisualPropB.PropertySubData.FeetColor, CS.VisualPropB.PropertySubData.FeetColorHi,
+		getDB (branchName+":VPB:FEETCOLOR"));
 
 	CS.VisualPropC.PropertySubData.MorphTarget1		= getDB (branchName+":VPC:MORPHTARGET1");
 	CS.VisualPropC.PropertySubData.MorphTarget2		= getDB (branchName+":VPC:MORPHTARGET2");

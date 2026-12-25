@@ -70,6 +70,7 @@
 #include "game_item_manager/player_inv_equip.h"
 #include "game_item_manager/player_inv_hand.h"
 #include "game_item_manager/player_inv_pet.h"
+#include "game_item_manager/player_inv_room.h"
 #include "game_item_manager/player_inv_temp.h"
 #include "game_item_manager/player_inv_xchg.h"
 
@@ -156,6 +157,17 @@ void CCharacter::initInventories()
 	}
 
 
+	// Classic+ Bestiary inventory: the companion tickets the character stored
+	{
+		CBestiaryInventory *bi2 = new CBestiaryInventory;
+		bi2->setInventoryId(INVENTORIES::bestiary);
+		_BestiaryInventory = bi2;
+		CBestiaryInvView *biv2 = new CBestiaryInvView;
+		biv2->setCharacter(this);
+		biv2->bindToInventory(bi2);
+		bi2->setSlotCount(bi2->getMaxSlot());
+	}
+
 	// TEMP : should be replace by some specific code for inventory bulk-driven
 	// Initialize all inventories with their max slot number 
 	for (uint ni=0; ni < INVENTORIES::NUM_INVENTORY; ++ni)
@@ -186,6 +198,10 @@ void CCharacter::initInventoriesDb()
 
 	if (getRoomInterface().isValid())
 		getRoomInterface().getInventory()->forceViewUpdateOfInventory(true);
+
+	// Classic+ Bestiary
+	if (_BestiaryInventory != NULL)
+		_BestiaryInventory->forceViewUpdateOfInventory(true);
 
 	// the apartments and the one the ROOM inventory shows, the database can be written from now on
 	getRoomInterface().startDb(this);
@@ -231,6 +247,15 @@ void CCharacter::releaseInventories()
 	for (uint i = 0; i < INVENTORIES::NUM_INVENTORY; ++i)
 		if (_Inventory[i] != NULL)
 			_Inventory[i]->clearInventory();
+	if (_BestiaryInventory != NULL)
+		_BestiaryInventory->clearInventory();
+}
+
+// ****************************************************************************
+bool CCharacter::canUseBestiary() const
+{
+	// the Bestiary buildings / NPC in the capitals will gate the use of the Bestiary later
+	return true;
 }
 
 // ****************************************************************************
@@ -258,6 +283,9 @@ CInventoryPtr CCharacter::getInventory(INVENTORIES::TInventory invId) const
 {
 	if (invId == INVENTORIES::player_room)
 		return _PlayerRoom->getInventory();
+
+	if (invId == INVENTORIES::bestiary)
+		return _BestiaryInventory;
 
 	if (invId == INVENTORIES::guild)
 	{
@@ -753,6 +781,9 @@ void CCharacter::destroyItem(INVENTORIES::TInventory invId, uint32 slot, uint32 
 	CSheetId sheetId = item->getSheetId();
 	uint32 remainingQuantity = item->getStackSize();
 
+	if (refuseIfBeingDyed(item))
+		return;
+
 	// if the item is equipped, unequip first
 	CInventoryPtr refInv = item->getRefInventory();
 	if (refInv != NULL && (refInv->getInventoryId() == INVENTORIES::handling || refInv->getInventoryId() == INVENTORIES::equipment))
@@ -878,6 +909,9 @@ void CCharacter::moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVE
 		return;
 	}
 
+	if (refuseIfBeingDyed(srcItem))
+		return;
+
 	// TODO: factorize these rules. See method removeItemFromInventory()
 
 	/********************************/
@@ -888,18 +922,41 @@ void CCharacter::moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVE
 		return;
 
 	// cannot move a non dropable item or an active xp catalyser
-	if (!srcItem->getMovable() && (srcItem->getUnMovable() || (!srcForm->DropOrSell && !canPutNonDropableItemInInventory(dstInvId)) || isAnActiveXpCatalyser(srcItem)))
+	if (!srcItem->getMovable() && (srcItem->getUnMovable() || (!srcForm->DropOrSell && !canPutNonDropableItemInInventory(dstInvId, srcForm)) || isAnActiveXpCatalyser(srcItem)))
 		return;
 
 	// cannot move a pet animal ticket
 	if (srcForm->Family == ITEMFAMILY::PET_ANIMAL_TICKET && srcForm->Type != ITEM_TYPE::COMPANION_TICKET)
 		return;
 
-	// Classic+: a companion item goes between the bag, the pack animals and the apartment, never to the guild
-	if (srcForm->Type == ITEM_TYPE::COMPANION_TICKET && !canPutNonDropableItemInInventory(dstInvId))
+	// Classic+: a companion item goes between the bag, the pack animals, the apartment and the Bestiary, never to the guild
+	if (srcForm->Type == ITEM_TYPE::COMPANION_TICKET && !canPutNonDropableItemInInventory(dstInvId, srcForm))
 	{
 		sendDynamicSystemMessage(_EntityRowId, "NON_DROPABLE_ITEM");
 		return;
+	}
+
+	// Classic+ Bestiary: only companion tickets go in, and only the bag takes them out
+	if (dstInvId == INVENTORIES::bestiary || srcInvId == INVENTORIES::bestiary)
+	{
+		if (!canUseBestiary())
+			return;
+		if (dstInvId == INVENTORIES::bestiary && srcForm->Type != ITEM_TYPE::COMPANION_TICKET)
+		{
+			nlinfo("<CCharacter::moveItem> %s: only companion tickets can be stored in the Bestiary", _Id.toString().c_str());
+			return;
+		}
+		// the ticket of the companion that is out stays in the bag until the beast is dismissed
+		if (dstInvId == INVENTORIES::bestiary && isCompanionCalled(srcItem))
+		{
+			nlinfo("<CCharacter::moveItem> %s: the companion of this ticket is out, the ticket cannot be stored in the Bestiary", _Id.toString().c_str());
+			return;
+		}
+		if (srcInvId == INVENTORIES::bestiary && dstInvId != INVENTORIES::bag)
+		{
+			nlinfo("<CCharacter::moveItem> %s: a ticket of the Bestiary can only come back to the bag", _Id.toString().c_str());
+			return;
+		}
 	}
 
 	// a teleport ticket stays in the bag (it can come back to it from an apartment or a pack animal)
@@ -1111,8 +1168,12 @@ bool CCharacter::addCompanionLootItem(CGameItemPtr &item)
 }
 
 // ****************************************************************************
-bool CCharacter::canPutNonDropableItemInInventory(INVENTORIES::TInventory invId) const
+bool CCharacter::canPutNonDropableItemInInventory(INVENTORIES::TInventory invId, const CStaticItem *form) const
 {
+	// Classic+ Bestiary: only companion tickets
+	if (invId == INVENTORIES::bestiary)
+		return form != NULL && form->Type == ITEM_TYPE::COMPANION_TICKET;
+
 	if (	invId == INVENTORIES::bag
 		||	invId == INVENTORIES::player_room
 		||	(invId >= INVENTORIES::pet_animal && invId < INVENTORIES::max_pet_animal)
@@ -1163,6 +1224,8 @@ void CCharacter::equipCharacter(INVENTORIES::TInventory dstInvId, uint32 dstSlot
 		return;
 
 	// check item isn't locked
+	if (refuseIfBeingDyed(item))
+		return;
 	if (item->getNonLockedStackSize() == 0)
 		return;
 
@@ -2514,6 +2577,18 @@ void CCharacter::sendItemInfos( uint16 slotId, const CGameItemPtr &itemOverride 
 				return;
 			infos.versionInfo = (uint16)_InventoryUpdater.getInfoVersion( (INVENTORIES::TInventory)inventory, slot );
 		}
+		else if ( inventory == INVENTORIES::bestiary )
+		{
+			if ( _BestiaryInventory == NULL || slot >= _BestiaryInventory->getSlotCount() )
+			{
+				nlwarning("<sendItemInfos> user %s: bestiary inventory %s, slot %u", _Id.toString().c_str(), _BestiaryInventory == NULL ? "missing" : "too small", slot);
+				return;
+			}
+			item = _BestiaryInventory->getItem(slot);
+			if ( item == NULL )
+				return;
+			infos.versionInfo = (uint16)_InventoryUpdater.getInfoVersion( (INVENTORIES::TInventory)inventory, slot );
+		}
 		else if ( inventory == INVENTORIES::trading )
 		{
 			if( _ShoppingList != 0 )
@@ -2721,6 +2796,10 @@ void CCharacter::sendItemInfos( uint16 slotId, const CGameItemPtr &itemOverride 
 			infos.ProtectionFactor = TameStickPenaltyPercent.get();
 		}
 
+		// Classic+ armour dyeing
+		infos.CraftedColor = item->craftedColor();
+		infos.DyeColor = item->getDyeColor();
+
 		// Classic+: a companion item (a kept tamed beast)
 		if( item->getStaticForm() != NULL && item->getStaticForm()->Type == ITEM_TYPE::COMPANION_TICKET )
 		{
@@ -2732,6 +2811,7 @@ void CCharacter::sendItemInfos( uint16 slotId, const CGameItemPtr &itemOverride 
 			infos.CompanionName = item->getPhraseId();
 			infos.CompanionMaxLevel = getCompanionRoleCap( infos.CompanionBeast );
 			infos.CompanionTamedDate = item->getCompanionTamedDate();
+			infos.CompanionKills = item->getCompanionKills();
 			for( uint sk = 0; sk < CItemInfos::NbCompanionSkills; ++sk )
 			{
 				infos.CompanionLevel[ sk ] = item->getCompanionLevel( sk );
@@ -2761,6 +2841,7 @@ void CCharacter::sendItemInfos( uint16 slotId, const CGameItemPtr &itemOverride 
 		// Call the onItemChanged only on character's inventories (trading is not an inventory)
 		if ((inventory != INVENTORIES::guild) &&
 			(inventory != INVENTORIES::player_room) &&
+			(inventory != INVENTORIES::bestiary) &&
 			(inventory != INVENTORIES::exchange_proposition) &&
 			(inventory != INVENTORIES::exchange) &&
 			(inventory != INVENTORIES::trading) &&
@@ -2769,6 +2850,12 @@ void CCharacter::sendItemInfos( uint16 slotId, const CGameItemPtr &itemOverride 
 			CInventoryPtr pInv = _Inventory[inventory];
 			nlassert(pInv != NULL);
 			pInv->onItemChanged(slot, INVENTORIES::itc_info_version);
+		}
+		// the apartment and the Bestiary are not in _Inventory but the inventory updater keeps their versions: note the one
+		// the client now has, else the next change of the item (a rename) never raises it again and the client keeps the old info
+		else if (inventory == INVENTORIES::player_room || inventory == INVENTORIES::bestiary)
+		{
+			_InventoryUpdater.syncInfoVersion((INVENTORIES::TInventory)inventory, slot);
 		}
 	}
 	catch (const NLMISC::Exception &e)
@@ -2981,6 +3068,8 @@ bool CCharacter::checkSlotsForEnchantOrRecharge(INVENTORIES::TInventory invId, u
 	}
 
 	// check if item is not locked
+	if (refuseIfBeingDyed(item))
+		return false;
 	if (item->getNonLockedStackSize() == 0)
 		return false;
 

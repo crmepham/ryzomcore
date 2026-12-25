@@ -1656,4 +1656,14 @@ bool validateChatTranslationSettings(const CChatTranslationSettingsMsg &msg, con
 	return true;
 }
 
+TChatTranslationRestore decideChatTranslationRestore(bool settingsSeen, bool saved, const CChatTranslationSettingsMsg &savedMsg, const std::string &currentTarget, CChatTranslationSettingsState &out)
+{
+	if (settingsSeen)
+		return ChatTranslationKeep;
+	std::string error;
+	if (saved && validateChatTranslationSettings(savedMsg, currentTarget, out, error))
+		return ChatTranslationApplySaved;
+	return ChatTranslationInitDefault;
+}
+
 /* End of chat_translator.cpp */

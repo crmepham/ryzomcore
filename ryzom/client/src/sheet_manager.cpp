@@ -97,7 +97,7 @@ public:
 //   This is the only way to have correct version in both client and packed_sheets
 CTypeVersion TypeVersion [] =
 {
-	CTypeVersion("creature",                17),
+	CTypeVersion("creature",                18),
 //	CTypeVersion("player",                  0),
 	CTypeVersion("fx",                      0),
 	CTypeVersion("building",                2),

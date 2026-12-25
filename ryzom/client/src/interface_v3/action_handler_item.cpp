@@ -447,17 +447,13 @@ static void validateStackItem(CDBCtrlSheet *src, CDBCtrlSheet *dest, sint32 quan
 //=====================================================================================================================
 /** Send a swap item msg to the server
   */
-static void sendSwapItemMsg(const CDBCtrlSheet *pCSSrc, const CDBCtrlSheet *pCSDst, sint32 quantitySrc)
+static void sendSwapItemSlotsMsg(uint16 srcInvId, uint16 srcSlotId, uint16 dstInvId, uint16 dstSlotId, sint32 quantitySrc)
 {
 	CBitMemStream out;
 	const char *sMsg = "ITEM:SWAP";
 	if(GenericMsgHeaderMngr.pushNameToStream(sMsg, out))
 	{
 		// Swap all the Src (quantity= quantitySrc) to dest
-		uint16	srcInvId=	(uint16)pCSSrc->getInventoryIndex();
-		uint16	srcSlotId=	(uint16)pCSSrc->getIndexInDB();
-		uint16	dstInvId=	(uint16)pCSDst->getInventoryIndex();
-		uint16	dstSlotId=	(uint16)pCSDst->getIndexInDB();
 		uint16	quantity=	(uint16)quantitySrc;
 
 		out.serial(srcInvId);
@@ -484,6 +480,93 @@ static void sendSwapItemMsg(const CDBCtrlSheet *pCSSrc, const CDBCtrlSheet *pCSD
 	}
 	else
 		nlwarning(" unknown message name '%s'",sMsg);
+}
+
+static void sendSwapItemMsg(const CDBCtrlSheet *pCSSrc, const CDBCtrlSheet *pCSDst, sint32 quantitySrc)
+{
+	sendSwapItemSlotsMsg((uint16)pCSSrc->getInventoryIndex(), (uint16)pCSSrc->getIndexInDB(),
+		(uint16)pCSDst->getInventoryIndex(), (uint16)pCSDst->getIndexInDB(), quantitySrc);
+}
+
+// ***************************************************************************
+// Classic+ Bestiary
+// ***************************************************************************
+
+// ***************************************************************************
+// the sheet of a ticket of the Bestiary window (a card icon or the icon of the detail window) is dragged: the bag lists
+// take it (inv_can_drop / inv_drop, see isBestiarySheet in inventory_manager.cpp)
+class CHandlerBestiaryDrag : public IActionHandler
+{
+	virtual void execute (CCtrlBase *pCaller, const std::string &/* Params */) NL_OVERRIDE
+	{
+		CDBCtrlSheet *pCS = dynamic_cast<CDBCtrlSheet*>(pCaller);
+		if (pCS != nullptr)
+			getInventory().beginDrag(pCS, CInventoryManager::IconList);
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerBestiaryDrag, "bestiary_drag" );
+
+// ***************************************************************************
+// the ticket dragged out of the Bestiary was not dropped on the bag: it stays
+class CHandlerBestiaryCannotDrop : public IActionHandler
+{
+	virtual void execute (CCtrlBase * /* pCaller */, const std::string &/* Params */) NL_OVERRIDE
+	{
+		getInventory().endDrag();
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerBestiaryCannotDrop, "bestiary_cannot_drop" );
+
+// ***************************************************************************
+// moves the ticket of the Bestiary slot of the caller (a ctrl bound to SERVER:INVENTORY:BESTIARY:n) to the bag, the server
+// puts it in the first free slot of the bag
+class CHandlerBestiaryTake : public IActionHandler
+{
+	virtual void execute (CCtrlBase *pCaller, const std::string &/* Params */) NL_OVERRIDE
+	{
+		CDBCtrlSheet *src = dynamic_cast<CDBCtrlSheet*>(pCaller);
+		if (src == nullptr || src->getInventoryIndex() != INVENTORIES::bestiary || src->getSheetId() == 0)
+			return;
+		sendSwapItemSlotsMsg((uint16)INVENTORIES::bestiary, (uint16)src->getIndexInDB(), (uint16)INVENTORIES::bag, 0, 1);
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerBestiaryTake, "bestiary_take" );
+
+// ***************************************************************************
+// A companion ticket of the bag is dropped on the Bestiary window (anywhere on it: the cards, the empty state, the tabs):
+// it is stored in the first free slot of the Bestiary inventory. Called by the drop of a ctrl sheet that no other control
+// took (CDBCtrlSheet::handleEvent). Returns true if the drop was taken, even when it is refused (no room in the Bestiary).
+bool bestiaryDropSheet(CDBCtrlSheet *src, const std::vector<CInterfaceGroup*> &groupsUnderPointer)
+{
+	// the window under the pointer is the Bestiary (the first group is the window on top)
+	if (src == nullptr || groupsUnderPointer.empty() || groupsUnderPointer[0]->getId() != "ui:interface:bestiary")
+		return false;
+
+	// only a companion ticket of the bag goes in (the server checks it again)
+	if (src->getInventoryIndex() != INVENTORIES::bag || src->getSheetId() == 0)
+		return false;
+	const CItemSheet *item = src->asItemSheet();
+	if (item == nullptr || item->ItemType != ITEM_TYPE::COMPANION_TICKET)
+		return false;
+
+	// the first free slot of the Bestiary
+	NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+	for (uint slot = 0; slot < MAX_BESTIARYINV_ENTRIES; ++slot)
+	{
+		CCDBNodeLeaf *sheet = db->getDbProp(toString("SERVER:INVENTORY:BESTIARY:%u:SHEET", slot), false);
+		if (sheet == nullptr)
+			break;
+		if (sheet->getValue32() == 0)
+		{
+			sendSwapItemSlotsMsg((uint16)INVENTORIES::bag, (uint16)src->getIndexInDB(), (uint16)INVENTORIES::bestiary, (uint16)slot, 1);
+			getInventory().endDrag();
+			return true;
+		}
+	}
+
+	CInterfaceManager::getInstance()->displaySystemInfo(CI18N::get("uiMoveToNoMoreSlot"), "CHK");
+	getInventory().endDrag();
+	return true;
 }
 
 /** Display the popup to ask item quantity

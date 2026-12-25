@@ -179,6 +179,7 @@ namespace INVENTORIES
 			reward_sharing,					// 12 fake inventory, not in database.xml. Used by the item info protocol only
 			guild,							// 13 (warning: number stored in guild saved file)
 			player_room,					// 14
+				bestiary,						// 15 Classic+: companion tickets stored in the Bestiary (after player_room, never renumber)
 			NUM_ALL_INVENTORY				// warning: distinct from NUM_INVENTORY
 	};
 
@@ -218,6 +219,7 @@ namespace INVENTORIES
 			Bag,
 				Packers,
 				Room=Packers+MaxNbPackers,
+				Bestiary,
 				InvalidInvId,
 				NbInventoryIds=InvalidInvId
 		};
@@ -261,6 +263,7 @@ namespace INVENTORIES
 	const uint NbBagSlots = 500;
 	const uint NbPackerSlots = 500;
 	const uint NbRoomSlots = 1000;
+	const uint NbBestiarySlots = 1000;
 	const uint NbGuildSlots = 1000;
 	const uint NbTempInvSlots = 16;
 

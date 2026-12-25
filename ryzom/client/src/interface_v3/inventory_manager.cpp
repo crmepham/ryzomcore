@@ -26,6 +26,7 @@
 #include "nel/misc/cdb_leaf.h"
 #include "nel/misc/cdb_branch.h"
 #include "inventory_manager.h"
+#include "game_share/dyeing.h"
 #include "../resale_sets_client.h"
 #include "interface_manager.h"
 #include "bot_chat_page_trade.h"
@@ -48,6 +49,7 @@
 #include "nel/gui/action_handler.h"
 #include "nel/gui/group_editbox.h"
 #include "dbctrl_sheet.h"
+#include "nel/gui/lua_manager.h"
 
 #include "../sheet_manager.h"
 #include "game_share/slot_equipment.h"
@@ -95,6 +97,7 @@ const std::string CInventoryManager::InventoryDBs[]=
 	"INVENTORY:SHARE",
 	"GUILD:INVENTORY",
 	"INVENTORY:ROOM",
+	"INVENTORY:BESTIARY",
 };
 
 static void dummyCheck()
@@ -120,6 +123,7 @@ const uint CInventoryManager::InventoryIndexes[]=
 	INVENTORIES::reward_sharing,
 	INVENTORIES::guild,
 	INVENTORIES::player_room,
+	INVENTORIES::bestiary,
 };
 
 const	uint	CInventoryManager::NumInventories= sizeof(CInventoryManager::InventoryDBs)/sizeof(CInventoryManager::InventoryDBs[0]);
@@ -302,6 +306,7 @@ void CItemInfoCache::debugItemInfoCache() const
 // *************************************************************************************************
 CInventoryManager::CInventoryManager()
 {
+	_BestiaryDirty = false;
 	Money = nullptr;
 	ServerMoney = nullptr;
 	clearRoomViewCache();
@@ -2219,6 +2224,9 @@ bool SBagOptions::parse(xmlNodePtr cur, CInterfaceGroup * /* parentGroup */)
 	prop = xmlGetProp (cur, (xmlChar*)"filter_tp");
 	if (prop) DbFilterTP = NLGUI::CDBManager::getInstance()->getDbProp(prop.str());
 
+	prop = xmlGetProp (cur, (xmlChar*)"filter_dye");
+	if (prop) DbFilterDye = NLGUI::CDBManager::getInstance()->getDbProp(prop.str());
+
 	return true;
 }
 
@@ -2314,6 +2322,13 @@ bool SBagOptions::isSomethingChanged()
 			LastDbFilterTP = (DbFilterTP->getValue8() != 0);
 		}
 
+	if (DbFilterDye != nullptr)
+		if ((DbFilterDye->getValue8() != 0) != LastDbFilterDye)
+		{
+			bRet = true;
+			LastDbFilterDye = (DbFilterDye->getValue8() != 0);
+		}
+
 	if (SearchFilterChanged)
 	{
 		bRet = true;
@@ -2335,6 +2350,7 @@ bool SBagOptions::canDisplay(CDBCtrlSheet *pCS) const
 	bool bFilterMP = getFilterMP();
 	bool bFilterMissMP = getFilterMissMP();
 	bool bFilterTP = getFilterTP();
+	bool bFilterDye = getFilterDye();
 
 	const CItemSheet *pIS = pCS->asItemSheet();
 	if (pIS != nullptr)
@@ -2362,6 +2378,11 @@ bool SBagOptions::canDisplay(CDBCtrlSheet *pCS) const
 		// Quality range
 		if (SearchQualityMin > pCS->getQuality() || SearchQualityMax < pCS->getQuality())
 			return false;
+
+		// Dyes and pigments: their own filter, whatever their family is
+		DYEING::CSheetInfo dyeInfo;
+		if (DYEING::getSheetInfo(pIS->Id, dyeInfo))
+			return bFilterDye;
 
 		// Armor
 		if ((pIS->Family == ITEMFAMILY::ARMOR) ||
@@ -2699,6 +2720,31 @@ bool CDBGroupListSheetFilterExchangeable::parse(xmlNodePtr cur, CInterfaceGroup 
 // ***************************************************************************
 
 // ***************************************************************************
+// Classic+ Bestiary: a ticket dragged from the Bestiary (the sheet of the card icon or of the detail icon) only goes back
+// to the bag: onto the bag list or one of its slots
+static bool isBestiarySheet(const CDBCtrlSheet *pCS)
+{
+	return pCS != nullptr && strnicmp(pCS->getSheet().c_str(), "SERVER:INVENTORY:BESTIARY:", 26) == 0;
+}
+
+// ***************************************************************************
+// true if the target of a drop (a list of the inventory windows, or a slot of one) is the bag
+static bool isBagDropTarget(CCtrlBase *pTarget)
+{
+	IListSheetBase *pList = dynamic_cast<IListSheetBase*>(pTarget);
+	if (pList == nullptr)
+	{
+		CDBCtrlSheet *pSlot = dynamic_cast<CDBCtrlSheet*>(pTarget);
+		if (pSlot != nullptr)
+			pList = IListSheetBase::getListContaining(pSlot);
+	}
+	CDBGroupListSheetBag *pText = dynamic_cast<CDBGroupListSheetBag*>(pList);
+	CDBGroupIconListBag *pIcons = dynamic_cast<CDBGroupIconListBag*>(pList);
+	return (pText != nullptr && pText->getInvType() == CInventoryManager::InvBag) ||
+		(pIcons != nullptr && pIcons->getInvType() == CInventoryManager::InvBag);
+}
+
+// ***************************************************************************
 class CHandlerInvCanDrag : public IActionHandler
 {
 	virtual void execute (CCtrlBase *pCaller, const string &/* Params */) NL_OVERRIDE
@@ -2861,6 +2907,21 @@ class CHandlerInvCanDropTo : public IActionHandler
 		CInterfaceElement *pElt = CWidgetManager::getInstance()->getElementFromId(src);
 		CDBCtrlSheet *pCSSrc = dynamic_cast<CDBCtrlSheet*>(pElt);
 		if (pCSSrc == nullptr) return; // Cannot do anything if the incoming sheet is not a sheet
+
+		// Classic+ Bestiary: a ticket of the Bestiary can only go back to the bag
+		if (isBestiarySheet(pCSSrc))
+		{
+			if (isBagDropTarget(pCaller))
+			{
+				CDBCtrlSheet *pSlot = dynamic_cast<CDBCtrlSheet*>(pCaller);
+				CDBGroupListSheetBag *pText = dynamic_cast<CDBGroupListSheetBag*>(pCaller);
+				CDBGroupIconListBag *pIcons = dynamic_cast<CDBGroupIconListBag*>(pCaller);
+				if (pSlot != nullptr) pSlot->setCanDrop(true);
+				if (pText != nullptr) pText->setCanDrop(true);
+				if (pIcons != nullptr) pIcons->setCanDrop(true);
+			}
+			return;
+		}
 
 		// Special case if we want to DND an animal representation
 		// -------------------------------------------------------
@@ -3047,6 +3108,15 @@ class CHandlerInvDropTo : public IActionHandler
 		CDBCtrlSheet *pCSSrc = dynamic_cast<CDBCtrlSheet*>(pElt);
 		CDBCtrlSheet *pCSDst = dynamic_cast<CDBCtrlSheet*>(pCaller);
 		if (pCSSrc == nullptr) return;
+
+		// Classic+ Bestiary: a ticket dropped on the bag goes back to the first free slot of the bag
+		if (isBestiarySheet(pCSSrc))
+		{
+			if (isBagDropTarget(pCaller))
+				CAHManager::getInstance()->runActionHandler("bestiary_take", pCSSrc, "");
+			getInventory().endDrag();
+			return;
+		}
 
 		// Is the dragged sheet comes from an inventory list
 		if (getInventory().isDraggingFromTextList() || getInventory().isDraggingFromIconList())
@@ -3625,6 +3695,10 @@ void			CInventoryManager::onReceiveItemInfoSlotVersion(ICDBNode* node)
 	// update the InfoVersionFromSlot
 	_ItemInfoMap[itemSlotId].InfoVersionFromSlot= ((CCDBNodeLeaf*)node)->getValue8();
 
+	// Classic+ Bestiary: a stored ticket changed (renamed, new skill levels): the windows ask for its new info when redrawn
+	if ((itemSlotId >> CItemInfos::SlotIdIndexBitSize) == INVENTORIES::bestiary)
+		_BestiaryDirty = true;
+
 	// Look for Waiters that match this item slot => update
 	updateItemInfoWaiters(itemSlotId);
 
@@ -3649,11 +3723,29 @@ void			CInventoryManager::onReceiveItemSheet(ICDBNode* node)
 	// get the slotId for this DB
 	itemSlotId= getItemSlotId(node->getFullName(), slot);
 
+	// Classic+ Bestiary: a ticket came or left, the windows are redrawn when the update has been read (refreshBestiaryIfDirty)
+	if ((itemSlotId >> CItemInfos::SlotIdIndexBitSize) == INVENTORIES::bestiary)
+		_BestiaryDirty = true;
+
 	// Look for Waiters that match this item slot => update
 	updateItemInfoWaiters(itemSlotId);
 
 	// new msg to send, because sheet ok?
 	updateItemInfoQueue();
+}
+
+// ***************************************************************************
+void			CInventoryManager::refreshBestiaryIfDirty()
+{
+	if (!_BestiaryDirty)
+		return;
+	_BestiaryDirty = false;
+
+	// only the windows that are open are redrawn (they redraw themselves when they open)
+	CInterfaceGroup *win = dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:bestiary"));
+	CInterfaceGroup *detail = dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:bestiary_detail"));
+	if ((win != nullptr && win->getActive()) || (detail != nullptr && detail->getActive()))
+		CLuaManager::getInstance().executeLuaScript("game:bestiaryRefresh()", false);
 }
 
 // ***************************************************************************
@@ -4308,6 +4400,11 @@ bool CInventoryManager::isInventoryEmpty(INVENTORIES::TInventory invId)
 		nNbEntries = MAX_ROOMINV_ENTRIES;
 		sPath += "ROOM";
 	}
+	else if (invId == INVENTORIES::bestiary)
+	{
+		nNbEntries = MAX_BESTIARYINV_ENTRIES;
+		sPath += ":BESTIARY";
+	}
 	else
 		return true;
 
@@ -4418,6 +4515,18 @@ const CItemImage *CInventoryManager::getServerItem(uint slotId) const
 				image.build(itemBranch);
 				return &image;
 			}
+		}
+		return nullptr;
+	}
+	else if (inv == INVENTORIES::bestiary)
+	{
+		// Classic+: the companion tickets stored in the Bestiary
+		CCDBNodeBranch *itemBranch = NLGUI::CDBManager::getInstance()->getDbBranch(SERVER_INVENTORY ":BESTIARY:" + toString(index));
+		if (itemBranch)
+		{
+			static CItemImage image;
+			image.build(itemBranch);
+			return &image;
 		}
 		return nullptr;
 	}

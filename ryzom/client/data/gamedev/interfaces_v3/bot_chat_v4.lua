@@ -187,6 +187,7 @@ function game:rsRender()
 	if game.getResaleSetsInfo then rs.info = game.getResaleSetsInfo() end
 	local count = 0
 	if rs.info ~= nil then count = rs.info.count or 0 end
+	local total = 0 -- height of the rows with the 2 px between them: no scrollbar when they all fit (3 jewel sets fit in 388)
 	for i = 0, count - 1 do
 		local st = game.getResaleSet(i)
 		if st ~= nil then
@@ -201,9 +202,12 @@ function game:rsRender()
 				local n = #(st.pieces or {})
 				for k = 0, 9 do g["p" .. k].active = (k < n) end
 				list:addChild(g)
+				if total > 0 then total = total + 2 end
+				total = total + ((n > 6) and 128 or 84)
 			end
 		end
 	end
+	getUI(RS_TAB .. ":scroll_list").active = (total > 388)
 	getUI(RS_TAB .. ":empty").active = (count == 0)
 	-- the kinds of set this merchant trades: no Sell a set button when it trades none (types missing: all four, an older client)
 	local sell = getUI(RS_TAB .. ":sell")
@@ -225,7 +229,21 @@ local function rsShowTab(show)
 	button.active = show
 end
 
+-- the MERCHANT tab: a Dye Master sells only what players sell, so the tab would always be empty there
+local BOTCHAT_DYE_FLAG = 2 ^ 20 -- BOTCHATTYPE::DyeFlag (bot_chat_types.h)
+local function rsShowMerchantTab()
+	local first, second = getUI(RS_TAB_BUTTON .. ":tab0"), getUI(RS_TAB_BUTTON .. ":tab1")
+	if first == nil or second == nil then return end
+	local programs = getDbProp("LOCAL:TARGET:CONTEXT_MENU:PROGRAMMES")
+	local dyeMaster = math.floor(programs / BOTCHAT_DYE_FLAG) % 2 == 1
+	getUI(RS_TAB_BUTTON):updateCoords() -- the width of the tab is not known before its first layout
+	first.active = not dyeMaster
+	-- the tabs stand in a row, each at the right of the one before: the next one takes the place of the hidden one
+	second.x = dyeMaster and -first.w_real or 0
+end
+
 function game:rsTradeOpened()
+	rsShowMerchantTab()
 	-- the server sends the set types of the merchant before it opens the trade page (the C++ clears them when a trade ends):
 	-- the tab is right from the start; the list answer confirms it
 	local info = game.getResaleSetsInfo and game.getResaleSetsInfo() or nil

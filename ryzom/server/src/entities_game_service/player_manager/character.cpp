@@ -56,6 +56,7 @@
 #include "game_share/guild_grade.h"
 #include "game_share/fame.h"
 #include "game_share/send_chat.h"
+#include "game_share/chat_translation.h"
 #include "game_share/animals_orders.h"
 #include "game_share/animal_status.h"
 #include "game_share/animal_type.h"
@@ -255,7 +256,7 @@ CVariable<uint32>			CraftFailureProbaMpLost("egs", "CraftFailureProbaMpLost", "P
 
 // Classic+: shard-wide announcement in Universe chat when a skill reaches the top of its branch
 CVariable<bool>		SkillMilestoneAnnounce("egs", "SkillMilestoneAnnounce", "Announce skill milestones (top level of a skill branch) in Universe chat", true, 0, true);
-CVariable<uint32>	SkillMilestoneMinLevel("egs", "SkillMilestoneMinLevel", "Lowest skill level announced as a milestone", 50, 0, true);
+CVariable<uint32>	SkillMilestoneMinLevel("egs", "SkillMilestoneMinLevel", "Lowest skill level announced as a milestone", 100, 0, true);
 
 // Number of login stats kept for a character
 CVariable<uint32> NBLoginStats("egs","NBLoginStats", "Nb logins stats kept (logon time, logoff time", 50, 0, true );
@@ -409,6 +410,8 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_Enter = false;
 	_InOnlineList = false;
 	_MapFogStarted = false;
+	_ChatTranslationSaved = false;
+	_ChatTranslationEnabled = false;
 	_MapFogLastX = 0.f;
 	_MapFogLastY = 0.f;
 	_MapFogMarked = false;
@@ -544,7 +547,6 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_CompanionFarSinceCycle = 0;
 	_CompanionLeashFollowCycle = 0;
 	_CompanionHealXpRemainder = 0;
-	_CompanionHealActiveCycle = 0;
 	_CompanionHitCycle = 0;
 	_CompanionHealHoldCycle = 0;
 	_CompanionHitBy = TDataSetRow();
@@ -725,6 +727,9 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_LastAppliedWeightMalus = 0;
 	_TpTicketSlot = INVENTORIES::INVALID_INVENTORY_SLOT;
 	_MigratedTicketsGiven = 0;
+	_DippingEndCycle = 0;
+	_GrindingEndCycle = 0;
+	_MixingQuantity = 0;
 
 	// setup timer for tickUpdate() calling
 	_TickUpdateTimer.setRemaining( 1, new CCharacterTickUpdateTimerEvent( this ), CharacterTickUpdatePeriodGc );
@@ -920,7 +925,6 @@ void CCharacter::clear()
 	_CompanionFarSinceCycle = 0;
 	_CompanionLeashFollowCycle = 0;
 	_CompanionHealXpRemainder = 0;
-	_CompanionHealActiveCycle = 0;
 	_CompanionHitCycle = 0;
 	_CompanionHealHoldCycle = 0;
 	_CompanionHitBy = TDataSetRow();
@@ -1003,6 +1007,8 @@ void CCharacter::clear()
 
 	for(uint32 i=0;i<INVENTORIES::NUM_INVENTORY;++i)
 		_Inventory[i]->clearInventory();
+	if (_BestiaryInventory != NULL)
+		_BestiaryInventory->clearInventory();
 
 	_SDBPvPPath.clear();
 }
@@ -1828,6 +1834,9 @@ void CCharacter::setEnterFlag( bool b )
 		sendTeleportMigrationReport();
 		sendTamingRefundReport();
 
+		// Classic+ armour dyeing
+		sendDyeState();
+
 		// Classic+: the apartments and the guild hall for the map
 		sendBuildingMarks();
 
@@ -1868,6 +1877,9 @@ void CCharacter::kill(TDataSetRow killerRowId)
 {
 	if (_IsDead)
 		return;
+
+	cancelDipping(true, true);
+	cancelGrinding(true);
 
 	// force player to unmount
 	if( TheDataset.isAccessible(_EntityMounted()) )
@@ -5578,6 +5590,7 @@ void CCharacter::updateVisualInformation( uint16 InventoryEmpty, uint16 SlotEmpt
 				// keep a NULL form and update visual information with custom properties
 				SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.HatModel, _HairType );
 				SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.HatColor, _HairColor );
+				SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.HatColorHi, 0 );
 				break;
 			case SLOT_EQUIPMENT::CHEST:
 				switch( _Gender )
@@ -5727,7 +5740,8 @@ void CCharacter::setVisualPropertyForEquipment( uint16 slot, const CStaticItem* 
 			break;
 		case SLOT_EQUIPMENT::HEAD:
 			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.HatModel, srcForm->ItemIdSheetToModelNumber );
-			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.HatColor, color );
+			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.HatColor, armourColorLow(color) );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.HatColorHi, armourColorHigh(color) );
 			_Items.Head = SMirrorEquipment( srcForm->SheetId, quality );
 			break;
 		case SLOT_EQUIPMENT::EARL:
@@ -5741,12 +5755,14 @@ void CCharacter::setVisualPropertyForEquipment( uint16 slot, const CStaticItem* 
 			break;
 		case SLOT_EQUIPMENT::CHEST:
 			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.JacketModel, srcForm->ItemIdSheetToModelNumber );
-			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.JacketColor, color );
+			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.JacketColor, armourColorLow(color) );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.JacketColorHi, armourColorHigh(color) );
 			_Items.Chest = SMirrorEquipment( srcForm->SheetId, quality );
 			break;
 		case SLOT_EQUIPMENT::ARMS:
 			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.ArmModel, srcForm->ItemIdSheetToModelNumber );
-			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.ArmColor, color );
+			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.ArmColor, armourColorLow(color) );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.ArmColorHi, armourColorHigh(color) );
 			_Items.Arms = SMirrorEquipment( srcForm->SheetId, quality );
 			break;
 		case SLOT_EQUIPMENT::WRISTL:
@@ -5757,7 +5773,8 @@ void CCharacter::setVisualPropertyForEquipment( uint16 slot, const CStaticItem* 
 			break;
 		case SLOT_EQUIPMENT::HANDS:
 			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.HandsModel, srcForm->ItemIdSheetToModelNumber );
-			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.HandsColor, color );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.HandsColor, armourColorLow(color) );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.HandsColorHi, armourColorHigh(color) );
 			_Items.Hands = SMirrorEquipment( srcForm->SheetId, quality );
 			break;
 		case SLOT_EQUIPMENT::FINGERL:
@@ -5768,7 +5785,8 @@ void CCharacter::setVisualPropertyForEquipment( uint16 slot, const CStaticItem* 
 			break;
 		case SLOT_EQUIPMENT::LEGS:
 			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.TrouserModel, srcForm->ItemIdSheetToModelNumber );
-			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.TrouserColor, color );
+			SET_STRUCT_MEMBER( _VisualPropertyA, PropertySubData.TrouserColor, armourColorLow(color) );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.TrouserColorHi, armourColorHigh(color) );
 			_Items.Legs = SMirrorEquipment( srcForm->SheetId, quality );
 			break;
 		case SLOT_EQUIPMENT::ANKLEL:
@@ -5779,7 +5797,8 @@ void CCharacter::setVisualPropertyForEquipment( uint16 slot, const CStaticItem* 
 			break;
 		case SLOT_EQUIPMENT::FEET:
 			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.FeetModel, srcForm->ItemIdSheetToModelNumber );
-			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.FeetColor, color );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.FeetColor, armourColorLow(color) );
+			SET_STRUCT_MEMBER( _VisualPropertyB, PropertySubData.FeetColorHi, armourColorHigh(color) );
 			_Items.Feet = SMirrorEquipment( srcForm->SheetId, quality );
 			break;
 		default:;
@@ -5801,6 +5820,9 @@ void CCharacter::teleportCharacter( sint32 x, sint32 y, sint32 z, bool teleportW
 	{
 		return;
 	}
+
+	cancelDipping(true, true);
+	cancelGrinding(true);
 
 	if (IsRingShard)
 	{
@@ -7600,7 +7622,6 @@ bool CCharacter::callCompanion( uint8 roles, uint8 focus, uint8 twin, uint8 mode
 	_CompanionBoltEndCycle = 0;
 	_CompanionFearSent = false;
 	_CompanionHealXpRemainder = 0;
-	_CompanionHealActiveCycle = 0;
 	_CompanionRespawnFailures = 0;
 	_CompanionRespawnCycle = 0;
 	_CompanionFarSinceCycle = 0;
@@ -7710,7 +7731,6 @@ void CCharacter::clearCompanionPet()
 	_CompanionFocus = 0;
 	_CompanionTwin = 0;
 	_CompanionModes = 0;
-	_CompanionHealActiveCycle = 0;
 	_CompanionEnergy = 100.f;
 	_CompanionEnergyCycle = 0;
 	_CompanionEnergyBusyCycle = 0;
@@ -7913,6 +7933,7 @@ void CCharacter::getCompanionItems( std::vector< std::pair< INVENTORIES::TInvent
 	std::vector< INVENTORIES::TInventory > invs;
 	invs.push_back( INVENTORIES::bag );
 	invs.push_back( INVENTORIES::player_room );
+	invs.push_back( INVENTORIES::bestiary );
 	for( uint i = 0; i < CompanionPetIndex; ++i )
 		invs.push_back( (INVENTORIES::TInventory)( INVENTORIES::pet_animal + i ) );
 
@@ -7957,7 +7978,7 @@ CGameItemPtr CCharacter::getCompanionItemAt( INVENTORIES::TInventory inventory, 
 		if( slot == SLOT_EQUIPMENT::COMPANION )
 			item = getEquippedCompanionItem();
 	}
-	else if( inventory == INVENTORIES::bag || inventory == INVENTORIES::player_room
+	else if( inventory == INVENTORIES::bag || inventory == INVENTORIES::player_room || inventory == INVENTORIES::bestiary
 		|| ( inventory >= INVENTORIES::pet_animal && inventory < INVENTORIES::pet_animal + CompanionPetIndex ) )
 	{
 		CInventoryPtr inv = getInventory( inventory );
@@ -8070,6 +8091,13 @@ void CCharacter::renameCompanionItem( INVENTORIES::TInventory inventory, uint32 
 	_CompanionRenameCycle = now;
 
 	item->setPhraseId( name.toUtf8(), true );
+
+	// the client keeps the item info (which holds the companion's name) until the info version of the slot holding the item
+	// changes: change it, so that the Bestiary and the info windows show the new name (an equipped item is held in the bag)
+	CInventoryPtr holder = item->getInventory();
+	if( holder != NULL && holder->getInventoryId() < INVENTORIES::NUM_ALL_INVENTORY
+		&& _InventoryUpdater.isCompatibleWithInventory( holder->getInventoryId() ) )
+		incSlotVersion( holder->getInventoryId(), item->getInventorySlot() );
 
 	// the pet that stands for this item: the name above its head
 	if( CompanionPetIndex < _PlayerPets.size() && _PlayerPets[ CompanionPetIndex ].ItemPtr == item )
@@ -8403,16 +8431,8 @@ void CCharacter::updateCompanionHeal()
 	if( dx * dx + dy * dy > healRangeMm * healRangeMm )
 		return;
 
-	// a predator companion out with its owner stands in for a fighting teammate: the same kill xp cut as a healing one
-	// (one cut, not two, for a predator that also heals; see CSkillProgress::applyXp)
-	if( isCompanionPredator() )
-		_CompanionHealActiveCycle = now;
-
 	if( !isCompanionRoleActive( CompanionHeal ) )
 		return;
-
-	// the Heal role is able to work now (out, following, in range): the kill xp cut counts it (see CSkillProgress::applyXp)
-	_CompanionHealActiveCycle = now;
 
 	// the minimum gap between two casts
 	if( now < _CompanionHealNextCycle )
@@ -15433,6 +15453,8 @@ void CCharacter::sellItem( INVENTORIES::TInventory inv, uint32 slot, uint32 quan
 		item = child->getItem(slot);
 		if (item == NULL)
 			return;
+		if (refuseIfBeingDyed(item))
+			return;
 		if ( item->getLockCount() )
 			return;
 		// the trade window does not list the items their owner has locked
@@ -16592,6 +16614,10 @@ bool CCharacter::sendBotChatForceEnd()
 //-----------------------------------------------
 void CCharacter::endBotChat(bool newBotChat, bool closeDynChat)
 {
+	// Classic+: leaving the Dye Master stops the dipping
+	cancelDipping(true, true);
+	cancelGrinding(true);
+
 	_TradePagesToUpdate.clear();
 
 	if( _ShoppingList != 0 )
@@ -19132,7 +19158,30 @@ void CCharacter::registerName(const ucstring &newName)
 	// send to IOS
 	msgName.serialCont(ignores);
 	msgName.serial( playerWithPrivilege );
+
+	// Classic+: the chat translation settings the IOS lost with a restart; a saved state is read after the privilege
+	msgName.serial( _ChatTranslationSaved );
+	if ( _ChatTranslationSaved )
+	{
+		CChatTranslationSettingsMsg settings;
+		settings.Enabled = _ChatTranslationEnabled;
+		settings.TargetLanguage = _ChatTranslationTarget;
+		NLMISC::explode( _ChatTranslationOptOut, std::string(" "), settings.OptOut, true );
+		msgName.serial( settings );
+	}
+
 	sendMessageViaMirror ("IOS", msgName);
+}
+
+//-----------------------------------------------
+// saveChatTranslationSettings
+//-----------------------------------------------
+void CCharacter::saveChatTranslationSettings(bool enabled, const std::string &target, const std::string &optOut)
+{
+	_ChatTranslationSaved = true;
+	_ChatTranslationEnabled = enabled;
+	_ChatTranslationTarget = target;
+	_ChatTranslationOptOut = optOut;
 }
 
 
@@ -23489,6 +23538,10 @@ void CCharacter::onDisconnection(bool bCrashed)
 	// a tamed beast waiting for the Keep/Release answer is released (nothing to tell, the player is leaving)
 	TAMING::releaseKeep(*this, false);
 
+	// nothing is used up by a dipping that is not over
+	cancelDipping(true, false);
+	cancelGrinding(false);
+
 	// indicate to the char that it's going offline
 	online(false);
 	// remove dyn chats before saving
@@ -23678,6 +23731,13 @@ bool CCharacter::changeCurrentHp(sint32 deltaValue, TDataSetRow responsibleEntit
 		}
 	}
 
+	// Classic+: a hit stops the dipping
+	if (deltaValue < 0)
+	{
+		cancelDipping(true, true);
+		cancelGrinding(true);
+	}
+
 	_PhysScores._PhysicalScores[SCORES::hit_points].Current = _PhysScores._PhysicalScores[SCORES::hit_points].Current + deltaValue;
 
 	// Classic+: hurt by another entity (not a fall or a stanza cost): the companion heal xp only counts in a fight
@@ -23846,6 +23906,11 @@ void CCharacter::jump()
 		return;
 	const MBEHAV::EMode mode = getMode();
 	if( (mode != MBEHAV::NORMAL && mode != MBEHAV::COMBAT) || isDead() || isStunned() || isInWater() )
+		return;
+	// Classic+: no jump while the action bar runs (a cast, a craft, a forage, a taming...)
+	const uint8 actType = CBankAccessor_PLR::getUSER().getACT_TYPE(_PropertyDatabase);
+	const uint32 actEnd = CBankAccessor_PLR::getUSER().getACT_TEND(_PropertyDatabase);
+	if( actType != 0 && (actEnd == 0 || actEnd > now) )
 		return;
 	// The client does not jump in a sprint. This is not checked by the movement: a sprinter that stands may jump.
 	_LastJumpCycle = now;
@@ -24163,6 +24228,9 @@ uint32 CCharacter::getTotalEarnedSP() const
 //--------------------------------------------------------------
 void CCharacter::setCurrentAction(CLIENT_ACTION_TYPE::TClientActionType actionType,NLMISC::TGameCycle actionEndCycle )
 {
+	// Classic+: another action takes the bar, the dipping stops
+	if (actionType != CLIENT_ACTION_TYPE::Dye)
+		cancelDipping(false, true);
 	sint64 tmp = (sint64) CTickEventHandler::getGameCycle();
 //	_PropertyDatabase.setProp( "USER:ACT_TSTART", tmp );
 	CBankAccessor_PLR::getUSER().setACT_TSTART(_PropertyDatabase, uint32(tmp) );
@@ -24182,6 +24250,9 @@ void CCharacter::setCurrentAction(CLIENT_ACTION_TYPE::TClientActionType actionTy
 //--------------------------------------------------------------
 void CCharacter::clearCurrentAction( )
 {
+	// Classic+: whatever clears the bar stops the dipping
+	cancelDipping(false, true);
+
 //	_PropertyDatabase.setProp( "USER:ACT_TSTART", 0 );
 	CBankAccessor_PLR::getUSER().setACT_TSTART(_PropertyDatabase, 0 );
 //	_PropertyDatabase.setProp( "USER:ACT_TEND", 0 );
@@ -24560,7 +24631,7 @@ void CCharacter::consumeItem( INVENTORIES::TInventory inventory, uint32 slot )
 
 	// get item in inventory
 	// check if inventory exist
-	if ( inventory > INVENTORIES::NUM_INVENTORY )
+	if ( inventory >= INVENTORIES::NUM_INVENTORY )
 	{
 		CCharacter::sendDynamicSystemMessage(_Id,"CONSUMABLE_CANCEL");
 		nlwarning("<CCharacter::consumeItem> Got inventory Id %u but there is only %u inventories", inventory, INVENTORIES::NUM_INVENTORY );
@@ -24900,7 +24971,8 @@ bool CCharacter::setHairColor(uint32 colorValue)
 		return false;
 	}
 	// if the user has a naked head, update visal property
-	if ( _HairColor == _VisualPropertyA.directAccessForStructMembers().PropertySubData.HatColor )
+	// (Classic+: not by the colour of the hat, which may share it: a dyed helmet keeps the low 3 bits of its colour there)
+	if ( getItem( INVENTORIES::equipment, SLOT_EQUIPMENT::HEAD ) == NULL )
 	{
 		_VisualPropertyA.directAccessForStructMembers().PropertySubData.HatColor = (uint8)colorValue;
 		_VisualPropertyA.setChanged();

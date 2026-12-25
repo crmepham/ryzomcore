@@ -1196,6 +1196,11 @@ void CPrimitiveWorldImage::reaction (CPrimitiveWorldImage& second, const CCollis
 
 			// Reflexion speed
 			newSpeed+=( primitive.getAttenuation()*energySum / mass0 ) * desc.ContactNormal1;
+
+			// End the move a little away from the object, as against the terrain: positions are rounded down to 1/1024 m, so a
+			// primitive that slides on the object would go into it a little more each frame
+			if (retriever && container && (container->getDeltaTime() > desc.ContactTime))
+				newSpeed+=( NELPACS_PRIM_DIST_BACK / (container->getDeltaTime() - desc.ContactTime) ) * desc.ContactNormal1;
 			break;
 		case UMovePrimitive::Reflexion:
 			// Remove projected speed
@@ -1258,8 +1263,9 @@ void CPrimitiveWorldImage::reaction (CPrimitiveWorldImage& second, const CCollis
 
 		// ****** Second object
 
-		// Is second object in a static world ?
-		if (!secondConst)
+		// Is second object in a static world ? And an object that does nothing keeps its own move: it is often already at
+		// the end of it (evalAllCollisions() moves a primitive that finds no collision), so it must not be moved once more
+		if (!secondConst && (secondReaction != UMovePrimitive::DoNothing))
 		{
 			// Old position
 			collisionPosition=second._3dInitPosition;

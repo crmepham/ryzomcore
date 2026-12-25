@@ -52,7 +52,8 @@ const CInventoryUpdaterForCharacter::TInventoryId CInventoryUpdaterForCharacter:
 	CInventoryCategoryForCharacter::InvalidInvId, //trading,					
 	CInventoryCategoryForCharacter::InvalidInvId, //reward_sharing,				
 	CInventoryCategoryForCharacter::InvalidInvId, //guild,						
-	CInventoryCategoryForCharacter::Room
+	CInventoryCategoryForCharacter::Room,
+	CInventoryCategoryForCharacter::Bestiary
 };
 
 

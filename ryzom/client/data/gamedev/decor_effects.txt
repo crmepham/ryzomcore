@@ -1,0 +1,31 @@
+# Effects and lights that belong to the model of a decoration (Builder, Decor tab) and move with it.
+# Read by decor_manager.cpp. Positions in the space of the model (meters, before the scale of the decoration).
+#   <sheet> fx <shape.ps> <x> <y> <z> <scale>
+#   <sheet> light <x> <y> <z> <r> <g> <b> <radius> <intensity> <flicker 0 none 1 candle 2 fire> <night only 0|1>
+
+# Bestiary: the beast hall
+
+# Bestiary: the ochre rings
+dec_fy_bestiary_rings.sitem fx fyp_fire_brazier.ps -3.000 -8.818 2.997 1.43
+dec_fy_bestiary_rings.sitem fx fyp_fire_brazier.ps -1.441 -5.100 2.765 1.17
+dec_fy_bestiary_rings.sitem fx fyp_fire_brazier.ps 3.000 -8.818 2.997 1.43
+dec_fy_bestiary_rings.sitem fx fyp_fire_brazier.ps 1.441 -5.100 2.765 1.17
+dec_fy_bestiary_rings.sitem light -3.000 -8.818 3.340 255 150 62 9.0 1.6 2 1
+dec_fy_bestiary_rings.sitem light -1.441 -5.100 3.046 255 150 62 9.0 1.6 2 1
+dec_fy_bestiary_rings.sitem light 3.000 -8.818 3.340 255 150 62 9.0 1.6 2 1
+dec_fy_bestiary_rings.sitem light 1.441 -5.100 3.046 255 150 62 9.0 1.6 2 1
+dec_fy_bestiary_hall.sitem fx gen_bt_ecurie_fy_oasis.shape 0 0 0 1
+dec_fy_bestiary_hall.sitem fx gen_bt_ecurie_fy_oasis_ported.shape -0.06 2.6 0 1
+dec_fy_bestiary_hall.sitem fx gen_bt_ecurie_fy_oasis_porteg.shape -0.06 -0.7 0 1
+dec_fy_bestiary_hall.sitem fx fyp_fire_brazier.ps -2.020 -3.602 2.153 1.11
+dec_fy_bestiary_hall.sitem fx fyp_fire_brazier.ps 0.500 -3.602 2.153 1.11
+dec_fy_bestiary_hall.sitem fx fyp_fire_brazier.ps 6.971 -0.850 2.389 1.17
+dec_fy_bestiary_hall.sitem fx fyp_fire_brazier.ps 6.971 2.770 2.389 1.17
+dec_fy_bestiary_hall.sitem fx fyp_fire_brazier.ps 17.186 -0.440 2.352 1.17
+dec_fy_bestiary_hall.sitem fx fyp_fire_brazier.ps 17.186 2.380 2.352 1.17
+dec_fy_bestiary_hall.sitem light -2.020 -3.602 2.418 255 150 62 9.0 1.6 2 1
+dec_fy_bestiary_hall.sitem light 0.500 -3.602 2.418 255 150 62 9.0 1.6 2 1
+dec_fy_bestiary_hall.sitem light 6.971 -0.850 2.670 255 150 62 9.0 1.6 2 1
+dec_fy_bestiary_hall.sitem light 6.971 2.770 2.670 255 150 62 9.0 1.6 2 1
+dec_fy_bestiary_hall.sitem light 17.186 -0.440 2.633 255 150 62 9.0 1.6 2 1
+dec_fy_bestiary_hall.sitem light 17.186 2.380 2.633 255 150 62 9.0 1.6 2 1

@@ -1,0 +1,276 @@
+<interface_config>
+<!-- Classic+ Bestiary: the list window (bestiary) of the companions the player holds, a tab per habitat, a completion block and
+     3 cards per row, and the window of one of them (bestiary_detail) with its 3D view. The content is built by bestiary.lua from
+     getCompanionTickets() (the companion tickets stored in the Bestiary inventory: the player drags a ticket from the bag onto this window to store it, and the icon of a card back onto the bag to take it out), getTameableSpecies() and getCreatureInfo().
+
+     GRID. Every inner margin is 16 px, every gap between siblings 8 px unless stated. Everything is placed with posref="TL TL"
+     (y is minus the distance from the top). Colors: section titles fontsize 9 gold (214 170 40), body fontsize 10 white,
+     secondary fontsize 8 (190 190 190).
+
+     WINDOW SIZES. A container takes its frame from the textures of its layer (layer0): skin_l.tga and skin_r.tga are 8 px wide,
+     skin_t.tga and skin_b.tga 8 px high, and the content group gets w = container w - (W_L + W_R) = w - 16 (it is the content,
+     not the frame, that has the 16 px margins). Assumption: those textures are the 8 px ones of the interface atlas. The height
+     is H_T (8) + the header (the height of header_opened, else header_h = 16 of layer0) + the content h + H_B (8). The size of
+     a container that cannot be resized is that sum, whatever its h says.
+       list:   inner width 648 = 16 + 3 x 200 + 2 x 8 + 16 -> container w = 648 + 16 = 664
+               height 8 + 48 (title bar 24 + tabs 24) + 360 + 8 = 424
+       detail: inner width 648 = 16 + 300 + 16 + 300 + 16 -> container w = 664, height 8 + 16 + 409 + 8 = 441 (see below) -->
+<!-- the species the world spawns and the highest level a taming action reaches (generated: gen_bestiary_species.py) -->
+<lua file="bestiary_species.lua" />
+<lua file="bestiary.lua" />
+
+<!-- THE bar (cards 136, detail 300, completion 616 wide; h 10 or 12): the frame (slot_jauge.tga, 156 x 16) and the gauge
+     (jauge.tga, same size) are drawn as 3 slices, so the rounded ends keep their shape at any width. The caps are 12 px wide (the
+     curve of the ends is within the first 12 px of both textures; between 12 and 144 they are uniform), cut with the texture crop of
+     the bitmaps (txtoffsetx, txtwidth, txtheight) and drawn at 12 x h; the middle (texture x 12, width 132) is stretched over
+     mw = w - 24. rx = w - 12 is the x of the right cap. The gauge is in "fill", whose width bestiary.lua sets: it clips the
+     gauge, so at less than 100 % it ends straight (a gauge) and the right cap shows only at 100 %. The text is centered.
+       card 136: mw 112, rx 124 - detail 300: mw 276, rx 288 - completion 616: mw 592, rx 604 -->
+<template name="best_bar" keep="true" id="" w="136" h="10" mw="112" rx="124" fs="8" posparent="parent" posref="TL TL" x="0" y="0">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="#w" h="#h">
+		<view type="bitmap" id="sl" posref="TL TL" x="0" y="0" w="12" h="#h" scale="true" texture="slot_jauge.tga" txtoffsetx="0" txtoffsety="0" txtwidth="12" txtheight="16" inherit_gc_alpha="false" />
+		<view type="bitmap" id="sm" posref="TL TL" x="12" y="0" w="#mw" h="#h" scale="true" texture="slot_jauge.tga" txtoffsetx="12" txtoffsety="0" txtwidth="132" txtheight="16" inherit_gc_alpha="false" />
+		<view type="bitmap" id="sr" posref="TL TL" x="#rx" y="0" w="12" h="#h" scale="true" texture="slot_jauge.tga" txtoffsetx="144" txtoffsety="0" txtwidth="12" txtheight="16" inherit_gc_alpha="false" />
+		<group id="fill" posref="TL TL" x="0" y="0" w="0" h="#h">
+			<view type="bitmap" id="gl" posref="TL TL" x="0" y="0" w="12" h="#h" scale="true" texture="jauge.tga" txtoffsetx="0" txtoffsety="0" txtwidth="12" txtheight="16" color="214 170 40 255" global_color="false" />
+			<view type="bitmap" id="gm" posref="TL TL" x="12" y="0" w="#mw" h="#h" scale="true" texture="jauge.tga" txtoffsetx="12" txtoffsety="0" txtwidth="132" txtheight="16" color="214 170 40 255" global_color="false" />
+			<view type="bitmap" id="gr" posref="TL TL" x="#rx" y="0" w="12" h="#h" scale="true" texture="jauge.tga" txtoffsetx="144" txtoffsety="0" txtwidth="12" txtheight="16" color="214 170 40 255" global_color="false" />
+		</group>
+		<view type="text" id="text" posref="MM MM" x="0" y="0" color="255 255 255 255" fontsize="#fs" shadow="true" hardtext="" global_color="false" render_layer="2" />
+	</group>
+</template>
+
+<!-- An icon (16 x 16), a label 4 px after it and its value on the right of a cell of w x 16. The label is cut with "..." (measured) co pixels before the
+     right edge of the cell, which the value needs. Filled by bestiary.lua -->
+<template name="best_stat" keep="true" id="" w="186" co="40" posparent="parent" posref="TL TL" x="0" y="0">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="#w" h="16">
+		<view type="bitmap" id="icon" posref="TL TL" x="0" y="0" w="16" h="16" scale="true" texture="blank.tga" global_color="false" />
+		<view type="text" id="label" posref="TL TL" x="20" y="-2" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="#co" />
+		<view type="text" id="value" posref="TR TR" x="0" y="-2" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+	</group>
+</template>
+
+<!-- The ticket icon of the detail window: a control bound to the slot of the Bestiary inventory (42 x 42: the 40 x 40 icon and its 1 px slot border).
+     A right click renames the companion (bestiary_ticket_menu). It is dragged onto the bag to take the ticket out of the Bestiary (bestiary_drag, the bag lists take it: inventory_manager.cpp) -->
+<template name="best_icon" keep="true" id="" s="0" posparent="parent" posref="TL TL">
+	<group id="#id" w="42" h="42" posparent="#posparent" posref="#posref">
+		<ctrl type="sheet" id="icon" nature="item" posref="TL TL" x="0" y="0" value="SERVER:INVENTORY:BESTIARY:#s" dragable="true" ondrag="bestiary_drag" oncannotdrop="bestiary_cannot_drop" use_quantity="false" use_quality="false" menu_r="ui:interface:bestiary_ticket_menu" />
+	</group>
+</template>
+
+<!-- The right click menu of the ticket of the detail window: Rename (the dialog and the message of the bag's companion items) -->
+<group type="menu" id="bestiary_ticket_menu" extends="base_menu">
+	<action id="rename_companion" name="uimRenameCompanion" handler="rename_companion" />
+</group>
+
+<!-- an inset box: an empty item slot of the bag (w_slot_item.tga) stretched, its fill, a dark edge top and left, a light one bottom
+     and right, tinted by the interface color as the slots are. Behind the sections of the detail window (the cards draw the same) -->
+<template name="best_inset" keep="true" id="" x="0" y="0" w="16" h="16" posparent="parent" posref="TL TL">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="#w" h="#h">
+		<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="89 89 89 128" />
+		<view type="bitmap" id="ft" posref="TL TL" x="0" y="0" sizeref="w" w="0" h="1" scale="true" texture="blank.tga" color="0 0 0 128" />
+		<view type="bitmap" id="fl" posref="TL TL" x="0" y="-1" sizeref="h" w="1" h="-1" scale="true" texture="blank.tga" color="30 30 30 128" />
+		<view type="bitmap" id="fb" posref="BL BL" x="1" y="0" sizeref="w" w="-1" h="1" scale="true" texture="blank.tga" color="209 209 209 128" />
+		<view type="bitmap" id="fr" posref="TR TR" x="0" y="-1" sizeref="h" w="1" h="-2" scale="true" texture="blank.tga" color="157 157 157 128" />
+	</group>
+</template>
+
+<!-- One card of 200 x 88 (padding 8). The icon is a control bound to the slot of the Bestiary inventory, draggable onto the bag to take the ticket out (42 x 42 with its 1 px slot border, so at 7,7 its
+     40 x 40 icon is at 8,8: 8 + 40 + 8 = 56 starts the right column, 56 + 136 + 8 = 200); it draws the level of the beast, so
+     there is no level text. Right column x 56, w 136: name (fontsize 10) y 8, species (fontsize 8) y 24, then the bars (h 10,
+     4 apart) y 42, 56, 70: 70 + 10 + 8 = 88. The texts are cut with "..." at the right padding (auto_clamp_offset 8 from the
+     card edge: 200 - 8 = 192 = 56 + 136). The button over the whole card opens the detail, lighter when the mouse is over. -->
+<template name="best_card" keep="true" id="" x="0" s="0" i="0" posparent="parent" posref="TL TL">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="0" w="200" h="88">
+		<!-- an empty item slot of the bag (w_slot_item.tga), stretched: its fill, a dark edge top and left, a light one bottom and
+		     right (an inset), tinted by the interface color as the slots are -->
+		<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="89 89 89 128" />
+		<view type="bitmap" id="ft" posref="TL TL" x="0" y="0" sizeref="w" w="0" h="1" scale="true" texture="blank.tga" color="0 0 0 128" />
+		<view type="bitmap" id="fl" posref="TL TL" x="0" y="-1" sizeref="h" w="1" h="-1" scale="true" texture="blank.tga" color="30 30 30 128" />
+		<view type="bitmap" id="fb" posref="BL BL" x="1" y="0" sizeref="w" w="-1" h="1" scale="true" texture="blank.tga" color="209 209 209 128" />
+		<view type="bitmap" id="fr" posref="TR TR" x="0" y="-1" sizeref="h" w="1" h="-2" scale="true" texture="blank.tga" color="157 157 157 128" />
+		<ctrl type="button" button_type="push_button" id="open" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" col_over="255 255 255 28" col_pushed="255 255 255 64" tx_over="blank.tga" tx_pushed="blank.tga" scale="true" onclick_l="lua" params_l="game:bestiaryOpenDetail(#i)" />
+		<ctrl type="sheet" id="icon" nature="item" posref="TL TL" x="7" y="-7" value="SERVER:INVENTORY:BESTIARY:#s" dragable="true" ondrag="bestiary_drag" oncannotdrop="bestiary_cannot_drop" use_quantity="false" use_quality="false" onclick_l="lua" params_l="game:bestiaryOpenDetail(#i)" />
+		<view type="text" id="name" posref="TL TL" x="56" y="-8" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="8" />
+		<view type="text" id="species" posref="TL TL" x="56" y="-24" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="8" />
+		<instance template="best_bar" id="b0" posref="TL TL" x="56" y="-42" w="136" h="10" mw="112" rx="124" fs="8" />
+		<instance template="best_bar" id="b1" posref="TL TL" x="56" y="-56" w="136" h="10" mw="112" rx="124" fs="8" />
+		<instance template="best_bar" id="b2" posref="TL TL" x="56" y="-70" w="136" h="10" mw="112" rx="124" fs="8" />
+	</group>
+</template>
+
+<!-- A row of 3 cards: 3 x 200 + 2 x 8 = 616 wide, 88 high (the cards are at x 0, 208 and 416). s0..s2: the Bestiary slots of
+     their tickets, i0..i2: their index in the list shown (what a click opens). bestiary.lua hides the cards that have no ticket -->
+<template name="best_row" keep="true" id="" s0="0" s1="0" s2="0" i0="0" i1="0" i2="0" posparent="parent" posref="TL TL">
+	<group id="#id" w="616" h="88" posparent="#posparent" posref="#posref">
+		<instance template="best_card" id="c0" x="0" s="#s0" i="#i0" />
+		<instance template="best_card" id="c1" x="208" s="#s1" i="#i1" />
+		<instance template="best_card" id="c2" x="416" s="#s2" i="#i2" />
+	</group>
+</template>
+
+<!-- LIST WINDOW. Content 648 x 360 (the header of 48 above it is the title bar 24 and the tab row 24):
+       the tab row: tab0 at x 16 (the cards' left edge)
+       y 16  completion title (fontsize 9, 12 high) left, "Tamed n / m species" (fontsize 8) right-aligned at x 632 (648 - 16)
+       y 36  the completion bar, 616 x 12 (16 + 12 + 8 = 36)
+       y 64  the card grid, 616 x 280 = 3 x 88 + 2 x 8 (36 + 12 + 16 = 64), rows 8 apart, 3 rows visible, scrolling
+       y 344 + 16 = 360 the bottom margin
+     The scroll bar (8 wide, shown only when there are more than 3 rows) is in the right margin: x 636 .. 644 = 4 px from the
+     cards (632) and 4 px from the edge (648), so the cards stay centred whether it shows or not.
+     Container: w 648 + 16 = 664, h 8 + 48 + 360 + 8 = 424 -->
+<group type="container" id="bestiary" w="664" h="424" pop_min_w="664" pop_max_w="664" pop_min_h="424" pop_max_h="424"
+	title="uiBestiaryTitle" global_color="false" line_at_bottom="false"
+	posref="TL TL" x="120" y="-40" movable="true" active="false" opened="true" openable="false" resizer="false" savable="true"
+	header_color="UI:SAVE:WIN:COLORS:PLA" on_active="lua" on_active_params="game:bestiaryRefresh()">
+
+	<group id="header_closed" x="0" y="0" w="664" h="24" posref="TL TL" />
+	<group id="header_opened" x="0" y="0" w="648" h="48" posref="TL TL">
+		<group type="tab" id="tabs" child_resize_w="true" h="24" posref="TL TL" x="16" y="-24">
+			<ctrl style="tab_button_new" id="tab0" x="0" posref="TL TL" group="content:page0" hardtext="uiBestiaryTabAll" onclick_l="lua" params_l="game:bestiaryTabChanged(0)" />
+			<ctrl style="tab_button_new" id="tab1" posparent="tab0" group="content:page1" hardtext="uiBestiaryHabForest" onclick_l="lua" params_l="game:bestiaryTabChanged(1)" />
+			<ctrl style="tab_button_new" id="tab2" posparent="tab1" group="content:page2" hardtext="uiBestiaryHabDesert" onclick_l="lua" params_l="game:bestiaryTabChanged(2)" />
+			<ctrl style="tab_button_new" id="tab3" posparent="tab2" group="content:page3" hardtext="uiBestiaryHabJungle" onclick_l="lua" params_l="game:bestiaryTabChanged(3)" />
+			<ctrl style="tab_button_new" id="tab4" posparent="tab3" group="content:page4" hardtext="uiBestiaryHabLakes" onclick_l="lua" params_l="game:bestiaryTabChanged(4)" />
+			<ctrl style="tab_button_new" id="tab5" posparent="tab4" group="content:page5" hardtext="uiBestiaryHabPrimeRoots" onclick_l="lua" params_l="game:bestiaryTabChanged(5)" />
+		</group>
+		<!-- the line under the tabs spans the card area only (x 16 .. 632), like the margins of the content, and leaves out the
+		     selected tab as the tabs of the inventory do: a piece left of it and one right of it, placed by bestiary.lua -->
+		<view type="bitmap" id="sep" posref="TL TL" x="16" y="-47" w="616" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
+		<view type="bitmap" id="sep_r" posref="TL TL" x="632" y="-47" w="0" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
+	</group>
+
+	<!-- fixed size: the header (48), this content (360) and the frame (8 + 8) make the 424 -->
+	<group id="content" x="0" y="0" w="648" h="360" posref="TL TL">
+
+		<!-- a page per tab, empty (see achievements.xml); the cards are drawn for the selected tab by bestiary.lua -->
+		<group id="page0" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page1" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page2" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page3" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page4" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page5" posref="TL TL" x="0" y="0" w="1" h="1" />
+
+		<!-- the completion block (x 16 .. 632). The count is 1 px lower: its font is 1 px smaller, so both sit on one line -->
+		<view type="text" id="comp_title" posref="TL TL" x="16" y="-16" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
+		<view type="text" id="comp_count" posref="TR TR" x="-16" y="-17" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
+		<instance template="best_bar" id="comp_bar" posref="TL TL" x="16" y="-36" w="616" h="12" mw="592" rx="604" fs="8" />
+		<!-- an invisible control over the bar for its tooltip (how the completion is counted) -->
+		<ctrl type="button" id="comp_tip" posref="TL TL" x="16" y="-36" w="616" h="12" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="0 0 0 0" col_pushed="0 0 0 0" tooltip="uiBestiaryCompletionTip" />
+
+		<!-- the card grid: 616 x 280, rows 8 apart (space), a step of 88 + 8 = 96 for the scroll bar -->
+		<group id="grid" posref="TL TL" x="16" y="-64" w="616" h="280" />
+		<group type="list" id="entries" posref="TL TL" x="16" y="-64" w="616" h="280" space="8" />
+		<ctrl style="skin_scroll" id="scroll_entries" posref="TL TL" x="636" y="-64" align="T" target="ui:interface:bestiary:content:entries" target_stepy="96" />
+		<view type="text" id="none" posref="MM MM" posparent="grid" x="0" y="0" color="190 190 190 255" global_color="false" fontsize="8" shadow="true" hardtext="" active="false" />
+	</group>
+</group>
+
+<!-- DETAIL WINDOW of one companion, in two columns like the list is 648 wide: 16 + 300 + 16 + 300 + 16 (container w 648 + 16 = 664).
+     Opened by game:bestiaryOpenDetail(i). Vertical positions are from the top of the content.
+     LEFT column, x 16, w 300:
+       16..273   the 3D view, 300 x 257 (the scene is 2 px smaller than its frame)
+       281..321  the header row (40): the icon at x 16, the name (fontsize 12) at x 64 (16 + 40 + 8) y 281, line 2 (fontsize 8) y 299
+       337       ROLES section (321 + 16): title (12 high), the 1 px line at +18, the content at +27: 3 bars of 300 x 12, 6 apart
+                 (+27, +45, +63; 63 + 12 = +75 = 412), the tamed date (fontsize 8, 10 high) 8 below: +83 .. +93 = 430
+     RIGHT column, x 332 (16 + 300 + 16), w 300. Rows of icon, label and value are 16 high, 18 apart:
+       16        COMBAT section: title, line +18, the Damage row +27 (its type icons before the value), the 10 protections in
+                 2 columns of 142 (x 0 and 158 = 142 + 16) from +51 (27 + 16 + 8), 5 rows: +51 + 4 x 18 + 16 = +139 -> 155
+       171       RESISTANCES section (155 + 16): title, line +18, the 13 resists in one column of 300 from +27: +27 + 12 x 18 + 16
+                 = +259 -> 430
+     Content height = 430 + 16 = 446 (both columns end at 430). Container height = 8 + 16 (title bar) + 446 + 8 = 478. Fixed for the
+     tallest case (3 roles and a date): a predator has no third bar and a companion without date no date line, which leaves room at the bottom
+of the left column. -->
+<group type="container" id="bestiary_detail" title="uiBestiaryDetailTitle" global_color="false" line_at_bottom="false"
+	posref="TL TL" x="180" y="-60" w="664" h="478" pop_min_w="664" pop_max_w="664" pop_min_h="478" pop_max_h="478"
+	movable="true" active="false" opened="true" openable="false" resizer="false" savable="false"
+	header_color="UI:SAVE:WIN:COLORS:PLA">
+
+	<group id="content" x="0" y="0" w="648" h="446" posref="TL TL">
+
+		<!-- the 3D view: a frame a little darker than the window, 300 x 257 at 16, 16 -->
+		<instance template="box_widget" id="sback" posref="TL TL" x="16" y="-16" w="300" h="257" inherit_gc_alpha="true" />
+		<view type="bitmap" id="sblack" posparent="sback" posref="MM MM" sizeref="wh" w="-2" h="-2" inherit_gc_alpha="true" scale="true" texture="blank.tga" color="0 0 0 120" />
+		<!-- the landscape of the companion's region behind it (bestiary_bg_<habitat>.jpg, chosen by bestiary.lua) -->
+		<view type="bitmap" id="sbg" posparent="sback" posref="MM MM" sizeref="wh" w="-2" h="-2" inherit_gc_alpha="true" scale="true" texture="blank.tga" global_color="false" active="false" />
+		<scene3d id="scene" sizeref="wh" w="-2" h="-2" posparent="sback" posref="TL TL" x="1" y="-1" curcam="cam" user_interaction="true" rotz_factor="0.017" roty_factor="0.005" roty_limit_min="-20" roty_limit_max="15" dist_factor="0.1" dist_limit_min="0.5" dist_limit_max="400.0" ambient="128 96 64" sun_ambient="70 70 70" sun_diffuse="255 255 196" sun_specular="0 0 0" sun_direction="-1.0 1.0 -1.0" active="true">
+			<creature id="beast" sheet="" pos="0.0 0.0 0.0" rot="0.0 0.0 40.0" />
+			<camera id="cam" fov="5" pos="0.0 -22.0 -0.85" target="0.0 0.0 -0.85" roll="0" />
+			<light id="back" pos="0.0 28.2 1.6" color="96 64 32" near="1.0" far="4.0" />
+			<light id="lgt" pos="0.0 25.3 2.48" color="255 255 255" near="1.0" far="4.0" />
+		</scene3d>
+		<view type="text" id="none" posref="MM MM" posparent="sback" x="0" y="0" color="190 190 190 255" global_color="false" fontsize="8" shadow="true" hardtext="" active="false" />
+
+		<!-- the header row: 244 .. 284. The icon is a list that holds one best_icon (bound to the Bestiary slot of the companion by
+		     bestiary.lua): the control is 42 x 42, so it is at 15, 243 for its 40 x 40 icon to be at 16, 244. The texts are in a group
+		     of the column's width (x 16, w 300) so that they are cut at its right edge -->
+		<group type="list" id="icon_holder" posref="TL TL" x="15" y="-280" w="42" h="42" />
+		<group id="hdr" posref="TL TL" x="16" y="-281" w="300" h="40">
+			<view type="text" id="name" posref="TL TL" x="48" y="0" fontsize="12" fontweight="bold" shadow="true" color="255 255 255 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+			<view type="text" id="species" posref="TL TL" x="48" y="-18" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+		</group>
+
+		<!-- ROLES: x 16, origin y 300 -->
+		<group id="sec_roles" posref="TL TL" x="16" y="-337" w="300" h="93">
+			<view type="text" id="title" posref="TL TL" x="0" y="0" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
+			<view type="bitmap" id="line" posref="TL TL" x="0" y="-18" w="300" h="1" scale="true" texture="blank.tga" color="214 170 40 120" global_color="false" />
+			<instance template="best_bar" id="b0" posref="TL TL" x="0" y="-27" w="300" h="12" mw="276" rx="288" fs="8" />
+			<instance template="best_bar" id="b1" posref="TL TL" x="0" y="-45" w="300" h="12" mw="276" rx="288" fs="8" />
+			<instance template="best_bar" id="b2" posref="TL TL" x="0" y="-63" w="300" h="12" mw="276" rx="288" fs="8" />
+			<!-- invisible controls over the role bars: their tooltip is the experience of the role (bestiary.lua) -->
+			<ctrl type="button" id="t0" posref="TL TL" x="0" y="-27" w="300" h="12" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="0 0 0 0" col_pushed="0 0 0 0" tooltip="" />
+			<ctrl type="button" id="t1" posref="TL TL" x="0" y="-45" w="300" h="12" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="0 0 0 0" col_pushed="0 0 0 0" tooltip="" />
+			<ctrl type="button" id="t2" posref="TL TL" x="0" y="-63" w="300" h="12" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="0 0 0 0" col_pushed="0 0 0 0" tooltip="" />
+			<!-- a predator has no third role: its kills in the place of the third bar (centred on it: 16 high at +61) -->
+			<instance template="best_stat" id="kills" x="0" y="-61" w="300" co="60" />
+			<view type="text" id="tamed" posref="TL TL" x="0" y="-83" fontsize="8" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+		</group>
+
+		<!-- the inset boxes of COMBAT and RESISTANCES, under their titles (in place of the gold line): from 18 below the title to 4
+		     below the content, 4 px wider each side: 328 .. 636, 34 .. 159 and 189 .. 434 -->
+		<instance template="best_inset" id="box_combat" x="328" y="-34" w="308" h="125" />
+		<instance template="best_inset" id="box_resist" x="328" y="-189" w="308" h="245" />
+
+		<!-- COMBAT: x 332, origin y 16 -->
+		<group id="sec_combat" posref="TL TL" x="332" y="-16" w="300" h="139">
+			<view type="text" id="title" posref="TL TL" x="0" y="0" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
+			<view type="text" id="dmg_label" posref="TL TL" x="0" y="-29" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
+			<view type="text" id="dmg_value" posref="TR TR" x="0" y="-29" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+			<!-- the icons of the damage types, right to left before the text (bestiary.lua) -->
+			<view type="bitmap" id="d0" posparent="dmg_value" posref="ML MR" x="-4" y="0" w="16" h="16" scale="true" texture="blank.tga" global_color="false" active="false" />
+			<view type="bitmap" id="d1" posparent="d0" posref="ML MR" x="-2" y="0" w="16" h="16" scale="true" texture="blank.tga" global_color="false" active="false" />
+			<view type="bitmap" id="d2" posparent="d1" posref="ML MR" x="-2" y="0" w="16" h="16" scale="true" texture="blank.tga" global_color="false" active="false" />
+			<instance template="best_stat" id="p0" x="0" y="-51" w="142" co="40" />
+			<instance template="best_stat" id="p1" x="158" y="-51" w="142" co="40" />
+			<instance template="best_stat" id="p2" x="0" y="-69" w="142" co="40" />
+			<instance template="best_stat" id="p3" x="158" y="-69" w="142" co="40" />
+			<instance template="best_stat" id="p4" x="0" y="-87" w="142" co="40" />
+			<instance template="best_stat" id="p5" x="158" y="-87" w="142" co="40" />
+			<instance template="best_stat" id="p6" x="0" y="-105" w="142" co="40" />
+			<instance template="best_stat" id="p7" x="158" y="-105" w="142" co="40" />
+			<instance template="best_stat" id="p8" x="0" y="-123" w="142" co="40" />
+			<instance template="best_stat" id="p9" x="158" y="-123" w="142" co="40" />
+		</group>
+
+		<!-- RESISTANCES: x 332, origin y 171 -->
+		<group id="sec_resist" posref="TL TL" x="332" y="-171" w="300" h="259">
+			<view type="text" id="title" posref="TL TL" x="0" y="0" fontsize="9" shadow="true" color="214 170 40 255" global_color="false" hardtext="" />
+			<instance template="best_stat" id="r0" x="0" y="-27" w="300" co="96" />
+			<instance template="best_stat" id="r1" x="0" y="-45" w="300" co="96" />
+			<instance template="best_stat" id="r2" x="0" y="-63" w="300" co="96" />
+			<instance template="best_stat" id="r3" x="0" y="-81" w="300" co="96" />
+			<instance template="best_stat" id="r4" x="0" y="-99" w="300" co="96" />
+			<instance template="best_stat" id="r5" x="0" y="-117" w="300" co="96" />
+			<instance template="best_stat" id="r6" x="0" y="-135" w="300" co="96" />
+			<instance template="best_stat" id="r7" x="0" y="-153" w="300" co="96" />
+			<instance template="best_stat" id="r8" x="0" y="-171" w="300" co="96" />
+			<instance template="best_stat" id="r9" x="0" y="-189" w="300" co="96" />
+			<instance template="best_stat" id="r10" x="0" y="-207" w="300" co="96" />
+			<instance template="best_stat" id="r11" x="0" y="-225" w="300" co="96" />
+			<instance template="best_stat" id="r12" x="0" y="-243" w="300" co="96" />
+		</group>
+	</group>
+</group>
+
+<tree node="bestiary" />
+<tree node="bestiary_detail" />
+</interface_config>

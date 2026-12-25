@@ -36,6 +36,7 @@
 #include "game_share/people.h"
 #include "game_share/pvp_clan.h"
 #include "game_share/map_fog.h"
+#include "game_share/dyeing.h"
 #include "player_manager/achievement_manager.h"
 #include "game_share/string_manager_sender.h"
 #include "game_share/r2_types.h"
@@ -1338,8 +1339,6 @@ public:
 	/// called the beast run
 	/// the roles of the beast that is out (a bit per TCompanionSkill, 0 if none is out)
 	uint8 getCompanionRoles() const { return _CompanionRoles; }
-	/// last game cycle the Heal role of the companion was able to work (0: never), see CompanionHealKillXpCut
-	NLMISC::TGameCycle getCompanionHealActiveCycle() const { return _CompanionHealActiveCycle; }
 	/// true if the role is active on the beast that is out
 	bool isCompanionRoleActive( TCompanionSkill role );
 	/// the roles of the beast that is out change
@@ -2002,6 +2001,8 @@ public:
 
 	/// Register character name in IOS
 	void registerName(const ucstring &newName = std::string()) NL_OVERRIDE;
+	/// Classic+: chat translation settings saved for the IOS (it keeps them in memory only), from CHAT_TRANSLATION_SETTINGS_SAVE
+	void saveChatTranslationSettings(bool enabled, const std::string &target, const std::string &optOut);
 
 	/// Mount a mount
 	void mount( TDataSetRow PetRowId );
@@ -2839,6 +2840,32 @@ public:
 	/// tell the player what migrateTeleportTickets() did (once it is in the world)
 	void sendTeleportMigrationReport();
 
+	// Classic+ armour dyeing (character_dyeing.cpp, rules in game_share/dyeing.h)
+	/// start the bot chat with the targeted Dye Master
+	void openDyeing();
+	/// grind raw materials of one colour into pigments, it takes DYEING::grindSeconds(). stacks: (bag slot, quantity)
+	void grindPigments(const std::vector<std::pair<uint32, uint32> > &stacks);
+	/// mix 1 to 3 pigments (bag slots) into quantity dyes
+	void mixDye(const std::vector<uint32> &slots, uint32 quantity);
+	/// dye armour pieces. pieces: (bag slot of the armour, bag slot of the dye)
+	void dyeArmour(const std::vector<std::pair<uint32, uint32> > &pieces);
+	/// stop the dipping, nothing is used up. clearBar: false when the action bar is already being replaced
+	void cancelDipping(bool clearBar, bool tell);
+	bool isDipping() const { return _DippingEndCycle != 0; }
+	/// stop the grinding, nothing is used up
+	void cancelGrinding(bool tell);
+	bool isGrinding() const { return _GrindingEndCycle != 0; }
+	/// end the dipping and the grinding, called every other game cycle
+	void dyeTick();
+	/// true, with a message, when the item is held by a dipping, a making of dyes or a grinding
+	bool refuseIfBeingDyed(const CGameItemPtr &item) const;
+	/// an armour piece that can take a dye
+	static bool isDyeable(const CGameItemPtr &item);
+	/// armour pieces worn that are dyed (not in the colour they were crafted in), all or only those in a rare colour (achievements)
+	uint32 countDyedPiecesWorn(bool rareOnly) const;
+	/// mixed and rare dyes made and colours of pigments ground: DYEING::NbColors when both books are complete (achievements)
+	uint32 countDyesFound() const;
+
 	/// set building exit zone
 	void setBuildingExitZone(uint16 zoneIdx);
 
@@ -3133,6 +3160,10 @@ public:
 	/// get player inventory from ID. Can return NULL if inventory is not available.
 	CInventoryPtr getInventory(INVENTORIES::TInventory invId) const;
 
+	/// Classic+ Bestiary: true if the character can use his Bestiary inventory (store a companion ticket, take it back).
+	/// Always true for now: the Bestiary buildings / NPC in the capitals will gate it later.
+	bool canUseBestiary() const;
+
 	// pick-up item from ground, the item taking is the targeted item
 	bool pickUpItem( const NLMISC::CEntityId& entity );
 
@@ -3197,7 +3228,7 @@ eturn the number of items taken back
 	void moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVENTORIES::TInventory dstInvId, uint32 dstSlot, uint32 quantity);
 
 	/// return true if the player can put a non-dropable item in the given inventory (private inventories)
-	bool canPutNonDropableItemInInventory(INVENTORIES::TInventory invId) const;
+	bool canPutNonDropableItemInInventory(INVENTORIES::TInventory invId, const CStaticItem *form = NULL) const;
 
 	/// equip character
 	void equipCharacter(INVENTORIES::TInventory invId, uint32 dstSlot, uint32 bagSlot, bool sendChatMessage = false);
@@ -3758,6 +3789,11 @@ private:
 	TMapFog								_MapFog;
 	/// true once the starting areas (capital, respawn points) have been revealed
 	bool								_MapFogStarted;
+	/// Classic+: chat translation settings, kept for the IOS (see registerName); not saved until the player sent them once
+	bool								_ChatTranslationSaved;
+	bool								_ChatTranslationEnabled;
+	std::string							_ChatTranslationTarget;
+	std::string							_ChatTranslationOptOut; // codes separated by a space
 	/// position (metres) of the last marking, valid if _MapFogMarked
 	float								_MapFogLastX;
 	float								_MapFogLastY;
@@ -3819,6 +3855,9 @@ private:
 	
 	// Keep pointer on the container being looted
 	CInventoryPtr						_LootContainer;
+
+	/// Classic+ Bestiary: the companion tickets the character stored (persistent, see initInventories)
+	CInventoryPtr						_BestiaryInventory;
 	NLMISC::CEntityId					_EntityLoot;
 
 	/// if this player has an invitation for another team, keep the team here
@@ -3927,6 +3966,59 @@ private:
 	NLMISC::CSheetId			_TpPendingDest;
 	uint32						_MigratedTicketsGiven;
 
+	// Classic+ armour dyeing
+	struct CDyePiece
+	{
+		uint32					Slot;
+		INVENTORIES::TItemId	ItemId;
+		uint32					DyeSlot;
+		INVENTORIES::TItemId	DyeItemId;
+		uint8					Color;
+	};
+	/// Dye Book (persistent): the recipes of mixed and rare dyes the character has made (DYEING::recipeKey); basic dyes are always known
+	std::vector<uint8>			_DyeRecipes;
+	/// Pigment Book (persistent): the sheets of the raw materials the character has ground
+	std::vector<NLMISC::CSheetId>	_GroundMaterials;
+	/// the dipping or the making of dyes going on (not saved): its pieces, or the bag slots of the request, all the stacks
+	/// of pigments it uses and how many dyes it makes, the Dye Master and its end (0: none)
+	std::vector<CDyePiece>		_DippingPieces;
+	std::vector<std::pair<uint32, INVENTORIES::TItemId> >	_MixingPigments;
+	std::vector<uint32>			_MixingSlots;
+	uint32						_MixingQuantity;
+	NLMISC::CEntityId			_DippingMaster;
+	NLMISC::TGameCycle			_DippingEndCycle;
+	/// the grinding going on (not saved), also during a dipping: its bag slots with the quantities, their items, the Dye Master
+	/// and its end (0: none)
+	std::vector<std::pair<uint32, uint32> >	_GrindingStacks;
+	std::vector<INVENTORIES::TItemId>	_GrindingItems;
+	NLMISC::CEntityId			_GrindingMaster;
+	NLMISC::TGameCycle			_GrindingEndCycle;
+
+	CCreature *getDyeMaster() const;
+	bool checkDyeRequest(bool whileBusy = false);
+	bool canReceiveDyeItem(const CGameItemPtr &newItem, const std::vector<std::pair<uint32, uint32> > &consumed);
+	bool exchangeDyeItems(const NLMISC::CSheetId &sheet, uint32 quantity, const std::vector<std::pair<uint32, uint32> > &consumed, uint32 fee, bool checkOnly = false);
+	bool checkDyePieces(const std::vector<std::pair<uint32, uint32> > &pieces, std::vector<CDyePiece> &checked, uint32 &fee);
+	void applyDye(const std::vector<CDyePiece> &pieces, uint32 fee);
+	bool checkMix(const std::vector<uint32> &slots, uint32 quantity, std::vector<uint8> &pigments, std::vector<std::pair<uint32, uint32> > &consumed, uint8 &color);
+	void applyMix(const std::vector<uint32> &slots, uint32 quantity);
+	void startDipping(const std::vector<CDyePiece> &pieces, uint32 seconds);
+	void startDyeTimer(uint32 seconds);
+	void setDippingHold(bool hold);
+	void endDipping();
+	bool checkGrind(const std::vector<std::pair<uint32, uint32> > &stacks, uint8 &color, uint32 &pigments, std::vector<NLMISC::CSheetId> &materials);
+	void setGrindingHold(bool hold);
+	void endGrinding();
+	void updateDyedPieceVisual(const CGameItemPtr &item);
+	bool isDyeDiscovered(uint8 color) const;
+	bool learnDyeRecipe(const std::vector<uint8> &pigments);
+	/// adds the ground raw materials to the Pigment Book and returns the ones that are new in it
+	std::vector<NLMISC::CSheetId> learnGroundMaterials(const std::vector<NLMISC::CSheetId> &materials);
+	void sendDyeState();
+	/// DYEING:MATERIALS: raw materials of the Pigment Book, replacing the list of the client or adding to it
+	void sendDyeMaterials(const std::vector<NLMISC::CSheetId> &materials, bool replace);
+	void sendDyeResult(uint8 action, bool ok, uint8 color, bool firstDiscovery, uint32 quantity);
+
 	// is the player berserk
 	bool						_IsBerserk;
 
@@ -4011,7 +4103,6 @@ private:
 	// not yet given (hp healed modulo 10)
 	NLMISC::TGameCycle			_CompanionHealNextCycle;
 	uint32						_CompanionHealXpRemainder;
-	NLMISC::TGameCycle			_CompanionHealActiveCycle;	// last cycle the Heal role was able to work (companion out, following, within heal range)
 	NLMISC::TGameCycle			_CompanionHitCycle;			// last cycle another entity hurt this character (heal xp only counts in a fight)
 	NLMISC::TGameCycle			_CompanionHealHoldCycle;	// the companion stands still while it casts a heal (since this cycle, 0: not held)
 	TDataSetRow					_CompanionHitBy;			// the entity that hurt this character last (the heal xp is counted against it)

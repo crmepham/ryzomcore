@@ -432,6 +432,18 @@ void applyChatTranslationSettings( const CEntityId &sender, const CChatTranslati
 			&& client.chatTranslationTargetLanguage() == state.TargetLanguage
 			&& client.chatTranslationOptOut() == state.OptOut;
 		client.setChatTranslationSettings( state );
+
+		// the IOS forgets the settings at a restart: the EGS keeps them with the character
+		// (only settings from the client come through here, the EGS restore does not)
+		CMessage msgSave( "CHAT_TRANSLATION_SETTINGS_SAVE" );
+		CEntityId saveId = sender;
+		CChatTranslationSettingsMsg saveMsg;
+		saveMsg.Enabled = state.Enabled;
+		saveMsg.TargetLanguage = state.TargetLanguage;
+		saveMsg.OptOut = state.OptOut;
+		msgSave.serial( saveId );
+		msgSave.serial( saveMsg );
+		CUnifiedNetwork::getInstance()->send( "EGS", msgSave );
 	}
 	catch(const Exception &e)
 	{
@@ -795,6 +807,24 @@ static void cbCharacterNameAndLang(CMessage& msgin, const string &serviceName, T
 		return;
 	}
 
+	// the settings the EGS saved for the character; an EGS from before them sends nothing more
+	bool savedTranslation = false;
+	CChatTranslationSettingsMsg savedSettings;
+	try
+	{
+		if( msgin.getPos() < (sint32)msgin.length() )
+		{
+			msgin.serial( savedTranslation );
+			if( savedTranslation )
+				msgin.serial( savedSettings );
+		}
+	}
+	catch(const Exception &e)
+	{
+		nlwarning("<cbCharacterName> saved chat translation settings: %s",e.what());
+		savedTranslation = false;
+	}
+
 	IOS->addCharacterName( chId, name, sessionId );
 	CCharacterInfos *ci = IOS->getCharInfos(TheDataset.getEntityId(chId), false);
 	if (ci)
@@ -802,7 +832,23 @@ static void cbCharacterNameAndLang(CMessage& msgin, const string &serviceName, T
 		ci->Language = SM->checkLanguageCode(language);
 		ci->HavePrivilege = havePrivilege;
 		IOS->getChatManager().getClient(chId).setIgnoreList(ignoreList);
-		IOS->getChatManager().getClient(chId).initChatTranslationSettings(language);
+		// The EGS sends this again after login (title change, IOS restart, GM rename): keep the
+		// settings the client already sent, it only sends them at login and when they change.
+		// Not seen yet: the settings the EGS saved, else the login language with translation off.
+		CChatClient &chatClient = IOS->getChatManager().getClient(chId);
+		CChatTranslationSettingsState restored;
+		switch( decideChatTranslationRestore( chatClient.chatTranslationSettingsSeen(), savedTranslation, savedSettings, chatClient.chatTranslationTargetLanguage(), restored ) )
+		{
+		case ChatTranslationApplySaved:
+			chatClient.initChatTranslationSettings(language);
+			chatClient.setChatTranslationSettings(restored);
+			break;
+		case ChatTranslationInitDefault:
+			chatClient.initChatTranslationSettings(language);
+			break;
+		case ChatTranslationKeep:
+			break;
+		}
 		// the client's saved preference may have arrived first
 		std::map<CEntityId, CChatTranslationSettingsMsg>::iterator itPending = PendingChatTranslationSettings.find( TheDataset.getEntityId(chId) );
 		if( itPending != PendingChatTranslationSettings.end() )

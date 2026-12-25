@@ -25,6 +25,7 @@
 #define RZ_DBCTRL_SHEET_H
 
 // nel
+#include "game_share/dyeing_constants.h"
 #include "nel/misc/types_nl.h"
 #include "nel/misc/smart_ptr.h"
 // client
@@ -865,7 +866,8 @@ protected:
 	sint32				_LastPhraseVersion;
 
 	// special for items : colour of armour
-	static NLMISC::CRGBA _ArmourColor[8];
+	// Classic+: the icon tint of each armour colour, the crafted ones and the dyes (DYEING::NbColors)
+	static NLMISC::CRGBA _ArmourColor[DYEING::NbColors];
 
 	// special for items. Carac Requirement
 	CHARACTERISTICS::TCharacteristics	_ItemCaracReqType;

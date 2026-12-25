@@ -241,6 +241,7 @@ AdminCommandsInit[] =
 		"clearIgnoreList",					true,
 		"clearIsFriendOfList",				true,
 		"createItemInBag",					true,
+		"giveDyes",							true,
 		"forgetTeleporter",					true,
 		"createItemInInv",					true,
 		"createItemInTmpInv",				true,
@@ -1658,6 +1659,45 @@ NLMISC_COMMAND (createItemInBag, "Create an item and put it in the player bag", 
 	return res;
 }
 
+// Classic+ armour dyeing
+NLMISC_COMMAND (giveDyes, "Put every pigment and every dye in the player bag", "<eid> <quantity>")
+{
+	if (args.size() != 2) return false;
+	GET_CHARACTER
+
+	uint32 quantity = 0;
+	NLMISC::fromString(args[1], quantity);
+	if (quantity == 0)
+	{
+		log.displayNL("Quantity must be > 0");
+		return false;
+	}
+
+	vector<CSheetId> sheets;
+	for (uint color = 0; color < DYEING::NbBasicColors; ++color)
+		sheets.push_back(CSheetId(DYEING::pigmentSheetName((uint8)color)));
+	for (uint color = 0; color < DYEING::NbColors; ++color)
+		sheets.push_back(CSheetId(DYEING::dyeSheetName((uint8)color)));
+
+	uint32 given = 0;
+	for (uint i = 0; i < sheets.size(); ++i)
+	{
+		const CStaticItem *form = CSheets::getForm(sheets[i]);
+		if (form == NULL)
+			continue;
+		CGameItemPtr item = GameItemManager.createItem(sheets[i], 1, true, true);
+		if (item == NULL)
+			continue;
+		item->setStackSize(max((uint32)1, min(quantity, form->Stackable)));
+		if (c->addItemToInventory(INVENTORIES::bag, item))
+			++given;
+		else
+			item.deleteItem();
+	}
+	log.displayNL("%u of %u pigment and dye stacks given to %s", given, (uint)sheets.size(), eid.toString().c_str());
+	return given != 0;
+}
+
 NLMISC_COMMAND (createItemInTmpInv, "Create an item and put it in the player temp inventory", "<eid> <sheetId>|<sheetName> <quantity> <quality>")
 {
 	if (args.size () != 4) return false;
@@ -2737,6 +2777,22 @@ NLMISC_COMMAND(forceCompanionScuffle,"Classic+ dev: start a scuffle between the 
 
 
 //-----------------------------------------------
+// Classic+ dev: companionFightState
+//-----------------------------------------------
+NLMISC_COMMAND(companionFightState,"Classic+ dev: shows each condition that makes the Rest order of the companion answer 'a fight' (aggro count and the creatures that really have the character in their aggro list, recent hit, guard, scuffle, engaged and aggressor lists)","<eid>")
+{
+	if (args.size () != 1) return false;
+	GET_CHARACTER
+
+	std::vector<std::string> report;
+	c->isCompanionOwnerInFight(&report);
+	for (uint i = 0; i < report.size(); ++i)
+		log.displayNL("%s", report[i].c_str());
+	return true;
+}
+
+
+//-----------------------------------------------
 // Classic+ dev: companionFear
 //-----------------------------------------------
 NLMISC_COMMAND(companionFear,"Classic+ dev: shows if the character is in the Prime Roots, its Prime Roots Taming level, the fear of its companion, what it does to the companion and the bolt cooldown","<eid>")
@@ -2767,6 +2823,13 @@ NLMISC_COMMAND(resetTaming,"Classic+ dev: take back everything Taming gave a pla
 			c->destroyItem( items[ i ].first, items[ i ].second->getInventorySlot(), 1, false );
 		c->clearCompanionPet();
 		log.displayNL( "%u companion items deleted", (uint)items.size() );
+
+		// the Bestiary inventory (the loop above reaches its tickets): nothing stays in it
+		CInventoryPtr bestiary = c->getInventory( INVENTORIES::bestiary );
+		if( bestiary != NULL )
+			for( uint slot = 0; slot < bestiary->getSlotCount(); ++slot )
+				if( bestiary->getItem( slot ) != NULL )
+					c->destroyItem( INVENTORIES::bestiary, slot, bestiary->getItem( slot )->getStackSize(), false );
 	}
 
 	// the phrases made of taming bricks (the trainer's abtt phrases and the ones the player wrote)
@@ -5610,6 +5673,7 @@ CInventoryPtr getInv(CCharacter *c, const string &inv)
 			case INVENTORIES::pet_animal4:
 			case INVENTORIES::guild:
 			case INVENTORIES::player_room:
+			case INVENTORIES::bestiary:
 				inventoryPtr = c->getInventory(selectedInv);
 				break;
 

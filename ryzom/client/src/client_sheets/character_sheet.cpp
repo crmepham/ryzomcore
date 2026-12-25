@@ -28,8 +28,13 @@
 #include "nel/georges/u_form_elm.h"
 // Application
 #include "character_sheet.h"
+#include "nel/georges/u_form.h"
+#include "nel/georges/u_form_loader.h"
+// Application
+#include "../sheet_manager.h"
 // Game Share
 #include "game_share/georges_helper.h"
+#include "game_share/damage_types.h"
 
 
 ///////////
@@ -117,6 +122,15 @@ CCharacterSheet::CCharacterSheet()
 	ForceLevel			= 0;
 	Level               = 0;
 
+	for (uint i = 0; i < NumProtections; ++i)
+	{
+		ProtectionFactor[i] = 0.f;
+		ProtectionMax[i] = 0;
+	}
+	for (uint i = 0; i < NumResists; ++i)
+		Resist[i] = 0;
+	DamageTypes = 0;
+
 }// CCharacterSheet //
 
 //-----------------------------------------------
@@ -145,6 +159,78 @@ void CCharacterSheet::readEquipment(const NLGEORGES::UFormElm &form, const strin
 		debug(NLMISC::toString("Key '%s.Bind Point' not found.", key.c_str()));
 	slot.IdBindPoint = ClientSheetsStrings.add(bindPointName);
 }// readEquipment //
+
+//-----------------------------------------------
+// readCombat :
+// Classic+ Bestiary: the protections, the resists and the damage types of the melee attacks. The attacks are in other forms:
+// "melee_cfg" names .actionlist forms, whose "actions" array names .aiaction forms with a "CombatDamageType". They are found
+// with CPath (the dev client packs its sheets itself from the leveldesign, the paths of UpdatePackedSheetPath).
+// An action counts when it is one of the default attacks that follow the first one of a list (they carry the damage type
+// of the creature, with no factor), or when the first one deals damage by itself (its factors are not all 0: otherwise it is
+// only an effect, blind, stun...).
+//-----------------------------------------------
+void CCharacterSheet::readCombat(const NLGEORGES::UFormElm &item)
+{
+	static const char *protections[NumProtections] = { "Piercing", "Slashing", "Blunt", "Rot", "Acid", "Cold", "Fire", "Poison", "Electricity", "Shock" };
+	static const char *resists[NumResists] = { "Fear", "Sleep", "Stun", "Root", "Blind", "Snare", "Slow", "Acid", "Cold", "Electricity", "Fire", "Poison", "Rot" };
+
+	for (uint i = 0; i < NumProtections; ++i)
+	{
+		ProtectionFactor[i] = 0.f;
+		ProtectionMax[i] = 0;
+		item.getValueByName(ProtectionFactor[i], (string("Protections.") + protections[i] + "Factor").c_str());
+		item.getValueByName(ProtectionMax[i], (string("Protections.") + protections[i] + "Max").c_str());
+	}
+	for (uint i = 0; i < NumResists; ++i)
+	{
+		Resist[i] = 0;
+		item.getValueByName(Resist[i], (string("Resists.") + resists[i]).c_str());
+	}
+
+	DamageTypes = 0;
+	UFormLoader *loader = CSheetManager::FormLoader;
+	const UFormElm *lists = nullptr;
+	uint numLists = 0;
+	if (loader == nullptr || !item.getNodeByName(&lists, "melee_cfg") || lists == nullptr || !lists->isArray() || !lists->getArraySize(numLists))
+		return;
+	for (uint l = 0; l < numLists; ++l)
+	{
+		string listName;
+		if (!lists->getArrayValue(listName, l) || listName.empty())
+			continue;
+		CSmartPtr<UForm> listForm = loader->loadForm(listName);
+		const UFormElm *actions = nullptr;
+		uint numActions = 0;
+		if (listForm == nullptr || !listForm->getRootNode().getNodeByName(&actions, "actions") || actions == nullptr || !actions->isArray() || !actions->getArraySize(numActions))
+			continue;
+		for (uint a = 0; a < numActions; ++a)
+		{
+			string actionName;
+			if (!actions->getArrayValue(actionName, a) || actionName.empty())
+				continue;
+			CSmartPtr<UForm> actionForm = loader->loadForm(actionName);
+			if (actionForm == nullptr)
+				continue;
+			const UFormElm &root = actionForm->getRootNode();
+			string typeName;
+			if (!root.getValueByName(typeName, "CombatDamageType"))
+				continue;
+			const DMGTYPE::EDamageType type = DMGTYPE::stringToDamageType(typeName);
+			if (type >= DMGTYPE::NBTYPES)
+				continue;
+			if (a == 0)
+			{
+				float factor = 0.f, add = 0.f, special = 0.f;
+				root.getValueByName(factor, "DamageFactor");
+				root.getValueByName(add, "DamageAdd");
+				root.getValueByName(special, "SpecialDamageFactor");
+				if (factor <= 0.f && add <= 0.f && special <= 0.f)
+					continue;
+			}
+			DamageTypes |= (1u << (uint)type);
+		}
+	}
+}// readCombat //
 
 //-----------------------------------------------
 // build :
@@ -669,6 +755,8 @@ void CCharacterSheet::build(const NLGEORGES::UFormElm &item)
 		R2Npc = false;
 		debug("Key 'R2Npc' not found.");
 	}
+
+	readCombat(item);
 }// build //
 
 
@@ -772,6 +860,16 @@ void CCharacterSheet::serial(NLMISC::IStream &f)
 	f.serialCont(ProjectileCastRay);
 
 	f.serial(R2Npc);
+
+	// Classic+ Bestiary
+	for (uint i = 0; i < NumProtections; ++i)
+	{
+		f.serial(ProtectionFactor[i]);
+		f.serial(ProtectionMax[i]);
+	}
+	for (uint i = 0; i < NumResists; ++i)
+		f.serial(Resist[i]);
+	f.serial(DamageTypes);
 
 }// serial //
 

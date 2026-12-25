@@ -558,8 +558,10 @@ private:
 		NL3D::UMaterial		_PlayerPosMaterial;
 		// Classic+: fog of war overlay material for the world map
 		NL3D::UMaterial		_FogMaterial;
-		// Classic+: the feather mask of the world map fog quads (made once)
-		NL3D::UTextureMem	*_FogFeatherTx;
+		// Classic+: the fog of the whole world map, composited on the CPU from the fog of the continents
+		NL3D::UTextureMem	*_WorldFogTx;
+		std::vector<uint32>	_WorldFogSig;			// what the composite was built from (continent textures and their revisions)
+		NLMISC::TTime		_WorldFogLastBuild;
 		// player pos map texture
 		NL3D::UTextureFile	*_PlayerPosTF;
 		NL3D::UMaterial		_FrustumMaterial;

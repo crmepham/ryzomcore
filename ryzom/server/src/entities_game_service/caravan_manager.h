@@ -48,6 +48,13 @@ public:
 	TStartResult campNow(const std::string &campId);
 	/// admin: the caravan of that camp leaves (empty id: every running visit, scheduled or not). Returns how many visits were told to leave.
 	uint stop(const std::string &campId);
+	/// Classic+: a player talks to the Keeper of Offerings of a camp (BOTCHAT:OFFERING_OPEN): refuses (system message) or opens the
+	/// bubble of the dynamic chat in which the Keeper tells what Atys asks, with the answers "Make the offering" and "Not now"
+	void offeringOpen(CCharacter &c);
+	/// Classic+: the player answered a bubble (BOTCHAT:DYNCHAT_SEND). Returns true when it was the question of a Keeper of Offerings (and
+	/// has been handled), false when it belongs to the missions.
+	bool offeringAnswer(CCharacter &c, const TDataSetRow &botRow, uint8 choice);
+
 	/// admin: describe the state
 	void status(NLMISC::CLog &log);
 	/// admin: the next visits of the schedule (camp, UTC times) and a check of the camp order rule over many visits
@@ -135,6 +142,18 @@ private:
 	uint32				_MarkEndSecond;		// end of the phase (second since 1970) _MarkEndTick was computed for
 	uint32				_MarkEndTick;
 	std::set<std::string>	_MissingGroups;	// group names already reported as missing
+	/// the question a Keeper of Offerings asked a player: the terms are the server's, the answer only says yes or no
+	struct COffering
+	{
+		TDataSetRow	Bot;
+		uint32		Seconds;
+		uint32		Dappers;
+		uint32		Until;		// second (since 1970) after which the question is no more valid
+		COffering() : Seconds(0), Dappers(0), Until(0) {}
+	};
+	std::map<TDataSetRow, COffering>	_Offerings;	// per player
+	/// Classic+: the player gives the offering after the question; asks again when the terms are no more the same
+	void offering(CCharacter &c, uint32 seconds, uint32 dappers);
 	std::map<TDataSetRow, uint32>	_BlessingFxEnd;	// players showing the blessing aura, and when it ends
 };
 

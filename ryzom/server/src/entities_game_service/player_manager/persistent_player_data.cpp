@@ -457,6 +457,8 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 \
 	/* Classic+: seconds left of the Caravan Blessing (counted while online), saved only when not 0 */\
 	LPROP(uint32, _CaravanBlessingSeconds, if (_CaravanBlessingSeconds != 0))\
+	PROP_VECT(uint8, _DyeRecipes)\
+	PROP_VECT(CSheetId, _GroundMaterials)\
 \
 	LPROP_MAP2(FactionPoints, string, uint32,\
 	for(uint32 i = 0; i < (PVP_CLAN::EndClans-PVP_CLAN::BeginClans+1); ++i),\
@@ -471,6 +473,11 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 	/*PROP(uint32,_OrganizationPoints)*/\
 	/* Classic+ map fog of war: explored cells, one 64 hex digit string (4 x uint64) per chunk; additive, an old save loads an empty map */\
 	PROP(bool,_MapFogStarted)\
+	/* Classic+ chat translation settings kept for the IOS: additive, an old save has none (not saved), the other three are written only when saved */\
+	LPROP(bool, _ChatTranslationSaved, if (_ChatTranslationSaved))\
+	LPROP(bool, _ChatTranslationEnabled, if (_ChatTranslationSaved))\
+	LPROP(string, _ChatTranslationTarget, if (_ChatTranslationSaved))\
+	LPROP(string, _ChatTranslationOptOut, if (_ChatTranslationSaved))\
 	LPROP_MAP2(MapFog, uint32, string,\
 	for(TMapFog::const_iterator it = _MapFog.begin(); it != _MapFog.end(); ++it),\
 	it->first,\
@@ -651,6 +658,9 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 			} \
 		}\
 	)\
+\
+	/* Classic+ Bestiary: the companion tickets stored (an inventory of its own, outside _Inventory). A save without it loads an empty one */ \
+	LSTRUCT2(BestiaryStorage, if (_BestiaryInventory != NULL && _BestiaryInventory->getUsedSlotCount() != 0), CInventoryProxy(const_cast<CCharacter *>(this), _BestiaryInventory).store(pdr), if (_BestiaryInventory != NULL) CInventoryProxy(this, _BestiaryInventory).apply(pdr))\
 \
 	STRUCT2(_EncycloChar, _EncycloChar->store(pdr), _EncycloChar->apply(pdr))\
 	STRUCT2(_GameEvent, _GameEvent->store(pdr), _GameEvent->apply(pdr))\
@@ -1517,6 +1527,7 @@ private:
 	LPROP2(_CompanionCareXp,			uint32,		if (_CompanionXp[2] != 0),	_CompanionXp[2],					_CompanionXp[2]=val)\
 	LPROP(uint32, _CompanionKills, if (_CompanionKills != 0))\
 	LPROP(uint32, _CompanionTamedDate, if (_CompanionTamedDate != 0))\
+	LPROP(uint8, _DyeColor, if (_DyeColor != 255))\
 	LPROP(bool, _Movable, if (_Movable))\
 	LPROP(bool, _UnMovable, if (_UnMovable))\
 	LPROP(bool, _LockedByOwner, if (_LockedByOwner))	/* Classic+: was "if (!...)": a lock (and Movable, UnMovable) was never saved */\

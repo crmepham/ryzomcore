@@ -72,6 +72,12 @@
 #include "../achievements.h"
 #include "../hall_of_fame.h"
 #include "../resale_sets_client.h"
+#include "../string_manager_client.h"
+#include "inventory_manager.h"
+#include "game_share/companion_ticket_icons.h"
+#include "game_share/taming_rules.h"
+#include "game_share/damage_types.h"
+#include "../dyeing_client.h"
 #include "nel/gui/lua_helper.h"
 #include "nel/gui/lua_object.h"
 
@@ -514,10 +520,14 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 	ls.registerFunc("getWeatherValue", getWeatherValue);
 	ls.registerFunc("getCompleteIslands", getCompleteIslands);
 	ls.registerFunc("getAchievements", getAchievements);
+	ls.registerFunc("getCompanionTickets", getCompanionTickets);
+	ls.registerFunc("getCreatureInfo", getCreatureInfo);
+	ls.registerFunc("getTameableSpecies", getTameableSpecies);
 	ls.registerFunc("getHallOfFame", getHallOfFame);
 	ls.registerFunc("getHallOfFamePoints", getHallOfFamePoints);
 	ls.registerFunc("getHallOfFameMonthly", getHallOfFameMonthly);
 	CResaleSetsClient::registerLua(ls);
+	CDyeingClient::registerLua(ls);
 	ls.registerFunc("displayBubble", displayBubble);
 	ls.registerFunc("getIslandId", getIslandId);
 	ls.registerFunc("getClientCfgVar", getClientCfgVar);
@@ -2900,6 +2910,280 @@ int CLuaIHMRyzom::getAchievements(CLuaState &ls)
 	ls.push("total");
 	ls.push((double)list.Entries.size());
 	ls.setTable(-3);
+	return 1;
+}
+
+// ***************************************************************************
+// Classic+ Bestiary: asks the server for the info of a companion ticket of the Bestiary inventory (its beast, name, roles and
+// levels are in the item info) and redraws the window when it arrives
+class CBestiaryInfoWaiter : public IItemInfoWaiter
+{
+public:
+	bool Pending;
+
+	CBestiaryInfoWaiter() : Pending(false) {}
+
+	virtual void infoReceived() NL_OVERRIDE
+	{
+		getInventory().removeItemInfoWaiter(this);
+		Pending = false;
+		CInterfaceGroup *win = dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:bestiary"));
+		CInterfaceGroup *detail = dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:bestiary_detail"));
+		if ((win != NULL && win->getActive()) || (detail != NULL && detail->getActive()))
+			CLuaManager::getInstance().executeLuaScript("game:bestiaryRefresh()", false);
+	}
+};
+
+// one waiter per Bestiary slot (kept: the inventory manager holds pointers to them)
+static std::map<uint, CBestiaryInfoWaiter> BestiaryInfoWaiters;
+
+// ***************************************************************************
+// Classic+ Bestiary: the habitat of a creature sheet ("chdfa1.creature"): the 4th letter is its ecosystem ("forest", "desert",
+// "jungle", "lakes", "primeroots"), "" for any other
+static const char *bestiaryHabitat(const std::string &sheet)
+{
+	if (sheet.size() > 3)
+	{
+		switch (sheet[3])
+		{
+		case 'f': return "forest";
+		case 'd': return "desert";
+		case 'j': return "jungle";
+		case 'l': return "lakes";
+		case 'p': return "primeroots";
+		}
+	}
+	return "";
+}
+
+// ***************************************************************************
+// Classic+ Bestiary: the companion tickets of the Bestiary inventory (INVENTORY:BESTIARY, the tickets the player stored there
+// by dragging them from the bag; none of the bag), as an array of { slot (index in the Bestiary inventory), ticketSheet, beastSheet
+// ("chdfa1.creature"), name (the name the owner gave, else the species), speciesName, creatureLevel, roles (bits of the item
+// info: bit 7 predator), maxLevel, levels {3}, xp {3}, xpNext {3}, tamedDate, tamedDateText, habitat ("forest", "desert",
+// "jungle", "lakes", "primeroots" or "": from the 4th letter of the creature sheet), infoKnown }. The item info is asked for
+// the tickets that have none yet (infoKnown false until it arrives): game:bestiaryRefresh() is called when it does.
+// This is the one place the Bestiary reads its data from.
+int CLuaIHMRyzom::getCompanionTickets(CLuaState &ls)
+{
+	CLuaIHM::checkArgCount(ls, "getCompanionTickets", 0);
+
+	NLGUI::CDBManager *db = NLGUI::CDBManager::getInstance();
+	ls.newTable();                                  // result
+	uint n = 0;
+	for (uint slot = 0; slot < MAX_BESTIARYINV_ENTRIES; ++slot)
+	{
+		const std::string base = "SERVER:INVENTORY:BESTIARY:" + toString(slot);
+		CCDBNodeLeaf *sheetLeaf = db->getDbProp(base + ":SHEET", false);
+		if (sheetLeaf == NULL || sheetLeaf->getValue32() == 0)
+			continue;
+		const CSheetId ticketId((uint32)sheetLeaf->getValue32());
+		const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(ticketId));
+		if (item == NULL || item->ItemType != ITEM_TYPE::COMPANION_TICKET)
+			continue;
+
+		// the item info: asked for once, when the server has a version we do not have
+		const uint slotId = getInventory().getItemSlotId("SERVER:INVENTORY:BESTIARY", slot);
+		if (!getInventory().isItemInfoUpToDate(slotId))
+		{
+			CBestiaryInfoWaiter &waiter = BestiaryInfoWaiters[slotId];
+			waiter.ItemSlotId = slotId;
+			waiter.ItemSheet = (uint)sheetLeaf->getValue32();
+			if (!waiter.Pending)
+			{
+				waiter.Pending = true;
+				getInventory().addItemInfoWaiter(&waiter);
+			}
+		}
+		const bool known = getInventory().isItemInfoUpToDate(slotId) && getInventory().getItemInfo(slotId).IsCompanion;
+		const CClientItemInfo &info = getInventory().getItemInfo(slotId);
+
+		// the beast: the index of the ENCHANT leaf (known without the item info), else the one of the item info
+		CSheetId beast = CSheetId::Unknown;
+		if (CCDBNodeLeaf *enchant = db->getDbProp(base + ":ENCHANT", false))
+			beast = CCompanionTicketIcons::instance().getBeast((uint)std::max<sint32>(0, enchant->getValue32()));
+		if (beast == CSheetId::Unknown && known)
+			beast = info.CompanionBeast;
+		const std::string beastSheet = beast != CSheetId::Unknown ? beast.toString() : std::string();
+
+		const CCharacterSheet *beastData = beast != CSheetId::Unknown ? dynamic_cast<const CCharacterSheet *>(SheetMngr.get(beast)) : NULL;
+		std::string species;
+		if (beast != CSheetId::Unknown)
+		{
+			const char *localized = STRING_MANAGER::CStringManagerClient::getCreatureLocalizedName(beast);
+			species = (localized != NULL && *localized != 0) ? std::string(localized) : beastSheet.substr(0, beastSheet.find('.'));
+		}
+
+		// the name the owner gave: the one of the item info, else the string of the item (NAMEID leaf), else the species
+		std::string name;
+		if (known)
+			name = info.CompanionName;
+		if (name.empty())
+		{
+			CCDBNodeLeaf *nameLeaf = db->getDbProp(base + ":NAMEID", false);
+			if (nameLeaf != NULL && nameLeaf->getValue32() != 0)
+				STRING_MANAGER::CStringManagerClient::instance()->getDynString((uint32)nameLeaf->getValue32(), name);
+		}
+		if (name.empty())
+			name = species;
+
+		const char *habitat = bestiaryHabitat(beastSheet);
+
+		ls.push((double)(++n));
+		ls.newTable();
+		ls.push("slot"); ls.push((double)slot); ls.setTable(-3);
+		ls.push("ticketSheet"); ls.push(ticketId.toString()); ls.setTable(-3);
+		ls.push("beastSheet"); ls.push(beastSheet); ls.setTable(-3);
+		ls.push("name"); ls.push(name); ls.setTable(-3);
+		ls.push("speciesName"); ls.push(species); ls.setTable(-3);
+		ls.push("creatureLevel"); ls.push((double)(beastData != NULL ? beastData->Level : 0)); ls.setTable(-3);
+		ls.push("roles"); ls.push((double)(known ? info.CompanionRoles : 0)); ls.setTable(-3);
+		ls.push("maxLevel"); ls.push((double)(known ? info.CompanionMaxLevel : 0)); ls.setTable(-3);
+		ls.push("levels");
+		ls.newTable();
+		for (uint k = 0; k < CItemInfos::NbCompanionSkills; ++k)
+		{
+			ls.push((double)(k + 1)); ls.push((double)(known ? info.CompanionLevel[k] : 0)); ls.setTable(-3);
+		}
+		ls.setTable(-3);
+		ls.push("xp");
+		ls.newTable();
+		for (uint k = 0; k < CItemInfos::NbCompanionSkills; ++k)
+		{
+			ls.push((double)(k + 1)); ls.push((double)(known ? info.CompanionXp[k] : 0)); ls.setTable(-3);
+		}
+		ls.setTable(-3);
+		ls.push("xpNext");
+		ls.newTable();
+		for (uint k = 0; k < CItemInfos::NbCompanionSkills; ++k)
+		{
+			ls.push((double)(k + 1)); ls.push((double)(known ? info.CompanionXpNext[k] : 0)); ls.setTable(-3);
+		}
+		ls.setTable(-3);
+		const uint32 tamed = known ? info.CompanionTamedDate : 0;
+		ls.push("tamedDate"); ls.push((double)tamed); ls.setTable(-3);
+		ls.push("tamedDateText"); ls.push(CAchievements::dateText(tamed)); ls.setTable(-3);
+		ls.push("habitat"); ls.push(habitat); ls.setTable(-3);
+		ls.push("kills"); ls.push((double)(known ? info.CompanionKills : 0)); ls.setTable(-3);
+		ls.push("infoKnown"); ls.push(known); ls.setTable(-3);
+		ls.setTable(-3);                            // result[n] = the ticket
+	}
+	return 1;
+}
+
+// ***************************************************************************
+// Classic+ Bestiary: what is known of a creature sheet ("chdfa1.creature"): { speciesName, level, race, habitat (as in
+// getCompanionTickets), predator (a carnivore: it is subdued, not tamed), damageTypes = { localized names of the damage types
+// of its melee attacks }, protections = { {key, name, factor (percent), max} x10 (piercing, slashing, blunt, rot, acid, cold,
+// fire, poison, electricity, shock) }, resists = { {key, name, value, immune} x13 (fear, sleep, stun, root, blind, snare, slow,
+// acid, cold, electricity, fire, poison, rot) } }; nil when the sheet is unknown.
+int CLuaIHMRyzom::getCreatureInfo(CLuaState &ls)
+{
+	CLuaIHM::checkArgCount(ls, "getCreatureInfo", 1);
+	CLuaIHM::checkArgType(ls, "getCreatureInfo", 1, LUA_TSTRING);
+	const std::string sheetName = ls.toString(1);
+
+	const CSheetId id(sheetName);
+	const CCharacterSheet *sheet = id != CSheetId::Unknown ? dynamic_cast<const CCharacterSheet *>(SheetMngr.get(id)) : NULL;
+	if (sheet == NULL)
+	{
+		ls.pushNil();
+		return 1;
+	}
+
+	// the names of the damage types of the protections (dt keys) and of the resists (dt keys, uiFear, uiBestiaryRes...)
+	static const char *protectionKeys[CCharacterSheet::NumProtections] = { "piercing", "slashing", "blunt", "rot", "acid", "cold", "fire", "poison", "electricity", "shock" };
+	static const char *protectionLabels[CCharacterSheet::NumProtections] = { "dtPIERCING", "dtSLASHING", "dtBLUNT", "dtROT", "dtACID", "dtCOLD", "dtFIRE", "dtPOISON", "dtELECTRICITY", "dtSHOCK" };
+	static const char *resistKeys[CCharacterSheet::NumResists] = { "fear", "sleep", "stun", "root", "blind", "snare", "slow", "acid", "cold", "electricity", "fire", "poison", "rot" };
+	static const char *resistLabels[CCharacterSheet::NumResists] = { "uiFear", "uiBestiaryResSleep", "uiBestiaryResStun", "uiBestiaryResRoot", "uiBestiaryResBlind", "uiBestiaryResSnare", "uiBestiaryResSlow", "dtACID", "dtCOLD", "dtELECTRICITY", "dtFIRE", "dtPOISON", "dtROT" };
+	static const char *damageLabels[DMGTYPE::NBTYPES] = { "dtSLASHING", "dtPIERCING", "dtBLUNT", "dtROT", "dtACID", "dtCOLD", "dtFIRE", "dtPOISON", "dtELECTRICITY", "dtSHOCK" };
+
+	const std::string beastSheet = id.toString();
+	const char *localized = STRING_MANAGER::CStringManagerClient::getCreatureLocalizedName(id);
+	const std::string species = (localized != NULL && *localized != 0) ? std::string(localized) : beastSheet.substr(0, beastSheet.find('.'));
+
+	ls.newTable();                                  // result
+	ls.push("speciesName"); ls.push(species); ls.setTable(-3);
+	ls.push("level"); ls.push((double)sheet->Level); ls.setTable(-3);
+	ls.push("race"); ls.push(std::string(EGSPD::CPeople::toString(sheet->Race))); ls.setTable(-3);
+	ls.push("habitat"); ls.push(bestiaryHabitat(beastSheet)); ls.setTable(-3);
+	ls.push("predator"); ls.push(TAMING::beastClass(sheet->Race) == TAMING::Carnivore); ls.setTable(-3);
+
+	ls.push("damageTypes");
+	ls.newTable();
+	uint n = 0;
+	for (uint t = 0; t < (uint)DMGTYPE::NBTYPES; ++t)
+	{
+		if ((sheet->DamageTypes & (1u << t)) == 0)
+			continue;
+		ls.push((double)(++n)); ls.push(CI18N::get(damageLabels[t])); ls.setTable(-3);
+	}
+	ls.setTable(-3);
+
+	ls.push("protections");
+	ls.newTable();
+	for (uint i = 0; i < (uint)CCharacterSheet::NumProtections; ++i)
+	{
+		ls.push((double)(i + 1));
+		ls.newTable();
+		ls.push("key"); ls.push(protectionKeys[i]); ls.setTable(-3);
+		ls.push("name"); ls.push(CI18N::get(protectionLabels[i])); ls.setTable(-3);
+		ls.push("factor"); ls.push((double)sheet->ProtectionFactor[i]); ls.setTable(-3);
+		ls.push("max"); ls.push((double)sheet->ProtectionMax[i]); ls.setTable(-3);
+		ls.setTable(-3);
+	}
+	ls.setTable(-3);
+
+	ls.push("resists");
+	ls.newTable();
+	for (uint i = 0; i < (uint)CCharacterSheet::NumResists; ++i)
+	{
+		ls.push((double)(i + 1));
+		ls.newTable();
+		ls.push("key"); ls.push(resistKeys[i]); ls.setTable(-3);
+		ls.push("name"); ls.push(CI18N::get(resistLabels[i])); ls.setTable(-3);
+		ls.push("value"); ls.push((double)sheet->Resist[i]); ls.setTable(-3);
+		ls.push("immune"); ls.push(sheet->Resist[i] >= (sint32)CCharacterSheet::ResistImmune); ls.setTable(-3);
+		ls.setTable(-3);
+	}
+	ls.setTable(-3);
+	return 1;
+}
+
+// ***************************************************************************
+// Classic+ Bestiary: every creature sheet the Tame action can work on (the rules of game_share/taming_rules.h: the sheet name,
+// the race with a beast class) that has a habitat, as an array of { sheet, habitat, predator }, sorted by sheet name
+int CLuaIHMRyzom::getTameableSpecies(CLuaState &ls)
+{
+	CLuaIHM::checkArgCount(ls, "getTameableSpecies", 0);
+
+	std::vector<std::pair<std::string, bool> > found;
+	const CSheetManager::TEntitySheetMap &sheets = SheetMngr.getSheets();
+	for (CSheetManager::TEntitySheetMap::const_iterator it = sheets.begin(); it != sheets.end(); ++it)
+	{
+		const CCharacterSheet *sheet = dynamic_cast<const CCharacterSheet *>(it->second.EntitySheet);
+		if (sheet == NULL)
+			continue;
+		const std::string name = it->first.toString();
+		if (!TAMING::isTameableFaunaSheetName(name))
+			continue;
+		const TAMING::TBeastClass cls = TAMING::beastClass(sheet->Race);
+		if (cls == TAMING::NotTameable || *bestiaryHabitat(name) == 0)
+			continue;
+		found.push_back(std::make_pair(name, cls == TAMING::Carnivore));
+	}
+	std::sort(found.begin(), found.end());
+
+	ls.newTable();
+	for (uint i = 0; i < found.size(); ++i)
+	{
+		ls.push((double)(i + 1));
+		ls.newTable();
+		ls.push("sheet"); ls.push(found[i].first); ls.setTable(-3);
+		ls.push("habitat"); ls.push(bestiaryHabitat(found[i].first)); ls.setTable(-3);
+		ls.push("predator"); ls.push(found[i].second); ls.setTable(-3);
+		ls.setTable(-3);
+	}
 	return 1;
 }
 

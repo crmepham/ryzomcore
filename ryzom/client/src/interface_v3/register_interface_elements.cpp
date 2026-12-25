@@ -44,6 +44,7 @@ void registerInterfaceElements()
 	REGISTER_REFLECTABLE_CLASS(CInterface3DCharacter, CInterfaceElement);
 	REGISTER_REFLECTABLE_CLASS(CInterface3DIG, CInterfaceElement);
 	REGISTER_REFLECTABLE_CLASS(CInterface3DShape, CInterfaceElement);
+	REGISTER_REFLECTABLE_CLASS(CInterface3DCreature, CInterfaceElement);
 	REGISTER_REFLECTABLE_CLASS(CInterface3DCamera, CInterfaceElement);
 	REGISTER_REFLECTABLE_CLASS(CInterface3DLight, CInterfaceElement);
 	REGISTER_REFLECTABLE_CLASS(CInterface3DFX, CInterfaceElement);

@@ -28,6 +28,12 @@
  * \author Nevrax France
  * \date 2002
  */
+/// Classic+: the colour index (0 to 31) of an armour piece, from the low bits (VPA or VPB) and the high bits (VPB).
+/// Only entities that send the full player properties A, B and C have high bits.
+inline uint armourColor(uint low, uint high) { return (low & 7) | ((high & 3) << 3); }
+inline uint armourColorLow(uint color) { return color & 7; }
+inline uint armourColorHigh(uint color) { return (color >> 3) & 3; }
+
 struct SPropVisualA
 {
 	struct SPropSubData // 64 bits used
@@ -92,7 +98,7 @@ struct SPropVisualA
 
 struct SPropVisualB
 {
-	struct SPropSubData // 47 bits used
+	struct SPropSubData // 59 bits used
 	{
 		uint64	Name				: 16;
 		uint64	HandsModel			: 9; // max: 512	current: 90
@@ -101,6 +107,13 @@ struct SPropVisualB
 		uint64	FeetColor			: 3; // max: 8		current: 8
 		uint64	RTrail				: 4;
 		uint64	LTrail				: 3;
+		// Classic+: the two high bits of the armour colours (dyes), the low three stay where they were
+		uint64	JacketColorHi		: 2;
+		uint64	TrouserColorHi		: 2;
+		uint64	ArmColorHi			: 2;
+		uint64	HatColorHi			: 2;
+		uint64	HandsColorHi		: 2;
+		uint64	FeetColorHi			: 2;
 	};
 
 // old VPB before bit extension

@@ -157,6 +157,11 @@ public:
 	uint8 CompanionRoles;				// bit per skill: the roles it does now (only when CompanionCalled); bit 3: Guard; bit 7: the beast is a predator (its skill 1 is Guard, not Heal), called or not
 	uint8 CompanionMaxLevel;			// the highest level its skills can reach (from the level of the beast)
 	uint32 CompanionTamedDate;			// when the beast was tamed (seconds since 1970, 0: not recorded)
+	uint32 CompanionKills;				// Classic+ Predators: the creatures its Guard hits killed
+
+	// Classic+ armour dyeing, always sent, after the companion data
+	uint8 CraftedColor;					// colour given by the craft (0 to 7)
+	uint8 DyeColor;						// colour of the dye worn now, 255: none
 
 	//@}
 };

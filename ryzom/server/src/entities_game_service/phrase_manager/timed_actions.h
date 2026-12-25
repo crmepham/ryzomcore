@@ -32,6 +32,7 @@ struct TReportAction;
 #include "nel/misc/sheet_id.h"
 #include "game_share/base_types.h"
 #include "game_share/people_pd.h"
+#include "game_share/taming_rules.h"
 #include "game_share/ecosystem.h"
 #include "egs_sheets/egs_static_brick.cpp.h"
 
@@ -250,15 +251,7 @@ private:
  */
 namespace TAMING
 {
-	enum TBeastClass
-	{
-		NotTameable = 0,
-		Herbivore,
-		Carnivore
-	};
-
-	/// the class of a creature race, NotTameable for anything but the herbivores and carnivores of the fauna (no kitin, goo, flora)
-	TBeastClass beastClass(EGSPD::CPeople::TPeople race);
+	// TBeastClass and beastClass(race): game_share/taming_rules.h (shared with the client Bestiary)
 
 	/// the companion ticket of a tamed race, CSheetId::Unknown if the race has no companion yet
 	NLMISC::CSheetId companionTicket(EGSPD::CPeople::TPeople race);

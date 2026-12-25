@@ -248,6 +248,7 @@ void CHarvestable::setMps( const vector<CStaticCreatureRawMaterial>& mps )
 		float decimalPartQuantityAveragePerFilledSlot = quantityAveragePerFilledSlot - (float)floor( quantityAveragePerFilledSlot );
 
 		// Randomize slots to fill and quantities
+		const size_t nbMpsBeforeSlots = _Mps.size();
 		for ( uint i=0; i!=rndNbSlotsToFill; ++i )
 		{
 			// Select a random slot
@@ -274,6 +275,10 @@ void CHarvestable::setMps( const vector<CStaticCreatureRawMaterial>& mps )
 			if ( (decimalPartQuantityAveragePerFilledSlot != 0) &&
 				 (RandomGenerator.frand( 1.0f ) < decimalPartQuantityAveragePerFilledSlot) )
 				++slotQuantity;
+
+			// Classic+: a creature that has raw materials always gives at least one: the last slot is never empty if all the others were
+			if ( (slotQuantity == 0) && (i + 1 == rndNbSlotsToFill) && (_Mps.size() == nbMpsBeforeSlots) )
+				slotQuantity = 1;
 
 			// Add the RM (except if the calculated quantity is 0)
 			if ( slotQuantity != 0 )

@@ -53,6 +53,7 @@ const uint MAX_EQUIPINV_ENTRIES = 21;
 const uint MAX_ANIMALINV_ENTRIES = INVENTORIES::NbPackerSlots;
 const uint MAX_GUILDINV_ENTRIES = INVENTORIES::NbGuildSlots;
 const uint MAX_ROOMINV_ENTRIES = INVENTORIES::NbRoomSlots;
+const uint MAX_BESTIARYINV_ENTRIES = INVENTORIES::NbBestiarySlots;
 // This is the personal player inventory max (bag and animal)
 const uint MAX_PLAYER_INV_ENTRIES = std::max(MAX_BAGINV_ENTRIES, MAX_ANIMALINV_ENTRIES);
 // db path for the local inventory
@@ -327,6 +328,9 @@ public:
 
 		void				sortBag();
 
+	// Classic+ Bestiary: the INVENTORY:BESTIARY slots changed (a ticket came or left): the windows are redrawn once the update is read
+		void				refreshBestiaryIfDirty();
+
 	// Animal Inventories
 		// Is the inventory present? if true, it may still not be available for modification (eg: animal too far)
 		bool				isInventoryPresent(INVENTORIES::TInventory invId);
@@ -437,6 +441,7 @@ private:
 		CItemInfoTradeObs			_DBTradeInfoObs;
 		CItemInfoSlotVersionObs		_DBInfoSlotVersionObs;
 		CItemSheetObs				_DBItemSheetObs;
+		bool						_BestiaryDirty;
 		friend class CItemInfoTradeObs;
 		friend class CItemInfoSlotVersionObs;
 		friend class CItemSheetObs;
@@ -612,6 +617,7 @@ struct SBagOptions
 	NLMISC::CCDBNodeLeaf *DbFilterMP;
 	NLMISC::CCDBNodeLeaf *DbFilterMissMP;
 	NLMISC::CCDBNodeLeaf *DbFilterTP;
+	NLMISC::CCDBNodeLeaf *DbFilterDye;	// Classic+ dyes and pigments
 
 	bool LastDbFilterArmor;
 	bool LastDbFilterWeapon;
@@ -620,6 +626,7 @@ struct SBagOptions
 	bool LastDbFilterMP;
 	bool LastDbFilterMissMP;
 	bool LastDbFilterTP;
+	bool LastDbFilterDye;
 
 	bool SearchFilterChanged;
 	uint16 SearchQualityMin;
@@ -630,8 +637,8 @@ struct SBagOptions
 	SBagOptions()
 	{
 		InvType = CInventoryManager::InvUnknown;
-		DbFilterArmor = DbFilterWeapon = DbFilterTool = DbFilterPet = DbFilterMP = DbFilterMissMP = DbFilterTP = nullptr;
-		LastDbFilterArmor = LastDbFilterWeapon = LastDbFilterTool = LastDbFilterPet = LastDbFilterMP = LastDbFilterMissMP = LastDbFilterTP = false;
+		DbFilterArmor = DbFilterWeapon = DbFilterTool = DbFilterPet = DbFilterMP = DbFilterMissMP = DbFilterTP = DbFilterDye = nullptr;
+		LastDbFilterArmor = LastDbFilterWeapon = LastDbFilterTool = LastDbFilterPet = LastDbFilterMP = LastDbFilterMissMP = LastDbFilterTP = LastDbFilterDye = false;
 		SearchFilterChanged = false;
 		SearchQualityMin = 0;
 		SearchQualityMax = 999;
@@ -684,6 +691,12 @@ struct SBagOptions
 	{
 		if (DbFilterTP == nullptr) return true;
 		return (DbFilterTP->getValue8() != 0);
+	}
+
+	bool getFilterDye() const
+	{
+		if (DbFilterDye == nullptr) return true;
+		return (DbFilterDye->getValue8() != 0);
 	}
 
 	// Return true if the sheet can be displayed due to filters

@@ -113,6 +113,14 @@ namespace ITEMFAMILY
 	}
 
 
+	bool	isResellable( EItemFamily fam, ITEM_TYPE::TItemType type )
+	{
+		if (fam == GENERIC_ITEM)
+			return type == ITEM_TYPE::PIGMENT || type == ITEM_TYPE::DYE;
+		return isResellable(fam);
+	}
+
+
 	bool	isTextCustomizable( EItemFamily fam )
 	{
 		return

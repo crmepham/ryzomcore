@@ -20,6 +20,7 @@
 
 #include "stdpch.h"
 #include "egs_variables.h"
+#include "game_share/dyeing_constants.h"
 #include "entities_game_service.h"
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
@@ -740,8 +741,9 @@ CVariable<float>		CaravanArriveRadius( "egs", "CaravanArriveRadius", "Classic+: 
 CVariable<uint32>		CaravanArrivePercent( "egs", "CaravanArrivePercent", "Classic+: the camp is up once this share (%) of the procession has arrived, at the latest CaravanTravelMinutes after the planned arrival", 75, 0, true );
 CVariable<float>		CaravanFireRadius( "egs", "CaravanFireRadius", "Classic+: radius in metres around the camp fire where sitting counts", 12.0f, 0, true );
 CVariable<uint32>		CaravanSitSeconds( "egs", "CaravanSitSeconds", "Classic+: seconds a player must sit by the camp fire to get the Caravan Blessing", 300, 0, true );
-CVariable<float>		CaravanBlessingPerSitMinute( "egs", "CaravanBlessingPerSitMinute", "Classic+: minutes of Caravan Blessing (counted while online) per minute spent sitting by the fire, added after every full CaravanSitSeconds", 6.0f, 0, true );
+CVariable<float>		CaravanBlessingPerSitMinute( "egs", "CaravanBlessingPerSitMinute", "Classic+: minutes of Caravan Blessing (counted while online) per minute spent sitting by the fire, added after every full CaravanSitSeconds", 12.0f, 0, true );
 CVariable<uint32>		CaravanBlessingMaxMinutes( "egs", "CaravanBlessingMaxMinutes", "Classic+: maximum minutes of Caravan Blessing a player can have", 120, 0, true );
+CVariable<uint32>		CaravanOfferingDappersPerHour( "egs", "CaravanOfferingDappersPerHour", "Classic+: dappers a player offers to Atys (to the Keeper of Offerings of a caravan camp) for one hour of Atys Blessing; less than an hour is charged pro rata", 10000, 0, true );
 CVariable<uint32>		CaravanBlessingFxSeconds( "egs", "CaravanBlessingFxSeconds", "Classic+: seconds the aura is shown on a player who just received the Atys Gift Blessing (0 = none)", 8, 0, true );
 CVariable<uint32>		CaravanBlessingFxAura( "egs", "CaravanBlessingFxAura", "Classic+: the aura (MAGICFX::TAuraFX) shown on a player who just received the Atys Gift Blessing", 1, 0, true );
 CVariable<float>		CaravanBlessingForageFactor( "egs", "CaravanBlessingForageFactor", "Classic+: Caravan Blessing, multiplier of the raw materials obtained by forage extraction", 1.10f, 0, true );
@@ -749,3 +751,7 @@ CVariable<float>		CaravanBlessingRegenFactor( "egs", "CaravanBlessingRegenFactor
 CVariable<float>		CaravanBlessingAuraFactor( "egs", "CaravanBlessingAuraFactor", "Classic+: Caravan Blessing, multiplier of the time an aura user cannot use auras after using one", 0.85f, 0, true );
 CVariable<float>		CaravanBlessingMerchantBonus( "egs", "CaravanBlessingMerchantBonus", "Classic+: Caravan Blessing, share by which NPC merchant prices are better (lower to buy, higher to sell)", 0.05f, 0, true );
 CVariable<float>		CaravanBlessingFameFactor( "egs", "CaravanBlessingFameFactor", "Classic+: Caravan Blessing, multiplier of the positive fame gains of the player", 1.10f, 0, true );
+
+// Classic+ armour dyeing
+CVariable<uint32>	DyeMixSeconds("egs", "DyeMixSeconds", "Classic+: seconds it takes to make dyes, however many", DYEING::DefaultMixSeconds, 0, true);
+CVariable<uint32>	DyeDippingSeconds("egs", "DyeDippingSeconds", "Classic+: seconds of the dipping action bar, whatever the colours and the number of pieces", DYEING::DefaultDippingSeconds, 0, true);

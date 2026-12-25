@@ -448,8 +448,21 @@ public :
 	uint32 maxBluntProtection() const;
 	// get maximum piercing protection
 	uint32 maxPiercingProtection() const;
-	// get color
-	uint8 color() const { return _CraftParameters == 0 ? DefaultColor : _CraftParameters->Color; }
+	// get color: the dye when it has one, else the colour given by the craft
+	uint8 color() const { return _DyeColor != 255 ? _DyeColor : craftedColor(); }
+	uint8 craftedColor() const { return _CraftParameters == 0 ? DefaultColor : _CraftParameters->Color; }
+
+	/// Classic+ armour dyeing (game_share/dyeing.h); 255: no dye
+	uint8 getDyeColor() const { return _DyeColor; }
+	/** held while a dipping, a making of dyes or a grinding goes on: it cannot be equipped, traded, sold, destroyed, moved or used
+	 *  (getNonLockedStackSize() is 0 whatever the lock count is) */
+	bool isBeingDyed() const { return _DippingHold; }
+	/// dye the piece now, 255 strips it
+	void setDyeColor(uint8 color);
+	/// hold the item during a dipping (not saved)
+	void setDippingHold(bool hold);
+	/// drop the dipping state, for an item that is deleted
+	void resetDyeingState() { _DippingHold = false; }
 
 	// get one of the three possible protection, legal protection number are 1,2 or 3
 	void magicProtection(uint32 protectionNumber, PROTECTION_TYPE::TProtectionType& protectionType, uint32& protectionValue) const;
@@ -938,6 +951,10 @@ private:
 	uint32				_CompanionXp[NbCompanionSkills];
 	uint32				_CompanionKills;
 	uint32				_CompanionTamedDate;
+
+	/// Classic+ armour dyeing
+	uint8				_DyeColor;
+	bool				_DippingHold;
 
 	/// true if the object is destroyable
 	bool				_Destroyable;

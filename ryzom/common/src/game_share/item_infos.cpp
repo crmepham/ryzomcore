@@ -82,6 +82,10 @@ CItemInfos::CItemInfos()
 	CompanionRoles = 0;
 	CompanionMaxLevel = 0;
 	CompanionTamedDate = 0;
+	CompanionKills = 0;
+
+	CraftedColor = 1;
+	DyeColor = 255;
 
 	DesertMagicResistance = 0;
 	ForestMagicResistance = 0;
@@ -164,6 +168,11 @@ void CItemInfos::serial(NLMISC::IStream & s)
 		s.serial( CompanionRoles );
 		s.serial( CompanionMaxLevel );
 		s.serial( CompanionTamedDate );
+		s.serial( CompanionKills );
 	}
+
+	// Classic+ armour dyeing, after the companion tail
+	s.serial( CraftedColor );
+	s.serial( DyeColor );
 }
 

@@ -31,12 +31,14 @@
 #include "game_share/resale_set_rules.h"
 #include "game_share/sphrase_com.h"
 #include "game_share/security_check.h"
+#include "game_share/chat_translation.h"
 #include "server_share/log_item_gen.h"
 //egs
 #include "client_messages.h"
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
 #include "player_manager/character.h"
+#include "caravan_manager.h"
 #include "player_manager/player_room.h"
 #include "player_manager/hall_of_fame.h"
 #include "player_manager/teleporter_manager.h"
@@ -508,7 +510,7 @@ sint32 clientItemWrite(CCharacter* character, INVENTORIES::TInventory inventory,
 	return 0;
 }
 
-// Classic+: the client renames a companion item (bag or companion slot of the equipment)
+// Classic+: the client renames a companion item (bag, companion slot of the equipment or Bestiary)
 void cbClientItemRenameCompanion( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
 {
 	CEntityId eid;
@@ -522,7 +524,7 @@ void cbClientItemRenameCompanion( NLNET::CMessage& msgin, const std::string & se
 
 	CCharacter* character = PlayerManager.getChar(eid);
 	if (!character || !character->getEnterFlag()) return;
-	if (inventory != INVENTORIES::bag && inventory != INVENTORIES::equipment)
+	if (inventory != INVENTORIES::bag && inventory != INVENTORIES::equipment && inventory != INVENTORIES::bestiary)
 	{
 		nlwarning("HACK: %s tries to rename a companion in inventory %u", eid.toString().c_str(), (uint)inventory);
 		return;
@@ -2184,6 +2186,120 @@ void cbClientBotChatResaleSetPieceInfo( NLNET::CMessage& msgin, const std::strin
 	CCharacter * user = getResaleSetUser(userId, "cbClientBotChatResaleSetPieceInfo");
 	if ( user && TheDataset.isAccessible( user->getEntityRowId() ) )
 		user->sendResaleSetPieceInfo(id, pieceIndex, slotId);
+}
+
+// Classic+ armour dyeing (character_dyeing.cpp). The formats are fixed: the bag slot 65535 is an unused one.
+static const uint16 NoDyeSlot = 0xFFFF;
+
+// DYEING:OPEN
+void cbClientDyeingOpen( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientDyeingOpen);
+	CEntityId userId;
+	msgin.serial(userId);
+	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingOpen");
+	if ( !user )
+		return;
+	user->openDyeing();
+	user->setAfkState(false);
+}
+
+// DYEING:GRIND (8 x (u16 bag slot, u16 quantity))
+void cbClientDyeingGrind( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientDyeingGrind);
+	CEntityId userId;
+	msgin.serial(userId);
+	std::vector<std::pair<uint32, uint32> > stacks;
+	for (uint i = 0; i < DYEING::MaxGrindStacks; ++i)
+	{
+		uint16 slot, quantity;
+		msgin.serial(slot, quantity);
+		if (slot != NoDyeSlot)
+			stacks.push_back(std::make_pair((uint32)slot, (uint32)quantity));
+	}
+	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingGrind");
+	if ( !user )
+		return;
+	user->grindPigments(stacks);
+	user->setAfkState(false);
+}
+
+// DYEING:MIX (3 x u16 bag slot of a pigment, u16 quantity)
+void cbClientDyeingMix( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientDyeingMix);
+	CEntityId userId;
+	msgin.serial(userId);
+	std::vector<uint32> slots;
+	for (uint i = 0; i < DYEING::MaxPigments; ++i)
+	{
+		uint16 slot;
+		msgin.serial(slot);
+		if (slot != NoDyeSlot)
+			slots.push_back(slot);
+	}
+	uint16 quantity;
+	msgin.serial(quantity);
+	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingMix");
+	if ( !user )
+		return;
+	user->mixDye(slots, quantity);
+	user->setAfkState(false);
+}
+
+// DYEING:DYE (6 x (u16 bag slot of an armour piece, u16 bag slot of a dye))
+void cbClientDyeingDye( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientDyeingDye);
+	CEntityId userId;
+	msgin.serial(userId);
+	std::vector<std::pair<uint32, uint32> > pieces;
+	for (uint i = 0; i < DYEING::MaxPieces; ++i)
+	{
+		uint16 slot, dyeSlot;
+		msgin.serial(slot, dyeSlot);
+		if (slot != NoDyeSlot)
+			pieces.push_back(std::make_pair((uint32)slot, (uint32)dyeSlot));
+	}
+	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingDye");
+	if ( !user )
+		return;
+	user->dyeArmour(pieces);
+	user->setAfkState(false);
+}
+
+// DYEING:CANCEL
+void cbClientDyeingCancel( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientDyeingCancel);
+	CEntityId userId;
+	msgin.serial(userId);
+	CCharacter * user = getResaleSetUser(userId, "cbClientDyeingCancel");
+	if ( !user )
+		return;
+	// what to stop: the grinding, or the dipping or making of dyes (they can go on together)
+	uint8 action;
+	msgin.serial(action);
+	if (action == DYEING::ActionGrind)
+		user->cancelGrinding(true);
+	else
+		user->cancelDipping(true, true);
+	user->setAfkState(false);
+}
+
+// Classic+ caravan camps: the offering to Atys (caravan_manager.cpp)
+// BOTCHAT:OFFERING_OPEN
+void cbClientCaravanOfferingOpen( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientCaravanOfferingOpen);
+	CEntityId userId;
+	msgin.serial(userId);
+	CCharacter * user = getResaleSetUser(userId, "cbClientCaravanOfferingOpen");
+	if ( !user )
+		return;
+	CCaravanManager::getInstance().offeringOpen(*user);
+	user->setAfkState(false);
 }
 
 // start a guild creation session
@@ -3978,6 +4094,40 @@ void cbGetNpcIconDesc( NLNET::CMessage& msgin, const std::string & serviceName, 
 }
 
 
+//---------------------------------------------------
+// Classic+: the IOS keeps the chat translation settings in memory only; it sends the validated
+// state here so it is saved with the character and given back by registerName after an IOS restart
+//---------------------------------------------------
+static void cbChatTranslationSettingsSave( CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId charId;
+	CChatTranslationSettingsMsg settings;
+	try
+	{
+		msgin.serial( charId );
+		msgin.serial( settings );
+	}
+	catch ( const Exception &e )
+	{
+		nlwarning( "<cbChatTranslationSettingsSave> %s", e.what() );
+		return;
+	}
+	CCharacter *c = PlayerManager.getChar( charId );
+	if ( c == NULL )
+	{
+		nlwarning( "<cbChatTranslationSettingsSave> unknown character %s", charId.toString().c_str() );
+		return;
+	}
+	std::string joined;
+	for ( uint i = 0; i < settings.OptOut.size(); ++i )
+	{
+		if ( !joined.empty() )
+			joined += " ";
+		joined += settings.OptOut[i];
+	}
+	c->saveChatTranslationSettings( settings.Enabled, settings.TargetLanguage, joined );
+}
+
 //----------------------------
 //	CbClientArray
 //----------------------------
@@ -4004,6 +4154,7 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:ITEM:WRITE",                  cbClientItemWrite },
 	{ "CLIENT:ITEM:RENAME_COMPANION",       cbClientItemRenameCompanion },
 	{ "CLIENT:ITEM:VIEW_ROOM",              cbClientItemViewRoom },
+	{ "CHAT_TRANSLATION_SETTINGS_SAVE",     cbChatTranslationSettingsSave },
 
 
 	{ "CLIENT:ITEM_INFO:GET",				cbClientItemInfos },
@@ -4150,6 +4301,14 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:BOTCHAT:RESALE_SET_SELL",			cbClientBotChatResaleSetSell },
 	{ "CLIENT:BOTCHAT:RESALE_SET_BUY",			cbClientBotChatResaleSetBuy },
 	{ "CLIENT:BOTCHAT:RESALE_SET_PIECE_INFO",	cbClientBotChatResaleSetPieceInfo },
+
+	// Classic+ armour dyeing
+	{ "CLIENT:DYEING:OPEN",						cbClientDyeingOpen },
+	{ "CLIENT:DYEING:GRIND",					cbClientDyeingGrind },
+	{ "CLIENT:DYEING:MIX",						cbClientDyeingMix },
+	{ "CLIENT:DYEING:DYE",						cbClientDyeingDye },
+	{ "CLIENT:DYEING:CANCEL",					cbClientDyeingCancel },
+	{ "CLIENT:BOTCHAT:OFFERING_OPEN",			cbClientCaravanOfferingOpen },
 
 	{ "CLIENT:BOTCHAT:START_CREATE_GUILD",		cbClientBotChatStartGuildCreation },
 

@@ -21,6 +21,8 @@ enum TAchievementKind
 	AchPlayedHours,		///< hours played (gauge)
 	AchGuild,			///< member of a guild (gauge)
 	AchApartments,		///< apartments owned (gauge)
+	AchDyedPieces,		///< armour pieces worn that are dyed, or only those in a rare colour (gauge)
+	AchDyeBooks,		///< mixed and rare dyes made and colours of pigments ground, as the Dye Book and the Pigment Book have them (gauge)
 	AchScholar,			///< bricks of a tree (SF fight, SM magic, SC craft, SH harvest, ST taming) that a trainer teaches and the character knows; the target is their number (gauge)
 	AchRegion,			///< entered a region (event)
 	AchCounter,			///< a counter of the character reached a target (event)
@@ -91,6 +93,7 @@ enum
 {
 	AchFlagSupreme = 1,		///< equip_set: every piece is of the supreme class
 	AchFlagPlanHigh = 2,	///< equip_set: every piece comes from the high quality craft plan
+	AchFlagRare = 1,		///< dyed_pieces: only rare colours count
 	AchFlagPlace = 1		///< stay: the name is the name of a place (a region if not set)
 };
 

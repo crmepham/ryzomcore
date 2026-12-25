@@ -121,6 +121,16 @@ protected:
 	std::string				_DefaultHair;
 	sint32					_HairColor;
 	sint32					_EyesColor;
+	/// high bits of the colours the armour of Visual Property A was last equipped with
+	uint					_ArmourColorHi;
+
+	/// equip the chest, legs, arms and head from Visual Property A (and the colour bits of B)
+	void equipFromVisualA(const SPropVisualA &visualA);
+	static uint highColorsOfVisualA(const SPropVisualB &visualB)
+	{
+		return visualB.PropertySubData.JacketColorHi | (visualB.PropertySubData.TrouserColorHi << 2)
+			| (visualB.PropertySubData.ArmColorHi << 4) | (visualB.PropertySubData.HatColorHi << 6);
+	}
 	/// 'true' while the entity is not ready to be displayed.
 	bool					_WaitForAppearance;
 	// AsyncTexturing: true if all instances are not loaded.

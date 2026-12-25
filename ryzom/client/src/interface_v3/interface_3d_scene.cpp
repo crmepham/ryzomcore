@@ -28,10 +28,25 @@
 #include "character_3d.h"
 #include "../time_client.h"
 #include "../entities.h"
+#include "../sheet_manager.h"
+#include "../color_slot_manager.h"
+#include "../entity_animation_manager.h"
+#include "../global.h"
+#include "../animation_set.h"
+#include "../animation_state.h"
+#include "../animation_type.h"
+#include "../client_cfg.h"
+#include "../misc.h"
+#include "../weather.h"
+#include "../client_sheets/character_sheet.h"
+#include "../client_sheets/item_sheet.h"
 
 #include "nel/3d/u_point_light.h"
 #include "nel/3d/u_particle_system_instance.h"
 #include "nel/3d/u_animation_set.h"
+#include "nel/3d/u_play_list.h"
+#include "nel/3d/u_play_list_manager.h"
+#include "nel/3d/u_scene.h"
 
 #include "nel/misc/xml_auto_ptr.h"
 #include "nel/gui/action_handler.h"
@@ -42,6 +57,10 @@
 using namespace std;
 using namespace NL3D;
 using namespace NLMISC;
+
+// Classic+: animation cycle of the creature preview
+static const double CREATURE_IDLE_TIME = 5.0;	// s of idle (rounded up to whole idle cycles) between two other animations
+static const double CREATURE_ANIM_FADE = 0.25;	// s of crossfade between two animations
 
 // ----------------------------------------------------------------------------
 // CInterface3DScene
@@ -79,6 +98,8 @@ CInterface3DScene::~CInterface3DScene()
 		delete _Lights[i];
 	for (i = 0; i < _Shapes.size(); ++i)
 		delete _Shapes[i];
+	for (i = 0; i < _Creatures.size(); ++i)
+		delete _Creatures[i];
 	for (i = 0; i < _FXs.size(); ++i)
 		delete _FXs[i];
 
@@ -254,6 +275,19 @@ bool CInterface3DScene::parse (xmlNodePtr cur, CInterfaceGroup *parentGroup)
 				_Shapes.push_back(pShp);
 			}
 		}
+		else if ( stricmp((char*)cur->name,"creature") == 0 )
+		{
+			CInterface3DCreature *pCre = new CInterface3DCreature;
+			if (!pCre->parse(cur,this))
+			{
+				delete pCre;
+				nlwarning("creature not added to scene3d");
+			}
+			else
+			{
+				_Creatures.push_back(pCre);
+			}
+		}
 		else if ( stricmp((char*)cur->name,"camera") == 0 )
 		{
 			CInterface3DCamera *pCam = new CInterface3DCamera;
@@ -360,6 +394,8 @@ void CInterface3DScene::checkCoords()
 	}
 	for (i = 0; i < _IGs.size(); ++i)
 		_IGs[i]->checkCoords();
+	for (i = 0; i < _Creatures.size(); ++i)
+		_Creatures[i]->checkCoords();
 	for (i = 0; i < _Cameras.size(); ++i)
 		_Cameras[i]->checkCoords();
 	for (i = 0; i < _Lights.size(); ++i)
@@ -507,6 +543,8 @@ void CInterface3DScene::draw ()
 			_Characters[i]->setClusterSystem (_IGs[_CurrentCS]->getIG());
 		for (i = 0; i < _Shapes.size(); ++i)
 			_Shapes[i]->getShape().setClusterSystem (_IGs[_CurrentCS]->getIG());
+		for (i = 0; i < _Creatures.size(); ++i)
+			_Creatures[i]->setClusterSystem (_IGs[_CurrentCS]->getIG());
 		for (i = 0; i < _FXs.size(); ++i)
 			if (!_FXs[i]->getPS().empty())
 				_FXs[i]->getPS().setClusterSystem (_IGs[_CurrentCS]->getIG());
@@ -516,6 +554,8 @@ void CInterface3DScene::draw ()
 	{
 		for (i = 0; i < _Characters.size(); ++i)
 			_Characters[i]->setClusterSystem ((UInstanceGroup*)-1);
+		for (i = 0; i < _Creatures.size(); ++i)
+			_Creatures[i]->setClusterSystem ((UInstanceGroup*)-1);
 		for (i = 0; i < _Shapes.size(); ++i)
 		{
 			if (!_Shapes[i]->getShape().empty())
@@ -683,6 +723,10 @@ CInterfaceElement* CInterface3DScene::getElement (const string &id)
 	for (i = 0; i < _Shapes.size(); ++i)
 		if (id == _Shapes[i]->getId())
 			return _Shapes[i];
+
+	for (i = 0; i < _Creatures.size(); ++i)
+		if (id == _Creatures[i]->getId())
+			return _Creatures[i];
 
 	for (i = 0; i < _Cameras.size(); ++i)
 		if (id == _Cameras[i]->getId())
@@ -1439,6 +1483,550 @@ float CInterface3DShape::getBBoxHalfZ () const
 {
 	NLMISC::CAABBox b;
 	return getShapeBBox(_Instance, b) ? b.getHalfSize().z : 0.f;
+}
+
+// ----------------------------------------------------------------------------
+// CInterface3DCreature
+// ----------------------------------------------------------------------------
+
+// ----------------------------------------------------------------------------
+CInterface3DCreature::CInterface3DCreature()
+{
+	_Scene = nullptr;
+	_Pos = NLMISC::CVector(0,0,0);
+	_Rot = NLMISC::CVector(0,0,0);
+	_Scale = 1.f;
+	_PlayListManager = nullptr;
+	_PlayList = nullptr;
+	_BBoxVersion = 0;
+	_IdleRootXY = CVector::Null;
+	_AnimId = ~0u;
+	_AnimOrigin = 0.0;
+	_BBoxDrawn = false;
+	_ClusterSystem = nullptr;
+	_CycleIdx = 0;
+	_CurSlot = MOVE;
+	_AnimIdle = true;
+	_Fading = false;
+	_FadeStart = 0.0;
+	_PrevAnimId = ~0u;
+	_PrevOrigin = 0.0;
+	_PrevIdle = true;
+}
+
+// ----------------------------------------------------------------------------
+CInterface3DCreature::~CInterface3DCreature()
+{
+	// the elements are deleted before the scene (see ~CInterface3DScene), so _Scene is still valid here
+	clear();
+}
+
+// ----------------------------------------------------------------------------
+bool CInterface3DCreature::parse (xmlNodePtr cur, CInterfaceGroup *parentGroup)
+{
+	if (!CInterfaceElement::parse(cur, parentGroup))
+		return false;
+
+	CInterface3DScene *pI3DS = dynamic_cast<CInterface3DScene*>(parentGroup);
+	if (pI3DS == nullptr || pI3DS->getScene() == nullptr)
+		return false;
+	_Scene = pI3DS->getScene();
+
+	CXMLAutoPtr ptr((const char*)xmlGetProp (cur, (xmlChar*)"pos"));
+	if (ptr) _Pos = convertVector(ptr);
+
+	// like the properties, the rotation of the xml is in degrees
+	ptr = xmlGetProp (cur, (xmlChar*)"rot");
+	if (ptr)
+	{
+		_Rot = convertVector(ptr);
+		_Rot *= (float)(NLMISC::Pi / 180);
+	}
+
+	ptr = xmlGetProp (cur, (xmlChar*)"sheet");
+	if (ptr) setSheet((const char*)ptr);
+
+	return true;
+}
+
+// ----------------------------------------------------------------------------
+void CInterface3DCreature::checkCoords()
+{
+	updateCycle();
+	if (_PlayListManager != nullptr)
+		_PlayListManager->animate (TimeInSec);
+	if (_AnimId != ~0u)
+		applyTransform();
+
+	// once drawn, the bones the skins use give the real box of the creature (posed, scaled), in place of the estimate of build()
+	if (!_BBoxDrawn && !_Skeleton.empty())
+	{
+		CAABBox wb;
+		if (_Skeleton.computeRenderedBBoxWithBoneSphere(wb, true))
+		{
+			// world box back to the creature's own space (the view turns the creature only after it is fitted)
+			wb.setCenter(wb.getCenter() - _Pos);
+			_BBox = wb;
+			_BBoxDrawn = true;
+			++_BBoxVersion;
+		}
+	}
+}
+
+// ----------------------------------------------------------------------------
+void CInterface3DCreature::setClusterSystem (UInstanceGroup *pIG)
+{
+	_ClusterSystem = pIG;
+	if (!_Skeleton.empty())
+		_Skeleton.setClusterSystem(pIG);
+	else
+	{
+		for (uint i = 0; i < _Instances.size(); ++i)
+			_Instances[i].setClusterSystem(pIG);
+	}
+}
+
+// ----------------------------------------------------------------------------
+float CInterface3DCreature::getBBoxSize () const
+{
+	const CVector h = _BBox.getHalfSize();
+	return 2.f * std::max(h.x, std::max(h.y, h.z));
+}
+
+// ----------------------------------------------------------------------------
+void CInterface3DCreature::applyTransform()
+{
+	if (!_Skeleton.empty())
+	{
+		// like the entities of the world: a quaternion (some skeletons go wrong in euler mode)
+		// The animations of the creatures move and turn the whole skeleton with their root track (the "pos" and "rotquat"
+		// channels, disabled in the play list): like the entities of the world (CCharacterCL::updateDisplay), that track is
+		// applied here, under the turn of the view. Some skeletons are upright without it (gingo, capryni).
+		CMatrix m;
+		m.setRot(_Rot, CMatrix::XYZ);
+		CQuat animRot = CQuat::Identity;
+		CVector animPos = CVector::Null;
+		if (_AnimId != ~0u && EAM != nullptr)
+		{
+			// the root of the animation playing; the horizontal move of the others than idle is replaced by the place
+			// of the idle at its start (the creature stays where the view centered it: an attack or a walk would take it
+			// out of the view, and dropping it altogether slid the creatures whose idle stands off the origin)
+			const CVector idleXY = _IdleRootXY;
+			const auto sampleRoot = [idleXY](uint animId, double origin, bool idle, CQuat &rot, CVector &pos)
+			{
+				const double length = EAM->getAnimationLength(animId);
+				const double t = length > 0.0 ? fmod(std::max(0.0, TimeInSec - origin), length) : 0.0;
+				if (!EAM->interpolate(animId, t, rot))
+					rot = CQuat::Identity;
+				if (!EAM->interpolate(animId, t, pos))
+					pos = CVector::Null;
+				if (!idle)
+				{
+					pos.x = idleXY.x;
+					pos.y = idleXY.y;
+				}
+			};
+			sampleRoot(_AnimId, _AnimOrigin, _AnimIdle, animRot, animPos);
+			if (_Fading && _PrevAnimId != ~0u)
+			{
+				// same weight as the play list slots
+				const float w = (float)std::min(1.0, std::max(0.0, (TimeInSec - _FadeStart) / CREATURE_ANIM_FADE));
+				CQuat prevRot;
+				CVector prevPos;
+				sampleRoot(_PrevAnimId, _PrevOrigin, _PrevIdle, prevRot, prevPos);
+				animRot = CQuat::slerp(prevRot, animRot, w);
+				animPos = prevPos * (1.f - w) + animPos * w;
+			}
+		}
+		CMatrix a;
+		a.setRot(animRot);
+		const CMatrix full = m * a;
+		_Skeleton.setTransformMode(UTransformable::RotQuat);
+		_Skeleton.setPos(_Pos + m.mulVector(animPos * _Scale));
+		_Skeleton.setRotQuat(full.getRot());
+	}
+	else if (!_Instances.empty() && !_Instances[0].empty())
+	{
+		_Instances[0].setTransformMode(UTransformable::RotEuler);
+		_Instances[0].setPos(_Pos);
+		_Instances[0].setRotEuler(_Rot.x, _Rot.y, _Rot.z);
+	}
+}
+
+// ----------------------------------------------------------------------------
+// plays the step of the cycle from origin on, the one playing (if any) fades out over CREATURE_ANIM_FADE
+void CInterface3DCreature::startStep (uint step, double origin)
+{
+	if (_PlayList == nullptr || step >= _Cycle.size())
+		return;
+	if (_AnimId != ~0u)
+	{
+		_Fading = true;
+		_FadeStart = origin;
+		_PrevAnimId = _AnimId;
+		_PrevOrigin = _AnimOrigin;
+		_PrevIdle = _AnimIdle;
+		_CurSlot = (uint8)(1 - _CurSlot);
+	}
+	_CycleIdx = step;
+	_AnimId = _Cycle[step].AnimId;
+	_AnimIdle = _Cycle[step].Idle;
+	_AnimOrigin = origin;
+	_PlayList->setAnimation(_CurSlot, _AnimId);
+	_PlayList->setSpeedFactor(_CurSlot, 1.f);
+	_PlayList->setTimeOrigin(_CurSlot, origin);
+	_PlayList->setWrapMode(_CurSlot, UPlayList::Repeat);
+	_PlayList->setWeight(_CurSlot, _Fading ? 0.f : 1.f);
+}
+
+// ----------------------------------------------------------------------------
+// moves the cycle on: the animation at the end of its time (a whole idle cycle after CREATURE_IDLE_TIME, one play of
+// the others) gives way to the next with a crossfade, which starts before the end so that both are in step
+void CInterface3DCreature::updateCycle()
+{
+	if (_PlayList == nullptr || _AnimId == ~0u)
+		return;
+
+	if (_Fading)
+	{
+		const double w = (TimeInSec - _FadeStart) / CREATURE_ANIM_FADE;
+		if (w >= 1.0)
+		{
+			_Fading = false;
+			_PrevAnimId = ~0u;
+			_PlayList->setAnimation((uint8)(1 - _CurSlot), UPlayList::empty);
+			_PlayList->setWeight(_CurSlot, 1.f);
+		}
+		else
+		{
+			const float f = (float)std::max(0.0, w);
+			_PlayList->setWeight(_CurSlot, f);
+			_PlayList->setWeight((uint8)(1 - _CurSlot), 1.f - f);
+		}
+	}
+
+	if (_Cycle.size() < 2 || EAM == nullptr || _Fading)
+		return;
+	const double length = EAM->getAnimationLength(_AnimId);
+	if (length <= 0.0)
+		return;
+	const double duration = _AnimIdle ? std::max(1.0, std::ceil(CREATURE_IDLE_TIME / length)) * length : length;
+	const double switchTime = _AnimOrigin + std::max(0.0, duration - CREATURE_ANIM_FADE);
+	if (TimeInSec < switchTime)
+		return;
+	// after a long pause (hidden window) do not replay the lost time
+	startStep((_CycleIdx + 1) % (uint)_Cycle.size(), TimeInSec - switchTime > 1.0 ? TimeInSec : switchTime);
+}
+
+// ----------------------------------------------------------------------------
+void CInterface3DCreature::setSheet (const std::string &sheet)
+{
+	string lwr = toLowerAscii(sheet);
+	if (lwr == _Sheet)
+		return;
+	_Sheet = lwr;
+	clear();
+	build();
+}
+
+// ----------------------------------------------------------------------------
+// deletes the animation, the instances and the skeleton (in the order of CCharacter3D)
+void CInterface3DCreature::clear()
+{
+	_BBox = CAABBox();
+	_BBoxDrawn = false;
+	++_BBoxVersion;
+	_Scale = 1.f;
+	if (_Scene == nullptr)
+		return;
+
+	if (_PlayListManager != nullptr)
+	{
+		if (_PlayList != nullptr)
+		{
+			_PlayList->resetAllChannels();
+			_PlayListManager->deletePlayList(_PlayList);
+		}
+		_Scene->deletePlayListManager(_PlayListManager);
+	}
+	_PlayList = nullptr;
+	_PlayListManager = nullptr;
+	_AnimId = ~0u;
+	_Cycle.clear();
+	_CycleIdx = 0;
+	_CurSlot = MOVE;
+	_AnimIdle = true;
+	_Fading = false;
+	_PrevAnimId = ~0u;
+
+	for (uint i = 0; i < _Instances.size(); ++i)
+		if (!_Instances[i].empty())
+			_Scene->deleteInstance(_Instances[i]);
+	_Instances.clear();
+
+	if (!_Skeleton.empty())
+		_Scene->deleteSkeleton(_Skeleton);
+	_Skeleton = nullptr;
+}
+
+// ----------------------------------------------------------------------------
+// builds the creature of the sheet like CCharacterCL does: skeleton (scaled by the sheet), the body parts of the sheet
+// bound to it, and the idle animation of its animation set repeated. Shows nothing when the sheet is empty or unknown.
+void CInterface3DCreature::build()
+{
+	if (_Scene == nullptr || _Sheet.empty())
+		return;
+
+	string sheetName = _Sheet;
+	if (sheetName.find('.') == string::npos)
+		sheetName += ".creature";
+
+	const CSheetId id(sheetName);
+	if (id == CSheetId::Unknown)
+	{
+		nlwarning("CInterface3DCreature: unknown creature sheet '%s'", sheetName.c_str());
+		return;
+	}
+	const CCharacterSheet *ch = dynamic_cast<const CCharacterSheet *>(SheetMngr.get(id));
+	if (ch == nullptr)
+	{
+		nlwarning("CInterface3DCreature: '%s' is not a creature sheet", sheetName.c_str());
+		return;
+	}
+
+	_Scale = ch->Scale;
+
+	// the skeleton, scaled like the world does
+	const string skelName = ch->getSkelFilename();
+	if (!skelName.empty())
+	{
+		_Skeleton = _Scene->createSkeleton(skelName);
+		if (_Skeleton.empty())
+			nlwarning("CInterface3DCreature: cannot create the skeleton '%s' of '%s'", skelName.c_str(), sheetName.c_str());
+		else
+		{
+			_Skeleton.setScale(_Scale, _Scale, _Scale);
+			// the camera of the view is far away (narrow fov): keep every bone and the full mesh detail
+			_Skeleton.enableLOD(false);
+			_Skeleton.changeMRMDistanceSetup(1000.0f, 1500.0f, 2000.0f);
+		}
+	}
+
+	// the parts of the sheet (a creature without skeleton only has its body, like in the world)
+	const CCharacterSheet::CEquipment *parts[] = { &ch->Body, &ch->Legs, &ch->Arms, &ch->Hands, &ch->Feet, &ch->Head, &ch->Face };
+	const uint numParts = _Skeleton.empty() ? 1 : (uint)(sizeof(parts) / sizeof(parts[0]));
+	bool hasBBox = false;
+	CVector bmin, bmax;
+	for (uint i = 0; i < numParts; ++i)
+	{
+		const CCharacterSheet::CEquipment &part = *parts[i];
+		string shape = part.getItem();
+		if (shape.empty())
+			continue;
+
+		sint color = part.Color;
+		const string ext = CFile::getExtension(shape);
+		if (ext == "item" || ext == "sitem")
+		{
+			// an item: its shape (and its color if the part has none)
+			string itemShape;
+			const CSheetId itemId(toLowerAscii(shape));
+			if (itemId != CSheetId::Unknown)
+			{
+				const CItemSheet *item = dynamic_cast<const CItemSheet *>(SheetMngr.get(itemId));
+				if (item != nullptr)
+				{
+					if (ch->Gender == GSGENDER::female && !item->getShapeFemale().empty())
+						itemShape = item->getShapeFemale();
+					else
+						itemShape = item->getShape();
+					if (color < 0)
+						color = item->Color;
+				}
+			}
+			shape = itemShape;
+		}
+		if (color < 0)
+			color = 0;
+		if (shape.empty() || shape == "none.shape")
+			continue;
+
+		UInstance inst = _Scene->createInstance(shape);
+		if (inst.empty())
+		{
+			nlwarning("CInterface3DCreature: cannot create the instance '%s' of '%s'", shape.c_str(), sheetName.c_str());
+			continue;
+		}
+		inst.selectTextureSet(part.Texture != -1 ? (uint)part.Texture : (uint)computeCurrSeason());
+		CColorSlotManager::TIntCouple colors[4];
+		colors[0].first = 0; colors[0].second = (uint)std::max<sint>(ch->Skin, 0);	// skin
+		colors[1].first = 1; colors[1].second = (uint)color;						// user color
+		colors[2].first = 2; colors[2].second = 0;									// hair
+		colors[3].first = 3; colors[3].second = 0;									// eyes
+		ColorSlotManager.setInstanceSlot(inst, colors, 4);
+
+		if (!_Skeleton.empty())
+		{
+			const string bindPoint = part.getBindPoint();
+			if (bindPoint.empty())
+			{
+				if (!_Skeleton.bindSkin(inst))
+					nlwarning("CInterface3DCreature: cannot bind the skin '%s' of '%s' to the skeleton", shape.c_str(), sheetName.c_str());
+			}
+			else
+			{
+				const sint boneId = _Skeleton.getBoneIdByName(bindPoint);
+				if (boneId != -1)
+					_Skeleton.stickObject(inst, boneId);
+				else
+					nlwarning("CInterface3DCreature: the skeleton '%s' has no bone '%s'", skelName.c_str(), bindPoint.c_str());
+			}
+		}
+		else
+		{
+			// without skeleton the sheet scale goes on the instance
+			inst.setRelativeScale(CVector(_Scale, _Scale, _Scale));
+		}
+		_Instances.push_back(inst);
+
+		// the bounding box (bind pose) of all the parts
+		CAABBox b;
+		inst.getShapeAABBox(b);
+		if (!hasBBox)
+		{
+			bmin = b.getMin();
+			bmax = b.getMax();
+			hasBBox = true;
+		}
+		else
+		{
+			bmin.minof(bmin, b.getMin());
+			bmax.maxof(bmax, b.getMax());
+		}
+	}
+	if (hasBBox)
+		_BBox.setMinMax(bmin * _Scale, bmax * _Scale);
+	applyTransform();
+	if (_ClusterSystem != nullptr)
+		setClusterSystem(_ClusterSystem);
+
+	// the idle animation of the animation set (the "normal" mode one, no item in hands), repeated. Without one: bind pose.
+	do
+	{
+		if (_Skeleton.empty() || EAM == nullptr || ClientCfg.Light)
+			break;
+		const CAnimationSet *animSet = nullptr;
+		computeAnimSet(animSet, MBEHAV::NORMAL, ch->getAnimSetBaseName(), nullptr, nullptr, false);
+		if (animSet == nullptr)
+			break;
+		const CAnimationState *idle = animSet->getAnimationState(CAnimationStateSheet::Idle);
+		if (idle == nullptr)
+			break;
+		// the first animation of the state is the standing one, the others are the fidgets (look around, sniff...)
+		const CAnimation *anim = idle->getAnimation((CAnimation::TAnimId)0);
+		UAnimationSet *uAnimSet = EAM->getAnimationSet();
+		if (anim == nullptr || uAnimSet == nullptr || anim->id() >= uAnimSet->getNumAnimation())
+			break;
+
+		_PlayListManager = _Scene->createPlayListManager();
+		if (_PlayListManager == nullptr)
+			break;
+		_PlayList = _PlayListManager->createPlayList(uAnimSet);
+		if (_PlayList == nullptr)
+		{
+			_Scene->deletePlayListManager(_PlayListManager);
+			_PlayListManager = nullptr;
+			break;
+		}
+		_PlayList->registerTransform(_Skeleton);
+		// the animation must not move or turn the creature
+		uint channel = uAnimSet->getChannelIdByName("pos");
+		if (channel != UAnimationSet::NotFound)
+			_PlayList->enableChannel(channel, false);
+		channel = uAnimSet->getChannelIdByName("rotquat");
+		if (channel != UAnimationSet::NotFound)
+			_PlayList->enableChannel(channel, false);
+
+		// the cycle: idle, attack, idle, another animation of the set (the states the set lacks are left out)
+		const uint numAnims = uAnimSet->getNumAnimation();
+		const auto stateAnim = [&](CAnimationStateSheet::TAnimStateSheetId state, uint index) -> uint
+		{
+			const CAnimationState *st = animSet->getAnimationState(state);
+			if (st == nullptr || index >= st->getNumAnimation())
+				return ~0u;
+			const CAnimation *a = st->getAnimation((CAnimation::TAnimId)index);
+			return (a != nullptr && a->id() < numAnims) ? (uint)a->id() : ~0u;
+		};
+		const uint idleId = anim->id();
+		uint attacks[2] = { ~0u, ~0u };
+		uint numAttacks = 0;
+		const CAnimationStateSheet::TAnimStateSheetId attackStates[] = { CAnimationStateSheet::Attack1, CAnimationStateSheet::Attack2, CAnimationStateSheet::DefaultAtkMiddle };
+		for (uint i = 0; i < sizeof(attackStates) / sizeof(attackStates[0]) && numAttacks < 2; ++i)
+		{
+			const uint id = stateAnim(attackStates[i], 0);
+			if (id != ~0u && (numAttacks == 0 || id != attacks[0]))
+				attacks[numAttacks++] = id;
+		}
+		uint other = stateAnim(CAnimationStateSheet::Idle, 1);	// a fidget of the idle state
+		if (other == idleId || other == attacks[0])
+			other = ~0u;
+		if (other == ~0u && attacks[1] != ~0u)
+			other = attacks[1];
+		if (other == ~0u)
+			other = stateAnim(CAnimationStateSheet::Emote, 0);
+		if (other == ~0u)
+			other = stateAnim(CAnimationStateSheet::Walk, 0);
+		if (other == idleId || other == attacks[0])
+			other = ~0u;
+		_Cycle.clear();
+		CCycleStep step;
+		step.Idle = true;
+		step.AnimId = idleId;
+		_Cycle.push_back(step);
+		step.Idle = false;
+		if (attacks[0] != ~0u)
+		{
+			step.AnimId = attacks[0];
+			_Cycle.push_back(step);
+		}
+		if (other != ~0u)
+		{
+			step.Idle = true;
+			step.AnimId = idleId;
+			if (attacks[0] != ~0u)
+				_Cycle.push_back(step);
+			step.Idle = false;
+			step.AnimId = other;
+			_Cycle.push_back(step);
+		}
+		// where the idle stands (its root at the start): the others than idle keep that place
+		_IdleRootXY = CVector::Null;
+		if (EAM != nullptr && EAM->interpolate(idleId, 0.0, _IdleRootXY))
+			_IdleRootXY.z = 0.f;
+		else
+			_IdleRootXY = CVector::Null;
+		_AnimId = ~0u;
+		_Fading = false;
+		_CurSlot = MOVE;
+		startStep(0, TimeInSec);
+	} while (false);
+
+	// a skinned shape's own box is not where the skeleton puts it: the center comes from the bones the skins use
+	// (in the idle pose), the size is the larger of the bones' box and the meshes' box (the skin goes beyond the bones)
+	if (!_Skeleton.empty())
+	{
+		CAABBox sb;
+		if (_Skeleton.computeCurrentBBox(sb, _PlayList, _PlayList != nullptr ? TimeInSec : 0.0, false))
+		{
+			CVector half = sb.getHalfSize() * _Scale;
+			if (hasBBox)
+				half.maxof(half, _BBox.getHalfSize());
+			_BBox.setCenter(sb.getCenter() * _Scale);
+			_BBox.setHalfSize(half);
+		}
+	}
+
+	applyTransform();
 }
 
 // ----------------------------------------------------------------------------

@@ -29,6 +29,7 @@
 #include "guild_manager/guild_manager.h"
 #include "guild_manager/guild.h"
 #include "guild_manager/guild_member.h"
+#include "caravan_manager.h"
 
 
 using namespace std;
@@ -200,6 +201,12 @@ void cbClientBotChatDynChatSend( NLNET::CMessage& msgin, const std::string &serv
 	if ( index >= TheDataset.maxNbRows() )
 	{
 		nlwarning("<cbClientBotChatDynChatSend> user %s sent bot index %u, the dataset has %u rows", userId.toString().c_str(), index, TheDataset.maxNbRows());
+		return;
+	}
+	// Classic+: the question of a Keeper of Offerings is not a mission's
+	if ( CCaravanManager::getInstance().offeringAnswer( *user, TheDataset.getCurrentDataSetRow(index), choice ) )
+	{
+		user->setAfkState(false);
 		return;
 	}
 	CMissionManager::getInstance()->dynChatChoice( user, TheDataset.getCurrentDataSetRow(index) , choice);

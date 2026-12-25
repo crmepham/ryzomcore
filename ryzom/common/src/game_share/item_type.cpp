@@ -101,6 +101,8 @@ namespace ITEM_TYPE
 		{ "GENERIC", GENERIC },
 		{ "COMPANION_TICKET", COMPANION_TICKET },
 		{ "TAMING_STICK", TAMING_STICK },
+		{ "PIGMENT", PIGMENT },
+		{ "DYE", DYE },
 	};
 
 	CStringConversion<TItemType> conversion(stringTable, sizeof(stringTable) / sizeof(stringTable[0]),  UNDEFINED);

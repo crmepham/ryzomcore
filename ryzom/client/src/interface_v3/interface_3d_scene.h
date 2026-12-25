@@ -25,11 +25,15 @@
 #include "nel/gui/interface_group.h"
 #include "nel/3d/u_point_light.h"
 #include "nel/3d/u_particle_system_instance.h"
+#include "nel/3d/u_instance.h"
+#include "nel/3d/u_skeleton.h"
+#include "nel/misc/aabbox.h"
 
 class CCharacter3D;
 
 class CInterface3DCharacter;
 class CInterface3DShape;
+class CInterface3DCreature;
 class CInterface3DIG;
 class CInterface3DCamera;
 class CInterface3DLight;
@@ -39,6 +43,9 @@ namespace NL3D
 {
 	class UParticleSystemInstance;
 	class UAnimationSet;
+	class UScene;
+	class UPlayList;
+	class UPlayListManager;
 }
 
 /**
@@ -115,6 +122,7 @@ protected:
 
 	std::vector<CInterface3DCharacter*>	_Characters;
 	std::vector<CInterface3DShape*>		_Shapes;
+	std::vector<CInterface3DCreature*>	_Creatures;
 	std::vector<CInterface3DIG*>		_IGs;
 	std::vector<CInterface3DCamera*>	_Cameras;
 	std::vector<CInterface3DLight*>		_Lights;
@@ -295,6 +303,111 @@ protected:
 	NLMISC::CVector _Pos;
 	NLMISC::CVector _Rot;
 	std::string _Name;
+};
+
+/**
+ * Classic+: a creature of the world (skeleton, body parts bound to it, idle animation) shown in an interface scene,
+ * built from a creature sheet like CCharacterCL does (e.g. the Bestiary window)
+ */
+class CInterface3DCreature : public CInterfaceElement
+{
+public:
+	CInterface3DCreature();
+	virtual ~CInterface3DCreature() NL_OVERRIDE;
+
+	virtual bool parse (xmlNodePtr cur, CInterfaceGroup *parentGroup) NL_OVERRIDE;
+	virtual void checkCoords() NL_OVERRIDE;
+
+	void setClusterSystem (NL3D::UInstanceGroup *pIG);
+
+	float getPosX () const { return _Pos.x; }
+	float getPosY () const { return _Pos.y; }
+	float getPosZ () const { return _Pos.z; }
+	void setPosX (float f) { _Pos.x = f; applyTransform(); }
+	void setPosY (float f) { _Pos.y = f; applyTransform(); }
+	void setPosZ (float f) { _Pos.z = f; applyTransform(); }
+
+	// rotations in degrees
+	float getRotX () const { return _Rot.x / ((float)(NLMISC::Pi / 180)); }
+	float getRotY () const { return _Rot.y / ((float)(NLMISC::Pi / 180)); }
+	float getRotZ () const { return _Rot.z / ((float)(NLMISC::Pi / 180)); }
+	void setRotX (float f) { _Rot.x = f * ((float)(NLMISC::Pi / 180)); applyTransform(); }
+	void setRotY (float f) { _Rot.y = f * ((float)(NLMISC::Pi / 180)); applyTransform(); }
+	void setRotZ (float f) { _Rot.z = f * ((float)(NLMISC::Pi / 180)); applyTransform(); }
+
+	// the creature sheet ("chdfa1.creature"); setting it rebuilds the creature, an empty or unknown one shows nothing
+	std::string getSheet() const { return _Sheet; }
+	void        setSheet (const std::string &sheet);
+
+	// the untransformed bounding box of the creature in its bind pose, scale of the sheet applied (0 if nothing is shown)
+	float getBBoxSize() const;
+	float getBBoxCenterX() const { return _BBox.getCenter().x; }
+	float getBBoxCenterY() const { return _BBox.getCenter().y; }
+	float getBBoxCenterZ() const { return _BBox.getCenter().z; }
+	float getBBoxHalfX() const { return _BBox.getHalfSize().x; }
+	float getBBoxHalfY() const { return _BBox.getHalfSize().y; }
+	float getBBoxHalfZ() const { return _BBox.getHalfSize().z; }
+	void  setBBoxIgnored (float) {}
+	// raised when the box is measured again on the drawn creature (the frame after it first shows): the view refits then
+	sint32 getBBoxVersion() const { return _BBoxVersion; }
+	void   setBBoxVersionIgnored (sint32) {}
+
+	REFLECT_EXPORT_START(CInterface3DCreature, CInterfaceElement)
+		REFLECT_FLOAT ("posx", getPosX, setPosX);
+		REFLECT_FLOAT ("posy", getPosY, setPosY);
+		REFLECT_FLOAT ("posz", getPosZ, setPosZ);
+		REFLECT_FLOAT ("rotx", getRotX, setRotX);
+		REFLECT_FLOAT ("roty", getRotY, setRotY);
+		REFLECT_FLOAT ("rotz", getRotZ, setRotZ);
+		REFLECT_STRING ("sheet", getSheet, setSheet);
+		REFLECT_FLOAT ("bsize", getBBoxSize, setBBoxIgnored);
+		REFLECT_FLOAT ("bcx", getBBoxCenterX, setBBoxIgnored);
+		REFLECT_FLOAT ("bcy", getBBoxCenterY, setBBoxIgnored);
+		REFLECT_FLOAT ("bcz", getBBoxCenterZ, setBBoxIgnored);
+		REFLECT_FLOAT ("bhx", getBBoxHalfX, setBBoxIgnored);
+		REFLECT_FLOAT ("bhy", getBBoxHalfY, setBBoxIgnored);
+		REFLECT_FLOAT ("bhz", getBBoxHalfZ, setBBoxIgnored);
+		REFLECT_SINT32 ("bver", getBBoxVersion, setBBoxVersionIgnored);
+	REFLECT_EXPORT_END
+
+protected:
+	void build();
+	void clear();
+	void applyTransform();
+	void updateCycle();
+	void startStep (uint step, double origin);
+
+	NL3D::UScene					*_Scene;			// scene the creature lives in (valid until the scene is deleted, after the elements)
+	std::string						_Sheet;
+	NLMISC::CVector					_Pos;
+	NLMISC::CVector					_Rot;
+	float							_Scale;				// scale of the creature sheet
+	NL3D::USkeleton					_Skeleton;			// empty for a creature without skeleton
+	std::vector<NL3D::UInstance>	_Instances;			// body parts (bound to the skeleton) or the single instance of a creature without skeleton
+	NL3D::UPlayListManager			*_PlayListManager;
+	NL3D::UPlayList					*_PlayList;
+	NLMISC::CAABBox					_BBox;
+	sint32							_BBoxVersion;
+	NLMISC::CVector					_IdleRootXY;	// the root of the idle at its start, z 0: the place the other animations keep
+	uint							_AnimId;			// the idle animation playing (its root track turns and moves the skeleton), ~0 if none
+	double							_AnimOrigin;
+	bool							_BBoxDrawn;			// _BBox comes from the drawn bones
+	// the animation cycle of the preview: idle, attack, idle, another animation (a single idle if the set has no other)
+	struct CCycleStep
+	{
+		uint	AnimId;
+		bool	Idle;
+	};
+	std::vector<CCycleStep>			_Cycle;
+	uint							_CycleIdx;			// step playing
+	uint8							_CurSlot;			// play list slot of the step playing (the other one fades out)
+	bool							_AnimIdle;			// the step playing is an idle one (its root keeps its horizontal move)
+	bool							_Fading;			// the previous step fades out (slot 1 - _CurSlot)
+	double							_FadeStart;
+	uint							_PrevAnimId;
+	double							_PrevOrigin;
+	bool							_PrevIdle;
+	NL3D::UInstanceGroup			*_ClusterSystem;
 };
 
 /**
