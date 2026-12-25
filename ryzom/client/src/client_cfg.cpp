@@ -319,6 +319,7 @@ CClientConfig::CClientConfig()
 	InterfaceScale_max	= 2.0f;
 	InterfaceScale_step	= 0.05;
 	InterfaceScaleAuto  = false;
+	HiResIcons			= HiResIconsAuto;
 	BilinearUI			= true;
 
 	WindowSnapInvert	= false;
@@ -822,6 +823,7 @@ void CClientConfig::setValues()
 	// interface textures ingame and r2
 	READ_STRINGVECTOR_FV(TexturesInterface);
 	READ_STRINGVECTOR_FV(TexturesInterfaceDXTC);
+	READ_STRINGVECTOR_FV(TexturesInterfaceHiRes);
 
 	// interface files login menus
 	READ_STRINGVECTOR_FV(XMLLoginInterfaceFiles);
@@ -901,6 +903,7 @@ void CClientConfig::setValues()
 	READ_FLOAT_FV(InterfaceScale_min);
 	READ_FLOAT_FV(InterfaceScale_max);
 	READ_FLOAT_FV(InterfaceScale_step);
+	READ_INT_FV(HiResIcons);
 	clamp(ClientCfg.InterfaceScale, ClientCfg.InterfaceScale_min, ClientCfg.InterfaceScale_max);
 
 	READ_BOOL_FV(BilinearUI);

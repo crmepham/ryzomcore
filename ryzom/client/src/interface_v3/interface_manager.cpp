@@ -1193,9 +1193,43 @@ void CInterfaceManager::initInGame()
 }
 
 // ------------------------------------------------------------------------------------------------
+// Whether the interface gets its high resolution pictures. Automatic: only when the interface is drawn larger than
+// 1:1, below that they would lose pixels instead of showing more.
+static bool useHiResIcons()
+{
+	if (ClientCfg.HiResIcons == CClientConfig::HiResIconsOn) return true;
+	if (ClientCfg.HiResIcons == CClientConfig::HiResIconsOff) return false;
+
+	// the scale that initInGame() gives to CViewRenderer after the textures are loaded
+	float scale = ClientCfg.InterfaceScale;
+	if (ClientCfg.InterfaceScaleAuto)
+	{
+		uint32 w = 0, h = 0;
+		Driver->getWindowSize(w, h);
+		if (w != 0 && h != 0)
+			scale = std::min((float)w / 1024.f, (float)h / 768.f);
+		else // minimized
+			scale = CViewRenderer::getInstance()->getInterfaceScale();
+	}
+	return scale > 1.001f;
+}
+
+// ------------------------------------------------------------------------------------------------
 void CInterfaceManager::loadIngameInterfaceTextures()
 {
 	nldebug("Textures Ingame Interface");
+
+	// First, because the first texture with a name is the one that is used
+	bool hiRes = useHiResIcons();
+	nlinfo("High resolution interface pictures: %s", hiRes ? "yes" : "no");
+	if (hiRes)
+	{
+		for (vector<string>::iterator it = ClientCfg.TexturesInterfaceHiRes.begin(), end = ClientCfg.TexturesInterfaceHiRes.end(); it != end; ++it)
+		{
+			nldebug("Textures Ingame Interface high resolution: %s", (*it).c_str());
+			loadTextures(*it + ".tga", *it + ".txt", false);
+		}
+	}
 
 	for (vector<string>::iterator it = ClientCfg.TexturesInterface.begin(), end = ClientCfg.TexturesInterface.end(); it != end; ++it)
 	{
