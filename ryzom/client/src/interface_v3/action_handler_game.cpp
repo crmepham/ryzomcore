@@ -329,6 +329,24 @@ public:
 REGISTER_ACTION_HANDLER( CHandlerContextDye, "context_dye");
 
 // ***************************************************************************
+// GCM Classic+ caravan camps: the Keeper of Offerings. The server answers with the bubble of the dynamic chat
+// (BOTCHAT:DYNCHAT_OPEN), the Keeper's question and its two answers.
+// ***************************************************************************
+class CHandlerContextOffering : public IActionHandler
+{
+public:
+	void execute (CCtrlBase * /* pCaller */, const std::string &/* sParams */) NL_OVERRIDE
+	{
+		CBitMemStream out;
+		if (GenericMsgHeaderMngr.pushNameToStream("BOTCHAT:OFFERING_OPEN", out))
+			NetMngr.push(out);
+		else
+			nlwarning("BOTCHAT:OFFERING_OPEN: unknown message name");
+	}
+};
+REGISTER_ACTION_HANDLER( CHandlerContextOffering, "context_offering");
+
+// ***************************************************************************
 // GCM Trade Teleport (with bot)
 // ***************************************************************************
 class CHandlerContextTradeTeleport : public IActionHandler

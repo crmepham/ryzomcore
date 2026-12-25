@@ -99,7 +99,8 @@ public:
 		Outpost,
 		BuildTotem,
 		MissionRing,
-		Dye				// Classic+: the Dye Master window
+		Dye,			// Classic+: the Dye Master window
+		Offering		// Classic+: the Keeper of Offerings of a caravan camp
 	};
 
 public:

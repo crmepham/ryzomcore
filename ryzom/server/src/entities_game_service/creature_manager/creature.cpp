@@ -1138,6 +1138,11 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 			// Classic+ armour dyeing
 			_BotChatProgram |= 1 << BOTCHATTYPE::DyeFlag;
 		}
+		else if( CShopTypeManager::getCategoryName()[*it] == string("offering_keeper") )
+		{
+			// Classic+ caravan camps: the Keeper of Offerings (Atys Blessing)
+			_BotChatProgram |= 1 << BOTCHATTYPE::OfferingFlag;
+		}
 		else if( CShopTypeManager::getCategoryName()[*it] == string("guild_creator") )
 		{
 			_GuildCreator = true;

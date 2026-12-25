@@ -743,6 +743,7 @@ CVariable<float>		CaravanFireRadius( "egs", "CaravanFireRadius", "Classic+: radi
 CVariable<uint32>		CaravanSitSeconds( "egs", "CaravanSitSeconds", "Classic+: seconds a player must sit by the camp fire to get the Caravan Blessing", 300, 0, true );
 CVariable<float>		CaravanBlessingPerSitMinute( "egs", "CaravanBlessingPerSitMinute", "Classic+: minutes of Caravan Blessing (counted while online) per minute spent sitting by the fire, added after every full CaravanSitSeconds", 12.0f, 0, true );
 CVariable<uint32>		CaravanBlessingMaxMinutes( "egs", "CaravanBlessingMaxMinutes", "Classic+: maximum minutes of Caravan Blessing a player can have", 120, 0, true );
+CVariable<uint32>		CaravanOfferingDappersPerHour( "egs", "CaravanOfferingDappersPerHour", "Classic+: dappers a player offers to Atys (to the Keeper of Offerings of a caravan camp) for one hour of Atys Blessing; less than an hour is charged pro rata", 10000, 0, true );
 CVariable<uint32>		CaravanBlessingFxSeconds( "egs", "CaravanBlessingFxSeconds", "Classic+: seconds the aura is shown on a player who just received the Atys Gift Blessing (0 = none)", 8, 0, true );
 CVariable<uint32>		CaravanBlessingFxAura( "egs", "CaravanBlessingFxAura", "Classic+: the aura (MAGICFX::TAuraFX) shown on a player who just received the Atys Gift Blessing", 1, 0, true );
 CVariable<float>		CaravanBlessingForageFactor( "egs", "CaravanBlessingForageFactor", "Classic+: Caravan Blessing, multiplier of the raw materials obtained by forage extraction", 1.10f, 0, true );

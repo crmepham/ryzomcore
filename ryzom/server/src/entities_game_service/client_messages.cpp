@@ -38,6 +38,7 @@
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
 #include "player_manager/character.h"
+#include "caravan_manager.h"
 #include "player_manager/player_room.h"
 #include "player_manager/hall_of_fame.h"
 #include "player_manager/teleporter_manager.h"
@@ -2287,6 +2288,20 @@ void cbClientDyeingCancel( NLNET::CMessage& msgin, const std::string &serviceNam
 	user->setAfkState(false);
 }
 
+// Classic+ caravan camps: the offering to Atys (caravan_manager.cpp)
+// BOTCHAT:OFFERING_OPEN
+void cbClientCaravanOfferingOpen( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientCaravanOfferingOpen);
+	CEntityId userId;
+	msgin.serial(userId);
+	CCharacter * user = getResaleSetUser(userId, "cbClientCaravanOfferingOpen");
+	if ( !user )
+		return;
+	CCaravanManager::getInstance().offeringOpen(*user);
+	user->setAfkState(false);
+}
+
 // start a guild creation session
 void cbClientBotChatStartGuildCreation( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
 {
@@ -4293,6 +4308,7 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:DYEING:MIX",						cbClientDyeingMix },
 	{ "CLIENT:DYEING:DYE",						cbClientDyeingDye },
 	{ "CLIENT:DYEING:CANCEL",					cbClientDyeingCancel },
+	{ "CLIENT:BOTCHAT:OFFERING_OPEN",			cbClientCaravanOfferingOpen },
 
 	{ "CLIENT:BOTCHAT:START_CREATE_GUILD",		cbClientBotChatStartGuildCreation },
 

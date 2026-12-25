@@ -157,6 +157,7 @@ private:
 	CViewTextMenuPtr _TextTradeOutpostBuilding;
 	CViewTextMenuPtr _TextTradeGuildRoleMaster;
 	CViewTextMenuPtr _TextDye;
+	CViewTextMenuPtr _TextOffering;
 	CViewTextMenuPtr _TextTradePact;
 	CViewTextMenuPtr _TextTradePhrase;
 	CViewTextMenuPtr _TextChooseMission;
@@ -191,6 +192,7 @@ private:
 	bool			_OkTextTradeOutpostBuilding;
 	bool			_OkTextTradeGuildRoleMaster;
 	bool			_OkTextDye;
+	bool			_OkTextOffering;
 	bool			_OkTextTradePact;
 	bool			_OkTextTradePhrase;
 	bool			_OkTextChooseMission;

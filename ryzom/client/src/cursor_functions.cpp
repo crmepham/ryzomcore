@@ -90,6 +90,7 @@ void contextTeleport		(bool rightClick, bool dblClick);
 void contextFaction 		(bool rightClick, bool dblClick);
 void contextCosmetic		(bool rightClick, bool dblClick);
 void contextDye				(bool rightClick, bool dblClick);
+void contextOffering		(bool rightClick, bool dblClick);
 void contextTalk			(bool rightClick, bool dblClick);
 void contextExtractRM		(bool rightClick, bool dblClick);
 void contextMission			(bool rightClick, bool dblClick);
@@ -128,6 +129,7 @@ void initContextualCursor()
 	ContextCur.add(true,	"FACTION",			string("uimGcmFaction"),			0.0f,	checkUnderCursor,	contextFaction);
 	ContextCur.add(true,	"COSMETIC",			string("uimGcmCosmetic"),			0.0f,	checkUnderCursor,	contextCosmetic);
 	ContextCur.add(true,	"DYE",				string("uimGcmDye"),				0.0f,	checkUnderCursor,	contextDye);
+	ContextCur.add(true,	"OFFERING",			string("uimGcmOffering"),			0.0f,	checkUnderCursor,	contextOffering);
 	//	ContextCur.add(true,	"TALK",				string("uimGcmTalk"),				0.0f,	checkUnderCursor,	contextTalk);
 	ContextCur.add(true,	"EXTRACT_RM",		string("uimGcmExtractRM"),			0.0f,	checkUnderCursor,	contextExtractRM);
 	ContextCur.add(true,	"MISSION",			string(""),							0.0f,	checkUnderCursor,	contextMission);
@@ -383,6 +385,12 @@ void checkUnderCursor()
 							else if(availablePrograms & (1 << BOTCHATTYPE::DyeFlag))
 							{
 								if(ContextCur.context("DYE"))
+									return;
+							}
+							// Classic+: the Keeper of Offerings of a caravan camp
+							else if(availablePrograms & (1 << BOTCHATTYPE::OfferingFlag))
+							{
+								if(ContextCur.context("OFFERING"))
 									return;
 							}
 							// Trade Item
@@ -793,6 +801,18 @@ void contextDye(bool rightClick, bool dblClick)
 }// contextDye //
 
 //-----------------------------------------------
+// contextOffering : Classic+, the Keeper of Offerings
+//-----------------------------------------------
+void contextOffering(bool rightClick, bool dblClick)
+{
+	if(rightClick)
+		return;
+	if( ClientCfg.DblClickMode && !dblClick)
+		return;
+	UserEntity->moveTo(SlotUnderCursor, 2.0, CUserEntity::Offering);
+}// contextOffering //
+
+//-----------------------------------------------
 // contextTalk :
 //-----------------------------------------------
 void contextTalk(bool rightClick, bool dblClick)
@@ -813,6 +833,9 @@ void contextTalk(bool rightClick, bool dblClick)
 	// Classic+: the Dye Master
 	else if(availablePrograms & (1 << BOTCHATTYPE::DyeFlag))
 		UserEntity->moveTo(SlotUnderCursor, 2.0, CUserEntity::Dye);
+	// Classic+: the Keeper of Offerings
+	else if(availablePrograms & (1 << BOTCHATTYPE::OfferingFlag))
+		UserEntity->moveTo(SlotUnderCursor, 2.0, CUserEntity::Offering);
 	// Trade Item
 	else if     (availablePrograms & (1 << BOTCHATTYPE::TradeItemFlag))
 		UserEntity->moveTo(SlotUnderCursor, 2.0, CUserEntity::TradeItem);

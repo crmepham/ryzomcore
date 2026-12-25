@@ -1705,6 +1705,10 @@ void CUserEntity::moveToAction(CEntityCL *ent)
 	case CUserEntity::Dye:
 		CAHManager::getInstance()->runActionHandler("context_dye", nullptr);
 		break;
+	// Classic+: the Keeper of Offerings
+	case CUserEntity::Offering:
+		CAHManager::getInstance()->runActionHandler("context_offering", nullptr);
+		break;
 	// Talk
 	case CUserEntity::Talk:
 		nlwarning("UE:checkMoveTo: not yet implemented");

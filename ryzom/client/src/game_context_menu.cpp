@@ -184,6 +184,7 @@ void		CGameContextMenu::init(const std::string &srcMenuId)
 	_TextTradeOutpostBuilding = "ui:interface:" + menuId + ":trade_outpost_building";
 	_TextTradeGuildRoleMaster = "ui:interface:" + menuId + ":trade_guild_role_master";
 	_TextDye = "ui:interface:" + menuId + ":dye";
+	_TextOffering = "ui:interface:" + menuId + ":offering";
 	_TextTradePact = "ui:interface:" + menuId + ":trade_pact";
 	_TextTradePhrase = "ui:interface:" + menuId + ":trade_phrase";
 	_TextChooseMission = "ui:interface:" + menuId + ":choose_mission";
@@ -1053,6 +1054,7 @@ void CGameContextMenu::updateContextMenuTalkEntries(uint options)
 	_OkTextTradeOutpostBuilding = ((options & (1 << BOTCHATTYPE::TradeOutpostBuilding)) != 0);
 	_OkTextTradeGuildRoleMaster = ((options & (1 << BOTCHATTYPE::GuildRoleMaster)) != 0);
 	_OkTextDye = ((options & (1 << BOTCHATTYPE::DyeFlag)) != 0);
+	_OkTextOffering = ((options & (1 << BOTCHATTYPE::OfferingFlag)) != 0);
 	_OkTextTradePact= ((options & (1 << BOTCHATTYPE::TradePactFlag)) != 0);
 	_OkTextTradePhrase= ((options & (1 << BOTCHATTYPE::TradePhraseFlag)) != 0);
 	// choose mission
@@ -1104,6 +1106,7 @@ void CGameContextMenu::applyTextTalk()
 	if (_TextTradeOutpostBuilding) _TextTradeOutpostBuilding->setActive(_OkTextTradeOutpostBuilding);
 	if (_TextTradeGuildRoleMaster) _TextTradeGuildRoleMaster->setActive(_OkTextTradeGuildRoleMaster);
 	if (_TextDye) _TextDye->setActive(_OkTextDye);
+	if (_TextOffering) _TextOffering->setActive(_OkTextOffering);
 	if (_TextTradePact) _TextTradePact->setActive(_OkTextTradePact);
 	if (_TextTradePhrase) _TextTradePhrase->setActive(_OkTextTradePhrase);
 	if (_TextChooseMission) _TextChooseMission->setActive(_OkTextChooseMission);

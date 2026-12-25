@@ -22,6 +22,10 @@
 #include "creature_manager/creature.h"
 
 #include "egs_variables.h"
+#include "nel/net/message.h"
+#include "nel/net/unified_network.h"
+#include "game_share/bot_chat_types.h"
+#include "game_share/generic_xml_msg_mngr.h"
 #include "caravan_manager.h"
 
 using namespace std;
@@ -920,6 +924,182 @@ void CCaravanManager::updatePlayers()
 }
 
 //-----------------------------------------------------------------------------
+// Classic+: offerings to Atys, made to the Keeper of Offerings of a camp (bot chat program offering_keeper).
+// The Keeper speaks in the in-scene bubble of the dynamic chat (BOTCHAT:DYNCHAT_OPEN, answered by BOTCHAT:DYNCHAT_SEND): its reason,
+// then what Atys asks, with the answers "Make the offering" (0) and "Not now" (1).
+//-----------------------------------------------------------------------------
+extern CGenericXmlMsgHeaderManager	GenericMsgManager;
+
+/// the answers of the bubble
+static const uint8 OfferingAnswerMake = 0;
+/// seconds a question stays valid
+static const uint32 OfferingAskSeconds = 300;
+
+/// the plural form of a number of minutes for the phrases (0 one, 1 few, 2 many: the rule of Russian, the other languages use the
+/// minutes themselves)
+static sint32 minutesForm(uint32 minutes)
+{
+	if (minutes % 10 == 1 && minutes % 100 != 11)
+		return 0;
+	if (minutes % 10 >= 2 && minutes % 10 <= 4 && (minutes % 100 < 12 || minutes % 100 > 14))
+		return 1;
+	return 2;
+}
+
+/// The offering Atys asks of this player now: the seconds of blessing it gives (one hour, less when only that fits under
+/// CaravanBlessingMaxMinutes) and the dappers it asks for them (pro rata, rounded up). Tells the player why when there is none.
+static bool offeringTerms(CCharacter &c, uint32 &seconds, uint32 &dappers)
+{
+	const uint32 cap = CaravanBlessingMaxMinutes.get() * 60;
+	const uint32 have = c.getCaravanBlessingSeconds();
+	if (have >= cap)
+	{
+		CCharacter::sendDynamicSystemMessage(c.getEntityRowId(), "CARAVAN_OFFERING_NOT_NEEDED");
+		return false;
+	}
+	seconds = min((uint32)3600, cap - have);
+	dappers = (uint32)min((uint64)0xFFFFFFFF, ((uint64)CaravanOfferingDappersPerHour.get() * seconds + 3599) / 3600);
+	if (c.getMoney() < dappers)
+	{
+		SM_STATIC_PARAMS_1(params, STRING_MANAGER::integer);
+		params[0].Int = (sint32)dappers;
+		CCharacter::sendDynamicSystemMessage(c.getEntityRowId(), "CARAVAN_OFFERING_TOO_SMALL", params);
+		return false;
+	}
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+void CCaravanManager::offeringOpen(CCharacter &c)
+{
+	CCreature *keeper = c.isDead() ? NULL : c.startBotChat(BOTCHATTYPE::OfferingFlag);
+	if (keeper == NULL)
+		return;
+	uint32 seconds, dappers;
+	if (!offeringTerms(c, seconds, dappers))
+	{
+		c.endBotChat();
+		return;
+	}
+
+	// the people of the caravan: the nation of the camp whose fire is nearest to the Keeper (its id starts with the nation)
+	loadCamps();
+	uint nation = 4;
+	float best = 0.f;
+	bool first = true;
+	for (uint i = 0; i < _Camps.size(); ++i)
+	{
+		const float dx = (float)(keeper->getState().X / 1000.0 - _Camps[i].X);
+		const float dy = (float)(keeper->getState().Y / 1000.0 - _Camps[i].Y);
+		const float d2 = dx * dx + dy * dy;
+		if (!first && d2 >= best)
+			continue;
+		first = false;
+		best = d2;
+		nation = 4;
+		static const char *nations[4] = { "fyros_", "tryker_", "zorai_", "matis_" };
+		for (uint n = 0; n < 4; ++n)
+			if (_Camps[i].Id.compare(0, strlen(nations[n]), nations[n]) == 0)
+				nation = n;
+	}
+
+	// what the Keeper says (the reason of its people, then the question) and the two answers
+	const uint32 minutes = (seconds + 59) / 60;
+	SM_STATIC_PARAMS_3(params, STRING_MANAGER::integer, STRING_MANAGER::integer, STRING_MANAGER::integer);
+	params[0].Int = (sint32)dappers;
+	params[1].Int = (sint32)minutes;
+	params[2].Int = minutesForm(minutes);
+	const TDataSetRow userRow = c.getEntityRowId();
+	vector<uint32> dynStrings(3);
+	dynStrings[0] = STRING_MANAGER::sendStringToClient(userRow, nation < 4 ? NLMISC::toString("CARAVAN_OFFERING_SAY_%u", nation) : string("CARAVAN_OFFERING_SAY_X"), params);
+	dynStrings[1] = STRING_MANAGER::sendStringToClient(userRow, "CARAVAN_OFFERING_ANSWER_MAKE", TVectorParamCheck());
+	dynStrings[2] = STRING_MANAGER::sendStringToClient(userRow, "CARAVAN_OFFERING_ANSWER_NOT_NOW", TVectorParamCheck());
+
+	CMirrorPropValue<TYPE_NAME_STRING_ID> nameId(TheDataset, keeper->getEntityRowId(), DSPropertyNAME_STRING_ID);
+	uint32 name = nameId;
+	TDataSetIndex index = keeper->getEntityRowId().getCompressedIndex();
+
+	NLNET::CMessage msgout("IMPULSION_ID");
+	CEntityId id = c.getId();
+	msgout.serial(id);
+	CBitMemStream bms;
+	if (!GenericMsgManager.pushNameToStream("BOTCHAT:DYNCHAT_OPEN", bms))
+	{
+		nlwarning("<CCaravanManager::offeringOpen> Msg name BOTCHAT:DYNCHAT_OPEN not found");
+		c.endBotChat();
+		return;
+	}
+	bms.serial(index);
+	bms.serial(name);
+	bms.serialCont(dynStrings);
+	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
+	NLNET::CUnifiedNetwork::getInstance()->send(NLNET::TServiceId(id.getDynamicId()), msgout);
+
+	COffering &o = _Offerings[userRow];
+	o.Bot = keeper->getEntityRowId();
+	o.Seconds = seconds;
+	o.Dappers = dappers;
+	o.Until = CTime::getSecondsSince1970() + OfferingAskSeconds;
+}
+
+//-----------------------------------------------------------------------------
+bool CCaravanManager::offeringAnswer(CCharacter &c, const TDataSetRow &botRow, uint8 choice)
+{
+	map<TDataSetRow, COffering>::iterator it = _Offerings.find(c.getEntityRowId());
+	if (it == _Offerings.end() || it->second.Bot != botRow)
+		return false;
+	const COffering asked = it->second;
+	_Offerings.erase(it);
+
+	if (choice == OfferingAnswerMake && CTime::getSecondsSince1970() <= asked.Until)
+	{
+		offering(c, asked.Seconds, asked.Dappers);
+		return true;
+	}
+	c.endBotChat();
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+void CCaravanManager::offering(CCharacter &c, uint32 seconds, uint32 dappers)
+{
+	// near a Keeper of Offerings, and one that is still the target
+	if (c.isDead() || c.startBotChat(BOTCHATTYPE::OfferingFlag) == NULL)
+		return;
+	uint32 nowSeconds, nowDappers;
+	if (!offeringTerms(c, nowSeconds, nowDappers))
+	{
+		c.endBotChat();
+		return;
+	}
+	// The blessing counts down while the player reads the question, so what fits under the cap only grows and the
+	// terms answered stay good. Ask again only when they no longer fit (the player gained blessing meanwhile, by
+	// sitting at a fire) or the price per hour changed.
+	const uint64 pricePerHour = CaravanOfferingDappersPerHour.get();
+	if (seconds > nowSeconds || seconds == 0 || dappers != (uint32)min((uint64)0xFFFFFFFF, (pricePerHour * seconds + 3599) / 3600) || c.getMoney() < dappers)
+	{
+		offeringOpen(c);
+		return;
+	}
+
+	// everything is checked: the dappers go, the blessing comes (the aura only when the player had none, as when sitting)
+	if (dappers != 0)
+		c.spendMoney(dappers);
+	if (!c.hasCaravanBlessing())
+		startBlessingFx(c, CTime::getSecondsSince1970());
+	const uint32 total = c.getCaravanBlessingSeconds() + seconds;
+	c.caravanGrantBlessing(total);
+	nlinfo("<CCaravanManager::offering> %s offers %u dappers for %u s of blessing", c.getId().toString().c_str(), dappers, seconds);
+	const uint32 minutes = (total + 59) / 60;
+	SM_STATIC_PARAMS_3(params, STRING_MANAGER::integer, STRING_MANAGER::integer, STRING_MANAGER::integer);
+	params[0].Int = (sint32)dappers;
+	params[1].Int = (sint32)minutes;
+	params[2].Int = minutesForm(minutes);
+	CCharacter::sendDynamicSystemMessage(c.getEntityRowId(), "CARAVAN_OFFERING_ACCEPTED", params);
+	c.endBotChat();
+}
+
+//-----------------------------------------------------------------------------
 void CCaravanManager::tickUpdate()
 {
 	const uint32 now = CTime::getSecondsSince1970();
@@ -984,6 +1164,15 @@ void CCaravanManager::tickUpdate()
 		enterPhase(v, phase);
 		updateRides(v, now);
 		++i;
+	}
+
+	// questions nobody answered
+	for (std::map<TDataSetRow, COffering>::iterator it = _Offerings.begin(); it != _Offerings.end(); )
+	{
+		if (now > it->second.Until)
+			_Offerings.erase(it++);
+		else
+			++it;
 	}
 
 	updatePlayers();

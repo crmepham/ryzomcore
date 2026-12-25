@@ -256,7 +256,7 @@ CVariable<uint32>			CraftFailureProbaMpLost("egs", "CraftFailureProbaMpLost", "P
 
 // Classic+: shard-wide announcement in Universe chat when a skill reaches the top of its branch
 CVariable<bool>		SkillMilestoneAnnounce("egs", "SkillMilestoneAnnounce", "Announce skill milestones (top level of a skill branch) in Universe chat", true, 0, true);
-CVariable<uint32>	SkillMilestoneMinLevel("egs", "SkillMilestoneMinLevel", "Lowest skill level announced as a milestone", 50, 0, true);
+CVariable<uint32>	SkillMilestoneMinLevel("egs", "SkillMilestoneMinLevel", "Lowest skill level announced as a milestone", 100, 0, true);
 
 // Number of login stats kept for a character
 CVariable<uint32> NBLoginStats("egs","NBLoginStats", "Nb logins stats kept (logon time, logoff time", 50, 0, true );
@@ -547,7 +547,6 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_CompanionFarSinceCycle = 0;
 	_CompanionLeashFollowCycle = 0;
 	_CompanionHealXpRemainder = 0;
-	_CompanionHealActiveCycle = 0;
 	_CompanionHitCycle = 0;
 	_CompanionHealHoldCycle = 0;
 	_CompanionHitBy = TDataSetRow();
@@ -926,7 +925,6 @@ void CCharacter::clear()
 	_CompanionFarSinceCycle = 0;
 	_CompanionLeashFollowCycle = 0;
 	_CompanionHealXpRemainder = 0;
-	_CompanionHealActiveCycle = 0;
 	_CompanionHitCycle = 0;
 	_CompanionHealHoldCycle = 0;
 	_CompanionHitBy = TDataSetRow();
@@ -7622,7 +7620,6 @@ bool CCharacter::callCompanion( uint8 roles, uint8 focus, uint8 twin, uint8 mode
 	_CompanionBoltEndCycle = 0;
 	_CompanionFearSent = false;
 	_CompanionHealXpRemainder = 0;
-	_CompanionHealActiveCycle = 0;
 	_CompanionRespawnFailures = 0;
 	_CompanionRespawnCycle = 0;
 	_CompanionFarSinceCycle = 0;
@@ -7732,7 +7729,6 @@ void CCharacter::clearCompanionPet()
 	_CompanionFocus = 0;
 	_CompanionTwin = 0;
 	_CompanionModes = 0;
-	_CompanionHealActiveCycle = 0;
 	_CompanionEnergy = 100.f;
 	_CompanionEnergyCycle = 0;
 	_CompanionEnergyBusyCycle = 0;
@@ -8425,16 +8421,8 @@ void CCharacter::updateCompanionHeal()
 	if( dx * dx + dy * dy > healRangeMm * healRangeMm )
 		return;
 
-	// a predator companion out with its owner stands in for a fighting teammate: the same kill xp cut as a healing one
-	// (one cut, not two, for a predator that also heals; see CSkillProgress::applyXp)
-	if( isCompanionPredator() )
-		_CompanionHealActiveCycle = now;
-
 	if( !isCompanionRoleActive( CompanionHeal ) )
 		return;
-
-	// the Heal role is able to work now (out, following, in range): the kill xp cut counts it (see CSkillProgress::applyXp)
-	_CompanionHealActiveCycle = now;
 
 	// the minimum gap between two casts
 	if( now < _CompanionHealNextCycle )
@@ -24633,7 +24621,7 @@ void CCharacter::consumeItem( INVENTORIES::TInventory inventory, uint32 slot )
 
 	// get item in inventory
 	// check if inventory exist
-	if ( inventory > INVENTORIES::NUM_INVENTORY )
+	if ( inventory >= INVENTORIES::NUM_INVENTORY )
 	{
 		CCharacter::sendDynamicSystemMessage(_Id,"CONSUMABLE_CANCEL");
 		nlwarning("<CCharacter::consumeItem> Got inventory Id %u but there is only %u inventories", inventory, INVENTORIES::NUM_INVENTORY );

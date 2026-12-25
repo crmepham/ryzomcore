@@ -971,15 +971,27 @@ void CGameItem::applyLookRequirement()
 
 	if (weapon && _Form->Skill != SKILLS::unknown)
 	{
-		// the skill of the weapon (or a skill under it); the first requirement when it is free, else the second
-		if (_RequiredSkillLevel == 0 || _RequiredSkill == _Form->Skill)
+		// a magic amplifier is a melee weapon whose skill is Hand to Hand, but it is used for magic: its look asks for Magic
+		// (an amplifier saved with the Hand to Hand requirement of an earlier lock gets Magic instead)
+		SKILLS::ESkills lookSkill = _Form->Skill;
+		if (_Form->Type == ITEM_TYPE::MAGICIAN_STAFF)
 		{
-			_RequiredSkill = _Form->Skill;
+			lookSkill = SKILLS::SM;
+			if (_RequiredSkill == _Form->Skill)
+				_RequiredSkill = SKILLS::SM;
+			if (_RequiredSkill2 == _Form->Skill)
+				_RequiredSkill2 = SKILLS::SM;
+		}
+
+		// the skill of the weapon (or a skill under it); the first requirement when it is free, else the second
+		if (_RequiredSkillLevel == 0 || _RequiredSkill == lookSkill)
+		{
+			_RequiredSkill = lookSkill;
 			_RequiredSkillLevel = max(_RequiredSkillLevel, level);
 		}
 		else
 		{
-			_RequiredSkill2 = _Form->Skill;
+			_RequiredSkill2 = lookSkill;
 			_RequiredSkillLevel2 = max(_RequiredSkillLevel2, level);
 		}
 	}

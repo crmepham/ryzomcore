@@ -538,6 +538,7 @@ extern NLMISC::CVariable<float>				CaravanFireRadius;
 extern NLMISC::CVariable<uint32>			CaravanSitSeconds;
 extern NLMISC::CVariable<float>				CaravanBlessingPerSitMinute;
 extern NLMISC::CVariable<uint32>			CaravanBlessingMaxMinutes;
+extern NLMISC::CVariable<uint32>			CaravanOfferingDappersPerHour;
 extern NLMISC::CVariable<uint32>			CaravanBlessingFxSeconds;
 extern NLMISC::CVariable<uint32>			CaravanBlessingFxAura;
 extern NLMISC::CVariable<float>				CaravanBlessingForageFactor;

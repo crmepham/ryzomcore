@@ -1,5 +1,4 @@
 <database_description>
-  <!-- deployed_signature content="453cd37a38ed85c464ab9a3a13986ea6" md5="7751f48778b9deb0b7107dcd944546b2" (what this file says, and the MD5 of the file as it is deployed: CGenericXmlMsgHeaderManager::findDeployedSignature) -->
   <!-- 2014-09-12: Now possible to use nullable="1" in leafs. This will
   add 1 additional bit to the field, which will be the only bit sent
   when the value of the field is 0. Use only for fields which are 

@@ -26,6 +26,7 @@
 	<!-- Put First NPC interaction, sorted by usage frequency-->
 	<!-- trade -->
 	<action id="dye"						name="uimGcmDye"				handler="context_dye"					params="" />
+	<action id="offering"				name="uimGcmOffering"			handler="context_offering"				params="" />
 	<action id="trade_item"				name="uimGcmTrade"				handler="context_trade_item"			params="" />
 	<action id="trade_pact"				name="uimGcmTradePact"			handler="context_trade_pact"			params="" />
 	<action id="trade_phrase"			name="uimGcmTradePhase"			handler="context_trade_phrase"			params="" />

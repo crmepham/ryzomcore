@@ -1339,8 +1339,6 @@ public:
 	/// called the beast run
 	/// the roles of the beast that is out (a bit per TCompanionSkill, 0 if none is out)
 	uint8 getCompanionRoles() const { return _CompanionRoles; }
-	/// last game cycle the Heal role of the companion was able to work (0: never), see CompanionHealKillXpCut
-	NLMISC::TGameCycle getCompanionHealActiveCycle() const { return _CompanionHealActiveCycle; }
 	/// true if the role is active on the beast that is out
 	bool isCompanionRoleActive( TCompanionSkill role );
 	/// the roles of the beast that is out change
@@ -4098,7 +4096,6 @@ private:
 	// not yet given (hp healed modulo 10)
 	NLMISC::TGameCycle			_CompanionHealNextCycle;
 	uint32						_CompanionHealXpRemainder;
-	NLMISC::TGameCycle			_CompanionHealActiveCycle;	// last cycle the Heal role was able to work (companion out, following, within heal range)
 	NLMISC::TGameCycle			_CompanionHitCycle;			// last cycle another entity hurt this character (heal xp only counts in a fight)
 	NLMISC::TGameCycle			_CompanionHealHoldCycle;	// the companion stands still while it casts a heal (since this cycle, 0: not held)
 	TDataSetRow					_CompanionHitBy;			// the entity that hurt this character last (the heal xp is counted against it)
