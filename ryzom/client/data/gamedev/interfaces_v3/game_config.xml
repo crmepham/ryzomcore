@@ -302,7 +302,7 @@
 			<instance template="tgcw_scrollbarfloat" id="scale" text="uiInterfaceScale" posref="BL TL" posparent="scale_auto" x="20" y="-2" />
 			<!-- Special case for the high resolution pictures of the interface: HiResIcons of client.cfg, read by game_config_init
 				and written by game_config_apply. The texts are in the order of CClientConfig::THiResIcons -->
-			<group id="hires_icons" posparent="scale" posref="BL TL" x="-20" y="-28" w="240" h="20">
+			<group id="hires_icons" posparent="scale" posref="BL TL" x="-20" y="-28" w="276" h="20">
 				<view type="text" id="text" posref="ML ML" x="0" y="0" color="255 255 255 192" fontsize="12" shadow="true" hardtext="uigcHiResIcons" />
 				<instance template="text_tt" posparent="text" tooltip="uigcttHiResIcons" />
 				<group type="combo_box" id="combo" w="110" h="20" value="UI:TEMP:HIRES_ICONS" posref="MR ML" posparent="text" x="4" y="0">
