@@ -482,7 +482,7 @@ CCharacter::CCharacter():	CEntityBase(false),
 	_Money = 0;
 
 	for (uint i = 0 ; i < (PVP_CLAN::EndClans-PVP_CLAN::BeginClans+1); ++i)
-		_FactionPoint[i] = 0;
+		_FactionPoint[i] = _FactionPointEarned[i] = 0;
 
 #ifdef RYZOM_FORGE
 	_PvpPoint = 0;
@@ -3281,6 +3281,10 @@ void CCharacter::postLoadTreatment()
 	}
 
 	_NbSurvivePact = (uint8)_Pact.size();
+
+	// Classic+: a character saved before the points ever earned were counted starts from the points it has
+	for (uint i = 0; i < (PVP_CLAN::EndClans-PVP_CLAN::BeginClans+1); ++i)
+		_FactionPointEarned[i] = std::max(_FactionPointEarned[i], _FactionPoint[i]);
 
 	// A heading that is not a number goes to the client in USER_CHAR, which then sends it in every POSITION, each refused
 	// as a HACK, and one outside [-Pi, Pi] goes to the AI service, whose fixed-point angle it overflows: a modified client
@@ -15956,6 +15960,33 @@ uint32 CCharacter::getFactionPoint(PVP_CLAN::TPVPClan clan)
 		return 0;
 
 	return _FactionPoint[index];
+}
+
+//-----------------------------------------------------------------------------
+void CCharacter::gainFactionPoint(PVP_CLAN::TPVPClan clan, uint32 nbPt)
+{
+	if (clan < PVP_CLAN::BeginClans || clan > PVP_CLAN::EndClans || nbPt == 0)
+		return;
+
+	// the points are sent to the client as signed 32 bits
+	const uint32 maxPoints = 0x7fffffff;
+	uint32 &earned = _FactionPointEarned[clan - PVP_CLAN::BeginClans];
+	earned = (uint32)std::min((uint64)earned + nbPt, (uint64)maxPoints);
+	setFactionPoint(clan, (uint32)std::min((uint64)getFactionPoint(clan) + nbPt, (uint64)maxPoints), true);
+}
+
+//-----------------------------------------------------------------------------
+uint32 CCharacter::getFactionPointEarned(PVP_CLAN::TPVPClan clan) const
+{
+	if (clan < PVP_CLAN::BeginClans || clan > PVP_CLAN::EndClans)
+		return 0;
+	return _FactionPointEarned[clan - PVP_CLAN::BeginClans];
+}
+
+//-----------------------------------------------------------------------------
+bool CCharacter::isMemberOfFaction(PVP_CLAN::TPVPClan clan) const
+{
+	return clan >= PVP_CLAN::BeginClans && clan <= PVP_CLAN::EndClans && (_DeclaredCult == clan || _DeclaredCiv == clan);
 }
 
 //-----------------------------------------------------------------------------

@@ -1861,10 +1861,11 @@ sint32 CDamageScoreManager::changePlayerFactionPoints(CCharacter * playerChar, P
 	// player cannot have negative faction points
 	fpDelta = max(fpDelta, -sint32(factionPoints));
 
-	factionPoints += fpDelta;
-
 	// set the new faction points
-	playerChar->setFactionPoint(faction, factionPoints, true);
+	if (fpDelta > 0)
+		playerChar->gainFactionPoint(faction, uint32(fpDelta));
+	else
+		playerChar->setFactionPoint(faction, factionPoints + fpDelta, true);
 
 	return fpDelta;
 }

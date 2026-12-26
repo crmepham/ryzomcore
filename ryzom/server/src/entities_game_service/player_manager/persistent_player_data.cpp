@@ -466,6 +466,13 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 	_FactionPoint[i],\
 	PVP_CLAN::TPVPClan k=PVP_CLAN::fromString(key); if ((k>=PVP_CLAN::BeginClans) && (k<=PVP_CLAN::EndClans)) _FactionPoint[k-PVP_CLAN::BeginClans]=val)\
 \
+	/* Classic+: faction points ever earned; additive, an old save has none and starts from the points it has (postLoadTreatment) */\
+	LPROP_MAP2(FactionPointsEarned, string, uint32,\
+	for(uint32 i = 0; i < (PVP_CLAN::EndClans-PVP_CLAN::BeginClans+1); ++i) if (_FactionPointEarned[i] != 0),\
+	PVP_CLAN::toString((PVP_CLAN::TPVPClan)(i+PVP_CLAN::BeginClans)),\
+	_FactionPointEarned[i],\
+	PVP_CLAN::TPVPClan k=PVP_CLAN::fromString(key); if ((k>=PVP_CLAN::BeginClans) && (k<=PVP_CLAN::EndClans)) _FactionPointEarned[k-PVP_CLAN::BeginClans]=val)\
+\
 	/*PROP(uint32,_PvpPoint)*/\
 	/*PROP2(_LangChannel,string,_LangChannel,_LangChannel=val)*/\
 	/*PROP(uint32,_Organization)*/\

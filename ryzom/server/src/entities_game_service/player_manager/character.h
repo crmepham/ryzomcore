@@ -1700,6 +1700,16 @@ public:
 	/// get the number of faction point given a faction
 	uint32	getFactionPoint(PVP_CLAN::TPVPClan clan);
 
+	/// Classic+: the character earns faction points. Use it instead of setFactionPoint for every gain, as it also adds them to
+	/// the points ever earned (spending and the admin commands go through setFactionPoint, which leaves that count alone)
+	void	gainFactionPoint(PVP_CLAN::TPVPClan clan, uint32 nbPt);
+
+	/// Classic+: the faction points the character ever earned for a faction, spent or not
+	uint32	getFactionPointEarned(PVP_CLAN::TPVPClan clan) const;
+
+	/// Classic+: true if the character declared this cult or civilization
+	bool	isMemberOfFaction(PVP_CLAN::TPVPClan clan) const;
+
 #ifdef RYZOM_FORGE
 	/// set the number of pvp point
 	void	setPvpPoint(uint32 nbPt);
@@ -3854,6 +3864,8 @@ private:
 	uint64								_Money;
 
 	uint32								_FactionPoint[PVP_CLAN::EndClans-PVP_CLAN::BeginClans+1];
+	// Classic+: faction points ever earned, never less than _FactionPoint after a load
+	uint32								_FactionPointEarned[PVP_CLAN::EndClans-PVP_CLAN::BeginClans+1];
 
 #ifdef RYZOM_FORGE
 	uint32								_PvpPoint;

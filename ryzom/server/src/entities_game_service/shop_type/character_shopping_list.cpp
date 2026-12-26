@@ -852,6 +852,12 @@ void CCharacterShoppingList::buyItem( uint16 itemNumber, uint32 quantity )
 					nlwarning("<CCharacterShoppingList::buyItem> %s: no shop unit for faction item %u", _Character->getId().toString().c_str(), itemNumber);
 					return;
 				}
+				// Classic+: only the members of a faction can buy its gear
+				if (!_Character->isMemberOfFaction(clan))
+				{
+					_Character->sendDynamicSystemMessage( _Character->getId(), "OPS_FACTION_MEMBERS_ONLY" );
+					return;
+				}
 				factionPrice = getSellPrice( shop->ItemTrade, shop->ShopUnit->getShopUnitType() == IShopUnit::DynamicShop );
 				if ((uint64)_Character->getFactionPoint(clan) < (uint64)factionPrice * quantity)
 				{
