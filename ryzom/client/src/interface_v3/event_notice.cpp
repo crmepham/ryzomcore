@@ -20,6 +20,7 @@
 #include "event_notice.h"
 #include "event_notice_math.h"
 
+#include "group_compas.h"
 #include "group_map.h"
 #include "view_radar.h"
 
@@ -153,7 +154,8 @@ string regionName(const string &continent, const CVector2f &pos)
 string timedText(const char *key, sint32 seconds)
 {
 	string text = CI18N::get(key);
-	strFindReplace(text, "%time", caravanTimeText(seconds));
+	// no seconds in the last minute, as in the row
+	strFindReplace(text, "%time", seconds < 60 ? EventNoticeMath::shortTimeText(seconds) : caravanTimeText(seconds));
 	return text;
 }
 
@@ -373,6 +375,15 @@ void CEventNoticeReader::readCamp(uint32 tick)
 	_Camp.Continent = continentAt(_Camp.Pos);
 	describe(_Camp);
 	_HasCamp = true;
+
+	// the arrow that a click on the caravan walking there has set: the marker of the camp takes over
+	CGroupCompas *compass = dynamic_cast<CGroupCompas *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:compass"));
+	if (compass != nullptr)
+	{
+		const CCompassTarget &target = compass->getTarget();
+		if (target.getType() == CCompassTarget::UserLandMark && target.Name == _Camp.Title && (target.Pos - _Camp.Pos).norm() < 1.f)
+			compass->setTarget(CCompassTarget());
+	}
 }
 
 // ***************************************************************************
@@ -857,11 +868,11 @@ class CHandlerEventNoticeShow : public IActionHandler
 			map->setScale(ShowMapScale);
 			mapWindow->updateCoords();
 		}
-		// on the continent of the player the compass points at it too, as after a search on the map
+		// on the continent of the player the compass points at it too, as after a search on the map (not at the camp: its marker does)
 		CEntityCL *user = EntitiesMngr.entity(0);
 		if (user != nullptr && !notice.Continent.empty()
 			&& CEventNoticeReader::continentAt(CVector2f((float)user->pos().x, (float)user->pos().y)) == notice.Continent)
-			map->showWorldPos(notice.Title, notice.Pos);
+			map->showWorldPos(notice.Slot == EventNoticeCampSlot ? string() : notice.Title, notice.Pos);
 		else
 			map->centerOnWorldPos(notice.Pos);
 	}
