@@ -321,6 +321,19 @@ struct CPetAnimal
 	bool				IsMounted;
 	bool				IsTpAllowed;
 	bool				spawnFlag;
+	// Classic+: game cycle from which a pet sent somewhere (CCharacter::sendPetTo) is spawned there, 0 for none (not saved).
+	// Its old creature is despawned by the AIS at its next update, so the new one is spawned a little later
+	NLMISC::TGameCycle	SpawnAtCycle;
+	// Classic+ (not saved): a mount sent to a teleporter altar comes walking in (CCharacter::sendPetTo with walkIn). Its spawn is
+	// asked 50 m from the altar (EscortWanted); once it is out it is sent to the altar, (EscortX, EscortY, EscortZ), in mm, with a
+	// Kami of this sheet when there is one, and EscortUntil is the game cycle at which the walk is over (0: not walking). The saved
+	// position is the altar from the start (Landscape_X/Y/Z are not updated from the creature while it walks)
+	bool				EscortWanted;
+	sint32				EscortX;
+	sint32				EscortY;
+	sint32				EscortZ;
+	NLMISC::CSheetId	EscortKami;
+	NLMISC::TGameCycle	EscortUntil;
 #ifdef RYZOM_FORGE_PET_NAME
 	std::string			CustomName;
 #endif
@@ -1382,6 +1395,19 @@ public:
 	// Re-spawn pet after a teleport
 	void respawnPetAfterTp( const SGameCoordinate& destination, uint32 destAIInstance );
 
+	/// Classic+: move a pet (stable, waiting or out in the landscape, in this continent or in another) to a point (mm), where it
+	/// waits (not following). It is despawned where it is and spawned at the point a moment later; its saved state is the
+	/// landscape at that point at once, so a relog or the start of the AI instance of another continent spawns it there too
+	/// walkIn: the pet is spawned 50 m from the point and walks to it (with a Kami of the sheet kamiSheet, if not Unknown); when
+	/// that cannot be done it is spawned at the point
+	void sendPetTo( uint index, sint32 x, sint32 y, sint32 z, bool walkIn = false, const NLMISC::CSheetId& kamiSheet = NLMISC::CSheetId::Unknown );
+
+	/// Classic+: the pet of sendPetTo( ..., walkIn ) is out at petState: send it to the point, and a Kami with it
+	void beginPetEscort( uint index, const COfflineEntityState& petState );
+
+	/// Classic+: true if the character is in a trade with a merchant that sells this teleport ticket (what its trade list shows)
+	bool currentMerchantSellsTicket( const NLMISC::CSheetId& ticket, uint32 *price = NULL ) const;
+
 	// CCharacter::character buy a creature
 	void onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnStatus, uint32 PetIdx, const TDataSetRow&	PetMirrorRow );
 
@@ -2367,6 +2393,8 @@ public:
 	void caravanBlessingToDatabase();
 	/// Classic+: the caravan marker of the map (CARAVAN:STATE/POS/END), written once a second by CCaravanManager (the DB only sends changes)
 	void caravanMapToDatabase(uint8 state, uint64 pos, uint32 endTick);
+	/// Classic+: one slot of the event notices (EVENT_NOTICE:EV), written once a second by CEventNoticeManager (the DB only sends changes)
+	void eventNoticeToDatabase(uint slot, uint8 type, uint32 startTick, uint32 endTick, uint64 pos, uint32 sheet);
 	/// seconds the player has sat by the camp fire (0 = not counting), only used by the caravan manager
 	uint32	CaravanSitCount;
 
@@ -2378,8 +2406,6 @@ public:
 
 	/**
 	 * return the malus on spell casting due to armor
-	/// Classic+: one slot of the event notices (EVENT_NOTICE:EV), written once a second by CEventNoticeManager (the DB only sends changes)
-	void eventNoticeToDatabase(uint slot, uint8 type, uint32 startTick, uint32 endTick, uint64 pos, uint32 sheet);
 	 */
 	float getArmorCastingMalus() NL_OVERRIDE;
 

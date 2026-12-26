@@ -254,6 +254,7 @@ CCharacterCL::CCharacterCL()
 	_SoundId.resize(animTypeCount, -1);
 	_Silent = false;
 	_SilentUntil = 0.0;
+	_FadeOutStart = 0.0;
 	// ID of the current animation state for each slot.
 	_AnimState.resize(animTypeCount, CAnimationStateSheet::Idle);
 	// Time offest in the current animation for each slot.
@@ -4936,6 +4937,14 @@ void CCharacterCL::applyBehaviour(const CBehaviourContext &bc)	// virtual
 	// of this behaviour is created
 	_Silent = behaviour.isSilent();
 
+	// Classic+: the entity fades out (no sound, no animation); updateVisible() does the fading each frame
+	if (behaviour.Behaviour == MBEHAV::FADE_OUT)
+	{
+		if (_FadeOutStart == 0.0)
+			_FadeOutStart = TimeInSec;
+		return;
+	}
+
 	// check if self-target
 	bool selfSpell = false;
 	if (bc.Targets.Targets.size() == 1)
@@ -6384,6 +6393,35 @@ void CCharacterCL::updateAttachedFX()
 
 
 
+// Classic+: the seconds a FADE_OUT takes (the server removes the entity a little after)
+static const double FadeOutSeconds = 3.0;
+
+//-----------------------------------------------
+// updateFadeOut :
+// Classic+: more transparent each frame since the FADE_OUT behaviour, down to nothing. The opacity minimum of the user
+// (CEntityCL::makeTransparent) is not a floor here: the entity goes away.
+//-----------------------------------------------
+float CCharacterCL::updateFadeOut()
+{
+	if (_FadeOutStart == 0.0)
+		return 0.f;
+
+	const float progress = (float)std::min(1.0, std::max(0.0, (TimeInSec - _FadeOutStart) / FadeOutSeconds));
+	const uint8 opacity = (uint8)((1.f - progress) * 255.f);
+	// no z write once it is mostly gone: what is behind shows through
+	const bool disableZWrite = opacity < 128;
+
+	for (uint i = 0; i < _Instances.size(); ++i)
+	{
+		SInstanceCL &inst = _Instances[i];
+		if (!inst.Current.empty())
+			::makeInstanceTransparent(inst.Current, opacity, disableZWrite);
+		if (!inst.Loading.empty())
+			::makeInstanceTransparent(inst.Loading, opacity, disableZWrite);
+	}
+	return progress;
+}
+
 //-----------------------------------------------
 // updateVisible :
 //-----------------------------------------------
@@ -6410,6 +6448,10 @@ void CCharacterCL::updateVisible (const TTime &currentTimeInMs, CEntityCL *targe
 	// because the karavan altar has no animation, so updateAnimationState() stops before its own check
 	if(_IsTeleporterAltar)
 		updateAltarDormancy();
+
+	// Classic+: an entity told to fade out gets more transparent each frame
+	if(_FadeOutStart != 0.0)
+		updateFadeOut();
 
 	// Apply the new entity position to the visual of the entity (apply x and z movement due to animation).
 	if(parent() == CLFECOMMON::INVALID_SLOT)
@@ -6548,6 +6590,13 @@ void CCharacterCL::updateVisiblePostPos(const NLMISC::TTime &currentTimeInMs, CE
 		// Draw the entity Name if asked or under the cursor.
 		bool showIS = mustShowInsceneInterface( (!_Sheet) || (_Sheet->DisplayOSD) );
 		bool showBubble = true;
+
+		// Classic+: the name and the bars go when the entity is mostly faded
+		if (_FadeOutStart != 0.0 && TimeInSec - _FadeOutStart > 0.5 * FadeOutSeconds)
+		{
+			showIS = false;
+			showBubble = false;
+		}
 
 		// Don't show bubble if lod
 		if (!_Skeleton.empty() && _Skeleton.isDisplayedAsLodCharacter())

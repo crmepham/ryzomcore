@@ -46,9 +46,14 @@ public:
 	uint16				PetIdx;	// must be returned to EGS with CPetSpawnConfirmationMsg class
 	sint32				Coordinate_X, Coordinate_Y, Coordinate_H; //For NEAR_POINT mode
 	float				Heading; //For NEAR_POINT mode
+	// Classic+: NEAR_POINT mode, when not 0 the pet is spawned this many meters from the point, in a random direction, on ground
+	// that leads to the point (the point itself when there is none). The mount a teleporter altar sends comes walking from there
+	uint16				SpawnDistance;
 #ifdef RYZOM_FORGE_PET_NAME
 	ucstring			CustomName;
 #endif
+
+	CPetSpawnMsg() : SpawnDistance(0) {}
 
 	virtual void description () NL_OVERRIDE
 	{
@@ -62,6 +67,7 @@ public:
 		property ("Coordinate_Y", PropSInt32, (sint32)0, Coordinate_Y);
 		property ("Coordinate_H", PropSInt32, (sint32)0, Coordinate_H);
 		property ("Heading", PropFloat, 0.0f, Heading);
+		property ("SpawnDistance", PropUInt16, (uint16)0, SpawnDistance);
 #ifdef RYZOM_FORGE_PET_NAME
 		property ("CustomName", PropUCString, ucstring(""), CustomName);
 #endif

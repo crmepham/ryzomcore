@@ -2216,6 +2216,21 @@ void		CBotChatPageTrade::startDestroyItemDialog()
 }
 
 // ***************************************************************************
+void		CBotChatPageTrade::summonMount(uint32 ticketSheetId)
+{
+	// the server checks the merchant, the mount, the money and the altar rule, and answers with a system message
+	const char *msg = "BOTCHAT:SUMMON_MOUNT";
+	NLMISC::CBitMemStream out;
+	if (GenericMsgHeaderMngr.pushNameToStream(msg, out))
+	{
+		out.serial(ticketSheetId);
+		NetMngr.push(out);
+	}
+	else
+		nlwarning(" unknown message name '%s'", msg);
+}
+
+// ***************************************************************************
 void		CBotChatPageTrade::confirmDestroyItemDialog()
 {
 	CInterfaceManager	*pIM= CInterfaceManager::getInstance();
@@ -2371,6 +2386,25 @@ class CAHConfirmTrade : public IActionHandler
 	}
 };
 REGISTER_ACTION_HANDLER(CAHConfirmTrade, "confirm_trade");
+
+
+// ***************************************************************************************
+// Classic+: the player confirmed (BUY of the mount escort window, opened from the row under a teleport ticket) to send its mount to the destination of the ticket
+class CAHSummonMount : public IActionHandler
+{
+	virtual void execute (CCtrlBase * /* pCaller */, const string &params) NL_OVERRIDE
+	{
+		uint32 ticket = 0;
+		fromString(getParam(params, "ticket"), ticket);
+		if (ticket != 0)
+			BotChatPageAll->Trade->summonMount(ticket);
+		// Classic+: BUY of the mount escort window: close it
+		CInterfaceGroup *win = dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:bot_chat_summon_mount"));
+		if (win != NULL)
+			win->setActive(false);
+	}
+};
+REGISTER_ACTION_HANDLER(CAHSummonMount, "botchat_summon_mount");
 
 
 // ***************************************************************************************

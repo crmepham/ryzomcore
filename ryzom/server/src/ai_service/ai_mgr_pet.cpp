@@ -37,6 +37,50 @@ using namespace	AITYPES;
 /****************************************************************************/
 
 //////////////////////////////////////////////////////////////////////////////
+// CEscortPosValidator                                                      //
+//////////////////////////////////////////////////////////////////////////////
+
+/// Classic+: a place a pet can walk to the start place from (a mount that comes to a teleporter altar spawns on such ground)
+class CEscortPosValidator
+: public CWorldContainer::CPosValidator
+{
+public:
+	CEscortPosValidator(CWorldPosition const& startPos, TAStarFlag denyFlags)
+	: _StartPos(startPos)
+	, _DenyFlags(denyFlags)
+	{
+	}
+	
+	bool check(CWorldPosition const& wpos) const NL_OVERRIDE
+	{
+		CCompatibleResult res;
+		areCompatiblesWithoutStartRestriction(_StartPos, wpos, _DenyFlags, res, true);
+		return res.isValid();
+	}
+	
+private:
+	CWorldPosition _StartPos;
+	TAStarFlag     _DenyFlags;
+};
+
+// Classic+: the length in metres of the walk from one place to another, from centre to centre of the topologies of the A* path
+// (their centres are not in the coordinates of the AI positions: only the steps between them count), negative when there is no way
+static double walkLength(CWorldPosition const& from, CWorldPosition const& to, TAStarFlag denyFlags)
+{
+	std::vector<CTopology::TTopologyRef> path;
+	if (!CWorldContainer::getWorldMap().findAStarPath(from, to, path, denyFlags))
+		return -1.0;
+	double length = 0.0;
+	for (size_t i = 1; i < path.size(); ++i)
+	{
+		NLMISC::CVector const& a = path[i - 1].getCstTopologyNode().Position;
+		NLMISC::CVector const& b = path[i].getCstTopologyNode().Position;
+		length += sqrt((double)(b.x - a.x) * (b.x - a.x) + (double)(b.y - a.y) * (b.y - a.y));
+	}
+	return length;
+}
+
+//////////////////////////////////////////////////////////////////////////////
 // CMgrPet                                                                  //
 //////////////////////////////////////////////////////////////////////////////
 
@@ -268,19 +312,81 @@ void CPetSpawnMsgImp::callback(std::string const& name, NLNET::TServiceId id)
 				}
 				
 				CWorldPosition spawnPos;
-				if (!CWorldContainer::calcNearestWPosFromPosAnRadius(position.h(), spawnPos, position, 16, 300, CWorldContainer::CPosValidatorDefault()))
+				bool found = CWorldContainer::calcNearestWPosFromPosAnRadius(position.h(), spawnPos, position, 16, 300, CWorldContainer::CPosValidatorDefault());
+				if (!found)
 				{
 					// try with an auto vertical pos
-					if (!CWorldContainer::calcNearestWPosFromPosAnRadius(vp_auto, spawnPos, position, 16, 300, CWorldContainer::CPosValidatorDefault()))
-					{
-						confirmMsg.SpawnError = CPetSpawnConfirmationMsg::INTERNAL_ERROR;
-						confirmMsg.send("EGS");
+					found = CWorldContainer::calcNearestWPosFromPosAnRadius(vp_auto, spawnPos, position, 16, 300, CWorldContainer::CPosValidatorDefault());
+				}
+				if (!found)
+				{
+					confirmMsg.SpawnError = CPetSpawnConfirmationMsg::INTERNAL_ERROR;
+					confirmMsg.send("EGS");
 #ifdef NL_DEBUG
-						nlstopex(("Pet cannot be created, positionnal problem at %s", position.toString().c_str()) );
+					nlstopex(("Pet cannot be created, positionnal problem at %s", position.toString().c_str()) );
 #else
-						nlwarning("Pet cannot be created, positional problem at %s", position.toString().c_str() );
+					nlwarning("Pet cannot be created, positional problem at %s", position.toString().c_str() );
 #endif
-						return;
+					return;
+				}
+				if (SpawnMode == NEAR_POINT && SpawnDistance > 0)
+				{
+					// Classic+: SpawnDistance metres from the point (spawnPos is the ground there) in a random direction, on ground that
+					// leads to it (no cliff, no water between) by a walk at most half as long again as the straight line (not from the
+					// bottom of a canyon to its top), at least 60 % of the distance away. None found in a few tries: 4 m in front of
+					// the owner, else the point itself
+					// the point is on the layer of the height the EGS gave (the character's ground): Pyr has ground under its
+					// plateau, and the layer of the vertical pos rule can be that one
+					CWorldPosition atHeight;
+					if (CWorldContainer::calcNearestWPosAtHeight(Coordinate_H, 0.0, vp_auto, atHeight, position, 16, 300, CWorldContainer::CPosValidatorDefault()))
+						spawnPos = atHeight;
+					CWorldPosition const landing = spawnPos;
+					sint32 const landingHeight = RYAI_MAP_CRUNCH::CWorldMap::getLayerHeight(landing);
+					CEscortPosValidator const validator(landing, botPet->getGroup().getAStarFlag());
+					CAIVector const centre = landing.toAIVector();
+					double const wanted = (double)SpawnDistance;
+					bool farFound = false;
+					for (uint attempt = 0; attempt < 12; ++attempt)
+					{
+						double const angle = (double)CAIS::rand16(3600) * NLMISC::Pi / 1800.0;
+						CAIPos const aimed(CAIVector(centre.x().asDouble() + cos(angle) * wanted, centre.y().asDouble() + sin(angle) * wanted), position.h(), 0.f);
+						CWorldPosition farPos;
+						// the ground within 8 m of the spot aimed at, at about the height of the point (10 m up or down at most)
+						if (!CWorldContainer::calcNearestWPosAtHeight(landingHeight, wanted, vp_auto, farPos, aimed, 8, 80, validator))
+						{
+							nlinfo("mount far spawn %u: no ground leading to the point near %s", attempt, aimed.toString().c_str());
+							continue;
+						}
+						sint32 const heightGap = RYAI_MAP_CRUNCH::CWorldMap::getLayerHeight(farPos) - landingHeight;
+						if (abs(heightGap) > 10000)
+						{
+							nlinfo("mount far spawn %u: %s is %.1f m higher than the point", attempt, farPos.toString().c_str(), heightGap / 1000.0);
+							continue;
+						}
+						double const straight = (farPos.toAIVector() - centre).norm();
+						if (straight < 0.6 * wanted)
+						{
+							nlinfo("mount far spawn %u: %s only %.1f m away", attempt, farPos.toString().c_str(), straight);
+							continue;
+						}
+						double const walk = walkLength(farPos, landing, botPet->getGroup().getAStarFlag());
+						if (walk < 0.0 || walk > straight * 1.5 + 10.0)
+						{
+							nlinfo("mount far spawn %u: %s %.1f m away, walk %.1f m", attempt, farPos.toString().c_str(), straight, walk);
+							continue;
+						}
+						spawnPos = farPos;
+						farFound = true;
+						break;
+					}
+					if (!farFound && phys != NULL)
+					{
+						NLMISC::CVector2d const front = phys->theta().asVector2d();
+						CAIPos const aimed(CAIVector(centre.x().asDouble() + front.x * 4.0, centre.y().asDouble() + front.y * 4.0), position.h(), 0.f);
+						CWorldPosition nearPos;
+						if (CWorldContainer::calcNearestWPosAtHeight(landingHeight, 4.0, vp_auto, nearPos, aimed, 2, 20, validator)
+							&& abs(RYAI_MAP_CRUNCH::CWorldMap::getLayerHeight(nearPos) - landingHeight) <= 3000)
+							spawnPos = nearPos;
 					}
 				}
 				position = CAIPos(spawnPos.toAIVector(), spawnPos.getMetricHeight(), position.theta());

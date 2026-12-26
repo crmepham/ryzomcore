@@ -145,6 +145,7 @@ extern void cbOutpostSetState( NLNET::CMessage& msgin, const std::string &servic
 extern void cbOutpostEvent( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
 extern void cbOutpostSetBuildingBotSheet( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
 extern void cbEventCreateNpcGroup( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
+extern void cbMountEscortKami( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
 extern void cbEventNpcGroupScript( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
 extern void cbEventFaunaBotSetRadii( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
 extern void cbEventFaunaBotResetRadii( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId );
@@ -183,6 +184,7 @@ TUnifiedCallbackItem CbArray[] =
 	{	"OUTPOST_EVENT",					cbOutpostEvent					},
 	{	"OUTPOST_SET_BUILDING_BOT_SHEET",	cbOutpostSetBuildingBotSheet	},
 	{	"EVENT_CREATE_NPC_GROUP",			cbEventCreateNpcGroup			},
+	{	"MOUNT_ESCORT_KAMI",				cbMountEscortKami				},
 	{	"EVENT_NPC_GROUP_SCRIPT",			cbEventNpcGroupScript			},
 	{	"EVENT_FAUNA_BOT_SET_RADII",		cbEventFaunaBotSetRadii			},
 	{	"EVENT_FAUNA_BOT_RESET_RADII",		cbEventFaunaBotResetRadii		},

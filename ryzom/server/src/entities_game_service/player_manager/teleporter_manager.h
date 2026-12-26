@@ -64,6 +64,19 @@ public:
 	/// pay a use of the ticket as canPayUse() decided just now (the count is looked at again: it can change while casting)
 	void payUse(CCharacter & character, const CStaticItem & form) const;
 
+	/// Classic+: BOTCHAT:SUMMON_MOUNT. In the trade window of a teleporter merchant that sells the ticket, send the mount of the
+	/// character to the character, at the altar, for the price of the ticket in the merchant list, after the same cast as a
+	/// teleport (finishSummonMount at its end). No ticket is given or used.
+	/// The mount is the first one of the character that is alive and not ridden (a stable or the landscape, any continent); it
+	/// comes walking from 50 m away behind a Kami, which stops in front of the character, then waits there, not following.
+	/// Refused, with a message and no money taken, when there is no such mount, the merchant does not sell the ticket, the altar
+	/// rule forbids it or the money is short.
+	void summonMount(CCharacter & character, const NLMISC::CSheetId & ticket);
+
+	/// the end of a mount summon cast (CTPTimedAction): pick the mount again, check the money and the fame, then pay the price
+	/// and send the mount to the character. The merchant and the ownership of the ticket are not looked at.
+	void finishSummonMount(CCharacter & character, const NLMISC::CSheetId & ticket, uint32 price);
+
 	/// TELEPORTER:GO of an old client: refused, a teleport goes through the ticket
 	void go(CCharacter & character, uint32 ticketSheetId);
 
@@ -86,8 +99,8 @@ private:
 	/// the faction rule of an altar against the current allegiance and fame of a character
 	static bool checkRestriction(CCharacter & character, const CAltar & altar);
 
-	/// position of a destination on the map (mm): its altar, else its landing zone
-	bool getDestinationPosition(const NLMISC::CSheetId & ticket, sint32 & x, sint32 & y) const;
+	/// position of a destination on the map (mm): its altar, else its landing zone. z (mm) is given when asked (0 when not known)
+	bool getDestinationPosition(const NLMISC::CSheetId & ticket, sint32 & x, sint32 & y, sint32 * z = NULL) const;
 
 	/// altars by the ticket sheet of their destination
 	std::map<NLMISC::CSheetId, CAltar> _Altars;

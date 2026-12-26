@@ -289,6 +289,9 @@ namespace MBEHAV
 	EMOTE_BEGIN,						// 46
 	EMOTE_END = EMOTE_BEGIN+150,
 
+		// Classic+: the entity fades out gradually (about 3 s) on the clients, then the server removes it (an older client ignores it)
+	FADE_OUT,
+
 
 		// IMPORTANT : IF YOU MODIFY THIS ENUM DO NOT FORGET TO CHANGE stringToBehaviour() TOO
 	NUMBER_OF_BEHAVIOURS

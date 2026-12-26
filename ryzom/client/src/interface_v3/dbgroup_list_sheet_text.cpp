@@ -372,6 +372,9 @@ void CDBGroupListSheetText::updateCoords ()
 			// get its position
 			_SheetChildren[i]->YItem= yItem;
 			yItem++;
+			// Classic+: rows a child shows under its own
+			_SheetChildren[i]->ExtraYItem= yItem;
+			yItem+= _SheetChildren[i]->getExtraRows(this);
 		}
 	}
 
