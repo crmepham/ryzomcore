@@ -1,6 +1,6 @@
 // Classic+ event notices: what happens soon or now on Atys (database branch SERVER:EVENT_NOTICE, sent to every player in the game). Once a
 // second the manager asks its sources:
-//  - the caravan: a visit walking in, or in the first EventNoticeCaravanMinutes of its camp (CCaravanManager::getNotices)
+//  - the caravan: a visit walking in to its camp (CCaravanManager::getNotices)
 //  - the outposts with an attacker: an attack or defense period under way or beginning within EventNoticeLeadMinutes (COutpost::getFightPeriod)
 //  - the posted notices, for events run by staff (command eventNotice) and by other code (post), shown from EventNoticeLeadMinutes before
 //    their start up to their end. They are kept in memory only.

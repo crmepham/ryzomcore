@@ -34,7 +34,12 @@ namespace NLGUI
 	class CViewText;
 }
 
-enum { EventNoticeCount = 8 };
+enum
+{
+	EventNoticeCount = 8,
+	EventNoticeCampSlot = EventNoticeCount,		// not a slot of the database: the caravan camp that is up now
+	EventNoticeMarkerCount = EventNoticeCount + 1
+};
 
 /// One event notice, as shown
 struct CEventNotice
@@ -67,6 +72,9 @@ public:
 	void update();
 	/// The notices to show, soonest first
 	const std::vector<CEventNotice> &getNotices() const { return _Notices; }
+	/// The caravan camp that is up now (SERVER:CARAVAN), nullptr when there is none. The notices only have the caravan walking to its
+	/// next camp: the row shows what comes, the compass the camp that is there
+	const CEventNotice *getCamp() const { return _HasCamp ? &_Camp : nullptr; }
 	/// False while the server tick is unknown: nothing can be said then
 	bool isValid() const { return _Valid; }
 	const CEventNotice *findSlot(uint slot) const;
@@ -74,12 +82,15 @@ public:
 	static std::string continentAt(const NLMISC::CVector2f &pos);
 
 private:
-	CEventNoticeReader() : _LastUpdate(0), _Valid(false) {}
+	CEventNoticeReader() : _LastUpdate(0), _Valid(false), _HasCamp(false) {}
 	void readNotices();
+	void readCamp(uint32 tick);
 
 	std::vector<CEventNotice>	_Notices;
 	NLMISC::TTime				_LastUpdate;
 	bool						_Valid;
+	CEventNotice				_Camp;
+	bool						_HasCamp;
 };
 
 /** The icons under the compass, one button per notice with its time under it, soonest rightmost. The group is the header of
@@ -135,7 +146,7 @@ private:
 	std::string			_MapId;
 };
 
-/** The markers on the compass: the icon of each notice of the continent of the player, in its direction on the edge of the radar
+/** The markers on the compass: the caravan camp that is up, and the icon of each other notice of the continent of the player, in its direction on the edge of the radar
   * (at its true place when in range), growing as the start gets close.
   */
 class CGroupEventNoticeMarkers : public NLGUI::CInterfaceGroup
@@ -150,7 +161,7 @@ public:
 private:
 	void placeMarkers();
 
-	NLGUI::CCtrlButton	*_Buttons[EventNoticeCount];
+	NLGUI::CCtrlButton	*_Buttons[EventNoticeMarkerCount];
 
 	// XML parameters
 	std::string			_RadarId;
