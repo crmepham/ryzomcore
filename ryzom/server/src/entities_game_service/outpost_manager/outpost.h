@@ -81,6 +81,7 @@ public:
 		TimePeriodEstimationChanged,
 		TooManyGuildOutposts,
 		UnknownError,
+		ChallengeDisabled,	// Classic+: OutpostChallengeEnabled is false
 	};
 	
 	enum TEditingAccessType

@@ -84,6 +84,7 @@ CVariable<bool> UseProxyMoneyForOutpostCosts("egs", "UseProxyMoneyForOutpostCost
 CVariable<uint32> OutpostStateTimeOverride("egs", "OutpostStateTimeOverride", "Each state can be set to a shorter time in seconds, 0 means default computed value", true, 0, true );
 CVariable<uint32> OutpostJoinPvpTimer("egs", "OutpostJoinPvpTimer", "Max time the player has to answer the JoinPvp Window, in seconds", 10, 0, true );
 CVariable<uint32> NumberDayFactorGuildNeedForChallengeOutpost("egs","NumberDayFactorGuildNeedForChallengeOutpost","Nombre de 'level outpost / factor' jours d'existance que la guilde doit avoir pour pouvoir challenger un outpost",10,0,true);
+CVariable<bool> OutpostChallengeEnabled("egs", "OutpostChallengeEnabled", "Classic+: false = no guild can declare war on an outpost (wars already declared go on)", false, 0, true);
 CVariable<sint32> NumberDaysMinusOutpostLevelForChallenge("egs","NumberDaysMinusOutpostLevelForChallenge", "Number to substract from outpost level to get oldness required to challenge an outpost",50,0,true);
 
 extern CPlayerManager PlayerManager;
@@ -813,6 +814,9 @@ COutpost::TChallengeOutpostErrors COutpost::challengeOutpost( CGuild *attackerGu
 	OUTPOST_DBG( "Outpost %s: Challenged by %s", _Name.c_str(), attackerGuild->getName().toString().c_str() );
 
 	nlassert( attackerGuild->getId() != 0 );
+
+	if (!OutpostChallengeEnabled.get())
+		return COutpost::ChallengeDisabled;
 
 	if (!attackerGuild->canAddOutpost())
 		return COutpost::TooManyGuildOutposts;
@@ -2790,6 +2794,7 @@ std::string COutpost::getErrorString(TChallengeOutpostErrors error)
 	case TimePeriodEstimationChanged:	return "OUTPOST_ERROR_TIME_PERIOD_ESTIMATION_CHANGED";
 	case TooManyGuildOutposts:	return "OUTPOST_ERROR_TOO_MANY_GUILD_OUTPOSTS";
 	case UnknownError:			return "OUTPOST_ERROR_UNKNOWN";
+	case ChallengeDisabled:		return "OUTPOST_ERROR_CHALLENGE_DISABLED";
 	}
 	return "OUTPOST_ERROR_UNKNOWN";
 }
