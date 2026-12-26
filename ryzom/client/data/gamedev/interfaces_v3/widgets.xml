@@ -463,6 +463,15 @@
             <link expr="ne(@#value, -1)" target="val1:active" />
         </group>
     </template>
+    <!-- Classic+: faction points, shown like the dappers: the logo of the faction and the number in a box -->
+    <template name="faction_points_money" posparent="parent" x="0" y="0" w="70" h="16" posref="TL TL" id="" tooltip="">
+        <group id="#id" posparent="#posparent" posref="#posref" w="#w" h="#h" x="#x" y="#y">
+            <view type="bitmap" id="icone" posref="TL TL" texture="#icon" scale="true" w="16" h="16" global_color="false" />
+            <instance template="box_widget" id="box1" posref="TL TL" sizeref="w" w="-18" h="16" x="18" />
+            <view type="text_number" id="val1" posparent="box1" posref="MR MR" x="-3" y="0" color="135 243 28 255" shadow="true" fontsize="10" value="#value" global_color="false" positive="true" format="true" />
+            <ctrl type="tooltip" id="tt" posref="TL TL" sizeref="wh" w="0" h="0" tooltip="#tooltip" />
+        </group>
+    </template>
     <!-- ********************* -->
     <!-- *     SKILL POINTS  * -->
     <!-- ********************* -->
