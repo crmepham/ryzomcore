@@ -110,6 +110,7 @@
 #include "shop_type/dynamic_items.h"
 #include "shop_type/resale_sets.h"
 #include "caravan_manager.h"
+#include "event_notice_manager.h"
 #include "dyn_chat_egs.h"
 #include "shop_type/shop_type_manager.h"
 #include "creature_manager/creature_manager.h"
@@ -862,6 +863,8 @@ void CPlayerService::egsUpdate()
 	CResaleSets::getInstance()->tickUpdate();
 	// Classic+: caravan camp
 	CCaravanManager::getInstance().tickUpdate();
+	// Classic+: event notices
+	CEventNoticeManager::getInstance().tickUpdate();
 	STL_ALLOC_TEST
 	// check file changes every 5 sec.
 	// that can be a source of lag, disable until we can check that, anyway others service not use that

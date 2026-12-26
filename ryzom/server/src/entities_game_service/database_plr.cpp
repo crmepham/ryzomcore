@@ -57,6 +57,7 @@ CBankAccessor_PLR::TPVP_EFFECTS	CBankAccessor_PLR::_PVP_EFFECTS;
 CBankAccessor_PLR::TWEATHER	CBankAccessor_PLR::_WEATHER;
 CBankAccessor_PLR::TCOMPANION	CBankAccessor_PLR::_COMPANION;
 CBankAccessor_PLR::TCARAVAN	CBankAccessor_PLR::_CARAVAN;
+CBankAccessor_PLR::TEVENT_NOTICE	CBankAccessor_PLR::_EVENT_NOTICE;
 
 void CBankAccessor_PLR::init()
 {
@@ -225,6 +226,11 @@ void CBankAccessor_PLR::init()
 		nlassert(node != NULL);
 		// call sub branch init
 		_CARAVAN.init(node);
+		
+		node  = bank->getICDBStructNodeFromName( BankTag, "EVENT_NOTICE" );
+		nlassert(node != NULL);
+		// call sub branch init
+		_EVENT_NOTICE.init(node);
 		
 
 		inited = true;
@@ -4393,6 +4399,61 @@ void CBankAccessor_PLR::TCARAVAN::init(ICDBStructNode *parent)
 	nlassert(node != NULL);
 	_END = node;
 
+
+	// branch init
+	
+}
+
+
+void CBankAccessor_PLR::TEVENT_NOTICE::init(ICDBStructNode *parent)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+
+	// branch init
+	
+	for (uint i=0; i<8; ++i)
+	{
+		node  = parent->getNode( ICDBStructNode::CTextId(NLMISC::toString("EV%u", i)), false );
+		nlassert(node != NULL);
+		_EV[i].init(node, i);
+	}
+	
+}
+
+
+void CBankAccessor_PLR::TEVENT_NOTICE::TEV::init(ICDBStructNode *parent, uint index)
+{
+	ICDBStructNode *node = parent;
+
+	_BranchNode = node;
+
+	// leaf init
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("TYPE"), false );
+	nlassert(node != NULL);
+	_TYPE = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("START"), false );
+	nlassert(node != NULL);
+	_START = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("END"), false );
+	nlassert(node != NULL);
+	_END = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("POS"), false );
+	nlassert(node != NULL);
+	_POS = node;
+	
+	node  = parent->getNode( ICDBStructNode::CTextId("SHEET"), false );
+	nlassert(node != NULL);
+	_SHEET = node;
+	
 
 	// branch init
 	

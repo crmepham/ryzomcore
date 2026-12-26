@@ -21,6 +21,7 @@
 #include "nel/misc/log.h"
 #include "game_share/continent.h"
 #include "game_share/base_types.h"
+#include "event_notice_slots.h"
 
 #include <string>
 #include <vector>
@@ -54,6 +55,10 @@ public:
 	/// Classic+: the player answered a bubble (BOTCHAT:DYNCHAT_SEND). Returns true when it was the question of a Keeper of Offerings (and
 	/// has been handled), false when it belongs to the missions.
 	bool offeringAnswer(CCharacter &c, const TDataSetRow &botRow, uint8 choice);
+
+	/// Classic+: the visits to announce (event notices): walking in, or in the first EventNoticeCaravanMinutes of the camp. The key is the
+	/// visit number (a manual visit: the camp id), the place the camp fire, the end the end of the camp. Source and Type are not set.
+	void getNotices(std::vector<CEventNotice> &notices, uint32 now) const;
 
 	/// admin: describe the state
 	void status(NLMISC::CLog &log);

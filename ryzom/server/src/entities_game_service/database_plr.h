@@ -12765,6 +12765,164 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 
 	};
 		
+	class TEVENT_NOTICE
+	{
+	public:
+		
+	class TEV
+	{
+	public:
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		ICDBStructNode	*_TYPE;
+		ICDBStructNode	*_START;
+		ICDBStructNode	*_END;
+		ICDBStructNode	*_POS;
+		ICDBStructNode	*_SHEET;
+		
+
+	public:
+		void init(ICDBStructNode *parent, uint index);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		
+		void setTYPE(CCDBSynchronised &dbGroup, uint8 value, bool forceSending = false)
+		{
+			
+			// Check that the value is not out of database precision
+			STOP_IF(value > (1<<4)-1, "setTYPE : Value out of bound : trying to store "<<value<<" in a unsigned field limited to 4 bits");
+				
+
+			_setProp(dbGroup, _TYPE, value, forceSending);
+		}
+
+		uint8 getTYPE(const CCDBSynchronised &dbGroup)
+		{
+			uint8 value;
+			_getProp(dbGroup, _TYPE, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getTYPECDBNode()
+		{
+			return _TYPE;
+		}
+	
+		void setSTART(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _START, value, forceSending);
+		}
+
+		uint32 getSTART(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _START, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSTARTCDBNode()
+		{
+			return _START;
+		}
+	
+		void setEND(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _END, value, forceSending);
+		}
+
+		uint32 getEND(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _END, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getENDCDBNode()
+		{
+			return _END;
+		}
+	
+		void setPOS(CCDBSynchronised &dbGroup, uint64 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _POS, value, forceSending);
+		}
+
+		uint64 getPOS(const CCDBSynchronised &dbGroup)
+		{
+			uint64 value;
+			_getProp(dbGroup, _POS, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getPOSCDBNode()
+		{
+			return _POS;
+		}
+	
+		void setSHEET(CCDBSynchronised &dbGroup, uint32 value, bool forceSending = false)
+		{
+			
+
+			_setProp(dbGroup, _SHEET, value, forceSending);
+		}
+
+		uint32 getSHEET(const CCDBSynchronised &dbGroup)
+		{
+			uint32 value;
+			_getProp(dbGroup, _SHEET, value);
+
+			return value;
+		}
+		
+		ICDBStructNode *getSHEETCDBNode()
+		{
+			return _SHEET;
+		}
+	
+	};
+		
+
+	private:
+		ICDBStructNode	*_BranchNode;
+
+		TEV _EV[8];
+		
+
+	public:
+		void init(ICDBStructNode *parent);
+
+		// accessor to branch node
+		ICDBStructNode *getCDBNode()
+		{
+			return _BranchNode;
+		}
+
+		TEV &getEV(uint32 index)
+		{
+			nlassert(index < 8);
+			return _EV[index];
+		}
+		
+	};
+		
 		static TGameTime	_GameTime;
 
 		static TINTERFACES	_INTERFACES;
@@ -12826,6 +12984,8 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		static TCOMPANION	_COMPANION;
 
 		static TCARAVAN	_CARAVAN;
+
+		static TEVENT_NOTICE	_EVENT_NOTICE;
 
 
 	public:
@@ -12966,6 +13126,10 @@ inline void _getProp(const CCDBSynchronised &db, ICDBStructNode *node, NLMISC::C
 		static TCARAVAN &getCARAVAN()
 		{
 			return _CARAVAN;
+		}
+		static TEVENT_NOTICE &getEVENT_NOTICE()
+		{
+			return _EVENT_NOTICE;
 		}
 		
 

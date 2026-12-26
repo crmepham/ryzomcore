@@ -751,6 +751,9 @@ CVariable<float>		CaravanBlessingRegenFactor( "egs", "CaravanBlessingRegenFactor
 CVariable<float>		CaravanBlessingAuraFactor( "egs", "CaravanBlessingAuraFactor", "Classic+: Caravan Blessing, multiplier of the time an aura user cannot use auras after using one", 0.85f, 0, true );
 CVariable<float>		CaravanBlessingMerchantBonus( "egs", "CaravanBlessingMerchantBonus", "Classic+: Caravan Blessing, share by which NPC merchant prices are better (lower to buy, higher to sell)", 0.05f, 0, true );
 CVariable<float>		CaravanBlessingFameFactor( "egs", "CaravanBlessingFameFactor", "Classic+: Caravan Blessing, multiplier of the positive fame gains of the player", 1.10f, 0, true );
+CVariable<bool>			EventNoticesEnabled( "egs", "EventNoticesEnabled", "Classic+: the event notices of the players (Atys Gift Caravan, outpost wars, posted notices); false: every slot is empty", true, 0, true );
+CVariable<uint32>		EventNoticeLeadMinutes( "egs", "EventNoticeLeadMinutes", "Classic+: minutes before its start an outpost attack or defense, or a posted notice, is announced", 120, 0, true );
+CVariable<uint32>		EventNoticeCaravanMinutes( "egs", "EventNoticeCaravanMinutes", "Classic+: minutes a caravan camp stays announced after it is up (it is also announced while the caravan walks in)", 10, 0, true );
 
 // Classic+ armour dyeing
 CVariable<uint32>	DyeMixSeconds("egs", "DyeMixSeconds", "Classic+: seconds it takes to make dyes, however many", DYEING::DefaultMixSeconds, 0, true);

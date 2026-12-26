@@ -113,6 +113,8 @@ public:
 	NLMISC::CSmartPtr<COutpost> getOutpostFromAlias( TAIAlias alias );
 	/// get an outpost from a sheet
 	NLMISC::CSmartPtr<COutpost> getOutpostFromSheet( NLMISC::CSheetId sheet );
+	/// Classic+: every outpost
+	const std::vector<NLMISC::CSmartPtr<COutpost> > &getOutposts() const { return _Outposts; }
 	/// get an outpost short id from its alias
 	uint16 getOutpostShortId( TAIAlias alias );
 	/// get an outpost alias from its short id

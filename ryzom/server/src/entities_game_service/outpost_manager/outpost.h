@@ -142,6 +142,8 @@ public:
 	/// returns the state of the outpost
 	OUTPOSTENUMS::TOutpostState getState() const { return _State; }
 	std::string getStateName() const;
+	/// Classic+: the attack or defense period under way or to come (seconds since 1970), false when there is none
+	bool getFightPeriod(uint32 &start, uint32 &end) const;
 	uint32 getCurrentLevel() const { return _CurrentOutpostLevel; }
 	void setOutpostCurrentLevel(uint32 level) { _CurrentOutpostLevel = level; }
 

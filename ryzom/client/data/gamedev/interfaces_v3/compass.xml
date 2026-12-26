@@ -408,11 +408,27 @@
 		-->
 	</group>
 
+	<!-- Classic+: event notices on the edge of the radar; here and not in "visuel", whose bounds would cut them off -->
+	<group id="event_markers" type="event_notice_markers" posref="TL TL" x="0" y="0" w="0" h="0" sizeref="wh"
+		radar="ui:interface:compass:visuel:radar" rim_radius="57" size_far="18" size_near="28" far_seconds="7200" />
+
 	<ctrl type="tooltip" id="tt" tooltip="uittCompassDistance" tooltip_parent="win" posref="BL BL" x="0" y="0" sizeref="w" w="0" h="16" />
 	<ctrl type="tooltip" id="tt2" tooltip="uittCompassRange" tooltip_parent="win" posref="BM BM" x="0" y="26" w="46" h="25" />
 
 </group>
 <tree node="compass" />
+
+<!-- Classic+: event notices as icons under the compass. No background; the window has no size while there is nothing to show. Not savable:
+     it keeps its own place (UI:SAVE:EVENT_ICONS_DX, DY), and a layout must not hide it, its option does -->
+<group type="container" id="event_notices" x="0" y="0" w="0" h="0" title="" global_color="false" global_color_over="true" resizer="false"
+	header_active="false" right_button="false" movable="true" active="true" opened="true" openable="false" savable="false" options="compass">
+	<group id="header_closed" x="0" y="0" h="0" posref="TL TL" />
+	<group id="header_opened" type="event_notice_row" x="0" y="0" w="0" h="0" posref="TL TL"
+		icon_size="28" spacing="40" gap="0" soon_seconds="900" font_size="9"
+		color_later="255 255 255 255" color_soon="255 224 138 255" color_running="255 192 74 255"
+		compass="ui:interface:compass" player="ui:interface:player" map="ui:interface:map" />
+</group>
+<tree node="event_notices" />
 
 <link expr="switch(@UI:SAVE:RADARZOOM, 'uiRadarZoom0', 'uiRadarZoom1', 'uiRadarZoom2', 'uiRadarZoom3')"
 	target="ui:interface:compass:visuel:range:hardtext" />

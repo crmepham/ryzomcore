@@ -2010,7 +2010,7 @@ void CGroupMap::updateBuildingMarks()
 
 //============================================================================================================
 // Classic+: "52m" / "4m 10s" / "30s" / "1h 05m"
-static std::string caravanTimeText(sint32 seconds)
+std::string caravanTimeText(sint32 seconds)
 {
 	if (seconds < 0)
 		seconds = 0;

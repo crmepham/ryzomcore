@@ -62,6 +62,9 @@
 	<action handler="set" params="target='ui:interface:compass:x'|value=sub(sub(getprop('ui:interface:w'),getprop('ui:interface:compass:w')),4)" />
 	<action handler="set" params="target='ui:interface:compass:y'|value=sub(getprop('ui:interface:h'),4)" />
 	<action handler="set_transparent" params="ui:interface:compass" />
+
+	<!-- Event notices (Classic+): places itself under the compass -->
+	<action handler="set" params="target='ui:interface:event_notices:active'|value=1" />
 	
 	<!-- Main Chat -->
 	<action handler="set" params="target='ui:interface:main_chat:active'|value=1" />
@@ -257,6 +260,10 @@
 	<action handler="reset_variables" params="entry=UI:SAVE:SHOW_COMPANION_XP" />
 	<action handler="reset_variables" params="entry=UI:SAVE:SHOW_SKILL_XP" />
 	<action handler="reset_variables" params="entry=UI:SAVE:RADAR:USE_CAMERA" />
+	<action handler="reset_variables" params="entry=UI:SAVE:EVENT_ICONS" />
+	<action handler="reset_variables" params="entry=UI:SAVE:EVENT_MARKERS" />
+	<action handler="reset_variables" params="entry=UI:SAVE:EVENT_ICONS_DX" />
+	<action handler="reset_variables" params="entry=UI:SAVE:EVENT_ICONS_DY" />
 
 	<action handler="set" params="dblink=UI:SAVE:PLAYER:DISP_SAP|value=1" />
 	<action handler="set" params="dblink=UI:SAVE:PLAYER:DISP_STA|value=1" />

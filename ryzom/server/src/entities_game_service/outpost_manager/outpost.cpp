@@ -2650,6 +2650,52 @@ uint32 COutpost::computeTimeRangeDefForClient() const
 uint32 COutpost::computeTimeRangeLengthForClient() const
 {
 	return computeRoundCount()*computeRoundTime()/minutes;
+//----------------------------------------------------------------------------
+// Classic+: the same times as computeTimeRangeAttForClient / DefForClient, with OutpostStateTimeOverride (it sets the length of the state
+// before the attack and of the one before the defense) and with the defense only when there will be one (see computeStatusForClient).
+// During the rounds the timer ends the current round, the rounds are counted from there.
+bool COutpost::getFightPeriod(uint32 &start, uint32 &end) const
+{
+	// no attacker, or the fight is over and the outpost is about to be at peace (the state changes at the next update)
+	if (_AttackerGuildId == 0 || _Timer0EndTime == 0 || _NextState == OUTPOSTENUMS::Peace)
+		return false;
+
+	const uint32 override = OutpostStateTimeOverride.get();
+	const uint32 fight = computeFightTime();
+	sint64 first = _Timer0EndTime;
+	sint64 last;
+	switch (_State)
+	{
+	case OUTPOSTENUMS::WarDeclaration:
+		first += override > 0 ? override : computeTimeBeforeAttack();
+		last = first + fight;
+		break;
+	case OUTPOSTENUMS::AttackBefore:
+	case OUTPOSTENUMS::DefenseBefore:
+		last = first + fight;
+		break;
+	case OUTPOSTENUMS::AttackAfter:
+		if (!isBelongingToAGuild() || _FightData._MaxAttackLevel <= _CurrentOutpostLevel)
+			return false;
+		first += override > 0 ? override : computeTimeBeforeDefense();
+		last = first + fight;
+		break;
+	case OUTPOSTENUMS::AttackRound:
+	case OUTPOSTENUMS::DefenseRound:
+		first -= (sint64)(_FightData._CurrentCombatRound + 1) * computeRoundTime();
+		last = first + fight;
+		break;
+	default:
+		return false;
+	}
+	// a timer forced to end (admin commands) gives no real time
+	if (first <= 0)
+		return false;
+	start = (uint32)first;
+	end = (uint32)last;
+	return true;
+}
+
 }
 
 //----------------------------------------------------------------------------

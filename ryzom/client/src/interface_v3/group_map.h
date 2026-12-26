@@ -68,6 +68,9 @@ namespace NL3D
 //
 const float RYZOM_MAP_MAX_SCALE = 8.f;
 
+// Classic+: "52m" / "4m 10s" / "30s" / "1h 05m", the time left of the caravan and of the event notices
+std::string caravanTimeText(sint32 seconds);
+
 
 class CLandMarkOptions
 {

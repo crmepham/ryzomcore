@@ -849,6 +849,29 @@ void CCaravanManager::computeMapMarker(uint8 &state, uint64 &pos, uint32 &endTic
 }
 
 //-----------------------------------------------------------------------------
+// a camp is always up somewhere: a visit is announced while it walks in and for its first minutes only
+void CCaravanManager::getNotices(vector<CEventNotice> &notices, uint32 now) const
+{
+	const uint64 announced = (uint64)EventNoticeCaravanMinutes.get() * 60;
+	for (uint i = 0; i < _Visits.size(); ++i)
+	{
+		const CRunning &v = _Visits[i];
+		if (v.Stopped || !(v.Phase == PhaseArrive || (v.Phase == PhaseCamp && (uint64)now < (uint64)v.Arrival + announced)))
+			continue;
+		CEventNotice n;
+		n.Key = v.Index >= 0 ? NLMISC::toString("%" NL_I64 "d", v.Index) : v.Camp.Id;
+		n.Start = v.Arrival;
+		// a late caravan: its Arrival moves on every second and would look like now; say up to 40 s, in steps of 30 s
+		if (v.Phase == PhaseArrive && v.Arrival < now + 5)
+			n.Start = ((now + 10) / 30 + 1) * 30;
+		n.End = v.CampEnd;
+		n.X = (sint32)(v.Camp.X * 1000.f);
+		n.Y = (sint32)(v.Camp.Y * 1000.f);
+		notices.push_back(n);
+	}
+}
+
+//-----------------------------------------------------------------------------
 // once a second: the blessing of every online player counts down; in the camp phase the seated players near the fire count up
 void CCaravanManager::updatePlayers()
 {
