@@ -49,7 +49,7 @@ extern CPlayerManager PlayerManager;
 // Classic+: the medium and high looks of armour, shields and weapons (their "_2" and "_3" sheets, whatever the quality of
 // the item) can be worn from a skill level: any tree for armour and shields, the skill of the weapon for weapons
 CVariable<uint16> MediumLookRequiredLevel("egs", "MediumLookRequiredLevel", "Classic+: skill level needed to wear the medium look (_2 sheets) of armour, shields (best of any tree) and weapons (their own skill); 0 = no lock", 100, 0, true);
-CVariable<uint16> HighLookRequiredLevel("egs", "HighLookRequiredLevel", "Classic+: skill level needed to wear the high look (_3 sheets) of armour, shields (best of any tree) and weapons (their own skill); 0 = no lock", 200, 0, true);
+CVariable<uint16> HighLookRequiredLevel("egs", "HighLookRequiredLevel", "Classic+: skill level needed to wear the high look (_3 sheets) of armour, shields (best of any tree) and weapons (their own skill); 0 = no lock", 150, 0, true);
 
 #if 0
 NL_INSTANCE_COUNTER_IMPL(CGameItem);
