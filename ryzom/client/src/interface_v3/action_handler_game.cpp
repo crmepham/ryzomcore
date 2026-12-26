@@ -2079,6 +2079,13 @@ public:
 		{
 			if (UserEntity->selection() == Slot)
 			{
+				// Classic+: a tamed beast's name is a marker; show the name the entity built from it ("Tamed <creature>")
+				if (inout == "~tamed~")
+				{
+					CEntityCL *tamed = EntitiesMngr.entity(Slot);
+					inout = tamed != nullptr ? tamed->getDisplayName() : string();
+					return true;
+				}
 				string copyInout = inout;
 				CStringPostProcessRemoveTitle::cbIDStringReceived(inout);
 				if (inout.empty())
@@ -2123,6 +2130,12 @@ public:
 		{
 			if (UserEntity->selection() == Slot)
 			{
+				// Classic+: a tamed beast has no title
+				if (inout == "~tamed~")
+				{
+					inout.clear();
+					return true;
+				}
 				CEntityCL *entity = EntitiesMngr.entity(Slot);
 				CCharacterCL *pChar = dynamic_cast<CCharacterCL*>(entity);
 				if (pChar != nullptr)
