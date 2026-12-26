@@ -56,7 +56,7 @@ public:
 	/// has been handled), false when it belongs to the missions.
 	bool offeringAnswer(CCharacter &c, const TDataSetRow &botRow, uint8 choice);
 
-	/// Classic+: the visits to announce (event notices): walking in, or in the first EventNoticeCaravanMinutes of the camp. The key is the
+	/// Classic+: the visits to announce (event notices): those walking in to their camp. The key is the
 	/// visit number (a manual visit: the camp id), the place the camp fire, the end the end of the camp. Source and Type are not set.
 	void getNotices(std::vector<CEventNotice> &notices, uint32 now) const;
 

@@ -167,7 +167,7 @@ void describe(CEventNotice &notice)
 	switch (notice.Type)
 	{
 	case CEventNotice::Caravan:
-		notice.Icon = started ? "caravan_map_camp.tga" : "caravan_map.tga";
+		notice.Icon = "caravan_map_camp.tga";
 		name = CI18N::get("uiEventCaravanName");
 		state = started ? timedText("uiEventCaravanCamp", notice.SecondsToEnd) : timedText("uiEventCaravanComing", notice.SecondsToStart);
 		break;
@@ -308,6 +308,7 @@ void CEventNoticeReader::update()
 void CEventNoticeReader::readNotices()
 {
 	_Notices.clear();
+	_HasCamp = false;
 	CCDBNodeLeaf *tickLeaf = dbLeaf("UI:VARIABLES:CURRENT_SERVER_TICK");
 	const uint32 tick = tickLeaf != nullptr ? (uint32)tickLeaf->getValue64() : 0;
 	_Valid = tick != 0;
@@ -335,6 +336,9 @@ void CEventNoticeReader::readNotices()
 		const sint32 ticksToEnd = (sint32)((uint32)end->getValue32() - tick);
 		if (ticksToEnd <= 0)
 			continue;
+		// the caravan is a notice while it walks in only
+		if (notice.Type == CEventNotice::Caravan && notice.SecondsToStart <= 0)
+			continue;
 		notice.SecondsToEnd = ticksToEnd / 10;
 		notice.Sheet = (uint32)sheet->getValue32();
 		const sint64 packed = pos->getValue64();
@@ -346,11 +350,36 @@ void CEventNoticeReader::readNotices()
 		_Notices.push_back(notice);
 	}
 	std::sort(_Notices.begin(), _Notices.end(), soonerNotice);
+	readCamp(tick);
+}
+
+// ***************************************************************************
+void CEventNoticeReader::readCamp(uint32 tick)
+{
+	CCDBNodeLeaf *state = dbLeaf("SERVER:CARAVAN:STATE");
+	CCDBNodeLeaf *pos = dbLeaf("SERVER:CARAVAN:POS");
+	CCDBNodeLeaf *end = dbLeaf("SERVER:CARAVAN:END");
+	// STATE 2: camped
+	if (state == nullptr || pos == nullptr || end == nullptr || state->getValue32() != 2 || pos->getValue64() == 0)
+		return;
+	const sint64 packed = pos->getValue64();
+	_Camp.Slot = EventNoticeCampSlot;
+	_Camp.Type = CEventNotice::Caravan;
+	_Camp.Sheet = 0;
+	_Camp.SecondsToStart = 0;
+	_Camp.SecondsToEnd = std::max((sint32)((uint32)end->getValue32() - tick) / 10, (sint32)0);
+	_Camp.HasPos = true;
+	_Camp.Pos.set((sint32)(packed >> 32) * 0.001f, (sint32)packed * 0.001f);
+	_Camp.Continent = continentAt(_Camp.Pos);
+	describe(_Camp);
+	_HasCamp = true;
 }
 
 // ***************************************************************************
 const CEventNotice *CEventNoticeReader::findSlot(uint slot) const
 {
+	if (slot == EventNoticeCampSlot)
+		return getCamp();
 	for (uint i = 0; i < _Notices.size(); ++i)
 		if (_Notices[i].Slot == slot)
 			return &_Notices[i];
@@ -663,7 +692,7 @@ CGroupEventNoticeMarkers::CGroupEventNoticeMarkers(const TCtorParam &param)
 	_RadarId("ui:interface:compass:visuel:radar"),
 	_RimRadius(57.f), _SizeFar(18.f), _SizeNear(28.f), _FarSeconds(7200.f)
 {
-	for (uint i = 0; i < EventNoticeCount; ++i)
+	for (uint i = 0; i < EventNoticeMarkerCount; ++i)
 		_Buttons[i] = nullptr;
 }
 
@@ -679,7 +708,7 @@ bool CGroupEventNoticeMarkers::parse(xmlNodePtr cur, CInterfaceGroup *parentGrou
 	xmlValue(cur, "size_near", _SizeNear);
 	xmlValue(cur, "far_seconds", _FarSeconds);
 	// above the dots of the radar
-	for (uint i = 0; i < EventNoticeCount; ++i)
+	for (uint i = 0; i < EventNoticeMarkerCount; ++i)
 		_Buttons[i] = createButton(this, i, (sint8)(_RenderLayer + 5));
 	return true;
 }
@@ -736,16 +765,26 @@ void CGroupEventNoticeMarkers::placeMarkers()
 		const float centerX = (float)(radar->getXReal() + radar->getWReal() / 2 - getXReal());
 		const float centerY = (float)(radar->getYReal() + radar->getHReal() / 2 - getYReal());
 
-		const vector<CEventNotice> &notices = CEventNoticeReader::getInstance().getNotices();
+		// what is there now, before what comes: the camp, not the caravan walking to the next one
+		vector<CEventNotice> notices;
+		const CEventNotice *camp = CEventNoticeReader::getInstance().getCamp();
+		if (camp != nullptr)
+			notices.push_back(*camp);
+		const vector<CEventNotice> &coming = CEventNoticeReader::getInstance().getNotices();
+		for (uint i = 0; i < coming.size(); ++i)
+			if (coming[i].Type != CEventNotice::Caravan)
+				notices.push_back(coming[i]);
+
 		vector<const CEventNotice *> rim;
 		vector<float> wanted, sizes;
-		for (uint i = 0; i < notices.size() && used < EventNoticeCount; ++i)
+		for (uint i = 0; i < notices.size() && used < EventNoticeMarkerCount; ++i)
 		{
 			const CEventNotice &notice = notices[i];
 			// no direction to another continent
 			if (!notice.HasPos || continent.empty() || notice.Continent != continent)
 				continue;
-			const float size = EventNoticeMath::markerSize((float)notice.SecondsToStart, _SizeFar, _SizeNear, _FarSeconds);
+			// the camp is always there: it stays small
+			const float size = notice.Slot == EventNoticeCampSlot ? _SizeFar : EventNoticeMath::markerSize((float)notice.SecondsToStart, _SizeFar, _SizeNear, _FarSeconds);
 			const float dx = notice.Pos.x - userPos.x;
 			const float dy = notice.Pos.y - userPos.y;
 			const float sx = cosf(angle) * dx + sinf(angle) * dy;
@@ -766,13 +805,13 @@ void CGroupEventNoticeMarkers::placeMarkers()
 
 		vector<float> angles;
 		EventNoticeMath::spreadAngles(wanted, sizes, _RimRadius, angles);
-		for (uint i = 0; i < rim.size() && used < EventNoticeCount; ++i)
+		for (uint i = 0; i < rim.size() && used < EventNoticeMarkerCount; ++i)
 		{
 			showIcon(_Buttons[used++], *rim[i], sizes[i], (sint32)floorf(centerX + cosf(angles[i]) * _RimRadius + 0.5f),
 				(sint32)floorf(centerY + sinf(angles[i]) * _RimRadius + 0.5f));
 		}
 	}
-	for (uint i = used; i < EventNoticeCount; ++i)
+	for (uint i = used; i < EventNoticeMarkerCount; ++i)
 		_Buttons[i]->setActive(false);
 }
 
