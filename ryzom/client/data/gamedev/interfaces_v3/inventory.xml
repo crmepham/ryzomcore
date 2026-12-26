@@ -233,9 +233,9 @@
 <!-- ********************* -->
 <!-- * GROUPED INVENTORY * -->
 <!-- ********************* -->
-<template name="tinv_animal" id="" bag_entry="" info_entry="" icon_db="">
+<template name="tinv_animal" id="" bag_entry="" info_entry="" icon_db="" inv_slot_max="0">
 	<group id="#id" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0">
-		<instance template="tinv_nbslots_bulk_weight" id="ibw" x="0" inv_branch_nb="%max_animal_invslot" inv_branch="#bag_entry" inv_bulk_max="#info_entry:BULK_MAX" />
+		<instance template="tinv_nbslots_bulk_weight" id="ibw" x="0" inv_branch_nb="%max_animal_invslot" inv_branch="#bag_entry" inv_bulk_max="#info_entry:BULK_MAX" inv_slot_max="#inv_slot_max" />
 		<instance template="tinv_item_list" id="iil" y="-18" sizeref="wh" h="-16"
 			inv_branch_nb="%max_animal_invslot" inv_branch="#bag_entry" inv_type="#icon_db" animal_status="#info_entry:STATUS" />
 		<view type="text" id="disable_txt" posref="BL BL" x="2" y="2" color="255 255 255 255" shadow="true" fontsize="10" />
@@ -321,7 +321,8 @@
 		<instance template="tinv_animal" id="pa3" info_entry="%pa_beast3" bag_entry="%pa_bag3" icon_db="INV_PA3" />
 
 		<!-- pa4: the companion bag -->
-		<instance template="tinv_animal" id="pa4" info_entry="%pa_beast4" bag_entry="%pa_bag4" icon_db="INV_PA4" />
+		<!-- the slots of the companion bag: the server gives it the same share of the slots and of the bulk of a pack animal, 500 of both (getCompanionBagCapacity), so BULK_MAX is its slot limit too -->
+		<instance template="tinv_animal" id="pa4" info_entry="%pa_beast4" bag_entry="%pa_bag4" icon_db="INV_PA4" inv_slot_max="@%pa_beast4:BULK_MAX" />
 
 		<!-- guild -->
 		<group id="guild" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0">

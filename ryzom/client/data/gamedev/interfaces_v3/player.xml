@@ -418,14 +418,14 @@
 <!-- *   ANIMALS INVENTORIES   * -->
 <!-- *************************** -->
 <!-- The Template Animal Inventory -->
-<template name="animal_inventory_template" id="" title="" info_entry="" bag_entry="" icon_db="">
+<template name="animal_inventory_template" id="" title="" info_entry="" bag_entry="" icon_db="" inv_slot_max="0">
 	<group style="inv_container" id="#id" title="uiPABagTitleMount#title" header_color="UI:SAVE:WIN:COLORS:ANI" on_active="set" on_active_params="dblink=UI:VARIABLES:ISACTIVE:#icon_db|value=1" on_deactive="set" on_deactive_params="dblink=UI:VARIABLES:ISACTIVE:#icon_db|value=0">
 
 		<group id="header_closed" h="12" posref="TL TL"></group>
 		<!-- Animal Header Info -->
 		<group id="header_opened" x="0" y="0" h="16" posref="TL TL" group_onclick_r="active_menu" group_params_r="menu=ui:interface:base_menu_with_color">
 
-			<instance template="tinv_nbslots_bulk_weight" id="ibw" x="-16" inv_branch_nb="%max_animal_invslot" inv_branch="#bag_entry" inv_bulk_max="#info_entry:BULK_MAX" />
+			<instance template="tinv_nbslots_bulk_weight" id="ibw" x="-16" inv_branch_nb="%max_animal_invslot" inv_branch="#bag_entry" inv_bulk_max="#info_entry:BULK_MAX" inv_slot_max="#inv_slot_max" />
 		</group>
 		<group id="content" posref="TL TL" h="218">
 			<instance template="tinv_item_list" id="iil" y="-8" sizeref="wh" h="-8" inv_branch_nb="%max_animal_invslot" inv_branch="#bag_entry" inv_type="#icon_db" animal_status="#info_entry:STATUS" />
@@ -449,7 +449,7 @@
 <instance template="animal_inventory_template" id="inv_pa2" title="2" info_entry="%pa_beast2" bag_entry="%pa_bag2" icon_db="INV_PA2" />
 <instance template="animal_inventory_template" id="inv_pa3" title="3" info_entry="%pa_beast3" bag_entry="%pa_bag3" icon_db="INV_PA3" />
 <!-- the companion bag (title index 9: uiPABagTitle*9 = "Companion bag" (4 to 6 are taken by the zigs)) -->
-<instance template="animal_inventory_template" id="inv_pa4" title="9" info_entry="%pa_beast4" bag_entry="%pa_bag4" icon_db="INV_PA4" />
+<instance template="animal_inventory_template" id="inv_pa4" title="9" info_entry="%pa_beast4" bag_entry="%pa_bag4" icon_db="INV_PA4" inv_slot_max="@%pa_beast4:BULK_MAX" />
 <tree node="animal_global">
 	<!-- MAX_INVENTORY_ANIMAL -->
 	<tree node="userpa1" />
