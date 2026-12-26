@@ -541,6 +541,8 @@ protected:
 	bool										_Silent;
 	/// Date until which the entity is silent whatever its behaviour says
 	double										_SilentUntil;
+	/// Classic+: date (TimeInSec) at which the FADE_OUT behaviour was received, 0 when the entity is not fading out
+	double										_FadeOutStart;
 	/// The sound context for animation for this character
 	NLSOUND::CSoundContext						_SoundContext;
 
@@ -948,6 +950,10 @@ protected:
 	void updateAnimationState();
 	/// teleporter altars only: true while the altar is not acquired (still, no particles); switches when it changes
 	bool updateAltarDormancy();
+
+	/// Classic+: while the FADE_OUT behaviour is on, the entity gets more transparent each frame (about 3 seconds) until the
+	/// server removes it. Returns the fade progress, 0 (not fading) to 1 (invisible)
+	float updateFadeOut();
 	/// draw the instances darker (dormant) or normally (active), including instances (re)built later
 	void syncAltarDim(bool dim);
 	/// karavan altar: particles while acquired

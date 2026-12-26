@@ -139,6 +139,12 @@ public:
 	
 	bool isValid() const { return _Valid; }
 	
+	/// Classic+: the pet follows this creature, a few metres behind, and goes to its point once the creature is gone (a mount
+	/// that a Kami walks to a teleporter altar)
+	void setLeader(TDataSetRow const& leaderRow) { _LeaderRow = leaderRow; }
+	/// Classic+: go to this place, on its layer (the constructor takes the layer of the vertical pos rule at the position given)
+	void setGotoPos(RYAI_MAP_CRUNCH::CWorldPosition const& wpos);
+	
 	virtual void beginProfile() NL_OVERRIDE { }
 	virtual void updateProfile(uint ticksSinceLastUpdate) NL_OVERRIDE;
 	virtual void endProfile() NL_OVERRIDE { }
@@ -156,6 +162,9 @@ private:
 	/// Classic+: ticks the pet has not moved while not there yet (path still computing, or stuck)
 	uint32		_StillTicks;
 	bool		_Valid;
+	/// Classic+: the creature it follows (null: none), and its own destination for when the creature is gone
+	TDataSetRow	_LeaderRow;
+	RYAI_MAP_CRUNCH::CWorldPosition	_GotoWPos;
 };
 
 //////////////////////////////////////////////////////////////////////////////

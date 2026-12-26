@@ -26,6 +26,9 @@
 #include "ai_bot_fauna.h"
 #include "ai_grp_fauna.h"
 #include "ai_bot_easter_egg.h"
+#include "ai_bot_pet.h"
+#include "ai_profile_pet.h"
+#include "game_share/magic_fx.h"
 
 #include "ai_instance_inline.h"
 
@@ -49,6 +52,8 @@ CAIInstance::CAIInstance(CAIS* owner)
 
 CAIInstance::~CAIInstance()
 {
+	_MountEscorts.clear();
+
 	// delete managers
 	if (_PlayerManager != NULL)
 	{
@@ -449,6 +454,10 @@ void CAIInstance::update()
 			it->CManager::update();
 	}
 
+	// Classic+: the Kami walking a mount to a teleporter altar
+	if (!_MountEscorts.empty())
+		updateMountEscorts();
+
 	// call continent's update
 	{
 		H_AUTO(ContinentsUpdate)
@@ -609,6 +618,9 @@ bool CAIInstance::spawn()
 
 bool CAIInstance::despawn()
 {
+	// the groups of the mount escorts are in the event npc manager, despawned below
+	_MountEscorts.clear();
+
 	// Despawn instance managers
 	CCont<CManager>::iterator itManager, itManagerEnd(_Managers.end());
 	for (itManager=_Managers.begin(); itManager!=itManagerEnd; ++itManager)
@@ -734,7 +746,7 @@ static bool placeEventBot(bool heightKnown, sint32 height, const CAIVector &cent
 	return CWorldContainer::getWorldMap().setWorldPosition(AITYPES::vp_auto, wp, pos);
 }
 
-CGroupNpc *CAIInstance::eventCreateNpcGroup(uint nbBots, NLMISC::CSheetId const &sheetId, CAIVector const &pos, double dispersionRadius, bool spawnBots, double orientation, const std::string &botsName, const std::string &look, bool heightKnown, sint32 height)
+CGroupNpc *CAIInstance::eventCreateNpcGroup(uint nbBots, NLMISC::CSheetId const &sheetId, CAIVector const &pos, double dispersionRadius, bool spawnBots, double orientation, const std::string &botsName, const std::string &look, bool heightKnown, sint32 height, bool attackable)
 {
 	if (!_EventNpcManager)
 		return NULL;
@@ -763,8 +775,8 @@ CGroupNpc *CAIInstance::eventCreateNpcGroup(uint nbBots, NLMISC::CSheetId const 
 	grp->setAutoSpawn(false);
 	grp->setName(NLMISC::toString("event_group_%u", grp->getChildIndex()));
 	grp->clearParameters();
-	grp->setPlayerAttackable(true);
-	grp->setBotAttackable(true);
+	grp->setPlayerAttackable(attackable);
+	grp->setBotAttackable(attackable);
 
 	grp->autoDestroy(true);
 
@@ -875,6 +887,305 @@ CGroupNpc *CAIInstance::eventCreateNpcGroup(uint nbBots, NLMISC::CSheetId const 
 		grp->getSpawnObj()->spawnBots();
 
 	return grp;
+}
+
+//----------------------------------------------------------------------------
+// Classic+: the Kami that walks a mount to a teleporter altar
+//----------------------------------------------------------------------------
+
+/// a walk longer than this (game cycles, 10 a second): the Kami and the mount appear where the Kami stops (in front of the character)
+static const uint32 MountEscortWalkTicks = 250;
+/// the Kami is there when this close to the altar (metres)
+static const double MountEscortArriveMeters = 2.0;
+/// the Kami is removed this long after the FADE_OUT (game cycles): the clients fade it in 3 seconds
+static const uint32 MountEscortFadeTicks = 33;
+/// the Kami stops this far from the character who called the mount (metres), on the side it comes from; the mount stops behind it
+static const double MountEscortBesideMeters = 2.5;
+
+/// the Kami and the mount it leads run this much faster than their sheets say
+static const float MountEscortSpeedFactor = 1.25f;
+
+// the speed of the escorted mount (back to 1 when the escort ends)
+static void setEscortMountSpeed(TDataSetRow const &mountRow, float factor)
+{
+	CSpawnBot *mount = dynamic_cast<CSpawnBot*>(CAIS::instance().getEntityPhysical(mountRow));
+	if (mount != NULL)
+		mount->setSpeedFactor(factor);
+}
+
+// tell the clients that an entity is now at this place (it does not run there)
+static void sendEntityTeleportation(NLMISC::CEntityId const &entityId, CAIVector const &pos, sint32 height, float theta)
+{
+	NLMISC::CEntityId id = entityId;
+	sint32 x = (sint32)(pos.x().asDouble() * 1000.0);
+	sint32 y = (sint32)(pos.y().asDouble() * 1000.0);
+	sint32 z = height;
+	float t = theta;
+	uint8 cont = 0;
+	uint8 one = 1;
+	sint32 cell = 0;
+	NLMISC::TGameCycle tick = CTickEventHandler::getGameCycle() + 1;
+	NLNET::CMessage msgout("ENTITY_TELEPORTATION");
+	msgout.serial(id);
+	msgout.serial(x);
+	msgout.serial(y);
+	msgout.serial(z);
+	msgout.serial(t);
+	msgout.serial(tick);
+	msgout.serial(cont);
+	msgout.serial(cell);
+	msgout.serial(one);
+	sendMessageViaMirror("GPMS", msgout);
+}
+
+// move a bot of the escort to a place at once
+static void teleportEscortBot(CModEntityPhysical *bot, RYAI_MAP_CRUNCH::CWorldPosition const &wpos, CAngle const &theta)
+{
+	const sint32 height = RYAI_MAP_CRUNCH::CWorldMap::getLayerHeight(wpos);
+	bot->setPos(CAIPos(wpos.toAIVector(), wpos.getMetricHeight(), theta), wpos);
+	sendEntityTeleportation(bot->getEntityId(), wpos.toAIVector(), height, (float)theta.asRadians());
+}
+
+// a step of the Kami at the end of the walk: the EGS sets the target list and the behaviour of the bot, as for a training bot
+static void sendMountEscortStep(CSpawnBot *kami, NLMISC::CEntityId const &target, MBEHAV::CBehaviour const &behaviour)
+{
+	NLMISC::CEntityId botId = kami->getEntityId();
+	NLMISC::CEntityId targetId = target;
+	MBEHAV::CBehaviour bh = behaviour;
+	NLNET::CMessage msgout("BOT_TRAIN_ACTION");
+	msgout.serial(botId);
+	msgout.serial(targetId);
+	msgout.serial(bh);
+	NLNET::CUnifiedNetwork::getInstance()->send("EGS", msgout);
+}
+
+// where the Kami stops: in front of the character, on the side it comes from
+static CAIVector besideDest(CAIVector const &start, CAIVector const &dest)
+{
+	CAIVector away = start - dest;
+	const double len = away.norm();
+	if (len < MountEscortBesideMeters * 2.0)
+		return dest;
+	return dest + away * (MountEscortBesideMeters / len);
+}
+
+// the mount goes to the altar behind the Kami (leaderRow), or alone when there is no Kami (null row)
+static void sendMountToAltar(TDataSetRow const &mountRow, RYAI_MAP_CRUNCH::CWorldPosition const &destPos, TDataSetRow const &leaderRow)
+{
+	CSpawnBotPet* const mount = NLMISC::type_cast<CSpawnBotPet*>(CAIS::instance().getEntityPhysical(mountRow));
+	if (mount == NULL)
+		return;
+	CAIPetProfileGotoPoint* const profile = new CAIPetProfileGotoPoint(mount, CAIPos(destPos.toAIVector(), 0, 0.f), mount->getAStarFlag());
+	profile->setGotoPos(destPos);
+	profile->setLeader(leaderRow);
+	mount->setAIProfile(profile);
+}
+
+bool CAIInstance::startMountEscort(NLMISC::CSheetId const &sheetId, CAIVector const &start, CAIVector const &dest, sint32 destHeight, TDataSetRow const &mountRow)
+{
+	// where the Kami stops, on the layer of the character's height (Pyr has ground under its plateau, which the layer of the
+	// vertical pos rule can be); it starts where the mount is, on the mount's layer
+	RYAI_MAP_CRUNCH::CWorldPosition startPos, destPos;
+	CAIEntityPhysical *mount = CAIS::instance().getEntityPhysical(mountRow);
+	if (mount != NULL)
+		startPos = mount->wpos();
+	else
+		CWorldContainer::getWorldMap().setWorldPosition(AITYPES::vp_auto, startPos, start);
+	if (!CWorldContainer::calcNearestWPosAtHeight(destHeight, 3.0, AITYPES::vp_auto, destPos, besideDest(start, dest), 16, 300, CWorldContainer::CPosValidatorDefault()))
+	{
+		nlwarning("mount escort: no ground at the character %s", dest.toString().c_str());
+		return false;
+	}
+	if (!startPos.isValid() || !spawnMountEscort(sheetId, startPos, destPos, mountRow))
+	{
+		nlwarning("mount escort: no Kami from %s, the mount goes alone", start.toString().c_str());
+		sendMountToAltar(mountRow, destPos, TDataSetRow());
+		return false;
+	}
+	return true;
+}
+
+bool CAIInstance::spawnMountEscort(NLMISC::CSheetId const &sheetId, RYAI_MAP_CRUNCH::CWorldPosition const &startPos, RYAI_MAP_CRUNCH::CWorldPosition const &destPos, TDataSetRow const &mountRow)
+{
+	const CAIVector start = startPos.toAIVector();
+	const CAIVector dest = destPos.toAIVector();
+	const sint32 startHeight = RYAI_MAP_CRUNCH::CWorldMap::getLayerHeight(startPos);
+	// nobody can target it or fight it, no dispersion: it does not wander
+	const double toDest = atan2(dest.y().asDouble() - start.y().asDouble(), dest.x().asDouble() - start.x().asDouble());
+	// its name (bot_names.txt): the Kami Guide, or the Karavan Guide for a Karavan sheet
+	const std::string botName = NLMISC::toLowerAscii(sheetId.toString()).find("karavan") != std::string::npos ? "karavan_mount_guide" : "kami_mount_guide";
+	CGroupNpc *grp = eventCreateNpcGroup(1, sheetId, start, 1.0, true, toDest, botName, "", true, startHeight, false);
+	if (grp == NULL)
+		return false;
+
+	CSpawnGroupNpc *spawnGroup = grp->getSpawnObj();
+	if (spawnGroup == NULL)
+		return false;
+
+	// it runs; the mount follows it
+	spawnGroup->addProfileParameter("running", "", 0.f);
+	spawnGroup->movingProfile().setAIProfile(new CGrpProfileGoToPoint(spawnGroup, startPos, destPos, true));
+
+	// where the clients see it first: the spot of the mount (as the event command places its bots)
+	bool led = false;
+	FOREACH(botIt, CCont<CBot>, grp->bots())
+	{
+		CSpawnBot *pbot = botIt->getSpawnObj();
+		if (pbot == NULL)
+			continue;
+		sendEntityTeleportation(pbot->getEntityId(), start, startHeight, 0.f);
+		pbot->setSpeedFactor(MountEscortSpeedFactor);
+		setEscortMountSpeed(mountRow, MountEscortSpeedFactor);
+		sendMountToAltar(mountRow, destPos, pbot->dataSetRow());
+		led = true;
+	}
+	if (!led)
+		sendMountToAltar(mountRow, destPos, TDataSetRow());
+
+	CMountEscort escort;
+	escort.Group = grp;
+	escort.Dest = CAIVector(destPos.toAIVector());
+	escort.DestPos = destPos;
+	escort.MountRow = mountRow;
+	escort.StartTick = CTimeInterface::gameCycle();
+	escort.Step = 0;
+	escort.NextTick = 0;
+	_MountEscorts.push_back(escort);
+	return true;
+}
+
+void CAIInstance::updateMountEscorts()
+{
+	const uint32 now = CTimeInterface::gameCycle();
+	for (size_t i = 0; i < _MountEscorts.size(); )
+	{
+		CMountEscort &escort = _MountEscorts[i];
+		CGroupNpc *grp = escort.Group;
+		CSpawnGroupNpc *spawnGroup = grp != NULL ? grp->getSpawnObj() : NULL;
+		CBot *bot = (spawnGroup != NULL && grp->bots().size() > 0) ? grp->bots()[0] : NULL;
+		CSpawnBot *sbot = bot != NULL ? bot->getSpawnObj() : NULL;
+		if (sbot == NULL)
+		{
+			// the Kami is gone (despawned by something else, the group removes itself)
+			if (spawnGroup != NULL)
+				spawnGroup->despawnBots(true);
+			setEscortMountSpeed(escort.MountRow, 1.f);
+			_MountEscorts.erase(_MountEscorts.begin() + i);
+			continue;
+		}
+
+		if (escort.Step == 0)
+		{
+			// walking: there when 2 m from its stop. Too long a walk: the Kami appears at its stop, the mount 3 m behind it (on the
+			// side the Kami came from), and the blessing goes on there
+			bool there = (CAIVector(sbot->pos()) - escort.Dest).sqrnorm() <= MountEscortArriveMeters * MountEscortArriveMeters;
+			if (!there && now - escort.StartTick >= MountEscortWalkTicks)
+			{
+				CAIVector back = CAIVector(sbot->pos()) - escort.Dest;
+				const double len = back.norm();
+				back = len > 0.1 ? back * (3.0 / len) : CAIVector(3.0, 0.0);
+				teleportEscortBot(sbot, escort.DestPos, sbot->theta());
+				CModEntityPhysical *mountMod = dynamic_cast<CModEntityPhysical*>(CAIS::instance().getEntityPhysical(escort.MountRow));
+				RYAI_MAP_CRUNCH::CWorldPosition behind;
+				if (mountMod != NULL && CWorldContainer::calcNearestWPosAtHeight(RYAI_MAP_CRUNCH::CWorldMap::getLayerHeight(escort.DestPos), 3.0,
+					AITYPES::vp_auto, behind, escort.Dest + back, 2, 20, CWorldContainer::CPosValidatorDefault()))
+					teleportEscortBot(mountMod, behind, (escort.Dest - (escort.Dest + back)).asAngle());
+				there = true;
+			}
+			if (there)
+			{
+				// it turns to the mount (no COMBAT posture: the guides have no combat animations and sank in it)
+				CAIEntityPhysical *mount = CAIS::instance().getEntityPhysical(escort.MountRow);
+				if (mount != NULL)
+					sbot->setTheta(sbot->pos().angleTo(mount->pos()));
+				escort.Step = 1;
+				escort.NextTick = now + 5;
+			}
+		}
+		else if (now >= escort.NextTick)
+		{
+			CAIEntityPhysical *mount = CAIS::instance().getEntityPhysical(escort.MountRow);
+			const CEntityId mountId = mount != NULL ? mount->getEntityId() : CEntityId::Unknown;
+			if (escort.Step == 1)
+			{
+				// a blessing on the mount: an emote (the homins' praying), as a player plays it
+				MBEHAV::CBehaviour bh(MBEHAV::UNKNOWN_BEHAVIOUR);
+				const uint32 emote = CAIS::instance().getEmotNumber("praying");
+				if (emote != std::numeric_limits<uint32>::max())
+				{
+					bh = MBEHAV::CBehaviour((MBEHAV::EBehaviour)(emote + MBEHAV::EMOTE_BEGIN));
+					bh.Data = (uint16)now;
+					sendMountEscortStep(sbot, CEntityId::Unknown, bh);
+				}
+				escort.Step = 2;
+				escort.NextTick = now + 20;
+			}
+			else if (escort.Step == 2)
+			{
+				// then the heal FX on the mount, with no cast animation
+				if (mountId != CEntityId::Unknown)
+				{
+					MBEHAV::CBehaviour bh(MBEHAV::CAST_CUR_SUCCESS);
+					bh.Spell.SpellMode = MAGICFX::Chain;
+					bh.Spell.SpellId = MAGICFX::HealHP;
+					bh.Spell.SpellIntensity = 3;
+					bh.Spell.Resist = 0;
+					bh.Spell2.SelfSpell = 1;
+					sendMountEscortStep(sbot, mountId, bh);
+				}
+				escort.Step = 3;
+				escort.NextTick = now + 20;
+			}
+			else if (escort.Step == 3)
+			{
+				// the clients fade it out
+				sendMountEscortStep(sbot, CEntityId::Unknown, MBEHAV::CBehaviour(MBEHAV::FADE_OUT));
+				escort.Step = 4;
+				escort.NextTick = now + MountEscortFadeTicks;
+			}
+			else
+			{
+				// despawn and delete the group (it is autodestroyed)
+				spawnGroup->despawnBots(true);
+				setEscortMountSpeed(escort.MountRow, 1.f);
+				_MountEscorts.erase(_MountEscorts.begin() + i);
+				continue;
+			}
+		}
+		++i;
+	}
+}
+
+// Message of the EGS: a mount comes to a teleporter altar, a Kami walks with it.
+// version (uint32, 1), AI instance (uint32), creature sheet (CSheetId), start x y z (sint32, mm), destination x y z (sint32, mm), the
+// mount (TDataSetRow), which follows the Kami
+void cbMountEscortKami(NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId)
+{
+	uint32 messageVersion;
+	uint32 instanceNumber;
+	NLMISC::CSheetId sheetId;
+	sint32 startX, startY, startZ, destX, destY, destZ;
+	msgin.serial(messageVersion);
+	if (messageVersion != 1)
+	{
+		nlwarning("MOUNT_ESCORT_KAMI from service '%s' refused: version %u", serviceName.c_str(), messageVersion);
+		return;
+	}
+	msgin.serial(instanceNumber);
+	msgin.serial(sheetId);
+	msgin.serial(startX);
+	msgin.serial(startY);
+	msgin.serial(startZ);
+	msgin.serial(destX);
+	msgin.serial(destY);
+	msgin.serial(destZ);
+	TDataSetRow mountRow;
+	msgin.serial(mountRow);
+
+	CAIInstance *instance = CAIS::instance().getAIInstance(instanceNumber);
+	if (instance == NULL)
+		return;
+	instance->startMountEscort(sheetId, CAIVector(startX / 1000.0, startY / 1000.0), CAIVector(destX / 1000.0, destY / 1000.0), destZ, mountRow);
 }
 
 CBotEasterEgg* CAIInstance::createEasterEgg(uint32 easterEggId, NLMISC::CSheetId const& sheetId, std::string const& botName, double x, double y, double z, double heading, const std::string& look)

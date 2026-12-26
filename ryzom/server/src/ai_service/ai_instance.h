@@ -225,7 +225,12 @@ public:
 
 	/// heightKnown: height is the height in millimetres of the ground at pos (the player it spawns at, or a z given with
 	/// the command), and the bots stand on the layer nearest to it rather than on the upper one
-	CGroupNpc *eventCreateNpcGroup(uint nbBots, NLMISC::CSheetId const &sheetId, CAIVector const &pos, double dispersionRadius, bool spawnBots, double orientation, const std::string &botsName, const std::string &look, bool heightKnown = false, sint32 height = 0);
+	/// attackable: false for a group nobody can target or fight (the Kami that walks a mount to a teleporter altar)
+	CGroupNpc *eventCreateNpcGroup(uint nbBots, NLMISC::CSheetId const &sheetId, CAIVector const &pos, double dispersionRadius, bool spawnBots, double orientation, const std::string &botsName, const std::string &look, bool heightKnown = false, sint32 height = 0, bool attackable = true);
+
+	/// Classic+: a creature (the Kami of a teleporter altar) walks from start to dest (metres) next to a mount that comes to the altar,
+	/// then fades out (the EGS sets the FADE_OUT behaviour) and is despawned. False when it could not be created (the mount comes alone)
+	bool startMountEscort(NLMISC::CSheetId const &sheetId, CAIVector const &start, CAIVector const &dest, sint32 destHeight, TDataSetRow const &mountRow);
 
 	/// create a new easter egg
 	CBotEasterEgg* createEasterEgg(uint32 easterEggId, NLMISC::CSheetId const& sheetId, std::string const& botName, double x, double y, double z, double heading, const std::string& look);
@@ -279,6 +284,24 @@ private:
 	/// map of kami groups by alias (for kami groups associated with deposits)
 	std::map<uint, CGroupNpc*> _KamiDeposits;
 	
+	/// Classic+: the creatures that walk a mount to a teleporter altar (see startMountEscort), watched by update()
+	struct CMountEscort
+	{
+		NLMISC::CRefPtr<CGroupNpc> Group;
+		CAIVector Dest;
+		RYAI_MAP_CRUNCH::CWorldPosition DestPos;
+		/// the mount, which the Kami blesses at the end
+		TDataSetRow MountRow;
+		/// game cycle of the start
+		uint32 StartTick;
+		/// 0 walking, then the blessing (1 turned to the mount, 2 emote played, 3 heal FX shown), 4 fading; NextTick: game cycle of the next step
+		uint32 Step;
+		uint32 NextTick;
+	};
+	std::vector<CMountEscort> _MountEscorts;
+	void updateMountEscorts();
+	bool spawnMountEscort(NLMISC::CSheetId const &sheetId, RYAI_MAP_CRUNCH::CWorldPosition const &startPos, RYAI_MAP_CRUNCH::CWorldPosition const &destPos, TDataSetRow const &mountRow);
+
 	/// matrices used for vision generation and their associated iterator tables
 	CAIEntityMatrix<CPersistentOfPhysical> _PlayerMatrix;
 	CAIEntityMatrix<CPersistentOfPhysical> _BotMatrix;

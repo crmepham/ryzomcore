@@ -87,8 +87,10 @@ static const CStaticItem * getTeleportForm(const CSheetId & ticket)
 }
 
 //-----------------------------------------------------------------------------
-bool CTeleporterManager::getDestinationPosition(const CSheetId & ticket, sint32 & x, sint32 & y) const
+bool CTeleporterManager::getDestinationPosition(const CSheetId & ticket, sint32 & x, sint32 & y, sint32 * z) const
 {
+	if (z != NULL)
+		*z = 0;
 	map<CSheetId, CAltar>::const_iterator it = _Altars.find(ticket);
 	if (it != _Altars.end())
 	{
@@ -98,6 +100,8 @@ bool CTeleporterManager::getDestinationPosition(const CSheetId & ticket, sint32 
 		{
 			x = altar->getState().X();
 			y = altar->getState().Y();
+			if (z != NULL)
+				*z = altar->getState().Z();
 			return true;
 		}
 		if (it->second.X != 0 || it->second.Y != 0)
@@ -116,6 +120,8 @@ bool CTeleporterManager::getDestinationPosition(const CSheetId & ticket, sint32 
 	if (zone == NULL)
 		return false;
 	zone->getCenter(x, y);
+	if (z != NULL)
+		*z = (sint32)zone->Point.z;
 	return true;
 }
 
@@ -286,6 +292,160 @@ void CTeleporterManager::payUse(CCharacter & character, const CStaticItem & form
 		params[0].Money = price;
 		CCharacter::sendDynamicSystemMessage(character.getEntityRowId(), "TELEPORT_TICKET_PAID", params);
 	}
+}
+
+//-----------------------------------------------------------------------------
+// the mount to send: the first mektoub mount (not a packer, not the companion) that is alive and that the character does not
+// ride. Return its pet index, or -1 with the message to tell the player in error.
+static sint32 pickMount(CCharacter & character, const char *& error)
+{
+	const vector<CPetAnimal> & pets = character.getPlayerPets();
+	sint32 index = -1;
+	bool hasMount = false, isRidden = false;
+	for (uint i = 0; i < pets.size(); ++i)
+	{
+		const CPetAnimal & pet = pets[i];
+		if (pet.PetStatus == CPetAnimal::not_present || CCharacter::isCompanionIndex(i))
+			continue;
+		const CStaticCreatures * petForm = CSheets::getCreaturesForm(pet.PetSheetId);
+		if (petForm == NULL || petForm->getRace() != EGSPD::CPeople::MektoubMount)
+			continue;
+		hasMount = true;
+
+		const bool out = TheDataset.isAccessible(pet.SpawnedPets);
+		if (pet.IsMounted || (out && character.getEntityMounted() == pet.SpawnedPets))
+		{
+			isRidden = true;
+			continue;
+		}
+		if (index < 0)
+		{
+			// dead ones are skipped here and reported below if nothing else is found
+			bool dead = pet.PetStatus == CPetAnimal::death;
+			if (!dead && out)
+			{
+				CCreature * creature = CreatureManager.getCreature(TheDataset.getEntityId(pet.SpawnedPets));
+				dead = creature != NULL && creature->isDead();
+			}
+			if (!dead)
+				index = (sint32)i;
+		}
+	}
+	if (index < 0)
+		error = !hasMount ? "TELEPORTER_MOUNT_NONE" : (isRidden ? "TELEPORTER_MOUNT_RIDDEN" : "TELEPORTER_MOUNT_DEAD");
+	return index;
+}
+
+//-----------------------------------------------------------------------------
+void CTeleporterManager::summonMount(CCharacter & character, const CSheetId & ticket)
+{
+	const TDataSetRow rowId = character.getEntityRowId();
+
+	// the merchant the character talks to must sell this very ticket (the trade list it was shown, as for a buy)
+	// the price is the one of the ticket in this list (with the fame of the character), as the row under it shows
+	const CStaticItem * form = getTeleportForm(ticket);
+	uint32 price = 0;
+	if (form == NULL || !character.currentMerchantSellsTicket(ticket, &price))
+	{
+		nlwarning("<CTeleporterManager::summonMount> %s asked a mount for %s, which its merchant does not sell, refused",
+			character.getId().toString().c_str(), ticket.toString().c_str());
+		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_MOUNT_CANT");
+		return;
+	}
+
+	// the same allegiance and fame rule as a use of the ticket
+	if (!canUse(character, ticket))
+	{
+		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_FAME_TOO_LOW");
+		return;
+	}
+
+	sint32 x, y, z;
+	if (!getDestinationPosition(ticket, x, y, &z))
+	{
+		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_MOUNT_CANT");
+		return;
+	}
+
+	// the mount must exist now (it is picked again when the cast ends)
+	const char * error = NULL;
+	if (pickMount(character, error) < 0)
+	{
+		CCharacter::sendDynamicSystemMessage(rowId, error);
+		return;
+	}
+
+	if (character.getMoney() < price)
+	{
+		SM_STATIC_PARAMS_1(params, STRING_MANAGER::money);
+		params[0].Money = price;
+		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_NOT_ENOUGH_MONEY", params);
+		return;
+	}
+
+	if (character.isTeleporting())
+	{
+		CCharacter::sendDynamicSystemMessage(rowId, "ALREADY_TELEPORTING");
+		return;
+	}
+	if (character.isDead())
+	{
+		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_MOUNT_CANT");
+		return;
+	}
+
+	// no cast: the walk of the mount is the wait
+	finishSummonMount(character, ticket, price);
+}
+
+//-----------------------------------------------------------------------------
+void CTeleporterManager::finishSummonMount(CCharacter & character, const CSheetId & ticket, uint32 price)
+{
+	const TDataSetRow rowId = character.getEntityRowId();
+
+	if (!canUse(character, ticket))
+	{
+		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_FAME_TOO_LOW");
+		return;
+	}
+
+	const char * error = NULL;
+	const sint32 index = pickMount(character, error);
+	if (index < 0)
+	{
+		CCharacter::sendDynamicSystemMessage(rowId, error);
+		return;
+	}
+
+	if (character.getMoney() < price)
+	{
+		SM_STATIC_PARAMS_1(params, STRING_MANAGER::money);
+		params[0].Money = price;
+		CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_NOT_ENOUGH_MONEY", params);
+		return;
+	}
+
+	character.spendMoney(price);
+
+	// the mount comes to the character (who stood still at the altar for the cast)
+	const sint32 x = character.getState().X;
+	const sint32 y = character.getState().Y;
+	const sint32 z = character.getState().Z;
+
+	// the mount comes walking from 50 m away, with a Kami of the faction of the altar (the creature seen at its altars):
+	// a Kami pact, the preacher of the lowest level; a Karavan pact, a female emissary of the lowest level. No Kami for another
+	// kind of ticket (the mount still walks)
+	CSheetId escort = CSheetId::Unknown;
+	const CStaticItem * form = getTeleportForm(ticket);
+	if (form != NULL && form->TpType == TELEPORT_TYPES::KAMI)
+		escort = CSheetId("kami_preacher_b.creature");
+	else if (form != NULL && form->TpType == TELEPORT_TYPES::KARAVAN)
+		escort = CSheetId("karavan_emissary_f_b.creature");
+	character.sendPetTo((uint)index, x, y, z, true, escort);
+
+	SM_STATIC_PARAMS_1(params, STRING_MANAGER::money);
+	params[0].Money = price;
+	CCharacter::sendDynamicSystemMessage(rowId, "TELEPORTER_MOUNT_SENT", params);
 }
 
 //-----------------------------------------------------------------------------

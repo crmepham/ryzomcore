@@ -1083,6 +1083,32 @@ bool CCharacterShoppingList::isItemSoldedByNpc( uint32 idx ) const
 }
 
 //-----------------------------------------------------------------------------
+bool CCharacterShoppingList::sellsTeleportTicket( const NLMISC::CSheetId& ticket, uint32 *price )
+{
+	for( uint i = 0; i < _CurrentTradeListNpc.size(); ++i )
+	{
+		const TItemTradePtr itemTrade = _CurrentTradeListNpc[ i ].ItemTrade;
+		if( itemTrade->getSheetId() == ticket )
+		{
+			const CStaticItem * form = CSheets::getForm( ticket );
+			if( form == NULL || form->Family != ITEMFAMILY::TELEPORT )
+				return false;
+			// only a ticket sold for dappers: its price, as the trade window shows it
+			if( itemTrade->getPriceInfo().getCurrency().getValue() != RYMSG::TTradeCurrency::tc_dappers )
+				return false;
+			if( price != NULL )
+			{
+				const IShopUnit * unit = _CurrentTradeListNpc[ i ].ShopUnit;
+				const bool dynamicShop = unit == 0 || unit->getShopUnitType() == IShopUnit::DynamicShop;
+				*price = getSellPrice( itemTrade, dynamicShop );
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
+//-----------------------------------------------------------------------------
 bool CCharacterShoppingList::getItemSheetAndQualityFromTradeList( uint32 idx, NLMISC::CSheetId& sheet, uint32& level ) const
 {
 	if( idx < _CurrentTradeListNpc.size() )

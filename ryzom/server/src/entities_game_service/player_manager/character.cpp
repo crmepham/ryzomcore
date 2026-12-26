@@ -6482,6 +6482,116 @@ void CCharacter::respawnPetAfterTp( const SGameCoordinate& destination, uint32 d
 
 
 //-----------------------------------------------
+void CCharacter::sendPetTo( uint index, sint32 x, sint32 y, sint32 z, bool walkIn, const CSheetId& kamiSheet )
+{
+	if( index >= _PlayerPets.size() || isCompanionIndex( index ) )
+		return;
+
+	CPetAnimal& pet = _PlayerPets[ index ];
+
+	// despawn the creature that is out (in whatever continent it is: sendPetCommand finds its AI instance)
+	if( TheDataset.isAccessible( pet.SpawnedPets ) )
+	{
+		sendPetCommand( CPetCommandMsg::DESPAWN, index, true );
+		pet.SpawnedPets = TDataSetRow();
+	}
+
+	// the saved state: out in the landscape at the point. A pet that was in a stable leaves it; one of another continent
+	// is spawned in the AI instance of that continent (spawnCharacterAnimal picks it from the point), or by
+	// respawnPetForInstance() when that instance starts
+	pet.PetStatus = CPetAnimal::landscape;
+	pet.Landscape_X = x;
+	pet.Landscape_Y = y;
+	pet.Landscape_Z = z;
+	pet.IsFollowing = false;
+	pet.IsMounted = false;
+	pet.spawnFlag = false;
+	// half a second: the AIS despawns the old creature at its next update (it refuses a second spawn of the same pet before)
+	pet.SpawnAtCycle = CTickEventHandler::getGameCycle() + 5;
+
+	// Classic+: it comes walking from 50 m away (see spawnCharacterAnimal and onAnimalSpawned); the saved position stays the point
+	pet.EscortWanted = walkIn;
+	pet.EscortX = x;
+	pet.EscortY = y;
+	pet.EscortZ = z;
+	pet.EscortKami = kamiSheet;
+	pet.EscortUntil = 0;
+
+	updateOnePetDatabase( index, false );
+}
+
+
+//-----------------------------------------------
+// the walk of a mount to a teleporter altar: the longest walk (seconds) before the mount counts as arrived (the AIS brings it
+// in front of the character after 25 s)
+//-----------------------------------------------
+static const uint32 MountEscortMaxSeconds = 120;
+
+void CCharacter::beginPetEscort( uint index, const COfflineEntityState& petState )
+{
+	if( index >= _PlayerPets.size() )
+		return;
+	CPetAnimal& pet = _PlayerPets[ index ];
+	pet.EscortWanted = false;
+	// even a mount that spawned in front of the character (the AIS found no place 50 m away with a short walk) gets its Kami
+
+	COfflineEntityState altar;
+	altar.X = pet.EscortX;
+	altar.Y = pet.EscortY;
+	altar.Z = pet.EscortZ;
+
+	// the saved position is the altar: a logout during the walk finds the mount there
+	pet.Landscape_X = pet.EscortX;
+	pet.Landscape_Y = pet.EscortY;
+	pet.Landscape_Z = pet.EscortZ;
+	pet.EscortUntil = CTickEventHandler::getGameCycle() + MountEscortMaxSeconds * 10;
+
+	// alone, the mount goes to the altar; with a Kami, the AIS has it follow the Kami (and go to the altar when the Kami is gone,
+	// or when no Kami could appear)
+	if( pet.EscortKami == CSheetId::Unknown )
+		sendPetCommand( CPetCommandMsg::GOTO_POINT, index, true, &altar );
+	else
+	{
+		// the continent of the altar decides, as for the spawn
+		CVector altarPos( pet.EscortX * 0.001f, pet.EscortY * 0.001f, pet.EscortZ * 0.001f );
+		uint32 continentId = _CurrentContinent;
+		CContinent * continent = CZoneManager::getInstance().getContinent( altarPos );
+		if( continent )
+			continentId = continent->getId();
+		const uint32 aiInstance = CUsedContinent::instance().getInstanceForContinent( (CONTINENT::TContinent) continentId );
+
+		// Message MOUNT_ESCORT_KAMI for the AIS: version (1), AI instance, creature sheet of the Kami, where it starts (the spot of
+		// the mount), where it goes (the altar), all in mm, then the mount that follows it
+		uint32 version = 1;
+		uint32 instance = aiInstance;
+		CSheetId sheet = pet.EscortKami;
+		sint32 startX = petState.X, startY = petState.Y, startZ = petState.Z;
+		sint32 destX = pet.EscortX, destY = pet.EscortY, destZ = pet.EscortZ;
+		CMessage msgout( "MOUNT_ESCORT_KAMI" );
+		msgout.serial( version );
+		msgout.serial( instance );
+		msgout.serial( sheet );
+		msgout.serial( startX );
+		msgout.serial( startY );
+		msgout.serial( startZ );
+		msgout.serial( destX );
+		msgout.serial( destY );
+		msgout.serial( destZ );
+		TDataSetRow mountRow = pet.SpawnedPets;
+		msgout.serial( mountRow );
+		CWorldInstances::instance().msgToAIInstance2( aiInstance, msgout );
+	}
+}
+
+
+//-----------------------------------------------
+bool CCharacter::currentMerchantSellsTicket( const CSheetId& ticket, uint32 *price ) const
+{
+	return _ShoppingList != 0 && _ShoppingList->sellsTeleportTicket( ticket, price );
+}
+
+
+//-----------------------------------------------
 // Specialized version of spawnCharacterAnimal() for respawnPetAfterTp()
 //-----------------------------------------------
 bool CCharacter::spawnWaitingCharacterAnimalNear( uint index, const SGameCoordinate& destination, uint32 destAIInstance )
@@ -6596,6 +6706,9 @@ bool CCharacter::spawnCharacterAnimal(uint index )
 					msg.Coordinate_Y = _PlayerPets[ index ].Landscape_Y;
 					msg.Coordinate_H = _PlayerPets[ index ].Landscape_Z;
 					msg.Heading = 0.0f;
+					// Classic+: a mount sent to a teleporter altar comes from 50 m away
+					if( _PlayerPets[ index ].EscortWanted )
+						msg.SpawnDistance = 50;
 					break;
 				case CPetAnimal::stable:
 
@@ -6687,6 +6800,9 @@ bool CCharacter::spawnCharacterAnimal(uint index )
 void CCharacter::onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnStatus, uint32 PetIdx, const TDataSetRow& PetMirrorRow )
 {
 	CPetAnimal& animal = _PlayerPets[PetIdx];
+	// Classic+: a mount that could not be spawned 50 m away is spawned at the altar by the next try
+	if( SpawnStatus != CPetSpawnConfirmationMsg::NO_ERROR_SPAWN )
+		animal.EscortWanted = false;
 	// the creature that answers is the companion that was just removed, the AIS has not despawned it yet: do not take it
 	// back, ask again in half a second (the AIS despawns at its next update) instead of waiting for the 10 s check
 	if( SpawnStatus == CPetSpawnConfirmationMsg::PET_ALREADY_SPAWNED && isCompanionIndex( PetIdx )
@@ -6777,6 +6893,10 @@ void CCharacter::onAnimalSpawned( CPetSpawnConfirmationMsg::TSpawnError SpawnSta
 					animal.Landscape_X = c->getState().X(); // the pos is ready in mirror
 					animal.Landscape_Y = c->getState().Y(); // thanks to the use of a
 					animal.Landscape_Z = c->getState().Z(); // CMirrorTransportClass
+
+					// Classic+: a mount sent to a teleporter altar walks the last 50 m (with a Kami)
+					if( animal.EscortWanted )
+						beginPetEscort( PetIdx, c->getState() );
 
 					if( animal.IsFollowing || isCompanionIndex( PetIdx ) )
 					{
@@ -7392,6 +7512,13 @@ void CCharacter::updatePetCoordinateAndDatabase()
 	{
 		bool mustUpdateHungerDb = false;
 		CPetAnimal& animal = _PlayerPets[ i ];
+		// a pet sent somewhere (sendPetTo): spawn it there now that its old creature is gone
+		if( animal.SpawnAtCycle != 0 && CTickEventHandler::getGameCycle() >= animal.SpawnAtCycle )
+		{
+			animal.SpawnAtCycle = 0;
+			if( animal.PetStatus == CPetAnimal::landscape && !TheDataset.isAccessible(animal.SpawnedPets) )
+				spawnCharacterAnimal( i );
+		}
 		if( animal.PetStatus != CPetAnimal::not_present )
 		{
 			if( animal.PetStatus == CPetAnimal::landscape )
@@ -7401,10 +7528,23 @@ void CCharacter::updatePetCoordinateAndDatabase()
 					CCreature * c = CreatureManager.getCreature( TheDataset.getEntityId( animal.SpawnedPets ) );
 					if( c )
 					{
+						// Classic+: the walk of a mount to a teleporter altar is over when it is there (10 m: it stops beside the
+						// teleporter, behind its Kami), its time is up, or its
+						// owner takes it over (mounts it, tells it to follow)
+						if( animal.EscortUntil != 0 )
+						{
+							const sint64 ex = (sint64)c->getState().X() - animal.EscortX;
+							const sint64 ey = (sint64)c->getState().Y() - animal.EscortY;
+							if( CTickEventHandler::getGameCycle() >= animal.EscortUntil || animal.IsFollowing || animal.IsMounted
+								|| ex * ex + ey * ey < 10000 * 10000 )
+								animal.EscortUntil = 0;
+						}
+
 						// Update position evenly (not every game cycle)
 						// updatePetCoordinateAndDatabase() is in the character tick update, which is alredy called every 16 game cycles
-						// Compute hunger (companions have no hunger for now)
-						if ( isCompanionIndex( i ) )
+						// Compute hunger (companions have no hunger for now; a mount walking to an altar does not get hungry, its
+						// saved position is the altar and not where it is)
+						if ( isCompanionIndex( i ) || animal.EscortUntil != 0 )
 						{
 						}
 						else if ( animal.Satiety > 0 )
@@ -7449,10 +7589,13 @@ void CCharacter::updatePetCoordinateAndDatabase()
 							checkAnimalInRange( i );
 						}
 
-						// Update position
-						animal.Landscape_X = c->getState().X();
-						animal.Landscape_Y = c->getState().Y();
-						animal.Landscape_Z = c->getState().Z();
+						// Update position (not while it walks to a teleporter altar: the altar is its saved position)
+						if( animal.EscortUntil == 0 )
+						{
+							animal.Landscape_X = c->getState().X();
+							animal.Landscape_Y = c->getState().Y();
+							animal.Landscape_Z = c->getState().Z();
+						}
 
 						// Check if pet is dead
 						if( c->isDead() )
@@ -7472,6 +7615,8 @@ void CCharacter::updatePetCoordinateAndDatabase()
 						}
 					}
 				}
+				else
+					animal.EscortUntil = 0; // out of the world, no walk to follow
 			}
 			else if( animal.PetStatus == CPetAnimal::death )
 			{
@@ -19724,6 +19869,19 @@ void CCharacter::caravanMapToDatabase(uint8 state, uint64 pos, uint32 endTick)
 }
 
 //-----------------------------------------------
+// eventNoticeToDatabase
+//-----------------------------------------------
+void CCharacter::eventNoticeToDatabase(uint slot, uint8 type, uint32 startTick, uint32 endTick, uint64 pos, uint32 sheet)
+{
+	CBankAccessor_PLR::TEVENT_NOTICE::TEV &notice = CBankAccessor_PLR::getEVENT_NOTICE().getEV(slot);
+	notice.setTYPE(_PropertyDatabase, type);
+	notice.setSTART(_PropertyDatabase, startTick);
+	notice.setEND(_PropertyDatabase, endTick);
+	notice.setPOS(_PropertyDatabase, pos);
+	notice.setSHEET(_PropertyDatabase, sheet);
+}
+
+//-----------------------------------------------
 // caravanGrantBlessing
 //-----------------------------------------------
 void CCharacter::caravanGrantBlessing(uint32 seconds)
@@ -19769,19 +19927,6 @@ void CCharacter::caravanBlessingSecondTick()
 		return;
 	}
 	if (--_CaravanBlessingSeconds == 0)
-//-----------------------------------------------
-// eventNoticeToDatabase
-//-----------------------------------------------
-void CCharacter::eventNoticeToDatabase(uint slot, uint8 type, uint32 startTick, uint32 endTick, uint64 pos, uint32 sheet)
-{
-	CBankAccessor_PLR::TEVENT_NOTICE::TEV &notice = CBankAccessor_PLR::getEVENT_NOTICE().getEV(slot);
-	notice.setTYPE(_PropertyDatabase, type);
-	notice.setSTART(_PropertyDatabase, startTick);
-	notice.setEND(_PropertyDatabase, endTick);
-	notice.setPOS(_PropertyDatabase, pos);
-	notice.setSHEET(_PropertyDatabase, sheet);
-}
-
 	{
 		_CaravanBlessingSeconds = 1;	// caravanClearBlessing does the end
 		caravanClearBlessing(true);
@@ -26040,6 +26185,13 @@ void CPetAnimal::clear()
 	IsMounted = false;
 	IsTpAllowed = false;
 	spawnFlag = false;
+	SpawnAtCycle = 0;
+	EscortWanted = false;
+	EscortX = 0;
+	EscortY = 0;
+	EscortZ = 0;
+	EscortKami = NLMISC::CSheetId::Unknown;
+	EscortUntil = 0;
 	LootLevel = 0;
 	LootXp = 0;
 	HealLevel = 0;

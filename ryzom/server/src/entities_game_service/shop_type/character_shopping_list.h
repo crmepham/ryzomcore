@@ -82,6 +82,9 @@ public:
 	// return true if item idx corresponding to an item solded by npc
 	bool isItemSoldedByNpc( uint32 idx ) const;
 
+	// Classic+: return true if the npc offers this teleport ticket (it is in the list the character sees, altar restriction included)
+	bool sellsTeleportTicket( const NLMISC::CSheetId& ticket, uint32 *price = NULL );
+
 	// return true if item exist and fill sheet and level from trade list
 	bool getItemSheetAndQualityFromTradeList( uint32 idx, NLMISC::CSheetId& sheet, uint32& level ) const;
 		

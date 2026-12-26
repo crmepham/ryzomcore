@@ -29,10 +29,15 @@
 #include "../sheet_manager.h"
 #include "nel/gui/ctrl_button.h"
 #include "nel/gui/view_text.h"
+#include "nel/gui/view_bitmap.h"
+#include "nel/gui/group_container.h"
+#include "nel/gui/ctrl_text_button.h"
+#include "bot_chat_page_trade.h"
 #include "nel/gui/action_handler.h"
 #include "sphrase_manager.h"
 #include "game_share/time_weather_season/time_and_season.h"
 #include "game_share/pvp_clan.h"
+#include "game_share/teleport_types.h"
 #include "../string_manager_client.h"
 #include "../entity_cl.h"
 #include "nel/misc/common.h"
@@ -169,6 +174,195 @@ void CDBGroupListSheetTrade::CSheetChildTrade::init(CDBGroupListSheetText *pFath
 		}
 	}
 
+	// **** Classic+: views of the mount row under a teleport ticket of an NPC
+	CInterfaceGroup *list = zeFather->getListGroup();
+	if (list && Text && (zeFather->getSellerTypeFilter() == NPC || zeFather->getSellerTypeFilter() == NPCAndResale || zeFather->getSellerTypeFilter() == None))
+	{
+		const std::string base = list->getId() + ":mount";
+		MountSellerKnown = zeFather->sellerTypeWanted();
+
+		// the icon of the ticket (back, then the mount in the middle of it): same size and place as the ticket's own icon
+		MountIconBack = new CViewBitmap(CViewBase::TCtorParam());
+		MountIconBack->setId(base + "iconback" + toString(index));
+		MountIconBack->setParent(list);
+		MountIconBack->setParentPos(list);
+		MountIconBack->setParentPosRef(Hotspot_TL);
+		MountIconBack->setPosRef(Hotspot_TL);
+		MountIconBack->setTexture("w_slot_item.tga");	// the sunken slot of an item
+		MountIconBack->setScale(true);
+		MountIconBack->setActive(false);
+		list->addView(MountIconBack);
+
+		MountIcon = new CViewBitmap(CViewBase::TCtorParam());
+		MountIcon->setId(base + "icon" + toString(index));
+		MountIcon->setParent(list);
+		MountIcon->setParentPos(list);
+		MountIcon->setParentPosRef(Hotspot_TL);
+		MountIcon->setPosRef(Hotspot_TL);
+		MountIcon->setTexture("mektoub_steed.tga");	// the icon of a mektoub mount ticket
+		MountIcon->setScale(true);
+		MountIcon->setModulateGlobalColor(false);	// as an item icon: not tinted by the interface colour
+		MountIcon->setActive(false);
+		list->addView(MountIcon);
+
+		MountText = new CViewText(CViewBase::TCtorParam());
+		MountText->setId(base + "text" + toString(index));
+		MountText->setParent(list);
+		MountText->setParentPos(list);
+		MountText->setParentPosRef(Hotspot_TL);
+		MountText->setPosRef(Hotspot_TL);
+		MountText->setActive(false);
+		MountText->setFontSize(Text->getFontSize());
+		MountText->setColor(Text->getColor());
+		MountText->setShadow(Text->getShadow());
+		MountText->setShadowOutline(Text->getShadowOutline());
+		MountText->setLineMaxW(Text->getLineMaxW());
+		MountText->setMultiLine(Text->getMultiLine());
+		if (MountText->getMultiLine())
+			MountText->setMultiLineSpace(Text->getMultiLineSpace());
+		list->addView(MountText);
+
+		MountButton = new CCtrlButton(CViewBase::TCtorParam());
+		MountButton->setId(base + "but" + toString(index));
+		MountButton->setParent(list);
+		MountButton->setParentPos(list);
+		MountButton->setParentPosRef(Hotspot_TL);
+		MountButton->setPosRef(Hotspot_TL);
+		MountButton->setActive(false);
+		MountButton->setTexture("blank.tga");
+		MountButton->setTexturePushed("blank.tga");
+		MountButton->setTextureOver("blank.tga");
+		MountButton->setColor(zeFather->_OverColorNormal);
+		MountButton->setColorPushed(zeFather->_OverColorPushed);
+		MountButton->setColorOver(zeFather->_OverColorOver);
+		MountButton->setScale(true);
+		MountButton->setType(CCtrlButton::PushButton);
+		MountButton->setActionOnLeftClick("botchat_summon_mount_row");
+		list->addCtrl(MountButton);
+
+		// over the icon, as the tooltip of an item icon: what the row does
+		MountIconCtrl = new CCtrlButton(CViewBase::TCtorParam());
+		MountIconCtrl->setId(base + "iconhelp" + toString(index));
+		MountIconCtrl->setParent(list);
+		MountIconCtrl->setParentPos(list);
+		MountIconCtrl->setParentPosRef(Hotspot_TL);
+		MountIconCtrl->setPosRef(Hotspot_TL);
+		MountIconCtrl->setActive(false);
+		MountIconCtrl->setTexture("blank.tga");
+		MountIconCtrl->setTexturePushed("blank.tga");
+		MountIconCtrl->setTextureOver("blank.tga");
+		MountIconCtrl->setColor(NLMISC::CRGBA(0, 0, 0, 0));
+		MountIconCtrl->setColorPushed(NLMISC::CRGBA(0, 0, 0, 0));
+		MountIconCtrl->setColorOver(NLMISC::CRGBA(0, 0, 0, 0));
+		MountIconCtrl->setScale(true);
+		MountIconCtrl->setType(CCtrlButton::PushButton);
+		MountIconCtrl->setActionOnLeftClick("botchat_summon_mount_row");
+		MountIconCtrl->setInstantContextHelp(zeFather->wantInstantContextHelp());
+		list->addCtrl(MountIconCtrl);
+	}
+}
+
+// ***************************************************************************
+// the child is a teleport ticket of an NPC, which gets a mount row
+bool CDBGroupListSheetTrade::CSheetChildTrade::hasMountRow() const
+{
+	if (MountButton == nullptr || Ctrl == nullptr || Ctrl->getSheetId() == 0)
+		return false;
+	// a list without seller types (an altar's pacts) shows only the NPC's own items
+	if (MountSellerKnown && LastSellerType != BOTCHATTYPE::NPC)
+		return false;
+	const CItemSheet *pIS = Ctrl->asItemSheet();
+	return pIS != nullptr && pIS->Family == ITEMFAMILY::TELEPORT;
+}
+
+// ***************************************************************************
+// the price displayed on the row of the ticket (what the server charges for the mount)
+uint32 CDBGroupListSheetTrade::CSheetChildTrade::getMountPrice(CDBGroupListSheetText *pFather) const
+{
+	CDBGroupListSheetTrade *zeFather = safe_cast<CDBGroupListSheetTrade*>(pFather);
+	if (LastPrice <= 0)
+		return 0;
+	float priceFactor = 1.0f;
+	if (zeFather->applyFamePriceFactor())
+		priceFactor = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:TRADING:FAME_PRICE_FACTOR")->getValue16()/10000.0f;
+	return (uint32)(LastPrice * priceFactor);
+}
+
+// ***************************************************************************
+uint CDBGroupListSheetTrade::CSheetChildTrade::getExtraRows(CDBGroupListSheetText * /* pFather */)
+{
+	return hasMountRow() ? 1 : 0;
+}
+
+// ***************************************************************************
+void CDBGroupListSheetTrade::CSheetChildTrade::updateLayout(CDBGroupListSheetText *pFather)
+{
+	if (MountButton == nullptr)
+		return;
+	const bool show = hasMountRow();
+	MountIconBack->setActive(show);
+	MountIcon->setActive(show);
+	MountText->setActive(show);
+	MountButton->setActive(show);
+	if (!show)
+		return;
+
+	const sint32 deltaX = getDeltaX(pFather);
+	const sint32 rowY = -ExtraYItem * pFather->getHSlot();
+	const CItemSheet *pIS = Ctrl->asItemSheet();
+	const bool isKaravan = pIS->Teleport.Type == TELEPORT_TYPES::KARAVAN;
+	const sint32 iconX = pFather->getXItem() + deltaX;
+	const sint32 iconY = pFather->getYItem() + rowY;
+	// the icon of a mektoub mount ticket on a sunken item slot, the size of the ticket icon
+	const sint32 iconW = Ctrl->getW(), iconH = Ctrl->getH();
+	const sint32 mountSize = std::min(iconW, iconH);
+	MountIconBack->setActive(show);
+	MountIconBack->setX(iconX);
+	MountIconBack->setY(iconY);
+	MountIconBack->setW(iconW);
+	MountIconBack->setH(iconH);
+	MountIcon->setX(iconX + (iconW - mountSize) / 2);
+	MountIcon->setY(iconY - (iconH - mountSize) / 2);
+	MountIcon->setW(mountSize);
+	MountIcon->setH(mountSize);
+	MountText->setX(pFather->getXText() + deltaX);
+	MountText->setY(pFather->getYText() + rowY);
+	MountText->setLineMaxW(min((sint32)(pFather->getListGroup()->getWReal() - (pFather->getXText() + deltaX)), (sint32)MountText->getLineMaxW()), false);
+	MountButton->setX(0);
+	MountButton->setY(rowY);
+	MountButton->setW(pFather->getListGroup()->getWReal());
+	MountButton->setH(pFather->getHSlot());
+	MountIconCtrl->setActive(show);
+	MountIconCtrl->setX(iconX);
+	MountIconCtrl->setY(iconY);
+	MountIconCtrl->setW(iconW);
+	MountIconCtrl->setH(iconH);
+
+	// the price shown on the row of the ticket above
+	MountPrice = getMountPrice(pFather);
+	const std::string &name = CI18N::get(isKaravan ? "uiBCSummonMountKaravan" : "uiBCSummonMountKami");
+	MountIconCtrl->setDefaultContextHelp(CI18N::get(isKaravan ? "uiBCSummonMountKaravanTip" : "uiBCSummonMountKamiTip"));
+	std::string text = "@{FFFF}" + name + "\n" + CI18N::get("uiBotChatPrice")
+		+ NLMISC::formatThousands(toString(MountPrice));
+	if (text != MountTextCache)
+	{
+		MountTextCache = text;
+		MountText->setTextFormatTaged(text);
+	}
+}
+
+// ***************************************************************************
+void CDBGroupListSheetTrade::CSheetChildTrade::hide(CDBGroupListSheetText *pFather)
+{
+	CSheetChild::hide(pFather);
+	if (MountButton != nullptr)
+	{
+		MountIconBack->setActive(false);
+		MountIcon->setActive(false);
+		MountText->setActive(false);
+		MountButton->setActive(false);
+		MountIconCtrl->setActive(false);
+	}
 }
 
 // ***************************************************************************
@@ -251,6 +445,7 @@ void CDBGroupListSheetTrade::CSheetChildTrade::updateViewText(CDBGroupListSheetT
 	H_AUTO(CDBGroupListSheetTrade_updateViewText);
 	std::string text;
 	Ctrl->getContextHelp(text);
+	TicketName = text.substr(0, text.find('\n'));
 	// Append first the type of the sheet to select
 	switch ( Ctrl->getSheetCategory() )
 	{
@@ -739,3 +934,93 @@ bool CDBGroupListSheetTrade::needCheckAllItems()
 
 	return CDBGroupListSheetText::needCheckAllItems();
 }
+
+
+// ***************************************************************************
+// Classic+: the window of a mount escort, and the pages it can be opened from
+static const char *WIN_SUMMON_MOUNT = "ui:interface:bot_chat_summon_mount";
+static const char *WIN_BOT_CHAT_BUY = "ui:interface:bot_chat_buy";
+static const char *WIN_BOT_CHAT_TRADE = "ui:interface:bot_chat_trade";
+
+// ***************************************************************************
+void CDBGroupListSheetTrade::onMountRowClicked(CCtrlBase *caller)
+{
+	for (uint i = 0; i < _SheetChildren.size(); ++i)
+	{
+		CSheetChildTrade *child = static_cast<CSheetChildTrade *>(_SheetChildren[i]);
+		if (child->MountButton != caller && child->MountIconCtrl != caller)
+			continue;
+		if (!child->hasMountRow())
+			return;
+
+		// ask first, in a window that looks like the buy window of an item: it costs the price shown for the ticket
+		const CItemSheet *pIS = child->Ctrl->asItemSheet();
+		const bool isKaravan = pIS != nullptr && pIS->Teleport.Type == TELEPORT_TYPES::KARAVAN;
+		CWidgetManager *pWM = CWidgetManager::getInstance();
+		CGroupContainer *win = dynamic_cast<CGroupContainer *>(pWM->getElementFromId(WIN_SUMMON_MOUNT));
+		if (win == nullptr)
+			return;
+		const std::string name = CI18N::get(isKaravan ? "uiBCSummonMountKaravan" : "uiBCSummonMountKami");
+		const std::string price = NLMISC::formatThousands(toString(child->MountPrice));
+		win->setTitle(name);
+
+		// the icon: same size as the ticket icon, the mount on a sunken slot, not tinted
+		const sint32 iconW = child->Ctrl->getW(), iconH = child->Ctrl->getH();
+		const std::string header = std::string(WIN_SUMMON_MOUNT) + ":header_opened:";
+		for (const char *iconId : { "icon_back", "icon" })
+		{
+			CViewBitmap *icon = dynamic_cast<CViewBitmap *>(pWM->getElementFromId(header + iconId));
+			if (icon)
+			{
+				icon->setW(iconW);
+				icon->setH(iconH);
+				icon->setModulateGlobalColor(false);
+			}
+		}
+
+		// unit value and price are the same, one escort
+		for (const char *priceId : { "standard_price:unit_price:item_price:val1", "standard_price:total_price:item_price:val1" })
+		{
+			CViewText *val = dynamic_cast<CViewText *>(pWM->getElementFromId(header + priceId));
+			if (val)
+				val->setText(price);
+		}
+		CViewText *help = dynamic_cast<CViewText *>(pWM->getElementFromId(header + "scroll_text:text_list:help_text"));
+		if (help)
+			help->setText(CI18N::get(isKaravan ? "uiBCSummonMountKaravanTip" : "uiBCSummonMountKamiTip"));
+
+		// BUY runs the summon with this ticket
+		CCtrlTextButton *ok = dynamic_cast<CCtrlTextButton *>(win->getCtrl("ok"));
+		if (ok)
+		{
+			ok->setText(CI18N::get("uiBuy"));
+			ok->setParamsOnLeftClick("ticket=" + toString((uint32)child->Ctrl->getSheetId()));
+		}
+
+		// modal over the page that lists the tickets
+		CInterfaceGroup *buyPage = dynamic_cast<CInterfaceGroup *>(pWM->getElementFromId(WIN_BOT_CHAT_BUY));
+		const bool buyActive = buyPage != nullptr && buyPage->getActive();
+		win->setActive(true);
+		win->updateCoords();
+		win->center();
+		win->setModalParentList(buyActive ? WIN_BOT_CHAT_BUY : WIN_BOT_CHAT_TRADE);
+		pWM->setTopWindow(win);
+		return;
+	}
+}
+
+// ***************************************************************************
+// Classic+: click on the mount row under a teleport ticket (not the buy dialog of the ticket)
+class CHandlerListSheetTradeMountRow : public IActionHandler
+{
+	virtual void execute (CCtrlBase *pCaller, const string & /* params */) NL_OVERRIDE
+	{
+		// the button is in the list group, whose parent is the list_sheet_trade
+		if (!pCaller || !pCaller->getParent())
+			return;
+		CDBGroupListSheetTrade *list = dynamic_cast<CDBGroupListSheetTrade *>(pCaller->getParent()->getParent());
+		if (list)
+			list->onMountRowClicked(pCaller);
+	}
+};
+REGISTER_ACTION_HANDLER(CHandlerListSheetTradeMountRow, "botchat_summon_mount_row");

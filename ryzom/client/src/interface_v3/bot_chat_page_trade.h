@@ -90,6 +90,8 @@ public:
 	void		confirmChangeBuyFilterItemTypeDialog(ITEM_TYPE::TItemType itemType);
 	void		startDestroyItemDialog();
 	void		confirmDestroyItemDialog();
+	// Classic+: the player confirmed to send its mount to the destination of this teleport ticket (sheet id)
+	void		summonMount(uint32 ticketSheetId);
 	void		sendCurrentBuyFilterToServer(bool resetBuyList);
 	void		resetItemPartAndTypeFilters();
 

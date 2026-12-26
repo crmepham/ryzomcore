@@ -335,6 +335,15 @@ CAIPetProfileGotoPoint::CAIPetProfileGotoPoint(CSpawnBotPet* bot, CAIPos const& 
 	_Pos.setXY(gotoPos.toAIVector());
 	// to the place found, on its layer (the height of a stable's exit is its primitive's, which has none)
 	_PathCont.setDestinationKeepingLayer(vp_auto, gotoPos);
+	_GotoWPos = gotoPos;
+	_Valid = true;
+}
+
+void CAIPetProfileGotoPoint::setGotoPos(CWorldPosition const& wpos)
+{
+	_Pos.setXY(wpos.toAIVector());
+	_GotoWPos = wpos;
+	_PathCont.setDestinationKeepingLayer(vp_auto, wpos);
 	_Valid = true;
 }
 
@@ -345,7 +354,39 @@ void CAIPetProfileGotoPoint::updateProfile(uint ticksSinceLastUpdate)
 		return;
 	
 	CAIVector botPos = _Bot->wpos().toAIVector();
-	float dist = _Bot->runSpeed() * ticksSinceLastUpdate;
+	float speed = _Bot->runSpeed();
+	
+	// Classic+: behind a leader (the Kami that walks a mount to an altar): it keeps 3 m behind, at the pace of the leader once
+	// near it; when the leader is gone, it goes to its own point
+	if (!_LeaderRow.isNull())
+	{
+		CAIEntityPhysical* const leader = CAIS::instance().getEntityPhysical(_LeaderRow);
+		if (leader == NULL || !leader->isAlive())
+		{
+			_LeaderRow = TDataSetRow();
+			_PathCont.setDestinationKeepingLayer(vp_auto, _GotoWPos);
+		}
+		else
+		{
+			_StillTicks = 0;
+			const float toLeader = (leader->wpos().toAIVector() - botPos).quickNorm();
+			if (toLeader <= 3.f)
+				return;
+			if (toLeader <= 6.f && leader->runSpeed() < speed)
+				speed = leader->runSpeed();
+			_PathCont.setDestination(leader->wpos());
+			CFollowPath::TFollowStatus const status = CFollowPath::getInstance()->followPath(_Bot, _Bot->pathPos(), _PathCont,
+				speed * ticksSinceLastUpdate, 0.f, .5f);
+			if (status == CFollowPath::FOLLOW_NO_PATH)
+			{
+				// no way to the leader: it goes to its own point
+				_LeaderRow = TDataSetRow();
+				_PathCont.setDestinationKeepingLayer(vp_auto, _GotoWPos);
+			}
+			return;
+		}
+	}
+	float dist = speed * ticksSinceLastUpdate;
 	
 	// Classic+: a pet sent to a point walks right up to it (a companion to the forage source it cares for, or to a
 	// corpse it loots); it used to stop 3 m short

@@ -2056,6 +2056,31 @@ void cbClientBotChatTradeBuy( NLNET::CMessage& msgin, const std::string &service
 	user->setAfkState(false);
 }
 
+/// Classic+: send the mount to the destination of a teleport ticket sold by the merchant of the trade window
+void cbClientBotChatSummonMount( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
+{
+	H_AUTO(cbClientBotChatSummonMount);
+
+	uint32 ticketSheetId;
+	CEntityId userId;
+	msgin.serial(userId,ticketSheetId);
+	CCharacter * user = PlayerManager.getChar(userId);
+
+	if ( !user )
+	{
+		nlwarning("<cbClientBotChatSummonMount> Invalid char %s",userId.toString().c_str());
+		return;
+	}
+	// check character is ready
+	if (!user->getEnterFlag())
+	{
+		nlwarning("<cbClientBotChatSummonMount> player Id %s not yet ready", userId.toString().c_str() );
+		return;
+	}
+	CTeleporterManager::getInstance().summonMount( *user, CSheetId(ticketSheetId) );
+	user->setAfkState(false);
+}
+
 // destroy an item in sale store
 void cbClientBotChatTradeDestroy( NLNET::CMessage& msgin, const std::string &serviceName, NLNET::TServiceId serviceId )
 {
@@ -4294,6 +4319,7 @@ TUnifiedCallbackItem CbClientArray[]=
 
 	{ "CLIENT:BOTCHAT:NEXT_PAGE_ITEM",			cbClientBotChatTradeNextPage },
 	{ "CLIENT:BOTCHAT:BUY",						cbClientBotChatTradeBuy },
+	{ "CLIENT:BOTCHAT:SUMMON_MOUNT",			cbClientBotChatSummonMount },
 	{ "CLIENT:BOTCHAT:DESTROY_ITEM",			cbClientBotChatTradeDestroy },
 	{ "CLIENT:BOTCHAT:SELL",					cbClientBotChatTradeSell },
 	{ "CLIENT:BOTCHAT:REFRESH_TRADE_LIST",		cbRefreshTradeList },

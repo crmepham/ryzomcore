@@ -149,6 +149,11 @@ public:
 		// Classic+: called at updateCoords for each displayed child, after its ctrl/text/button are placed (default: nothing)
 		virtual void updateLayout(CDBGroupListSheetText * /* pFather */) { }
 
+		// Classic+: number of extra rows the child takes under its own row (default 0). The row that follows the child is
+		// ExtraYItem (set at updateCoords, in rows from the top of the list); updateLayout() places what is shown in it
+		virtual uint getExtraRows(CDBGroupListSheetText * /* pFather */) { return 0; }
+		sint32				ExtraYItem;
+
 		// Hide the child (when not valid). Opptortunity to hide other elements
 		virtual void hide(CDBGroupListSheetText *pFather);
 
@@ -168,6 +173,7 @@ public:
 			SheetId= 0;
 			NameId= 0;
 			NeedUpdateText= true;
+			ExtraYItem= 0;
 		}
 		virtual ~CSheetChild();
 

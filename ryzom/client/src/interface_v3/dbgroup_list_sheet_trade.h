@@ -31,6 +31,7 @@ namespace NLGUI
 {
 	class CCtrlButton;
 	class CCtrlScroll;
+	class CViewBitmap;
 }
 
 
@@ -99,6 +100,26 @@ public:
 		CInterfaceProperty	CurrentFactionPointPrice;
 		std::string			VendorNameString;
 
+		// Classic+: the extra row under a teleport ticket sold by an NPC: "Send my mount there" and its price. It is not a
+		// row of the database: it is drawn under the row of the ticket (so it sorts, filters and scrolls with it) and refers
+		// to the same slot. Created for each child of a list that shows NPC items, shown only while the ticket is.
+		NLGUI::CViewBitmap	*MountIconBack;		// a sunken item slot the size of the ticket icon
+		NLGUI::CViewBitmap	*MountIcon;			// the icon of a mektoub mount ticket on it
+		CViewText			*MountText;
+		NLGUI::CCtrlButton	*MountButton;
+		NLGUI::CCtrlButton	*MountIconCtrl;		// over the icon: the tooltip saying what the row does
+		std::string			MountTextCache;
+		bool				MountSellerKnown;	// the list reads the seller type of its items
+		uint32				MountPrice;
+		// the name of the ticket (first line of its help), the destination in the confirmation
+		std::string			TicketName;
+
+		bool hasMountRow() const;
+		uint32 getMountPrice(CDBGroupListSheetText *pFather) const;
+		virtual uint getExtraRows(CDBGroupListSheetText *pFather) NL_OVERRIDE;
+		virtual void updateLayout(CDBGroupListSheetText *pFather) NL_OVERRIDE;
+		virtual void hide(CDBGroupListSheetText *pFather) NL_OVERRIDE;
+
 		virtual void init(CDBGroupListSheetText *pFather, uint index) NL_OVERRIDE;
 		virtual bool isInvalidated(CDBGroupListSheetText *pFather) NL_OVERRIDE;
 		virtual void update(CDBGroupListSheetText *pFather) NL_OVERRIDE;
@@ -114,8 +135,18 @@ public:
 			LastResaleTimeLeft = -1;
 			LastSellerType = -1;
 			LastVendorNameId = 0;
+			MountIconBack = nullptr;
+			MountIcon = nullptr;
+			MountText = nullptr;
+			MountButton = nullptr;
+			MountIconCtrl = nullptr;
+			MountPrice = 0;
+			MountSellerKnown = true;
 		}
 	};
+
+	// Classic+: the player clicked the mount row under a teleport ticket: ask before sending its mount there
+	void onMountRowClicked(CCtrlBase *caller);
 
 	virtual CSheetChild *createSheetChild() NL_OVERRIDE { return new CSheetChildTrade; }
 
