@@ -35,7 +35,7 @@ public :
 					const TDataSetRow & targetRowId,
 					EFFECT_FAMILIES::TEffectFamily family,
 					sint32 effectValue
-				) : CSEffect( creatorRowId, targetRowId, family, false, effectValue, 0)
+				) : CSEffect( creatorRowId, targetRowId, family, false, effectValue, 0), _EndMessages( true )
 	{}
 
 	/**
@@ -49,6 +49,12 @@ public :
 
 	/// change the parameter value
 	inline void setParamValue( sint32 value ) { _Value = value; } 
+
+	/// Classic+: no chat message when the effect is removed (the spire bonuses are replaced and removed all the time and have no texts)
+	inline void noEndMessages() { _EndMessages = false; }
+
+protected:
+	bool _EndMessages;
 };
 
 

@@ -2098,13 +2098,14 @@ void CPhraseManager::breakCast( sint32 attackSkillValue, CEntityBase * entity, C
 					uint8 chances = CStaticSuccessTable::getSuccessChance( SUCCESS_TABLE_TYPE::BreakCastResist, magicSkillValue + magicPhrase->getBreakResist() - attackSkillValue);
 					uint8 roll = (uint8) RandomGenerator.rand(99);
 
-					// add spire effect ( quantity )
-					if ( entity->getId().getType() == RYZOMID::player  )
+					// add spire effect ( magic defense ) of the player whose cast is attacked (Classic+: it was the harvest quantity bonus
+					// of the attacker, which made the attacker's own hits break less). A roll of 0 to 99 breaks the cast from "chances" up.
+					if ( defender->getId().getType() == RYZOMID::player  )
 					{
-						const CSEffect* pEffect = entity->lookForActiveEffect( EFFECT_FAMILIES::TotemHarvestQty );
+						const CSEffect* pEffect = defender->lookForActiveEffect( EFFECT_FAMILIES::TotemCombatMagDef );
 						if ( pEffect != NULL )
 						{
-							chances = (uint8)( (sint32)chances + pEffect->getParamValue() );
+							chances = (uint8)max( (sint32)0, min( (sint32)100, (sint32)chances + pEffect->getParamValue() ) );
 						}
 					}
 					

@@ -457,6 +457,9 @@ static bool mapFogChunkFromHex(const string &hex, CMapFogChunk &chunk)
 \
 	/* Classic+: seconds left of the Caravan Blessing (counted while online), saved only when not 0 */\
 	LPROP(uint32, _CaravanBlessingSeconds, if (_CaravanBlessingSeconds != 0))\
+	/* Classic+ spires: day of the last hand-in at a collector and the faction points of that day, saved only when not 0; an old save loads fine */\
+	LPROP(uint32, _SpireHandInDay, if (_SpireHandInPoints != 0))\
+	LPROP(uint32, _SpireHandInPoints, if (_SpireHandInPoints != 0))\
 	PROP_VECT(uint8, _DyeRecipes)\
 	PROP_VECT(CSheetId, _GroundMaterials)\
 \

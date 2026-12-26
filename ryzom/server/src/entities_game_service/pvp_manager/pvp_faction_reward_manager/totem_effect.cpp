@@ -84,7 +84,8 @@ void CTotemEffect::removed()
 	}
 	
 	// send messages to clients
-	PHRASE_UTILITIES::sendEffectStandardEndMessages( _CreatorRowId, _TargetRowId, toString( _Family ) );
+	if ( _EndMessages )
+		PHRASE_UTILITIES::sendEffectStandardEndMessages( _CreatorRowId, _TargetRowId, toString( _Family ) );
 }
 
 
@@ -196,5 +197,6 @@ void CTotemCharacEffect::removed()
 	}
 
 	// send messages to clients
-	PHRASE_UTILITIES::sendEffectStandardEndMessages( _CreatorRowId, _TargetRowId,toString( _Family ) );
+	if ( _EndMessages )
+		PHRASE_UTILITIES::sendEffectStandardEndMessages( _CreatorRowId, _TargetRowId,toString( _Family ) );
 }

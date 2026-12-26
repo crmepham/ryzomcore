@@ -63,6 +63,7 @@
 #include "player_manager/cult_registry.h"
 #include "player_manager/hall_of_fame.h"
 #include "spire_manager.h"
+#include "spire_bonus.h"
 #include "player_manager/player.h"
 #include "player_manager/character.h"
 #include "player_manager/db_string_updater.h"
@@ -735,6 +736,8 @@ void CPlayerService::egsUpdate()
 	CHallOfFame::getInstance().tickUpdate();
 	// Classic+: faction spires, read at start and written when they change
 	CSpireManager::getInstance().tickUpdate();
+	// Classic+: the bonus of the spires on the online members of each side
+	spireBonusTickUpdate();
 
 	// Init dynamic item in sell store
 	if (CDynamicItems::getInstance()->isInit() == false)

@@ -686,6 +686,8 @@ CCharacter::CCharacter():	CEntityBase(false),
 	m_ComaStartDate			= 0;
 	_CaravanBlessingSeconds	= 0;
 	_CaravanBlessingSlot	= -1;
+	_SpireHandInDay			= 0;
+	_SpireHandInPoints		= 0;
 	CaravanSitCount			= 0;
 	_IntangibleEndDate		= 0;
 	uint64 NOT_TELEPORTING_FLAG= (((uint64)0x12345678)<<32)| (uint64)0x87654321;
@@ -904,6 +906,8 @@ void CCharacter::clear()
 	_ModifiersInDB.clear();
 	_CaravanBlessingSeconds = 0;
 	_CaravanBlessingSlot = -1;
+	_SpireHandInDay = 0;
+	_SpireHandInPoints = 0;
 	CaravanSitCount = 0;
 	_LinkModifierSheets.clear();
 	_GooModifierIndex = -1;
