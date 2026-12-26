@@ -2378,6 +2378,8 @@ public:
 
 	/**
 	 * return the malus on spell casting due to armor
+	/// Classic+: one slot of the event notices (EVENT_NOTICE:EV), written once a second by CEventNoticeManager (the DB only sends changes)
+	void eventNoticeToDatabase(uint slot, uint8 type, uint32 startTick, uint32 endTick, uint64 pos, uint32 sheet);
 	 */
 	float getArmorCastingMalus() NL_OVERRIDE;
 

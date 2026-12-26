@@ -19769,6 +19769,19 @@ void CCharacter::caravanBlessingSecondTick()
 		return;
 	}
 	if (--_CaravanBlessingSeconds == 0)
+//-----------------------------------------------
+// eventNoticeToDatabase
+//-----------------------------------------------
+void CCharacter::eventNoticeToDatabase(uint slot, uint8 type, uint32 startTick, uint32 endTick, uint64 pos, uint32 sheet)
+{
+	CBankAccessor_PLR::TEVENT_NOTICE::TEV &notice = CBankAccessor_PLR::getEVENT_NOTICE().getEV(slot);
+	notice.setTYPE(_PropertyDatabase, type);
+	notice.setSTART(_PropertyDatabase, startTick);
+	notice.setEND(_PropertyDatabase, endTick);
+	notice.setPOS(_PropertyDatabase, pos);
+	notice.setSHEET(_PropertyDatabase, sheet);
+}
+
 	{
 		_CaravanBlessingSeconds = 1;	// caravanClearBlessing does the end
 		caravanClearBlessing(true);

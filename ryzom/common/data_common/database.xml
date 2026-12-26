@@ -1244,4 +1244,19 @@
     <leaf name="POS" type="I64" />
     <leaf name="END" type="I32" />
   </branch>
+  <!-- Classic+: event notices (every player): what happens soon or now on Atys. The client draws them as icons under the compass and as markers on its edge.
+       A notice keeps its slot from its first to its last second; TYPE 0 = free slot. -->
+  <branch name="EVENT_NOTICE" bank="PLR">
+    <branch name="EV" count="8">
+      <!-- 1 = Atys Gift Caravan, 2 = outpost war, 3 = kitin invasion -->
+      <leaf name="TYPE" type="I4" />
+      <!-- server ticks: the event begins at START (the caravan reaches its camp, the attack or defense period begins) and is over at END -->
+      <leaf name="START" type="I32" />
+      <leaf name="END" type="I32" />
+      <!-- X uint32 << 32 | Y uint32 (millimeters, like PACK_ANIMAL POS), 0 = no place -->
+      <leaf name="POS" type="I64" />
+      <!-- outpost war: the sheet of the outpost; else 0 -->
+      <leaf name="SHEET" type="I32" />
+    </branch>
+  </branch>
 </database_description>

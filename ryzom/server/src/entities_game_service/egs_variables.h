@@ -545,6 +545,9 @@ extern NLMISC::CVariable<float>				CaravanBlessingForageFactor;
 extern NLMISC::CVariable<float>				CaravanBlessingRegenFactor;
 extern NLMISC::CVariable<float>				CaravanBlessingAuraFactor;
 extern NLMISC::CVariable<float>				CaravanBlessingFameFactor;
+extern NLMISC::CVariable<bool>				EventNoticesEnabled;
+extern NLMISC::CVariable<uint32>			EventNoticeLeadMinutes;
+extern NLMISC::CVariable<uint32>			EventNoticeCaravanMinutes;
 
 extern NLMISC::CVariable<uint32>				DyeMixSeconds;			// Classic+
 extern NLMISC::CVariable<uint32>				DyeDippingSeconds;		// Classic+
