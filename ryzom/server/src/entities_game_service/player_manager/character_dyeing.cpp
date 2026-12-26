@@ -77,7 +77,7 @@ static void sendIntMessage(const CCharacter &character, const char *msg, sint32 
 }
 
 // an item of the bag that the request may use up
-static bool isFreeToConsume(const CGameItemPtr &item)
+bool CCharacter::isFreeToConsume(const CGameItemPtr &item)
 {
 	return item->getLockCount() == 0 && !item->isBeingDyed() && !item->getLockedByOwner() && item->getRefInventory() == NULL;
 }

@@ -2395,6 +2395,10 @@ public:
 	uint32 getCaravanBlessingSeconds() const { return _CaravanBlessingSeconds; }
 	/// give the blessing for that many seconds (replaces what is left: no stacking)
 	void caravanGrantBlessing(uint32 seconds);
+	/// Classic+ spires: the UTC day of the last hand-in at a collector and the faction points that the hand-ins of that day gave
+	uint32 getSpireHandInDay() const { return _SpireHandInDay; }
+	uint32 getSpireHandInPoints() const { return _SpireHandInPoints; }
+	void setSpireHandIn(uint32 day, uint32 points) { _SpireHandInDay = day; _SpireHandInPoints = points; }
 	/// once a second: count the blessing down, end it with a message at 0
 	void caravanBlessingSecondTick();
 	/// end the blessing now (message or not)
@@ -2899,6 +2903,8 @@ public:
 	bool refuseIfBeingDyed(const CGameItemPtr &item) const;
 	/// an armour piece that can take a dye
 	static bool isDyeable(const CGameItemPtr &item);
+	/// an item of the bag that a request may use up: not in an exchange, not being dyed, not locked by its owner, not worn or held
+	static bool isFreeToConsume(const CGameItemPtr &item);
 	/// armour pieces worn that are dyed (not in the colour they were crafted in), all or only those in a rare colour (achievements)
 	uint32 countDyedPiecesWorn(bool rareOnly) const;
 	/// mixed and rare dyes made and colours of pigments ground: DYEING::NbColors when both books are complete (achievements)
@@ -4411,6 +4417,10 @@ private:
 	// Classic+: Caravan Blessing, remaining seconds (saved when not 0), bonus window slot (-1 = not shown)
 	uint32						_CaravanBlessingSeconds;
 	sint8						_CaravanBlessingSlot;
+
+	// Classic+ spires: hand-ins at the collectors (saved when the points are not 0)
+	uint32						_SpireHandInDay;
+	uint32						_SpireHandInPoints;
 
 	// Aggroable override (-1=computed, 0=not aggroable, 1=aggroable)
 	sint8							_AggroableOverride;

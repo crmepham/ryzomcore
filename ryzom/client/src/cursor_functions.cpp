@@ -91,6 +91,7 @@ void contextFaction 		(bool rightClick, bool dblClick);
 void contextCosmetic		(bool rightClick, bool dblClick);
 void contextDye				(bool rightClick, bool dblClick);
 void contextOffering		(bool rightClick, bool dblClick);
+void contextSpire			(bool rightClick, bool dblClick);
 void contextTalk			(bool rightClick, bool dblClick);
 void contextExtractRM		(bool rightClick, bool dblClick);
 void contextMission			(bool rightClick, bool dblClick);
@@ -130,6 +131,7 @@ void initContextualCursor()
 	ContextCur.add(true,	"COSMETIC",			string("uimGcmCosmetic"),			0.0f,	checkUnderCursor,	contextCosmetic);
 	ContextCur.add(true,	"DYE",				string("uimGcmDye"),				0.0f,	checkUnderCursor,	contextDye);
 	ContextCur.add(true,	"OFFERING",			string("uimGcmOffering"),			0.0f,	checkUnderCursor,	contextOffering);
+	ContextCur.add(true,	"SPIRE",			string("uimGcmSpire"),				0.0f,	checkUnderCursor,	contextSpire);
 	//	ContextCur.add(true,	"TALK",				string("uimGcmTalk"),				0.0f,	checkUnderCursor,	contextTalk);
 	ContextCur.add(true,	"EXTRACT_RM",		string("uimGcmExtractRM"),			0.0f,	checkUnderCursor,	contextExtractRM);
 	ContextCur.add(true,	"MISSION",			string(""),							0.0f,	checkUnderCursor,	contextMission);
@@ -391,6 +393,12 @@ void checkUnderCursor()
 							else if(availablePrograms & (1 << BOTCHATTYPE::OfferingFlag))
 							{
 								if(ContextCur.context("OFFERING"))
+									return;
+							}
+							// Classic+: a spire collector
+							else if(availablePrograms & (1 << BOTCHATTYPE::SpireFlag))
+							{
+								if(ContextCur.context("SPIRE"))
 									return;
 							}
 							// Trade Item
@@ -813,6 +821,18 @@ void contextOffering(bool rightClick, bool dblClick)
 }// contextOffering //
 
 //-----------------------------------------------
+// contextSpire : Classic+, a spire collector (the same message and answer as the Keeper of Offerings)
+//-----------------------------------------------
+void contextSpire(bool rightClick, bool dblClick)
+{
+	if(rightClick)
+		return;
+	if( ClientCfg.DblClickMode && !dblClick)
+		return;
+	UserEntity->moveTo(SlotUnderCursor, 2.0, CUserEntity::Offering);
+}// contextSpire //
+
+//-----------------------------------------------
 // contextTalk :
 //-----------------------------------------------
 void contextTalk(bool rightClick, bool dblClick)
@@ -835,6 +855,9 @@ void contextTalk(bool rightClick, bool dblClick)
 		UserEntity->moveTo(SlotUnderCursor, 2.0, CUserEntity::Dye);
 	// Classic+: the Keeper of Offerings
 	else if(availablePrograms & (1 << BOTCHATTYPE::OfferingFlag))
+		UserEntity->moveTo(SlotUnderCursor, 2.0, CUserEntity::Offering);
+	// Classic+: a spire collector
+	else if(availablePrograms & (1 << BOTCHATTYPE::SpireFlag))
 		UserEntity->moveTo(SlotUnderCursor, 2.0, CUserEntity::Offering);
 	// Trade Item
 	else if     (availablePrograms & (1 << BOTCHATTYPE::TradeItemFlag))

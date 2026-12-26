@@ -39,6 +39,7 @@
 #include "player_manager/player.h"
 #include "player_manager/character.h"
 #include "caravan_manager.h"
+#include "spire_collector.h"
 #include "player_manager/player_room.h"
 #include "player_manager/hall_of_fame.h"
 #include "player_manager/teleporter_manager.h"
@@ -2323,7 +2324,12 @@ void cbClientCaravanOfferingOpen( NLNET::CMessage& msgin, const std::string &ser
 	CCharacter * user = getResaleSetUser(userId, "cbClientCaravanOfferingOpen");
 	if ( !user )
 		return;
-	CCaravanManager::getInstance().offeringOpen(*user);
+	// Classic+ spires: the collectors use the same message (the flag of the target tells which one it is)
+	const CCreature *target = CreatureManager.getCreature(user->getTarget());
+	if (target != NULL && (target->getBotChatProgram() & (1 << BOTCHATTYPE::SpireFlag)) != 0)
+		CSpireCollector::getInstance().open(*user);
+	else
+		CCaravanManager::getInstance().offeringOpen(*user);
 	user->setAfkState(false);
 }
 

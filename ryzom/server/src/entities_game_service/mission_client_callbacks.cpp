@@ -30,6 +30,7 @@
 #include "guild_manager/guild.h"
 #include "guild_manager/guild_member.h"
 #include "caravan_manager.h"
+#include "spire_collector.h"
 
 
 using namespace std;
@@ -204,7 +205,9 @@ void cbClientBotChatDynChatSend( NLNET::CMessage& msgin, const std::string &serv
 		return;
 	}
 	// Classic+: the question of a Keeper of Offerings is not a mission's
-	if ( CCaravanManager::getInstance().offeringAnswer( *user, TheDataset.getCurrentDataSetRow(index), choice ) )
+	// Classic+: nor the question of a spire collector
+	if ( CCaravanManager::getInstance().offeringAnswer( *user, TheDataset.getCurrentDataSetRow(index), choice )
+		|| CSpireCollector::getInstance().answer( *user, TheDataset.getCurrentDataSetRow(index), choice ) )
 	{
 		user->setAfkState(false);
 		return;

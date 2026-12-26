@@ -538,6 +538,11 @@ vector<CSEffect*> CPVPFactionRewardManager::getTotemsEffects( CCharacter* user, 
 
 void CPVPFactionRewardManager::giveTotemsEffects( CCharacter* user )
 {
+	// Classic+: with no totem loaded (their primitives are off) this manager has nothing to give, and must not take away the
+	// spire effects of the new spires (spire_bonus.cpp), which have the same effect families
+	if ( _NbTotems == 0 )
+		return;
+
 	vector<CSEffect*> effects;
 	vector<CTotemBase*> processed;
 	CTotemBase* pTotem = _GetTotemBaseFromId( user->getCurrentRegion() );
@@ -596,6 +601,10 @@ void CPVPFactionRewardManager::giveTotemsEffects( CCharacter* user )
 
 void CPVPFactionRewardManager::_removeTotemsEffects( CCharacter* user )
 {
+	// Classic+: no totem loaded: nothing to remove, and the spire effects of spire_bonus.cpp must stay (see giveTotemsEffects)
+	if ( _NbTotems == 0 )
+		return;
+
 	if ( !user )
 		return;
 	
@@ -617,6 +626,10 @@ void CPVPFactionRewardManager::_removeTotemsEffects( CCharacter* user )
 
 void CPVPFactionRewardManager::removeTotemsEffects( CCharacter* user )
 {
+	// Classic+: no totem loaded: nothing to remove, and the spire effects of spire_bonus.cpp must stay (see giveTotemsEffects)
+	if ( _NbTotems == 0 )
+		return;
+
 	_removeTotemsEffects( user );
 
 	for( uint j = 0; j < NbSpireEffectsDatabaseEntry; ++j )
