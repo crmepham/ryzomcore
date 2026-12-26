@@ -19,6 +19,7 @@ add_test_executable(ryzom_frontend_streams_test
         msg_xml_streams.test.cpp
         dyeing.test.cpp
         event_notice_slots.test.cpp
+        spire_store.test.cpp
 )
 target_link_libraries(ryzom_frontend_streams_test
         PRIVATE

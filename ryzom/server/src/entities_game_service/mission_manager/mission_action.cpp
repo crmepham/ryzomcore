@@ -2265,13 +2265,17 @@ class CMissionActionRecvFactionPoint : public IMissionAction
 				{
 					fpGain = sint32(double(_Value) / double(entities.size()) + (_Value > 0 ? 0.5 : -0.5));
 				}
-				uint32 fp = (uint32) max( (sint32(user->getFactionPoint(_Clan)) + fpGain), sint32(0) );
-				user->setFactionPoint(_Clan, fp, true);
-
 				if (fpGain > 0)
+				{
+					user->gainFactionPoint(_Clan, uint32(fpGain));
 					user->sendFactionPointGainMessage(_Clan, uint32(fpGain));
+				}
 				else
+				{
+					uint32 fp = (uint32) max( (sint32(user->getFactionPoint(_Clan)) + fpGain), sint32(0) );
+					user->setFactionPoint(_Clan, fp, true);
 					user->sendFactionPointLoseMessage(_Clan, uint32(-fpGain));
+				}
 			}
 		}
 	};

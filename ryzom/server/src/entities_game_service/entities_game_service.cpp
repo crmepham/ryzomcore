@@ -62,6 +62,7 @@
 #include "player_manager/player_manager.h"
 #include "player_manager/cult_registry.h"
 #include "player_manager/hall_of_fame.h"
+#include "spire_manager.h"
 #include "player_manager/player.h"
 #include "player_manager/character.h"
 #include "player_manager/db_string_updater.h"
@@ -732,6 +733,8 @@ void CPlayerService::egsUpdate()
 	CCultRegistry::getInstance().tickUpdate();
 	// Classic+: Hall of Fame records, read at start and written when they change
 	CHallOfFame::getInstance().tickUpdate();
+	// Classic+: faction spires, read at start and written when they change
+	CSpireManager::getInstance().tickUpdate();
 
 	// Init dynamic item in sell store
 	if (CDynamicItems::getInstance()->isInit() == false)
@@ -1943,6 +1946,8 @@ void CPlayerService::release()
 	if (!packingSheets) CCultRegistry::getInstance().flush();
 	// Classic+: Hall of Fame records, final write
 	if (!packingSheets) CHallOfFame::getInstance().flush();
+	// Classic+: faction spires, final write
+	if (!packingSheets) CSpireManager::getInstance().flush();
 
 	if (!packingSheets) PlayerManager.saveAllPlayer(); // this can produce huge network messages and needs that the FlushSendingQueuesOnExit variable is on!
 	if (!packingSheets) CDynamicItems::getInstance()->saveAll(); // same
