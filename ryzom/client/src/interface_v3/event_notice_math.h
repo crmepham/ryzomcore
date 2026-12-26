@@ -29,18 +29,16 @@
 namespace EventNoticeMath
 {
 
-/// "30s" under a minute, then "38m", then "1h 04m" (no seconds: the row text must stay short)
+/// "1m" until the start (the last minute does not count its seconds, a caravan can be late), then "38m", then "1h 04m"
 inline std::string shortTimeText(int seconds)
 {
 	char buffer[32];
-	if (seconds < 0)
-		seconds = 0;
+	if (seconds < 60)
+		seconds = 60;
 	if (seconds >= 3600)
 		std::snprintf(buffer, sizeof(buffer), "%dh %02dm", seconds / 3600, (seconds % 3600) / 60);
-	else if (seconds >= 60)
-		std::snprintf(buffer, sizeof(buffer), "%dm", seconds / 60);
 	else
-		std::snprintf(buffer, sizeof(buffer), "%ds", seconds);
+		std::snprintf(buffer, sizeof(buffer), "%dm", seconds / 60);
 	return buffer;
 }
 
