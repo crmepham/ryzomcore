@@ -40,6 +40,14 @@ static uint32 sitBlessingStepSeconds()
 {
 	return (uint32)max(0.0, (double)CaravanSitSeconds.get() * (double)CaravanBlessingPerSitMinute.get());
 }
+// end of the camp of scheduled visit n (start n * period): it packs up two walks before the next camp, so that its walk out ends as
+// the next caravan starts walking in, and the event notice of the coming caravan never shows while a camp is still up or leaving
+static uint64 scheduledCampEnd(uint64 n, uint64 period, uint64 travel)
+{
+	const uint64 start = n * period;
+	return (period > 2 * travel + 60) ? start + period - 2 * travel : start + period;
+}
+
 // riders: seconds after the spawn of a procession when the pairing of riders and mounts starts and stops being tried
 // (the bots spawn a moment after the event; later the mounts have walked away from the places the riders stand on)
 static const uint32 CaravanRideFrom = 2;
@@ -575,7 +583,7 @@ void CCaravanManager::beginScheduled(uint32 now)
 
 	for (uint64 n = first; n <= last; ++n)
 	{
-		const uint64 start = n * period, end = start + period;
+		const uint64 start = n * period, end = scheduledCampEnd(n, period, travel);
 		if (!(now + travel >= start && now < end + travel))
 			continue;
 		if (_Taken.find(n) != _Taken.end())
@@ -741,7 +749,7 @@ void CCaravanManager::status(CLog &log)
 		const uint64 travel = (uint64)CaravanTravelMinutes.get() * 60;
 		for (uint64 n = now / period + 1, c = 0; c < 3; ++n, ++c)
 			log.displayNL("  next scheduled: visit %" NL_I64 "u camp %s, walks in %s, camp up %s, leaves %s UTC", n, _Camps[campOfVisit(n, (uint32)_Camps.size())].Id.c_str(),
-				utcText(n * period - travel).c_str(), utcText(n * period).c_str(), utcText((n + 1) * period).c_str());
+				utcText(n * period - travel).c_str(), utcText(n * period).c_str(), utcText(scheduledCampEnd(n, period, travel)).c_str());
 	}
 }
 
@@ -762,7 +770,7 @@ void CCaravanManager::scheduleReport(CLog &log, uint count)
 	{
 		const uint32 camp = campOfVisit(n, campCount);
 		log.displayNL("visit %" NL_I64 "u: camp #%u %s, walks in %s, camp up %s, leaves %s UTC", n, camp, _Camps[camp].Id.c_str(),
-			utcText(n * period - travel).c_str(), utcText(n * period).c_str(), utcText((n + 1) * period).c_str());
+			utcText(n * period - travel).c_str(), utcText(n * period).c_str(), utcText(scheduledCampEnd(n, period, travel)).c_str());
 	}
 	// the rule over many visits, for the present camp count and for the other counts too
 	for (uint32 cnt = 3; cnt <= max((uint32)9, campCount); ++cnt)
