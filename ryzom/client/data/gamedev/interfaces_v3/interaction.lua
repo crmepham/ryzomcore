@@ -708,23 +708,35 @@ end
 -- COMPANION_BAG_TAB_CHARS characters (whole UTF-8 characters); "Companion bag" while the companion has no name. Called by a
 -- link on its NAME field; while the name's dynamic string has not arrived, it tries again at every draw of the tab row.
 local COMPANION_BAG_TAB_CHARS = 6
+-- the sell tab of the merchant window is wider
+local COMPANION_BAG_TRADE_TAB_CHARS = 16
+
+-- the first chars characters (UTF-8) of a name
+local function cutName(name, chars)
+	local count, cut = 0, string.len(name)
+	for pos in string.gmatch(name, "()[%z\1-\127\194-\244][\128-\191]*") do
+		count = count + 1
+		if count > chars then cut = pos - 1; break end
+	end
+	return string.sub(name, 1, cut)
+end
+
+-- the companion bag tabs of the inventory and of the merchant window show the companion's name, once it has one
 function game:companionBagTabRefresh()
 	local tabs = getUI("ui:interface:inventory:header_opened:inv_select", false)
-	if tabs == nil then return end
-	local tab = tabs:find("tab8")
-	if tab == nil then return end
 	local name, pending = companionName()
-	if name ~= nil then
-		local count, cut = 0, string.len(name)
-		for pos in string.gmatch(name, "()[%z\1-\127\194-\244][\128-\191]*") do
-			count = count + 1
-			if count > COMPANION_BAG_TAB_CHARS then cut = pos - 1; break end
+	local targets = {
+		{ tabs ~= nil and tabs:find("tab8") or nil, COMPANION_BAG_TAB_CHARS },
+		{ getUI("ui:interface:bot_chat_trade:header_opened:trade_content:inventory_select_sell:tab:tab5", false), COMPANION_BAG_TRADE_TAB_CHARS },
+	}
+	for _, t in ipairs(targets) do
+		if t[1] ~= nil then
+			t[1].text = name ~= nil and cutName(name, t[2]) or i18n.get("uitabInvPADemon4")
 		end
-		tab.text = string.sub(name, 1, cut)
-	else
-		tab.text = i18n.get("uitabInvPADemon4")
 	end
-	setOnDraw(tabs, pending and "game:companionBagTabRefresh()" or "")
+	if tabs ~= nil then
+		setOnDraw(tabs, pending and "game:companionBagTabRefresh()" or "")
+	end
 end
 
 -- Classic+: tooltip of the fear icon of the companion window: how much weaker the companion is in the Prime Roots
