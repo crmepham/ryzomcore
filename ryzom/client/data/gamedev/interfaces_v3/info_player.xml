@@ -641,6 +641,12 @@
 			<!-- <link expr="and(eq(@SERVER:FAME:CULT_ALLEGIANCE, 0),not(eq(@UI:VARIABLES:CDB_INIT_IN_PROGRESS, 0)))" target="neutral_cult:active" /> -->
 			<link expr="and(eq(@SERVER:FAME:CULT_ALLEGIANCE, 0),not(isDBInitInProgress()))" target="neutral_cult:active" />
 			
+			<!-- Classic+: the points of the faction you belong to (2 = Kami, 3 = Karavan, see TPVPClan); nothing for neutral players -->
+			<instance template="faction_points_money" id="fp_kami" posref="TL TR" x="398" y="-238" w="110" icon="%faction_icon_kami" value="SERVER:USER:FACTION_POINTS_%faction_index_kami:VALUE" tooltip="uittFactionPointsKami" />
+			<link expr="eq(@SERVER:FAME:CULT_ALLEGIANCE, 2)" target="fp_kami:active" />
+			<instance template="faction_points_money" id="fp_karavan" posref="TL TR" x="398" y="-238" w="110" icon="%faction_icon_karavan" value="SERVER:USER:FACTION_POINTS_%faction_index_karavan:VALUE" tooltip="uittFactionPointsKaravan" />
+			<link expr="eq(@SERVER:FAME:CULT_ALLEGIANCE, 3)" target="fp_karavan:active" />
+
 			<!-- pool of bars (dynamically y-positionned from lua script) -->
 			<instance template="fame_bar" id="fb0" x="194" path="SERVER:FAME:PLAYER0" />
 			<instance template="fame_bar" id="fb1" x="194" path="SERVER:FAME:PLAYER1" />
