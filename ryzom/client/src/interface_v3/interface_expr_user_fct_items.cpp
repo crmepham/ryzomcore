@@ -1042,11 +1042,12 @@ static DECLARE_INTERFACE_USER_FCT(getBulkStrUserFct)
 REGISTER_INTERFACE_USER_FCT("getBulkStr", getBulkStrUserFct)
 
 // ***************************************************************************
+// Classic+: the second argument is the most slots the inventory may use when that is less than the DB has (the companion bag), 0 = all
 static DECLARE_INTERFACE_USER_FCT(getInvSlotCounts)
 {
-	if (args.size() != 1 || !args[0].toString())
+	if (args.empty() || args.size() > 2 || !args[0].toString() || (args.size() == 2 && !args[1].toInteger()))
 	{
-		nlwarning("<getInvSlotCounts> 1 argument expected : (dbPath)");
+		nlwarning("<getInvSlotCounts> 1 or 2 arguments expected : (dbPath [, maxSlots])");
 		return false;
 	}
 
@@ -1054,6 +1055,8 @@ static DECLARE_INTERFACE_USER_FCT(getInvSlotCounts)
 	std::string	dbBranch= args[0].getString();
 	uint nbUsedSlots = 0, nbMaxSlots = 0;
 	CInventoryManager::getBranchSlotCounts(dbBranch, nbUsedSlots, nbMaxSlots);
+	if (args.size() == 2 && args[1].getInteger() > 0)
+		nbMaxSlots = std::min(nbMaxSlots, (uint)args[1].getInteger());
 
 	// Replace in the formated text
 	std::string	str = toString("%u/%u", nbUsedSlots, nbMaxSlots);
