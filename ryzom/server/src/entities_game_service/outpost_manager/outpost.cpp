@@ -2647,10 +2647,6 @@ uint32 COutpost::computeTimeRangeDefForClient() const
 }
 
 //----------------------------------------------------------------------------
-uint32 COutpost::computeTimeRangeLengthForClient() const
-{
-	return computeRoundCount()*computeRoundTime()/minutes;
-//----------------------------------------------------------------------------
 // Classic+: the same times as computeTimeRangeAttForClient / DefForClient, with OutpostStateTimeOverride (it sets the length of the state
 // before the attack and of the one before the defense) and with the defense only when there will be one (see computeStatusForClient).
 // During the rounds the timer ends the current round, the rounds are counted from there.
@@ -2696,6 +2692,10 @@ bool COutpost::getFightPeriod(uint32 &start, uint32 &end) const
 	return true;
 }
 
+//----------------------------------------------------------------------------
+uint32 COutpost::computeTimeRangeLengthForClient() const
+{
+	return computeRoundCount()*computeRoundTime()/minutes;
 }
 
 //----------------------------------------------------------------------------
