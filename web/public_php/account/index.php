@@ -158,10 +158,10 @@ function renderLayout($title, $content, $currentPage, $loggedIn)
 	$impersonationBanner = '';
 	if ($loggedIn) {
 		$user = h($_SESSION['account_login']);
+		// the Ring Sessions page still opens by its address, it is only left out of the menu
 		$pages = array(
 			'home' => t('nav.home'),
 			'characters' => t('nav.characters'),
-			'sessions' => t('nav.sessions'),
 			'clients' => t('nav.clients'),
 			'tickets' => t('nav.tickets'),
 			'settings' => t('nav.settings'),
