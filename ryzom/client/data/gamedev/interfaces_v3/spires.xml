@@ -145,21 +145,19 @@
 				<view type="bitmap" id="line" posref="TL TL" x="8" y="-262" w="188" h="1" scale="true" texture="blank.tga" color="255 255 255 50" global_color="false" />
 			</group>
 
-			<group id="legend" posref="TL TL" x="428" y="-280" w="204" h="120">
-				<view type="spire_logo" id="m_k" posref="TL TL" x="8" y="0" w="12" h="12" side="1" />
-				<view type="text" id="t_k" posref="TL TL" x="28" y="1" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresKami" />
-				<view type="spire_logo" id="m_r" posref="TL TL" x="8" y="-20" w="12" h="12" side="2" />
-				<view type="text" id="t_r" posref="TL TL" x="28" y="-19" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresKaravan" />
-				<view type="bitmap" id="m_b" posref="TL TL" x="8" y="-40" w="12" h="12" scale="true" texture="blank.tga" color="170 180 185 255" global_color="false" />
-				<view type="bitmap" id="m_b2" posref="TL TL" x="11" y="-43" w="6" h="6" scale="true" texture="blank.tga" color="20 27 26 255" global_color="false" />
-				<view type="text" id="t_b" posref="TL TL" x="28" y="-39" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresLegendBuilding" />
-				<view type="bitmap" id="m_o" posref="TL TL" x="8" y="-60" w="12" h="12" scale="true" texture="blank.tga" color="255 255 255 255" global_color="false" />
-				<view type="text" id="t_o" posref="TL TL" x="28" y="-59" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresLegendOpen" />
-				<view type="bitmap" id="m_c" posref="TL TL" x="8" y="-80" w="12" h="12" scale="true" texture="blank.tga" color="188 160 255 255" global_color="false" />
-				<view type="text" id="t_c" posref="TL TL" x="28" y="-79" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresLegendClosed" />
-				<view type="bitmap" id="m_h" posref="TL TL" x="8" y="-100" w="12" h="12" scale="true" texture="blank.tga" color="255 162 87 255" global_color="false" />
-				<view type="spire_logo" id="m_h2" posref="TL TL" x="10" y="-102" w="8" h="8" side="1" />
-				<view type="text" id="t_h" posref="TL TL" x="28" y="-99" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresLegendContested" />
+			<group id="legend" posref="TL TL" x="428" y="-270" w="204" h="134">
+				<group type="spire_mark" id="m_k" posref="TL TL" x="7" y="-9" w="14" h="14" state="kami" />
+				<view type="text" id="t_k" posref="TL TL" x="28" y="-9" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresKami" />
+				<group type="spire_mark" id="m_r" posref="TL TL" x="7" y="-29" w="14" h="14" state="karavan" />
+				<view type="text" id="t_r" posref="TL TL" x="28" y="-29" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresKaravan" />
+				<group type="spire_mark" id="m_b" posref="TL TL" x="7" y="-49" w="14" h="14" state="building" />
+				<view type="text" id="t_b" posref="TL TL" x="28" y="-49" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresLegendBuilding" />
+				<group type="spire_mark" id="m_o" posref="TL TL" x="7" y="-69" w="14" h="14" state="open" />
+				<view type="text" id="t_o" posref="TL TL" x="28" y="-69" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresLegendOpen" />
+				<group type="spire_mark" id="m_c" posref="TL TL" x="7" y="-89" w="14" h="14" state="closed" />
+				<view type="text" id="t_c" posref="TL TL" x="28" y="-89" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresLegendClosed" />
+				<group type="spire_mark" id="m_h" posref="TL TL" x="7" y="-109" w="14" h="14" state="contested" />
+				<view type="text" id="t_h" posref="TL TL" x="28" y="-109" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresLegendContested" />
 			</group>
 
 			<!-- the inset edges, over the map -->
@@ -252,12 +250,11 @@
 			<light id="lgt" pos="0.0 -120.0 80.0" color="90 85 70" near="100.0" far="500.0" />
 		</scene3d>
 
-		<!-- B: the state (the logo of the holder or a coloured dot) and the balance of both sides: Kami from the left, Karavan after
+		<!-- B: the state (the symbol of the spire as on the map) and the balance of both sides: Kami from the left, Karavan after
 		     them, the white line in the middle when the spire stands; the counts under the bar -->
 		<instance template="spires_inset" id="b_bg" x="0" y="-178" w="280" h="68" />
 		<group id="b" posref="TL TL" x="0" y="-178" w="280" h="68">
-			<view type="spire_logo" id="st_logo" posref="TL TL" x="8" y="-8" w="20" h="20" side="1" active="false" />
-			<view type="bitmap" id="st_dot" posref="TL TL" x="12" y="-12" w="12" h="12" scale="true" texture="blank.tga" color="255 255 255 255" global_color="false" active="false" />
+			<group type="spire_mark" id="st_mark" posref="TL TL" x="8" y="-8" w="20" h="20" spire="0" />
 			<group id="st_g" posref="TL TL" x="36" y="0" w="236" h="30">
 				<view type="text" id="t" posref="TL TL" x="0" y="-9" fontsize="10" fontweight="bold" shadow="true" color="255 255 255 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
 			</group>

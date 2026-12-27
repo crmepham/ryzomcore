@@ -32,7 +32,6 @@ extern CGenericXmlMsgHeaderManager	GenericMsgManager;
 // defined in spire_manager.cpp
 extern CVariable<bool>		SpireActive;
 extern CVariable<sint32>	SpirePointsPerBatch;
-extern CVariable<sint32>	SpirePointsPerDay;
 
 CVariable<sint32> SpireMinQuality("egs", "SpireMinQuality", "Classic+: lowest quality of the materials that a spire collector takes", 50, 0, true);
 CVariable<sint32> SpireBatchSize("egs", "SpireBatchSize", "Classic+: units of materials for the component of the day in a batch handed in at a spire collector", 50, 0, true);
@@ -209,12 +208,11 @@ static bool spireTerms(CCharacter &c, const CCreature &bot, STerms &t)
 	}
 
 	t.Day = SPIRE_HANDIN::dayOf((unsigned)CTime::getSecondsSince1970());
-	const unsigned earned = store.handInPoints(PlayerManager.getPlayerId(c.getId()), t.Day);
-	t.Allowed = SPIRE_HANDIN::batchesAllowed(earned, SpirePointsPerBatch.get(), SpirePointsPerDay.get());
+	t.Allowed = CSpireManager::getInstance().batchesLeft(c, t.Side, t.Day);
 	if (t.Allowed == 0)
 	{
 		TVectorParamCheck params(1);
-		setInt(params[0], asInt(earned));
+		setInt(params[0], asInt(store.handInPoints(PlayerManager.getPlayerId(c.getId()), t.Day)));
 		sendMessage(c, "SPIRE_COLLECTOR_LIMIT", params);
 		return false;
 	}

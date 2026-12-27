@@ -208,8 +208,7 @@ local function bind()
 	b.socle = g(SIDE .. ":scene:socle")
 	b.light = g(SIDE .. ":scene:lgt")
 	b.fx = g(SIDE .. ":scene:fx")
-	b.stLogo = g(SIDE .. ":b:st_logo")
-	b.stDot = g(SIDE .. ":b:st_dot")
+	b.stMark = g(SIDE .. ":b:st_mark")
 	b.stT = g(SIDE .. ":b:st_g:t")
 	b.gauge = g(SIDE .. ":b:gauge")
 	b.gk = g(SIDE .. ":b:gauge:k")
@@ -485,10 +484,7 @@ local function sideUpdate(d)
 	showSpire(shown, stands and s.bonus or nil, cls == "open" or cls == "build")
 
 	-- B: the state and the balance of both sides
-	if stands then setProp(b.stLogo, "stLogo", "side", owner) end
-	setActive(b.stLogo, "stLogo", stands)
-	setActive(b.stDot, "stDot", not stands)
-	if not stands then setColor(b.stDot, "stDot", DOT[cls]) end
+	setProp(b.stMark, "stMark", "spire", sp.sel)
 	setText(b.stT, "stT", stateText(cls))
 	local balance = cls == "K" or cls == "R" or cls == "build" or cls == "open"
 	setActive(b.gauge, "gauge", balance)

@@ -49,7 +49,7 @@ using namespace std;
 extern CContinentManager ContinentMngr;
 
 NLMISC_REGISTER_OBJECT(CViewBase, CGroupSpireMap, std::string, "spire_map");
-NLMISC_REGISTER_OBJECT(CViewBase, CViewSpireLogo, std::string, "spire_logo");
+NLMISC_REGISTER_OBJECT(CViewBase, CGroupSpireMark, std::string, "spire_mark");
 
 // The map is laid out on a square picture of this size, like the world map picture
 static const float Pic = 600.f;
@@ -134,7 +134,7 @@ static bool inPoly(float px, float py, const std::vector<CVector2f> &o)
 }
 
 //============================================================================================================
-// the logos of both sides (128 x 128, with mipmaps), shared by the map and the logo views and kept as long as one of them is there
+// the logos of both sides (128 x 128, with mipmaps), shared by the map and the single symbols and kept as long as one of them is there
 static UTextureFile *LogoTF[2] = { NULL, NULL };
 static UMaterial LogoMat[2];		// Kami, Karavan; empty: not loaded
 static uint LogoUsers = 0;
@@ -1763,52 +1763,101 @@ void CGroupSpireMap::draw()
 }
 
 //============================================================================================================
-// CViewSpireLogo
+// CGroupSpireMark
 //============================================================================================================
-CViewSpireLogo::CViewSpireLogo(const TCtorParam &param)
-: CViewBase(param), _Side(1), _HasLogos(false)
+CGroupSpireMark::CGroupSpireMark(const TCtorParam &param)
+: CGroupSpireMap(param), _Spire(0)
 {
 }
 
-CViewSpireLogo::~CViewSpireLogo()
+bool CGroupSpireMark::parse(xmlNodePtr cur, CInterfaceGroup *parentGroup)
 {
-	releaseLogos(_HasLogos);
-}
-
-bool CViewSpireLogo::parse(xmlNodePtr cur, CInterfaceGroup *parentGroup)
-{
-	if (!CViewBase::parse(cur, parentGroup))
+	if (!CGroupSpireMap::parse(cur, parentGroup))
 		return false;
-	CXMLAutoPtr prop((const char *)xmlGetProp(cur, (xmlChar *)"side"));
-	if (prop)
-		fromString((const char *)prop, _Side);
+	CXMLAutoPtr spire((const char *)xmlGetProp(cur, (xmlChar *)"spire"));
+	if (spire)
+		fromString((const char *)spire, _Spire);
+	CXMLAutoPtr state((const char *)xmlGetProp(cur, (xmlChar *)"state"));
+	if (state)
+		_StateName = (const char *)state;
 	return true;
 }
 
-void CViewSpireLogo::draw()
+// a state to show without a spire
+bool CGroupSpireMark::nameToState(SState &o) const
+{
+	static const struct { const char *Name; sint S, Own; float K, R; bool Hot; } states[] =
+	{
+		{ "later", SState::Later, 0, 0.f, 0.f, false },
+		{ "closed", SState::Shut, 0, 0.f, 0.f, false },
+		{ "open", SState::Open, 0, 0.f, 0.f, false },
+		{ "building", SState::Build, 0, 4.f, 2.f, false },
+		{ "kami", SState::On, 1, 0.f, 0.f, false },
+		{ "karavan", SState::On, 2, 0.f, 0.f, false },
+		{ "contested", SState::On, 1, 0.f, 0.f, true },
+	};
+	for (uint i = 0; i < sizeof(states) / sizeof(states[0]); ++i)
+		if (_StateName == states[i].Name)
+		{
+			o.S = states[i].S;
+			o.Own = states[i].Own;
+			o.K = states[i].K;
+			o.R = states[i].R;
+			o.Goal = 10.f;
+			o.Hot = states[i].Hot;
+			return true;
+		}
+	return false;
+}
+
+void CGroupSpireMark::draw()
 {
 	CViewRenderer &vr = *CViewRenderer::getInstance();
-	if (vr.isMinimized() || Driver == NULL || (_Side != 1 && _Side != 2))
+	if (vr.isMinimized() || Driver == NULL)
 		return;
-	acquireLogos(_HasLogos);
-	UMaterial &mat = LogoMat[_Side - 1];
-	if (mat.empty())
+	createAssets();
+	if (_MatNor.empty() || _MatAdd.empty())
 		return;
+	uint i = 0;
+	if (_Spire > 0)
+	{
+		i = (uint)_Spire - 1;
+		if (i >= NbSpireDefs || !readStates())
+			return;
+	}
+	else if (!nameToState(_State[0]))
+		return;
+
 	vr.flush();		// what is behind it first
-	uint32 w, h;
-	vr.getScreenSize(w, h);
-	const float x0 = (float)_XReal / (float)w, y0 = (float)_YReal / (float)h;
-	const float x1 = (float)(_XReal + _WReal) / (float)w, y1 = (float)(_YReal + _HReal) / (float)h;
-	std::vector<CQuadColorUV> quads(1);
-	CQuadColorUV &q = quads[0];
-	q.V0.set(x0, y0, 0.f);
-	q.V1.set(x1, y0, 0.f);
-	q.V2.set(x1, y1, 0.f);
-	q.V3.set(x0, y1, 0.f);
-	q.Uv0.set(0.f, 1.f);
-	q.Uv1.set(1.f, 1.f);
-	q.Uv2.set(1.f, 0.f);
-	q.Uv3.set(0.f, 0.f);
-	q.Color0 = q.Color1 = q.Color2 = q.Color3 = CRGBA::White;
-	Driver->drawQuads(quads, mat);
+	vr.getScreenSize(_ScreenW, _ScreenH);
+	_ScaleUI = vr.getInterfaceScale();
+	_Alpha = (float)CWidgetManager::getInstance()->getGlobalColorForContent().A / 255.f;
+	// one unit of the drawing is one of the interface, its origin is the middle of the element
+	_Sc = 1.f;
+	_OriginX = (float)_XReal + (float)_WReal * 0.5f;
+	_OriginY = (float)_YReal + (float)_HReal * 0.5f;
+	_Texts.clear();
+	_Logos.clear();
+	for (uint b = 0; b < NbBatches; ++b)
+		_Quads[b].clear();
+
+	// the clip of what it is in, not its own: the lights are larger than the symbol
+	sint32 cx, cy, cw, ch;
+	vr.getClipWindow(cx, cy, cw, ch);
+	const CScissor oldScissor = Driver->getScissor();
+	CScissor sc;
+	sc.X = (float)cx / (float)_ScreenW;
+	sc.Y = (float)cy / (float)_ScreenH;
+	sc.Width = (float)cw / (float)_ScreenW;
+	sc.Height = (float)ch / (float)_ScreenH;
+	Driver->setScissor(sc);
+
+	const double t = (double)(CTime::getLocalTime() % 100000000) * 0.001;
+	drawMark(i, 0.f, 0.f, (float)std::min(_WReal, _HReal) * 0.4f, t, (float)i * 0.37f);
+	flushBatch(Nor, _MatNor);
+	flushBatch(Add, _MatAdd);
+	drawLogos();
+	flushBatch(Top, _MatNor);
+
+	Driver->setScissor(oldScissor);
 }
