@@ -58,7 +58,33 @@ bool IBuildingPhysical::build( const NLLIGO::IPrimitive* prim, CBuildingParseDat
 	}
 	
 	nlverify( prim->getPropertyByName("name",_Name) );
-	
+
+	// Classic+: an apartment keeper stands at this building (optional): where it sends the owner, by names
+	if ( prim->getPropertyByName("keeper_arrival_spawn",value) && !value.empty() )
+	{
+		_KeeperSpawn = CZoneManager::getInstance().getTpSpawnZoneIdByName( value );
+		if ( _KeeperSpawn == InvalidSpawnZoneId )
+		{
+			nlwarning("<BUILDING> :invalid keeper spawn zone '%s' in building '%s'", value.c_str(), _Name.c_str() );
+			ret = false;
+		}
+		string room;
+		if ( _Template != NULL && prim->getPropertyByName("keeper_arrival_room",room) )
+		{
+			for ( uint i = 0; i < _Template->Rooms.size(); i++ )
+			{
+				if ( _Template->Rooms[i].Name == room )
+					_KeeperRoom = (uint16)i;
+			}
+		}
+		if ( _KeeperRoom == 0xFFFF )
+		{
+			nlwarning("<BUILDING> :invalid keeper room in building '%s'", _Name.c_str() );
+			_KeeperSpawn = InvalidSpawnZoneId;
+			ret = false;
+		}
+	}
+
 	// parse the children exits
 	for ( uint i = 0; i < prim->getNumChildren(); i++ )
 	{

@@ -26,6 +26,8 @@
 
 class CGuild;
 class CCharacter;
+class CCreature;
+class CStaticItem;
 class IBuildingPhysical;
 class IRoomInstance;
 class CBuildingPhysicalGuild;
@@ -59,6 +61,8 @@ public:
 	void playerDisconnects(const CCharacter * user);
 	/// callback for GPMS connexion
 	void gpmsConnection();
+	/// Classic+: the walk-in zones (see tickUpdate in the cpp): called every tick, works once a second
+	void tickUpdate();
 	//@}
 
 	///\name triggers management
@@ -86,6 +90,8 @@ public:
 	void registerGuild( EGSPD::TGuildId guildId, TAIAlias building );
 	/// register a player in the system
 	void registerPlayer( CCharacter * user );
+	/// Classic+: allow the owner of an apartment at every player building (apartment entrance) of the continent of 'home'
+	void registerApartmentDoors( CCharacter * user, const CBuildingPhysicalPlayer * home );
 	/// get a building destination from its alias.
 	IBuildingPhysical* getBuildingPhysicalsByAlias( TAIAlias Alias );
 	/// get a building destination from its name.
@@ -127,6 +133,15 @@ public:
 	void buyBuilding(const NLMISC::CEntityId & userId, TAIAlias alias);
 	//@}
 
+	///\name Classic+: apartment keepers (bot option "apartment_keeper", outside the capitals)
+	//@{
+	/// the player clicked an apartment keeper: ask him in the dynamic chat bubble to enter his apartment of the nation of the
+	/// keeper (every apartment entrance of the nation leads to it) or to buy it, when he has none
+	void apartmentKeeperOpen( CCharacter & user );
+	/// the player answered the bubble of a keeper. Return false if the answer is not for a keeper.
+	bool apartmentKeeperAnswer( CCharacter & user, const TDataSetRow & botRow, uint8 choice );
+	//@}
+
 private:
 
 	///\name Singleton specifics
@@ -134,7 +149,7 @@ private:
 	/// instance of the singleton
 	static CBuildingManager * _Instance;
 	/// ctor
-	CBuildingManager(){}
+	CBuildingManager() : _VirtualLastSecond(0) {}
 	/// dtor
 	~CBuildingManager(){}
 	//@}
@@ -147,6 +162,19 @@ private:
 		/// true if auto teleportation
 		bool							AutoTeleport;
 	};
+
+	/// Classic+: a walk-in zone, a trigger that needs no PACS trigger shape: a circle outdoors (see tickUpdate)
+	struct CVirtualZone
+	{
+		sint32	TriggerId;
+		sint32	X;			// mm
+		sint32	Y;			// mm
+		sint64	Radius2;	// mm squared
+	};
+	std::vector<CVirtualZone>		_VirtualZones;
+	/// the walk-in zone each player is in (the request is open until he leaves it)
+	std::map<TDataSetRow, sint32>	_VirtualIn;
+	uint32							_VirtualLastSecond;
 
 	/// an entry of a user request for infos concernig a trigger
 	struct CTriggerRequestEntry
@@ -191,6 +219,20 @@ private:
 	/// parse a tp destination ( uninstanciate destinations )
 	IDestination * parseTeleportDestination( const NLLIGO::IPrimitive* prim );
 	//@}
+
+	/// buy the apartment sold by this bot (steward or keeper): all the checks, the money, the apartment. Return true if bought.
+	bool buyPlayerBuilding( CCharacter * user, CCreature * bot, const CStaticItem * form );
+	/// send the owner of an apartment into it through the entrance of this building (a keeper)
+	void enterApartment( CCharacter & user, const CBuildingPhysicalPlayer * building );
+
+	/// the question asked by a keeper to a player
+	struct CKeeperAsk
+	{
+		TDataSetRow			Bot;
+		std::vector<uint8>	Answers;
+		uint32				Until;
+	};
+	std::map<TDataSetRow, CKeeperAsk>	_KeeperAsks;
 
 	/// reallocate the room container
 	void reallocRooms();

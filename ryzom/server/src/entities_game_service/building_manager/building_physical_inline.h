@@ -20,7 +20,7 @@
 
 //----------------------------------------------------------------------------
 inline IBuildingPhysical::IBuildingPhysical(CBuildingTemplate* templ, TAIAlias alias)
-:_Template(templ),_Alias(alias),_StateCounter(0)
+:_Template(templ),_Alias(alias),_KeeperRoom(0xFFFF),_KeeperSpawn(0xFFFF),_StateCounter(0)
 {
 }
 
