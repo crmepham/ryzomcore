@@ -570,7 +570,7 @@ NLMISC::CVariable<bool> BonusMalusShowLinks("egs","BonusMalusShowLinks", "Classi
 CVariable<sint32>	ForageToolPriceQ50("egs","ForageToolPriceQ50", "Classic+: price of a pick sold by NPC tool merchants, at q50; doubled for every 50 quality above it (q250 16x)", 1000, 0, true );
 CVariable<sint32>	CraftingToolPriceQ50("egs","CraftingToolPriceQ50", "Classic+: price of a crafting tool sold by NPC tool merchants, at q50; doubled for every 50 quality above it (q250 16x)", 1000, 0, true );
 CVariable<sint32>	MaxLevelNpcJewelInStore("egs","MaxLevelNpcJewelInStore", "Classic+: maximum quality of the jewels sold by NPC jewellers", 100, 0, true );
-CVariable<sint32>	MaxLevelNpcTamingStickInStore("egs","MaxLevelNpcTamingStickInStore", "Classic+: maximum quality of the taming sticks sold by NPC merchants (players resell crafted sticks of any quality)", 150, 0, true );
+CVariable<sint32>	MaxLevelNpcTamingStickInStore("egs","MaxLevelNpcTamingStickInStore", "Classic+: maximum quality of the taming sticks sold by NPC merchants (players resell crafted sticks of any quality)", 250, 0, true );
 
 CVariable<bool>		VerboseShopParsing("egs","VerboseShopParsing", "activate verbose mode for shop category parsing", false, 0, true );
 
