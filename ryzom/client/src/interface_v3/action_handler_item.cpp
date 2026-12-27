@@ -1970,18 +1970,12 @@ class CHandlerItemMenuCheck : public IActionHandler
 				string text = CI18N::get("uimTeleportUse");
 				if (nbTickets <= 1 && pIS->Teleport.Price > 0)
 				{
-					// lowered by the fame with the faction of the ticket, as the server charges it
-					sint32 famePoints = 0;
-					const char *faction = pIS->Teleport.Type == TELEPORT_TYPES::KAMI ? "kami" : (pIS->Teleport.Type == TELEPORT_TYPES::KARAVAN ? "karavan" : NULL);
-					if (faction != NULL && CStaticFames::getInstance().getNbFame() > 0)
-					{
-						const uint32 dbIndex = CStaticFames::getInstance().getDatabaseIndex(CStaticFames::getInstance().getFactionIndex(faction));
-						CCDBNodeLeaf *fameLeaf = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:FAME:PLAYER%u:VALUE", dbIndex), false);
-						if (fameLeaf != NULL)
-							famePoints = fameLeaf->getValue32();
-					}
+					// what an altar asks for it, as the server charges it
 					text = CI18N::get("uimTeleportUsePrice");
-					strFindReplace(text, "%price", NLMISC::formatThousands(toString(TELEPORT_TYPES::getTicketUsePrice(pIS->Teleport.Price, famePoints))));
+					const bool capital = TELEPORT_TYPES::isCapitalTicket(CSheetId(pCS->getSheetId()).toString());
+					CCDBNodeLeaf *blessingLeaf = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:CARAVAN:BLESSING_END", false);
+					const bool blessed = blessingLeaf != NULL && blessingLeaf->getValue32() != 0 && (uint32)blessingLeaf->getValue32() > NetMngr.getCurrentServerTick();
+					strFindReplace(text, "%price", NLMISC::formatThousands(toString(TELEPORT_TYPES::getTicketUsePrice(pIS->Teleport.Price, capital, blessed))));
 				}
 				pTeleportUse->setText(text);
 			}

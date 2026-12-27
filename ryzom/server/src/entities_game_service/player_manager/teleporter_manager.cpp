@@ -261,19 +261,12 @@ bool CTeleporterManager::canPayUse(CCharacter & character, const CStaticItem & f
 //-----------------------------------------------------------------------------
 uint32 CTeleporterManager::usePrice(CCharacter & character, const CStaticItem & form) const
 {
-	PVP_CLAN::TPVPClan clan;
-	if (form.TpType == TELEPORT_TYPES::KAMI)
-		clan = PVP_CLAN::Kami;
-	else if (form.TpType == TELEPORT_TYPES::KARAVAN)
-		clan = PVP_CLAN::Karavan;
-	else
-		return form.ItemPrice;
-	const sint32 fame = CFameInterface::getInstance().getFameIndexed(character.getId(), PVP_CLAN::getFactionIndex(clan));
-	if (fame == NO_FAME)
-		return form.ItemPrice;
-	// in displayed points, computed as for the client database (FAME:PLAYERx:VALUE) so that the menu shows the same price
-	const sint32 points = (sint32)(sint8)(float(fame) / FameAbsoluteMax * 100);
-	return TELEPORT_TYPES::getTicketUsePrice(form.ItemPrice, points);
+	// what an altar asks for the ticket
+	TELEPORT_TYPES::CTicketPriceRules rules;
+	rules.CapitalTpPrice = CapitalTpPrice.get();
+	rules.BlessingBonus = CaravanBlessingMerchantBonus.get();
+	const bool capital = TELEPORT_TYPES::isCapitalTicket(form.SheetId.toString(), CapitalTpTickets.get());
+	return TELEPORT_TYPES::getTicketUsePrice(form.ItemPrice, capital, character.hasCaravanBlessing(), rules);
 }
 
 //-----------------------------------------------------------------------------
