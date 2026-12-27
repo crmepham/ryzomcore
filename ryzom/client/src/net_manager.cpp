@@ -53,6 +53,8 @@
 #include "teleporter_altars.h"
 #include "achievements.h"
 #include "hall_of_fame.h"
+#include "spires_window.h"
+#include "spires_world.h"
 #include "resale_sets_client.h"
 #include "dyeing_client.h"
 #include "decor_manager.h"
@@ -3420,6 +3422,45 @@ void impulseHallOfFameList(NLMISC::CBitMemStream &impulse)
 }
 
 //-----------------------------------------------
+// impulseSpiresList : the state of the faction spires the window asked for
+//-----------------------------------------------
+void impulseSpiresList(NLMISC::CBitMemStream &impulse)
+{
+	CSpireListMsg msg;
+	try { impulse.serial(msg); }
+	catch (const NLMISC::EStream &) { nlwarning("SPIRES:LIST: damaged message dropped"); return; }
+	if (PermanentlyBanned) return;
+	CSpires::setList(msg);
+}
+
+// the update and the personal fields: a message that does not fit (EStream) is dropped; the window asks again within 30 seconds
+void impulseSpiresUpdate(NLMISC::CBitMemStream &impulse)
+{
+	CSpireUpdateMsg msg;
+	try { impulse.serial(msg); }
+	catch (const NLMISC::EStream &) { nlwarning("SPIRES:UPDATE: damaged message dropped"); return; }
+	if (PermanentlyBanned) return;
+	CSpires::update(msg);
+}
+
+void impulseSpiresWorld(NLMISC::CBitMemStream &impulse)
+{
+	CSpireWorldMsg msg;
+	try { msg.serial(impulse); }
+	catch (const NLMISC::EStream &) { nlwarning("SPIRES:WORLD: damaged message dropped"); return; }
+	CSpiresWorld::set(msg);
+}
+
+void impulseSpiresSelf(NLMISC::CBitMemStream &impulse)
+{
+	CSpireSelfMsg msg;
+	try { impulse.serial(msg); }
+	catch (const NLMISC::EStream &) { nlwarning("SPIRES:SELF: damaged message dropped"); return; }
+	if (PermanentlyBanned) return;
+	CSpires::setSelf(msg);
+}
+
+//-----------------------------------------------
 // impulseHallOfFamePointsList / impulseHallOfFameMonthlyList : the Points and Monthly lists of the Hall of Fame window
 //-----------------------------------------------
 void impulseHallOfFamePointsList(NLMISC::CBitMemStream &impulse)
@@ -3436,6 +3477,14 @@ void impulseHallOfFameMonthlyList(NLMISC::CBitMemStream &impulse)
 	impulse.serial(msg);
 	if (PermanentlyBanned) return;
 	CHallOfFame::setMonthlyList(msg);
+}
+
+void impulseHallOfFameSpireList(NLMISC::CBitMemStream &impulse)
+{
+	CHallOfFameSpireListMsg msg;
+	impulse.serial(msg);
+	if (PermanentlyBanned) return;
+	CHallOfFame::setSpireList(msg);
 }
 
 //-----------------------------------------------
@@ -4236,6 +4285,11 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("HALL_OF_FAME:LIST", impulseHallOfFameList);
 	GenericMsgHeaderMngr.setCallback("HALL_OF_FAME:POINTS_LIST", impulseHallOfFamePointsList);
 	GenericMsgHeaderMngr.setCallback("HALL_OF_FAME:MONTHLY_LIST", impulseHallOfFameMonthlyList);
+	GenericMsgHeaderMngr.setCallback("HALL_OF_FAME:SPIRE_LIST", impulseHallOfFameSpireList);
+	GenericMsgHeaderMngr.setCallback("SPIRES:LIST", impulseSpiresList);
+	GenericMsgHeaderMngr.setCallback("SPIRES:UPDATE", impulseSpiresUpdate);
+	GenericMsgHeaderMngr.setCallback("SPIRES:SELF", impulseSpiresSelf);
+	GenericMsgHeaderMngr.setCallback("SPIRES:WORLD", impulseSpiresWorld);
 	GenericMsgHeaderMngr.setCallback("DECOR:LIST", impulseDecorList);
 	GenericMsgHeaderMngr.setCallback("DECOR:SET", impulseDecorSet);
 	GenericMsgHeaderMngr.setCallback("DECOR:REMOVE", impulseDecorRemove);

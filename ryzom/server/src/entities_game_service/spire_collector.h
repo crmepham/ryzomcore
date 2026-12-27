@@ -1,5 +1,5 @@
 // Classic+: the collectors of the faction spires. At each spire stand a Kami and a Karavan collector (bot chat flag SpireFlag, shop
-// categories spire_collector_kami and spire_collector_karavan). A player talks to one and hands in batches of the material of the day;
+// categories spire_collector_kami and spire_collector_karavan). A player talks to one and hands in batches of materials for the component of the day;
 // the spire gets the batches (CSpireManager::addBatches) and the player gets faction points of that side.
 // The collector speaks in the in-scene bubble of the dynamic chat (BOTCHAT:DYNCHAT_OPEN, answered by BOTCHAT:DYNCHAT_SEND) like the Keeper
 // of Offerings (caravan_manager.cpp). The answer is checked again completely before anything is taken. The rules are in spire_handin.h.
@@ -37,13 +37,13 @@ private:
 	/// What the collector asked: the terms are the server's, the answer only says which of the offered answers
 	struct CAsk
 	{
-		CAsk() : Spire(-1), Side(0), Day(0), Material(-1), MinQuality(0), BatchSize(0), Many(0), Until(0) {}
+		CAsk() : Spire(-1), Side(0), Day(0), Component(-1), MinQuality(0), BatchSize(0), Many(0), Until(0) {}
 
 		TDataSetRow			Bot;
 		int					Spire;
 		unsigned			Side;
 		unsigned			Day;
-		int					Material;
+		int					Component;
 		unsigned			MinQuality;
 		unsigned			BatchSize;
 		unsigned			Many;		// batches of the answer "Hand in N batches"

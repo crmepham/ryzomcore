@@ -100,7 +100,8 @@ public:
 		BuildTotem,
 		MissionRing,
 		Dye,			// Classic+: the Dye Master window
-		Offering		// Classic+: the Keeper of Offerings of a caravan camp
+		Offering,		// Classic+: the Keeper of Offerings of a caravan camp
+		SpireWorld		// Classic+: a faction spire of the world, which is no entity (moveToSpire)
 	};
 
 public:
@@ -402,7 +403,7 @@ public:
 
 	/// Return true if the user is indoor and the CFG want to force the FPV Indoor.
 	bool forceIndoorFPV();
-	bool moveTo() const {return (_MoveToSlot != CLFECOMMON::INVALID_SLOT);}
+	bool moveTo() const {return (_MoveToSlot != CLFECOMMON::INVALID_SLOT) || (_MoveToAction == SpireWorld);}
 	/// Return true if the User is following an entity.
 	bool follow() const {return _FollowMode;}
 	/// set true to resetCameraRot if you want that camera rotation follow
@@ -412,6 +413,8 @@ public:
 	void stopForceHeadPitchInFollow();
 	/// Method to move to someone else. NB: resetAnyMoveTo() is called first
 	void moveTo(CLFECOMMON::TCLEntityId slot, double dist, TMoveToAction action);
+	/// Classic+: walk up to a faction spire (its index in the table) and open its window. NB: resetAnyMoveTo() is called first
+	void moveToSpire(uint index, const NLMISC::CVectorD &place, double dist);
 	/// Method to move to someone else for a mission. NB: resetAnyMoveTo() is called first
 	void moveToMission(CLFECOMMON::TCLEntityId slot, double dist, uint32 id);
 	/// Method to move to someone else for a ring mission. NB: resetAnyMoveTo() is called first
@@ -621,6 +624,8 @@ protected:
 
 	CLFECOMMON::TCLEntityId		_MoveToSlot;
 	double						_MoveToDist;
+	NLMISC::CVectorD			_MoveToPlace;			 // Classic+: where the spire stands
+	uint						_MoveToSpire = 0;		 // and its index
 	TMoveToAction				_MoveToAction;
 	uint						_MoveToPhraseMemoryLine; // used for extraction as well
 	uint						_MoveToPhraseMemorySlot; // used for extraction phrase as well

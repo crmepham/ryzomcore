@@ -84,6 +84,7 @@
 #include "player_manager/player.h"
 #include "player_manager/cult_registry.h"
 #include "player_manager/hall_of_fame.h"
+#include "spire_manager.h"
 #include "creature_manager/creature_manager.h"
 #include "team_manager/team_manager.h"
 #include "phrase_manager/phrase_manager.h"
@@ -686,8 +687,6 @@ CCharacter::CCharacter():	CEntityBase(false),
 	m_ComaStartDate			= 0;
 	_CaravanBlessingSeconds	= 0;
 	_CaravanBlessingSlot	= -1;
-	_SpireHandInDay			= 0;
-	_SpireHandInPoints		= 0;
 	CaravanSitCount			= 0;
 	_IntangibleEndDate		= 0;
 	uint64 NOT_TELEPORTING_FLAG= (((uint64)0x12345678)<<32)| (uint64)0x87654321;
@@ -906,8 +905,6 @@ void CCharacter::clear()
 	_ModifiersInDB.clear();
 	_CaravanBlessingSeconds = 0;
 	_CaravanBlessingSlot = -1;
-	_SpireHandInDay = 0;
-	_SpireHandInPoints = 0;
 	CaravanSitCount = 0;
 	_LinkModifierSheets.clear();
 	_GooModifierIndex = -1;
@@ -15977,6 +15974,8 @@ void CCharacter::gainFactionPoint(PVP_CLAN::TPVPClan clan, uint32 nbPt)
 	uint32 &earned = _FactionPointEarned[clan - PVP_CLAN::BeginClans];
 	earned = (uint32)std::min((uint64)earned + nbPt, (uint64)maxPoints);
 	setFactionPoint(clan, (uint32)std::min((uint64)getFactionPoint(clan) + nbPt, (uint64)maxPoints), true);
+	// the Spires tab of the Hall of Fame lists the points ever earned
+	CSpireManager::getInstance().refreshPoints(*this);
 }
 
 //-----------------------------------------------------------------------------
@@ -22938,6 +22937,7 @@ void CCharacter::online(bool onlineStatus)
 		sendMapFogInit(); // Classic+: the explored map
 		CAchievementManager::getInstance().onLogin(*this); // Classic+: the achievements and their titles
 		CDecorManager::instance().sendTo(*this); // Classic+: the decorations of the region
+		CSpireManager::getInstance().sendWorld(*this); // Classic+: what stands at the faction spires
 	}
 
 	// tell the other players this character is now in the online list, or out of it

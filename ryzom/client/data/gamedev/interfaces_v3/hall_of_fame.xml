@@ -1,10 +1,10 @@
 <interface_config>
 <!-- Classic+ Hall of Fame window: the records of the skills that reached 100, 150, 200 and 250 levels (the first to reach, the
      fastest to reach), the achievement points (ranking, first and fastest to reach 500 to 5000 points) and the totals of the month
-     (kills, crafts, missions, digs, played time, and the champions of the last month). Four tabs, four drop-downs (level, skill or
-     list, race, cult: hall_of_fame.lua fills them for the tab) and a list of at most 25 rows. The content is built
-     by hall_of_fame.lua from the list the server sends (HALL_OF_FAME:LIST, POINTS_LIST, MONTHLY_LIST, read with getHallOfFame(),
-     getHallOfFamePoints(), getHallOfFameMonthly(); the window asks for a list with sendHallOfFameRequest() and its two siblings). Opened by the Hall of Fame stele (a bot with the chat parameter "web: MENU_HALL_OF_FAME
+     (kills, crafts, missions, digs, played time, and the champions of the last month) and the faction spires (top contributors, faction
+     points ever earned, history). Five tabs, five drop-downs (level, skill or list, race or spire, cult: hall_of_fame.lua fills them for the tab) and a list of at most 25 rows. The content is built
+     by hall_of_fame.lua from the list the server sends (HALL_OF_FAME:LIST, POINTS_LIST, MONTHLY_LIST, SPIRE_LIST, read with getHallOfFame(),
+     getHallOfFamePoints(), getHallOfFameMonthly(), getHallOfFameSpires(); the window asks for a list with sendHallOfFameRequest() and its two siblings). Opened by the Hall of Fame stele (a bot with the chat parameter "web: MENU_HALL_OF_FAME
      window:hall_of_fame", see info_player.lua) or by the command /halloffame. Fixed size, as the achievements window. -->
 <lua file="hall_of_fame.lua" />
 
@@ -32,6 +32,16 @@
 	</group>
 </template>
 
+<!-- a row of the history of the spires: date, spire, what happened -->
+<template name="hof_event" keep="true" id="" w="632" bg="0 0 0 70" posparent="parent" posref="TL TL">
+	<group id="#id" w="#w" h="16" posparent="#posparent" posref="#posref">
+		<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="#bg" global_color="false" />
+		<view type="text" id="date" posref="TL TL" x="6" y="-2" fontsize="10" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
+		<view type="text" id="spire" posref="TL TL" x="84" y="-2" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+		<view type="text" id="what" posref="TL TL" x="290" y="-2" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+	</group>
+</template>
+
 <group type="container" id="hall_of_fame" w="680" h="438" pop_min_w="680" pop_max_w="680" pop_min_h="438" pop_max_h="438"
 	title="uiHofWindowTitle" global_color="false" line_at_bottom="false"
 	posref="TL TL" x="140" y="-40" movable="true" active="false" opened="true" openable="false" resizer="false" savable="true"
@@ -44,6 +54,7 @@
 			<ctrl style="tab_button_new" id="tab1" posparent="tab0" group="content:page1" hardtext="uiHofTabFastest" onclick_l="lua" params_l="game:hofTabChanged(1)" />
 			<ctrl style="tab_button_new" id="tab2" posparent="tab1" group="content:page2" hardtext="uiHofTabPoints" onclick_l="lua" params_l="game:hofTabChanged(2)" />
 			<ctrl style="tab_button_new" id="tab3" posparent="tab2" group="content:page3" hardtext="uiHofTabMonthly" onclick_l="lua" params_l="game:hofTabChanged(3)" />
+			<ctrl style="tab_button_new" id="tab4" posparent="tab3" group="content:page4" hardtext="uiHofTabSpires" onclick_l="lua" params_l="game:hofTabChanged(4)" />
 		</group>
 		<view type="bitmap" id="sep" posparent="tabs" posref="BR BL" sizeparent="parent" sizeref="w" w="0" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
 	</group>
@@ -57,15 +68,19 @@
 		<group id="page1" posref="TL TL" x="0" y="0" w="1" h="1" />
 		<group id="page2" posref="TL TL" x="0" y="0" w="1" h="1" />
 		<group id="page3" posref="TL TL" x="0" y="0" w="1" h="1" />
+		<group id="page4" posref="TL TL" x="0" y="0" w="1" h="1" />
 
 		<!-- the filters: a title above each drop-down -->
 		<view type="text" id="l_level" posref="TL TL" x="8" y="-4" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiHofLevel" />
 		<view type="text" id="l_skill" posref="TL TL" x="96" y="-4" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiHofSkill" />
 		<view type="text" id="l_race" posref="TL TL" x="340" y="-4" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiHofRace" />
+		<view type="text" id="l_spire" posref="TL TL" x="340" y="-4" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresColSpire" active="false" />
 		<view type="text" id="l_cult" posref="TL TL" x="460" y="-4" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiHofCult" />
 		<group type="combo_box" id="c_level" posref="TL TL" x="8" y="-18" w="80" h="20" linked_to_db="false" on_change="lua" on_change_params="game:hofChanged()"><instance template="hof_combo_box" /></group>
 		<group type="combo_box" id="c_skill" posref="TL TL" x="96" y="-18" w="236" h="20" linked_to_db="false" on_change="lua" on_change_params="game:hofChanged()"><instance template="hof_combo_box" /></group>
 		<group type="combo_box" id="c_race" posref="TL TL" x="340" y="-18" w="112" h="20" linked_to_db="false" on_change="lua" on_change_params="game:hofChanged()"><instance template="hof_combo_box" /></group>
+		<!-- the spire (the Spires tab only: in the place of the race, and the cult moves to the right) -->
+		<group type="combo_box" id="c_spire" posref="TL TL" x="340" y="-18" w="190" h="20" active="false" linked_to_db="false" on_change="lua" on_change_params="game:hofChanged()"><instance template="hof_combo_box" /></group>
 		<group type="combo_box" id="c_cult" posref="TL TL" x="460" y="-18" w="112" h="20" linked_to_db="false" on_change="lua" on_change_params="game:hofChanged()"><instance template="hof_combo_box" /></group>
 
 		<!-- the titles of the columns (the same places as in hof_row) -->
@@ -78,6 +93,14 @@
 			<view type="text" id="skill" posref="TL TL" x="292" y="-2" fontsize="9" fontweight="bold" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiHofSkill" />
 			<view type="text" id="date" posref="TL TL" x="472" y="-2" fontsize="9" fontweight="bold" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiHofColDate" />
 			<view type="text" id="played" posref="TL TL" x="550" y="-2" fontsize="9" fontweight="bold" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiHofColPlayed" />
+		</group>
+
+		<!-- the titles of the history of the spires (Spires tab, list History), instead of the ones above -->
+		<group id="heads_event" posref="TL TL" x="4" y="-46" w="656" h="16" active="false">
+			<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="214 170 40 50" global_color="false" />
+			<view type="text" id="date" posref="TL TL" x="8" y="-2" fontsize="9" fontweight="bold" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiHofColDate" />
+			<view type="text" id="spire" posref="TL TL" x="86" y="-2" fontsize="9" fontweight="bold" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiSpiresColSpire" />
+			<view type="text" id="what" posref="TL TL" x="292" y="-2" fontsize="9" fontweight="bold" shadow="true" color="214 170 40 255" global_color="false" hardtext="uiHofColEvent" />
 		</group>
 
 		<!-- the rows (15 fit: a row and its space take 18, the list is 15 steps less the space). With no more rows there is no scroll bar. -->

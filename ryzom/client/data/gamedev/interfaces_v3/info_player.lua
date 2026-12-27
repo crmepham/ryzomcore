@@ -289,6 +289,8 @@ function game:onDrawNpcWebPage()
 				getUI("ui:interface:npc_web_browser").active = false
 				if nativeWindow == "hall_of_fame" then
 					getUI("ui:interface:hall_of_fame").active = true
+				elseif nativeWindow == "spires" then
+					getUI("ui:interface:spires").active = true
 				end
 				return
 			end

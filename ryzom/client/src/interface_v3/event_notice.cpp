@@ -38,7 +38,10 @@
 #include "../continent_manager.h"
 #include "../entities.h"
 #include "../sheet_manager.h"
+#include "../spires_window.h"
 #include "../string_manager_client.h"
+
+#include "game_share/spire_defs.h"
 
 using namespace std;
 using namespace NLMISC;
@@ -187,6 +190,26 @@ void describe(CEventNotice &notice)
 			}
 		}
 		break;
+	case CEventNotice::SpireRaised:
+	case CEventNotice::SpireTakeover:
+	{
+		const bool kami = (notice.Sheet >> 8) == SpireSideKami;
+		const string spire = CSpires::title((notice.Sheet & 0xff) - 1);
+		notice.Icon = kami ? "event_spire_kami.tga" : "event_spire_karavan.tga";
+		if (!spire.empty())
+			announcePlace = place = spire;
+		if (notice.Type == CEventNotice::SpireRaised)
+		{
+			name = CI18N::get("uiEventSpireRaised");
+			state = CI18N::get(kami ? "uiSpiresStateKami" : "uiSpiresStateKaravan");
+		}
+		else
+		{
+			name = CI18N::get(kami ? "uiSpiresBarKami" : "uiSpiresBarKaravan");
+			state = timedText("uiEventSpireTakeover", std::max(notice.SecondsToStart, (sint32)0));
+		}
+		break;
+	}
 	default:
 		notice.Icon = "ico_over_kitin.tga";
 		name = CI18N::get("uiEventKitinName");
@@ -194,7 +217,8 @@ void describe(CEventNotice &notice)
 		break;
 	}
 
-	notice.Title = notice.Type == CEventNotice::OutpostWar && !announcePlace.empty() ? announcePlace : name;
+	const bool ownPlace = notice.Type == CEventNotice::OutpostWar || notice.Type == CEventNotice::SpireRaised || notice.Type == CEventNotice::SpireTakeover;
+	notice.Title = ownPlace && !announcePlace.empty() ? announcePlace : name;
 	notice.Announce = name;
 	if (!announcePlace.empty())
 	{
@@ -203,10 +227,11 @@ void describe(CEventNotice &notice)
 		strFindReplace(notice.Announce, "%place", announcePlace);
 	}
 
-	notice.Tooltip = name;
+	notice.Info = name;
 	if (!place.empty())
-		notice.Tooltip += "\n" + place;
-	notice.Tooltip += "\n" + state;
+		notice.Info += "\n" + place;
+	notice.Info += "\n" + state;
+	notice.Tooltip = notice.Info;
 	if (notice.HasPos)
 		notice.Tooltip += "\n" + CI18N::get("uiEventShowOnMap");
 }
@@ -331,7 +356,7 @@ void CEventNoticeReader::readNotices()
 		CEventNotice notice;
 		notice.Slot = slot;
 		notice.Type = (uint)type->getValue32();
-		if (notice.Type < CEventNotice::Caravan || notice.Type > CEventNotice::KitinInvasion)
+		if (notice.Type < CEventNotice::Caravan || notice.Type > CEventNotice::SpireTakeover)
 			continue;
 		// ticks (10 per second), differences taken modulo 2^32
 		notice.SecondsToStart = (sint32)((uint32)start->getValue32() - tick) / 10;
@@ -795,7 +820,8 @@ void CGroupEventNoticeMarkers::placeMarkers()
 			if (!notice.HasPos || continent.empty() || notice.Continent != continent)
 				continue;
 			// the camp is always there: it stays small
-			const float size = notice.Slot == EventNoticeCampSlot ? _SizeFar : EventNoticeMath::markerSize((float)notice.SecondsToStart, _SizeFar, _SizeNear, _FarSeconds);
+			const bool spire = notice.Type == CEventNotice::SpireRaised || notice.Type == CEventNotice::SpireTakeover;
+			const float size = notice.Slot == EventNoticeCampSlot || spire ? _SizeFar : EventNoticeMath::markerSize((float)notice.SecondsToStart, _SizeFar, _SizeNear, _FarSeconds);
 			const float dx = notice.Pos.x - userPos.x;
 			const float dy = notice.Pos.y - userPos.y;
 			const float sx = cosf(angle) * dx + sinf(angle) * dy;
@@ -873,8 +899,7 @@ class CHandlerEventNoticeShow : public IActionHandler
 		if (user != nullptr && !notice.Continent.empty()
 			&& CEventNoticeReader::continentAt(CVector2f((float)user->pos().x, (float)user->pos().y)) == notice.Continent)
 			map->showWorldPos(notice.Slot == EventNoticeCampSlot ? string() : notice.Title, notice.Pos);
-		else
-			map->centerOnWorldPos(notice.Pos);
+		map->centerOnWorldPosLater(notice.Pos);
 	}
 };
 REGISTER_ACTION_HANDLER(CHandlerEventNoticeShow, "event_notice_show");

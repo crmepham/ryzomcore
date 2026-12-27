@@ -52,6 +52,13 @@ namespace CHallOfFame
 	/// ask the server for the monthly list: race, cult, list (0 levels gained, 1 achievement points, 2 missions, 3 Kami fame, 4 Karavan fame, 5 all fame)
 	void requestMonthly(uint32 race, uint32 cult, uint32 list);
 
+	/// the Spires list the server sent last (the Spires tab); refreshes the window when it is open
+	void setSpireList(const CHallOfFameSpireListMsg &msg);
+	const CHallOfFameSpireListMsg &getSpireList();
+	/// ask the server for the Spires list: list (0 contributors of all time, 1 this month, 2 faction points ever earned, 3 history),
+	/// side (0 any, 1 Kami, 2 Karavan), spire (0 any, else the index in the table of spires + 1)
+	void requestSpires(uint32 list, uint32 side, uint32 spire);
+
 	/// localised name of a month given as yyyymm ("December 2026"), empty for a bad value
 	std::string monthName(uint32 month);
 

@@ -39,6 +39,7 @@ namespace CHallOfFame
 	static CHallOfFameListMsg List;
 	static CHallOfFamePointsListMsg PointsList;
 	static CHallOfFameMonthlyListMsg MonthlyList;
+	static CHallOfFameSpireListMsg SpireList;
 
 	static const char *WindowId = "ui:interface:hall_of_fame";
 
@@ -59,6 +60,7 @@ namespace CHallOfFame
 		List = CHallOfFameListMsg();
 		PointsList = CHallOfFamePointsListMsg();
 		MonthlyList = CHallOfFameMonthlyListMsg();
+		SpireList = CHallOfFameSpireListMsg();
 	}
 
 	const CHallOfFamePointsListMsg &getPointsList()
@@ -69,6 +71,32 @@ namespace CHallOfFame
 	const CHallOfFameMonthlyListMsg &getMonthlyList()
 	{
 		return MonthlyList;
+	}
+
+	const CHallOfFameSpireListMsg &getSpireList()
+	{
+		return SpireList;
+	}
+
+	void setSpireList(const CHallOfFameSpireListMsg &msg)
+	{
+		SpireList = msg;
+		refreshWindow();
+	}
+
+	void requestSpires(uint32 list, uint32 side, uint32 spire)
+	{
+		CBitMemStream out;
+		if (!GenericMsgHeaderMngr.pushNameToStream("HALL_OF_FAME:REQUEST_SPIRES", out))
+		{
+			nlwarning("HALL_OF_FAME:REQUEST_SPIRES: unknown message name");
+			return;
+		}
+		uint8 l = (uint8)list, s = (uint8)side, p = (uint8)spire;
+		out.serial(l);
+		out.serial(s);
+		out.serial(p);
+		NetMngr.push(out);
 	}
 
 	void setPointsList(const CHallOfFamePointsListMsg &msg)
@@ -194,7 +222,7 @@ NLMISC_COMMAND(halloffame, "open the Hall of Fame window (the records of the ski
 }
 
 // Test data without a server
-NLMISC_COMMAND(hallOfFameFake, "fill the Hall of Fame window with test data (no server needed); points: the Points tab, monthly [list]: the Monthly tab", "[points|monthly [list]]")
+NLMISC_COMMAND(hallOfFameFake, "fill the Hall of Fame window with test data (no server needed); points: the Points tab, monthly [list]: the Monthly tab; spires [list]: the Spires tab (0 contributors of all time, 1 this month, 2 points, 3 history)", "[points|monthly [list]|spires [list]]")
 {
 	CInterfaceGroup *fakeWin = dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:hall_of_fame"));
 	if (!args.empty() && args[0] == "points")
@@ -247,6 +275,45 @@ NLMISC_COMMAND(hallOfFameFake, "fill the Hall of Fame window with test data (no 
 			msg.Champions.push_back(r);
 		}
 		CHallOfFame::setMonthlyList(msg);
+		if (fakeWin != NULL)
+			fakeWin->setActive(true);
+		return true;
+	}
+	if (!args.empty() && args[0] == "spires")
+	{
+		CHallOfFameSpireListMsg msg;
+		uint32 list = 0;
+		if (args.size() >= 2)
+			fromString(args[1], list);
+		msg.List = (uint8)list;
+		msg.Month = 202612;
+		if (list == 3)
+		{
+			for (uint i = 0; i < 12; ++i)
+			{
+				CHallOfFameSpireListMsg::SEvent e;
+				e.Spire = (uint8)(1 + (i * 7) % NbSpireDefs);
+				e.What = (uint8)(1 + i % 4);
+				e.Side = (uint8)(1 + i % 2);
+				e.Date = (uint32)time(NULL) - 86400 * (i * 3);
+				msg.Events.push_back(e);
+			}
+		}
+		else
+		{
+			for (uint i = 0; i < 25; ++i)
+			{
+				CHallOfFameSpireListMsg::SRow r;
+				r.Name = (i % 2) ? "Xymoros" : "Final";
+				r.Race = (uint8)(1 + i % 4);
+				r.Cult = (uint8)(1 + i % 2);
+				r.Value = (list == 2 ? 4015 : 300) - i * (list == 2 ? 97 : 11);
+				msg.Rows.push_back(r);
+			}
+			msg.OwnRank = 12;
+			msg.OwnValue = msg.Rows[11].Value;
+		}
+		CHallOfFame::setSpireList(msg);
 		if (fakeWin != NULL)
 			fakeWin->setActive(true);
 		return true;

@@ -55,6 +55,7 @@
 #include "weather_manager_client.h"
 #include "weather.h"
 #include "entities.h"
+#include "spires_world.h"
 #include "fog_map.h"
 #include "client_map_fog.h"
 #include "game_share/map_fog.h"
@@ -1236,6 +1237,7 @@ void CContinent::unselect()
 
 	// Remove the instances (shapes).
 	EntitiesMngr.removeInstances();
+	CSpiresWorld::removeInstances();
 
 	// release collision primitives
 	if (IGCallbacks)

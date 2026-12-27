@@ -2013,7 +2013,8 @@ NLMISC_COMMAND (declareCharacterCult, "Make character declare a specific cult.",
 	id.fromString( args[0].c_str() );
 	CCharacter *c = PlayerManager.getChar(id);
 
-	if (!c)
+	// a character that is still entering the game has no row in the mirror yet: declaring something for it stops the service
+	if (!c || !c->getEnterFlag())
 	{
 		log.displayNL("Invalid character ID specified.");
 		return false;
@@ -2050,7 +2051,8 @@ NLMISC_COMMAND (declareCharacterCiv, "Make character declare a specific civiliza
 	id.fromString( args[0].c_str() );
 	CCharacter *c = PlayerManager.getChar(id);
 
-	if (!c)
+	// a character that is still entering the game has no row in the mirror yet: declaring something for it stops the service
+	if (!c || !c->getEnterFlag())
 	{
 		log.displayNL("Invalid character ID specified.");
 		return false;

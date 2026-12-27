@@ -43,6 +43,7 @@
 #include "game_share/bot_chat_types.h"
 // r2
 #include "r2/editor.h"
+#include "spires_world.h"
 
 
 ///////////
@@ -66,6 +67,9 @@ uint32 MissionId = 0;
 uint32 MissionRingId = 0;
 sint32 InstanceId = 0;
 sint32 selectedInstance = -1;
+// Classic+: faction spires of the world (index in the table, -1 none): under the cursor, and the one a click selected
+static int SpireUnderCursor = -1;
+static int SpireSelected = -1;
 string selectedInstanceURL;
 static NLMISC::CRefPtr<NLMISC::CCDBNodeLeaf> s_UserCharFade;
 
@@ -92,6 +96,8 @@ void contextCosmetic		(bool rightClick, bool dblClick);
 void contextDye				(bool rightClick, bool dblClick);
 void contextOffering		(bool rightClick, bool dblClick);
 void contextSpire			(bool rightClick, bool dblClick);
+void contextSpireSelect		(bool rightClick, bool dblClick);
+void contextSpireWorld		(bool rightClick, bool dblClick);
 void contextTalk			(bool rightClick, bool dblClick);
 void contextExtractRM		(bool rightClick, bool dblClick);
 void contextMission			(bool rightClick, bool dblClick);
@@ -108,6 +114,7 @@ void initContextualCursor()
 	// Create states of the Contextual Cursor.
 	ContextCur.add(false,	"STAND BY",			string("curs_default.tga"),			0.0f,	checkUnderCursor,	nullptr);
 	ContextCur.add(false,	"SELECTABLE",		string("curs_pick.tga"),			0.0f,	checkUnderCursor,	contextSelect);
+	ContextCur.add(false,	"SPIRE SELECT",		string("curs_pick.tga"),			0.0f,	checkUnderCursor,	contextSpireSelect);
 //	ContextCur.add(false,	"ATTACK",			string("hand_attack.TGA"),			0.0f,	checkUnderCursor,	contextAttack);
 //	ContextCur.add(false,	"QUARTER",			string("hand_harvest.TGA"),			0.0f,	checkUnderCursor,	contextQuarter);
 //	ContextCur.add(false,	"LOOT",				string("hand_loot.TGA"),			0.0f,	checkUnderCursor,	contextLoot);
@@ -132,6 +139,7 @@ void initContextualCursor()
 	ContextCur.add(true,	"DYE",				string("uimGcmDye"),				0.0f,	checkUnderCursor,	contextDye);
 	ContextCur.add(true,	"OFFERING",			string("uimGcmOffering"),			0.0f,	checkUnderCursor,	contextOffering);
 	ContextCur.add(true,	"SPIRE",			string("uimGcmSpire"),				0.0f,	checkUnderCursor,	contextSpire);
+	ContextCur.add(true,	"SPIRE WORLD",		string("uimGcmSpireWindow"),		0.0f,	checkUnderCursor,	contextSpireWorld);
 	//	ContextCur.add(true,	"TALK",				string("uimGcmTalk"),				0.0f,	checkUnderCursor,	contextTalk);
 	ContextCur.add(true,	"EXTRACT_RM",		string("uimGcmExtractRM"),			0.0f,	checkUnderCursor,	contextExtractRM);
 	ContextCur.add(true,	"MISSION",			string(""),							0.0f,	checkUnderCursor,	contextMission);
@@ -594,6 +602,11 @@ void checkUnderCursor()
 			}
 
 			SlotUnderCursor = CLFECOMMON::INVALID_SLOT;
+
+			// Classic+: a faction spire: used as the noticeboards are, a first click selects it, the next walks up to it and opens its window
+			SpireUnderCursor = CSpiresWorld::underPos(cursX, cursY);
+			if (SpireUnderCursor >= 0 && ContextCur.context(SpireUnderCursor == SpireSelected ? "SPIRE WORLD" : "SPIRE SELECT"))
+				return;
 		}
 	}
 	else
@@ -618,8 +631,32 @@ void contextSelect(bool /* rightClick */, bool /* dblClick */)
 	{
 		// Select the entity
 		UserEntity->selection(SlotUnderCursor);
+		SpireSelected = -1;
 	}
 }// contextSelect //
+
+//-----------------------------------------------
+// contextSpireSelect :
+// Classic+: the first click on a faction spire.
+//-----------------------------------------------
+void contextSpireSelect(bool rightClick, bool /* dblClick */)
+{
+	if(!rightClick)
+		SpireSelected = SpireUnderCursor;
+}// contextSpireSelect //
+
+//-----------------------------------------------
+// contextSpireWorld :
+// Classic+: a click on the selected spire: walk up to it, then its window opens.
+//-----------------------------------------------
+void contextSpireWorld(bool rightClick, bool dblClick)
+{
+	if(rightClick)
+		return;
+	if( ClientCfg.DblClickMode && !dblClick)
+		return;
+	CSpiresWorld::walkTo(SpireUnderCursor);
+}// contextSpireWorld //
 
 //-----------------------------------------------
 // contextAttack :

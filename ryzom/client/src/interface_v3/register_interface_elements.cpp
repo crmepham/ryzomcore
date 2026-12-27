@@ -20,6 +20,7 @@
 #include "stdpch.h"
 #include "interface_3d_scene.h"
 #include "view_radar.h"
+#include "group_spire_map.h"
 #include "dbctrl_sheet.h"
 #include "dbgroup_list_sheet.h"
 #include "sphrase_manager.h"
@@ -38,6 +39,8 @@ void registerInterfaceElements()
 
 	REGISTER_REFLECTABLE_CLASS(CViewRadar, CViewBase);
 	REGISTER_REFLECTABLE_CLASS(CGroupMap, CInterfaceGroup);
+	REGISTER_REFLECTABLE_CLASS(CGroupSpireMap, CInterfaceGroup);
+	REGISTER_REFLECTABLE_CLASS(CViewSpireLogo, CViewBase);
 	REGISTER_REFLECTABLE_CLASS(CDBCtrlSheet, CCtrlDraggable);
 	REGISTER_REFLECTABLE_CLASS(IListSheetBase, CInterfaceGroup);
 	REGISTER_REFLECTABLE_CLASS(CInterface3DScene, CInterfaceGroup);

@@ -12,6 +12,7 @@
 #include "game_share/generic_xml_msg_mngr.h"
 
 #include "player_manager/character.h"
+#include "player_manager/player_manager.h"
 #include "creature_manager/creature.h"
 #include "game_item_manager/game_item.h"
 #include "game_item_manager/player_inventory.h"
@@ -34,7 +35,7 @@ extern CVariable<sint32>	SpirePointsPerBatch;
 extern CVariable<sint32>	SpirePointsPerDay;
 
 CVariable<sint32> SpireMinQuality("egs", "SpireMinQuality", "Classic+: lowest quality of the materials that a spire collector takes", 50, 0, true);
-CVariable<sint32> SpireBatchSize("egs", "SpireBatchSize", "Classic+: units of the material of the day in a batch handed in at a spire collector", 50, 0, true);
+CVariable<sint32> SpireBatchSize("egs", "SpireBatchSize", "Classic+: units of materials for the component of the day in a batch handed in at a spire collector", 50, 0, true);
 
 /// seconds a question stays valid
 static const uint32 AskSeconds = 300;
@@ -45,17 +46,16 @@ enum TAnswer { AnswerOne = 0, AnswerMany, AnswerNotNow };
 /// What a collector asks of a player now, from the server's own state
 struct STerms
 {
-	STerms() : Spire(-1), Side(SpireSideNone), Day(0), Material(-1), MinQuality(0), BatchSize(1), Allowed(0), Have(0), Units(0) {}
+	STerms() : Spire(-1), Side(SpireSideNone), Day(0), BatchSize(1), Allowed(0), Have(0), Units(0) {}
 
 	int			Spire;
 	unsigned	Side;
 	unsigned	Day;
-	int			Material;
-	unsigned	MinQuality;
+	SPIRE_HANDIN::SAsk	Ask;
 	unsigned	BatchSize;
 	unsigned	Allowed;	// batches that the daily limit still allows
 	unsigned	Have;		// batches that the bag holds
-	uint64		Units;		// units of the material in the bag that count
+	uint64		Units;		// units in the bag that fit
 };
 
 //-----------------------------------------------------------------------------
@@ -104,6 +104,24 @@ static int collectorSpire(const CCreature &bot)
 }
 
 //-----------------------------------------------------------------------------
+/// The lands where the materials of an ecosystem are found, for SStack::Lands
+static unsigned landsOf(ECOSYSTEM::EECosystem ecosystem)
+{
+	const char *land = "";
+	switch (ecosystem)
+	{
+		case ECOSYSTEM::common_ecosystem:	return SPIRE_HANDIN::allLands();
+		case ECOSYSTEM::desert:				land = "fyros"; break;
+		case ECOSYSTEM::forest:				land = "matis"; break;
+		case ECOSYSTEM::lacustre:			land = "tryker"; break;
+		case ECOSYSTEM::jungle:				land = "zorai"; break;
+		case ECOSYSTEM::primary_root:		land = "roots"; break;
+		default:							break;
+	}
+	return SPIRE_HANDIN::landBit(SPIRE_HANDIN::landIndex(land));
+}
+
+//-----------------------------------------------------------------------------
 /// The stacks of the bag that may be used up (raw materials only; not the ones in use, locked or being dyed)
 static void bagStacks(CCharacter &c, vector<SPIRE_HANDIN::SStack> &stacks)
 {
@@ -116,9 +134,18 @@ static void bagStacks(CCharacter &c, vector<SPIRE_HANDIN::SStack> &stacks)
 		if (item == NULL || !CCharacter::isFreeToConsume(item))
 			continue;
 		const CStaticItem *form = item->getStaticForm();
-		if (form == NULL || form->Family != ITEMFAMILY::RAW_MATERIAL)
+		if (form == NULL || form->Family != ITEMFAMILY::RAW_MATERIAL || form->Mp == NULL)
 			continue;
-		stacks.push_back(SPIRE_HANDIN::SStack(slot, item->getStackSize(), item->quality(), item->getSheetId().toString()));
+		// not the generic materials (system_mp), which make everything
+		const string sheet = item->getSheetId().toString();
+		if (sheet.size() < 2 || sheet[0] != 'm' || sheet[1] < '0' || sheet[1] > '9')
+			continue;
+		unsigned components = 0;
+		for (uint i = 0; i < form->Mp->MpFaberParameters.size(); ++i)
+			if (form->Mp->MpFaberParameters[i].MpFaberType < RM_FABER_TYPE::Unknown)
+				components |= 1u << (uint)form->Mp->MpFaberParameters[i].MpFaberType;
+		stacks.push_back(SPIRE_HANDIN::SStack(slot, item->getStackSize(), item->quality(), components, landsOf(form->Mp->Ecosystem),
+			(unsigned)RM_CLASS_TYPE::getItemClass(form->Mp->StatEnergy)));
 	}
 }
 
@@ -134,10 +161,13 @@ static void setInt(STRING_MANAGER::TParam &param, sint32 value)
 	param.Int = value;
 }
 
-static void setItem(STRING_MANAGER::TParam &param, int material)
+/// The name of a component, a text of its own inside the text
+static void setComponent(STRING_MANAGER::TParam &param, const TDataSetRow &userRow, int component)
 {
-	param.Type = STRING_MANAGER::item;
-	param.SheetId = CSheetId(SPIRE_HANDIN::materialSheetName((unsigned)material));
+	TVectorParamCheck number(1);
+	setInt(number[0], component);
+	param.Type = STRING_MANAGER::dyn_string_id;
+	param.StringId = STRING_MANAGER::sendStringToClient(userRow, "SPIRE_COMPONENT", number);
 }
 
 static sint32 asInt(uint64 n)
@@ -179,7 +209,7 @@ static bool spireTerms(CCharacter &c, const CCreature &bot, STerms &t)
 	}
 
 	t.Day = SPIRE_HANDIN::dayOf((unsigned)CTime::getSecondsSince1970());
-	const unsigned earned = SPIRE_HANDIN::pointsToday(c.getSpireHandInDay(), c.getSpireHandInPoints(), t.Day);
+	const unsigned earned = store.handInPoints(PlayerManager.getPlayerId(c.getId()), t.Day);
 	t.Allowed = SPIRE_HANDIN::batchesAllowed(earned, SpirePointsPerBatch.get(), SpirePointsPerDay.get());
 	if (t.Allowed == 0)
 	{
@@ -189,18 +219,18 @@ static bool spireTerms(CCharacter &c, const CCreature &bot, STerms &t)
 		return false;
 	}
 
-	t.Material = SPIRE_HANDIN::materialOfDay(t.Day, SPIRE_HANDIN::landIndex(CSpireStore::def(t.Spire).Land));
-	if (t.Material < 0)
+	const int land = SPIRE_HANDIN::landIndex(CSpireStore::def(t.Spire).Land);
+	t.Ask = SPIRE_HANDIN::SAsk(SPIRE_HANDIN::componentOfDay(t.Day, land), land, (unsigned)max(SpireMinQuality.get(), (sint32)0));
+	if (t.Ask.Component < 0)
 	{
 		sendMessage(c, "SPIRE_COLLECTOR_NO_SPIRE");
 		return false;
 	}
-	t.MinQuality = (unsigned)max(SpireMinQuality.get(), (sint32)0);
 	t.BatchSize = (unsigned)max(SpireBatchSize.get(), (sint32)1);
 	vector<SPIRE_HANDIN::SStack> stacks;
 	bagStacks(c, stacks);
-	t.Units = SPIRE_HANDIN::unitsOf(stacks, t.Material, t.MinQuality);
-	t.Have = SPIRE_HANDIN::batchesIn(stacks, t.Material, t.MinQuality, t.BatchSize);
+	t.Units = SPIRE_HANDIN::unitsOf(stacks, t.Ask);
+	t.Have = SPIRE_HANDIN::batchesIn(stacks, t.Ask, t.BatchSize);
 	return true;
 }
 
@@ -235,8 +265,8 @@ void CSpireCollector::open(CCharacter &c)
 	ask.Spire = t.Spire;
 	ask.Side = t.Side;
 	ask.Day = t.Day;
-	ask.Material = t.Material;
-	ask.MinQuality = t.MinQuality;
+	ask.Component = t.Ask.Component;
+	ask.MinQuality = t.Ask.MinQuality;
 	ask.BatchSize = t.BatchSize;
 	ask.Many = most;
 	if (most >= 1)
@@ -246,12 +276,12 @@ void CSpireCollector::open(CCharacter &c)
 	ask.Answers.push_back(AnswerNotNow);
 	ask.Until = now + AskSeconds;
 
-	// what the collector says: the material, the minimum quality, the batch, both totals and the goal or the owner, what the player can
+	// what the collector says: the component, the minimum quality, the batch, both totals and the goal or the owner, what the player can
 	// still hand in today and what the bag holds (or lacks of one batch)
 	const unsigned owner = store.isOnline(t.Spire) ? store.owner(t.Spire) : (unsigned)SpireSideNone;
-	TVectorParamCheck say(10);
-	setItem(say[0], t.Material);
-	setInt(say[1], asInt(t.MinQuality));
+	TVectorParamCheck say(12);
+	setComponent(say[0], c.getEntityRowId(), t.Ask.Component);
+	setInt(say[1], asInt(t.Ask.MinQuality));
 	setInt(say[2], asInt(t.BatchSize));
 	setInt(say[3], asInt(store.kami(t.Spire)));
 	setInt(say[4], asInt(store.karavan(t.Spire)));
@@ -260,6 +290,12 @@ void CSpireCollector::open(CCharacter &c)
 	setInt(say[7], asInt(t.Allowed));
 	setInt(say[8], asInt(t.Have));
 	setInt(say[9], t.Have >= 1 ? 0 : asInt(t.BatchSize - min<uint64>(t.Units, t.BatchSize)));
+	// the percent that the links add to a batch of the collector's side (0 while the spire is being built)
+	setInt(say[10], asInt(store.linkStrength(t.Spire, t.Side, CSpireManager::settings())));
+	// the batches that the collector's side still has to bring to raise the spire
+	const uint64 goal = CSpireStore::goal(t.Spire, CSpireManager::settings());
+	const uint64 brought = t.Side == SpireSideKami ? store.kami(t.Spire) : store.karavan(t.Spire);
+	setInt(say[11], asInt(goal - min(goal, brought)));
 
 	const TDataSetRow userRow = c.getEntityRowId();
 	vector<uint32> dynStrings;
@@ -334,9 +370,9 @@ void CSpireCollector::handIn(CCharacter &c, const CAsk &asked, unsigned batches)
 		c.endBotChat();
 		return;
 	}
-	// the day, the material or the rules changed while the player thought: ask again
-	if (t.Spire != asked.Spire || t.Side != asked.Side || t.Day != asked.Day || t.Material != asked.Material
-		|| t.MinQuality != asked.MinQuality || t.BatchSize != asked.BatchSize || batches == 0 || batches > t.Allowed)
+	// the day, the component or the rules changed while the player thought: ask again
+	if (t.Spire != asked.Spire || t.Side != asked.Side || t.Day != asked.Day || t.Ask.Component != asked.Component
+		|| t.Ask.MinQuality != asked.MinQuality || t.BatchSize != asked.BatchSize || batches == 0 || batches > t.Allowed)
 	{
 		open(c);
 		return;
@@ -346,12 +382,12 @@ void CSpireCollector::handIn(CCharacter &c, const CAsk &asked, unsigned batches)
 	bagStacks(c, stacks);
 	vector<SPIRE_HANDIN::SPick> picks;
 	const uint64 units = (uint64)batches * t.BatchSize;
-	if (!SPIRE_HANDIN::chooseStacks(stacks, t.Material, t.MinQuality, units, picks))
+	if (!SPIRE_HANDIN::chooseStacks(stacks, t.Ask, units, picks))
 	{
 		TVectorParamCheck params(3);
-		setItem(params[0], t.Material);
-		setInt(params[1], asInt(t.MinQuality));
-		setInt(params[2], asInt(units - min<uint64>(units, SPIRE_HANDIN::unitsOf(stacks, t.Material, t.MinQuality))));
+		setComponent(params[0], c.getEntityRowId(), t.Ask.Component);
+		setInt(params[1], asInt(t.Ask.MinQuality));
+		setInt(params[2], asInt(units - min<uint64>(units, SPIRE_HANDIN::unitsOf(stacks, t.Ask))));
 		sendMessage(c, "SPIRE_HANDIN_MISSING", params);
 		c.endBotChat();
 		return;
@@ -370,15 +406,16 @@ void CSpireCollector::handIn(CCharacter &c, const CAsk &asked, unsigned batches)
 	for (uint i = 0; i < picks.size(); ++i)
 		c.destroyItem(INVENTORIES::bag, picks[i].Slot, picks[i].Quantity, false);
 
+	// the real batches (not the link bonus) go to the Spires tab of the Hall of Fame
+	CSpireManager::getInstance().recordContribution(c, t.Spire, t.Side, batches);
+
 	const unsigned points = batches * (unsigned)SpirePointsPerBatch.get();
 	const PVP_CLAN::TPVPClan clan = t.Side == SpireSideKami ? PVP_CLAN::Kami : PVP_CLAN::Karavan;
-	uint32 day = c.getSpireHandInDay(), earned = c.getSpireHandInPoints();
-	SPIRE_HANDIN::addPointsToday(day, earned, t.Day, points);
-	c.setSpireHandIn(day, earned);
+	CSpireManager::getInstance().store().addHandInPoints(PlayerManager.getPlayerId(c.getId()), t.Day, points);
 	c.gainFactionPoint(clan, points);
 	c.sendFactionPointGainMessage(clan, points);
-	nlinfo("<CSpireCollector> %s hands in %u batches (%u units of material %d) at %s for %s: %u points", c.getId().toString().c_str(), batches,
-		(unsigned)units, t.Material, CSpireStore::def(t.Spire).Name, CSpireStore::sideName(t.Side), points);
+	nlinfo("<CSpireCollector> %s hands in %u batches (%u units for component %s) at %s for %s: %u points", c.getId().toString().c_str(), batches,
+		(unsigned)units, RM_FABER_TYPE::toString((RM_FABER_TYPE::TRMFType)t.Ask.Component).c_str(), CSpireStore::def(t.Spire).Name, CSpireStore::sideName(t.Side), points);
 
 	TVectorParamCheck done(4);
 	setInt(done[0], asInt(batches));
@@ -390,11 +427,28 @@ void CSpireCollector::handIn(CCharacter &c, const CAsk &asked, unsigned batches)
 
 	if (result == SpireCameOnline || result == SpireOwnerChanged)
 	{
+		// the owner changes in a hand-in only when a takeover takes no time (SpireTakeoverHours is 0)
 		const bool kami = CSpireManager::getInstance().store().owner(t.Spire) == SpireSideKami;
 		if (result == SpireCameOnline)
 			sendMessage(c, kami ? "SPIRE_HANDIN_ONLINE_KAMI" : "SPIRE_HANDIN_ONLINE_KARAVAN");
 		else
 			sendMessage(c, kami ? "SPIRE_HANDIN_OWNER_KAMI" : "SPIRE_HANDIN_OWNER_KARAVAN");
+	}
+	else if (result == SpireTakeoverStarted || result == SpireTakeoverStopped)
+	{
+		// started: the side that leads is the one that will take it (not the owner); stopped: the owner keeps it
+		const unsigned owner = CSpireManager::getInstance().store().owner(t.Spire);
+		const bool kami = (result == SpireTakeoverStarted ? CSpireStore::otherSide(owner) : owner) == SpireSideKami;
+		if (result == SpireTakeoverStarted)
+		{
+			const SSpireSettings set = CSpireManager::settings();
+			TVectorParamCheck params(2);
+			setInt(params[0], asInt((unsigned)set.TakeoverHours));
+			setInt(params[1], asInt((unsigned)set.TakeoverStop));
+			sendMessage(c, kami ? "SPIRE_HANDIN_TAKEOVER_STARTED_KAMI" : "SPIRE_HANDIN_TAKEOVER_STARTED_KARAVAN", params);
+		}
+		else
+			sendMessage(c, kami ? "SPIRE_HANDIN_TAKEOVER_STOPPED_KAMI" : "SPIRE_HANDIN_TAKEOVER_STOPPED_KARAVAN");
 	}
 	c.endBotChat();
 }

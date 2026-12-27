@@ -38,6 +38,7 @@
 #include "nel/gui/action_handler.h"
 #include "../dummy_progress.h"
 #include "group_compas.h"
+#include "event_notice.h"
 #include "group_html_cs.h"
 #include "../connection.h"
 #include "../net_manager.h"
@@ -1289,6 +1290,7 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 	//
 	_LuaLoadMapEntered = false;
 	m_SearchTargetMap = nullptr;
+	m_CenterPending = false;
 	m_AutoMap = nullptr;
 	m_AutoCandidate = nullptr;
 	m_AutoCandidateSince = 0;
@@ -1579,6 +1581,25 @@ bool CGroupMap::parse(xmlNodePtr cur, CInterfaceGroup * parentGroup)
 			addCtrl(_CaravanLM);
 		}
 
+		// Classic+: the event notices (hidden while their slot is free)
+		_NoticeLM.resize(EventNoticeCount);
+		for (uint i = 0; i < _NoticeLM.size(); ++i)
+		{
+			_NoticeLM[i] = createLandMarkButton(_CaravanCampLMOptions);
+			if (_NoticeLM[i] == nullptr)
+				continue;
+			_NoticeLM[i]->setScale(true);
+			_NoticeLM[i]->setW(32);
+			_NoticeLM[i]->setH(32);
+			_NoticeLM[i]->setTextureOver("");
+			_NoticeLM[i]->setRenderLayer(_RenderLayer + 1); // above their glow
+			_NoticeLM[i]->setActionOnLeftClick("event_notice_show");
+			_NoticeLM[i]->setParamsOnLeftClick(toString("%u", i));
+			_NoticeLM[i]->setActive(false);
+			_NoticeLM[i]->setParent(this);
+			addCtrl(_NoticeLM[i]);
+		}
+
 		// create teammates Landmark
 		_TeammateLM.resize(MaxNumPeopleInTeam);
 		for(uint i=0; i < MaxNumPeopleInTeam; i++)
@@ -1826,6 +1847,8 @@ void CGroupMap::updateCoords()
 		updateLandMarkList(_AnimalLM);
 		// caravan (Classic+)
 		if (_CaravanLM && _CaravanLM->getActive()) updateButtonPos(*_CaravanLM);
+		// event notices (Classic+)
+		updateLandMarkList(_NoticeLM);
 		// teammates
 		updateLandMarkList(_TeammateLM);
 		// apartments and guild hall (never fogged)
@@ -2110,6 +2133,47 @@ void CGroupMap::updateCaravanMark()
 }
 
 //============================================================================================================
+// Classic+: the event notices on the map, through its fog as the caravan camp: everyone hears where they are
+void CGroupMap::updateNoticeMarks()
+{
+	CEventNoticeReader &reader = CEventNoticeReader::getInstance();
+	reader.update();
+	for (uint i = 0; i < _NoticeLM.size(); ++i)
+	{
+		CLandMarkButton *lm = _NoticeLM[i];
+		if (lm == nullptr)
+			continue;
+		const CEventNotice *notice = reader.findSlot(i);
+		bool shown = notice != nullptr && notice->HasPos && _CurMap != nullptr && !_IsIsland;
+		NLMISC::CVector2f pos;
+		if (shown)
+		{
+			pos = notice->Pos;
+			if (_CurMap->Name == "world")
+				shown = caravanToWorldMap(pos);
+			NLMISC::CVector2f mapPos;
+			worldToMap(mapPos, pos);
+			shown = shown && mapPos.x >= 0.f && mapPos.x <= 1.f && mapPos.y >= 0.f && mapPos.y <= 1.f;
+		}
+		if (!shown)
+		{
+			lm->setActive(false);
+			continue;
+		}
+		updateLMPosFromDBPos(lm, (sint32)(pos.x * 1000.f), (sint32)(pos.y * 1000.f));
+		if (lm->getTexture() != notice->Icon)
+		{
+			lm->setTexture(notice->Icon);
+			lm->setTexturePushed(notice->Icon);
+		}
+		string tooltip;
+		lm->getContextHelp(tooltip);
+		if (tooltip != notice->Info)
+			lm->setDefaultContextHelp(notice->Info);
+	}
+}
+
+//============================================================================================================
 // Classic+: the world map draws each continent as a click zone of its own; a position on a continent map (metres) is scaled from
 // that map's bounding box to the bounding box of its click zone
 bool CGroupMap::caravanToWorldMap(NLMISC::CVector2f &pos) const
@@ -2349,6 +2413,21 @@ void CGroupMap::checkCoords()
 	if (!_MapTF && !_MapLoadFailure)
 	{
 		loadMap();
+		invalidateCoords();
+	}
+	if (m_CenterPending && _MapTexW != 0 && _MapTexH != 0)
+	{
+		// as centerOnPlayer(), at another place
+		m_CenterPending = false;
+		updateScale();
+		NLMISC::CVector2f mapPos;
+		worldToMap(mapPos, m_CenterPos);
+		const float lx = std::max(_MapTexW * _Scale, 0.01f), ly = std::max(_MapTexH * _Scale, 0.01f);
+		_WorldOffset.x = (_MapMaxCorner.x - _MapMinCorner.x) * (mapPos.x - _PlayerPos.x + (_MapX - _WReal * 0.5f) / lx);
+		_WorldOffset.y = (_MapMaxCorner.y - _MapMinCorner.y) * (mapPos.y - _PlayerPos.y + (- _MapY - _HReal * 0.5f) / ly);
+		computeOffsets();
+		_WorldOffset.x = _Offset.x * (_MapMaxCorner.x - _MapMinCorner.x);
+		_WorldOffset.y = _Offset.y * (_MapMaxCorner.y - _MapMinCorner.y);
 		invalidateCoords();
 	}
 	updateContinentInfo();
@@ -2623,6 +2702,7 @@ void CGroupMap::checkCoords()
 
 	// **** Classic+: Caravan Landmark
 	updateCaravanMark();
+	updateNoticeMarks();
 
 	// **** Teammate Landmarks
 	// initialize DB if not done
@@ -3189,9 +3269,15 @@ void CGroupMap::draw()
 	}
 
 	//Driver->setScissor(oldScissor);
-	// Classic+: a soft glow fading in and out behind the caravan camp pin, so it stands out on the map
-	if (_CaravanLM && _CaravanLM->getActive() && _CaravanShownState == 2)
+	// Classic+: a soft glow fading in and out behind the caravan camp pin and the event notices, so they stand out on the map
+	TLandMarkButtonVect glowing = _NoticeLM;
+	if (_CaravanShownState == 2)
+		glowing.push_back(_CaravanLM);
+	for (uint i = 0; i < glowing.size(); ++i)
 	{
+		const CLandMarkButton *lm = glowing[i];
+		if (lm == nullptr || !lm->getActive())
+			continue;
 		static sint32 glowTex = -2;
 		if (glowTex == -2)
 			glowTex = vr.getTextureIdFromName("caravan_map_glow.tga");
@@ -3199,9 +3285,9 @@ void CGroupMap::draw()
 		{
 			const double t = double(NLMISC::CTime::getLocalTime()) * 0.001;
 			const float k = 0.5f + 0.5f * (float)sin(t * 2.0 * NLMISC::Pi / 1.6);
-			const sint32 size = 44;
-			const sint32 gx = _CaravanLM->getXReal() + _CaravanLM->getWReal() / 2 - size / 2;
-			const sint32 gy = _CaravanLM->getYReal() + _CaravanLM->getHReal() / 2 - size / 2;
+			const sint32 size = lm == _CaravanLM ? 44 : 60;
+			const sint32 gx = lm->getXReal() + lm->getWReal() / 2 - size / 2;
+			const sint32 gy = lm->getYReal() + lm->getHReal() / 2 - size / 2;
 			vr.drawRotFlipBitmap(_RenderLayer, gx, gy, size, size, 0, false, glowTex,
 				NLMISC::CRGBA(255, 255, 255, (uint8)((40.f + 200.f * k) * alpha / 255.f)));
 		}

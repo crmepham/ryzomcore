@@ -44,6 +44,10 @@ public:
 	void sendPointsList(CCharacter &character, uint32 race, uint32 cult, uint32 kind, uint32 level);
 	void sendMonthlyList(CCharacter &character, uint32 race, uint32 cult, uint32 list);
 
+	/// Answers the request of the Spires tab (the lists are kept by CSpireManager, see spire_history.h): list 0 contributors of all time,
+	/// 1 this month, 2 faction points ever earned, 3 history; side 0 any, 1 Kami, 2 Karavan; spire 0 any, else index + 1
+	void sendSpireList(CCharacter &character, uint32 list, uint32 side, uint32 spire);
+
 	/// Called every update: asks for the file once, writes it when it changed, at most every 30 seconds
 	void tickUpdate();
 
@@ -55,13 +59,13 @@ public:
 
 	CHallOfFameStore &store() { return _Store; }
 
+	/// the identity of a character as the store has it; false for one that has no place in the Hall of Fame (staff, no race)
+	static bool identityOf(CCharacter &c, std::string &eid, std::string &name, uint32 &race, uint32 &cult);
+
 private:
 	CHallOfFame() : _LoadRequested(false), _Loaded(false), _LastWrite(0) {}
 
 	bool write();
-
-	/// the identity of a character as the store has it; false for one that has no place in the Hall of Fame (staff, no race)
-	static bool identityOf(CCharacter &c, std::string &eid, std::string &name, uint32 &race, uint32 &cult);
 
 	CHallOfFameStore	_Store;
 	bool				_LoadRequested;

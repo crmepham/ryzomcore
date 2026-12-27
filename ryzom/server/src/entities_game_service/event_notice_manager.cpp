@@ -15,6 +15,7 @@
 #include "outpost_manager/outpost_manager.h"
 
 #include "caravan_manager.h"
+#include "spire_manager.h"
 #include "egs_variables.h"
 #include "event_notice_manager.h"
 
@@ -23,7 +24,7 @@ using namespace NLMISC;
 
 extern CPlayerManager PlayerManager;
 
-static const char *EventNoticeTypeNames[] = { "none", "caravan", "outpost", "kitin" };
+static const char *EventNoticeTypeNames[] = { "none", "caravan", "outpost", "kitin", "spire raised", "spire takeover" };
 
 
 //-----------------------------------------------------------------------------
@@ -235,6 +236,10 @@ void CEventNoticeManager::tickUpdate()
 		}
 		collectOutposts(notices, now);
 		collectPosted(notices, now);
+		const uint first = (uint)notices.size();
+		CSpireManager::getInstance().getNotices(notices, now);
+		for (uint i = first; i < notices.size(); ++i)
+			notices[i].Source = SourceSpire;
 	}
 	else
 		_FightStarts.clear();

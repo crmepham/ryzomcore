@@ -2395,10 +2395,6 @@ public:
 	uint32 getCaravanBlessingSeconds() const { return _CaravanBlessingSeconds; }
 	/// give the blessing for that many seconds (replaces what is left: no stacking)
 	void caravanGrantBlessing(uint32 seconds);
-	/// Classic+ spires: the UTC day of the last hand-in at a collector and the faction points that the hand-ins of that day gave
-	uint32 getSpireHandInDay() const { return _SpireHandInDay; }
-	uint32 getSpireHandInPoints() const { return _SpireHandInPoints; }
-	void setSpireHandIn(uint32 day, uint32 points) { _SpireHandInDay = day; _SpireHandInPoints = points; }
 	/// once a second: count the blessing down, end it with a message at 0
 	void caravanBlessingSecondTick();
 	/// end the blessing now (message or not)
@@ -4424,10 +4420,6 @@ private:
 	// Classic+: Caravan Blessing, remaining seconds (saved when not 0), bonus window slot (-1 = not shown)
 	uint32						_CaravanBlessingSeconds;
 	sint8						_CaravanBlessingSlot;
-
-	// Classic+ spires: hand-ins at the collectors (saved when the points are not 0)
-	uint32						_SpireHandInDay;
-	uint32						_SpireHandInPoints;
 
 	// Aggroable override (-1=computed, 0=not aggroable, 1=aggroable)
 	sint8							_AggroableOverride;

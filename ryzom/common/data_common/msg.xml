@@ -600,6 +600,17 @@
     <leaf name="MONTHLY_LIST" format="" description="server sends the monthly list the window asked for (CHallOfFameMonthlyListMsg)" />
     <leaf name="REQUEST_POINTS" sendto="EGS" format="u8 u8 u8 u16" description="client asks for an achievement points list: race, cult, kind (0 ranking, 1 first to reach, 2 fastest to reach), level (500, 1000, 2000, 3000; 0 for the ranking)" />
     <leaf name="REQUEST_MONTHLY" sendto="EGS" format="u8 u8 u8" description="client asks for a monthly list: race, cult, list (0 levels gained, 1 achievement points, 2 missions, 3 Kami fame, 4 Karavan fame, 5 all fame)" />
+    <leaf name="SPIRE_LIST" format="" description="server sends the Spires list the window asked for (CHallOfFameSpireListMsg)" />
+    <leaf name="REQUEST_SPIRES" sendto="EGS" format="u8 u8 u8" description="client asks for a Spires list: list (0 contributors of all time, 1 this month, 2 faction points ever earned, 3 history), side (0 any, 1 Kami, 2 Karavan), spire (0 any, 1.. = index in the table of spires + 1)" />
+  </branch>
+  <!-- Classic+ faction spires (EGS spire_manager.cpp, client spires_window.cpp): the Spires window -->
+  <branch name="SPIRES">
+    <leaf name="LIST" format="" description="server sends the state of all spires and the materials of the day (CSpireListMsg), when the version the client holds is not the current one" />
+    <leaf name="UPDATE" format="" description="server sends the spires that changed since a version to the clients that watch (CSpireUpdateMsg)" />
+    <leaf name="SELF" format="" description="server sends what is personal in the list when it changed: side and batches left (CSpireSelfMsg)" />
+    <leaf name="WORLD" format="" description="server sends what stands in the world at each spire (CSpireWorldMsg), when a character enters the game and when it changes" />
+    <leaf name="REQUEST" sendto="EGS" format="u32" description="client says that the Spires window is open and which version of the list it holds (0: none); it repeats it every 30 seconds, the server watches for 75" />
+    <leaf name="CLOSE" sendto="EGS" format="" description="client says that the Spires window is closed" />
   </branch>
   <!-- Classic+ armour dyeing (EGS character_dyeing.cpp). Requests are only accepted in a bot chat with a Dye Master (NPC
      program dye_master) and near it. The formats are fixed: 65535 marks an unused bag slot. -->

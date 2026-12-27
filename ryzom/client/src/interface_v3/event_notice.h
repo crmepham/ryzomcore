@@ -44,11 +44,11 @@ enum
 /// One event notice, as shown
 struct CEventNotice
 {
-	enum TType { None = 0, Caravan = 1, OutpostWar = 2, KitinInvasion = 3 };
+	enum TType { None = 0, Caravan = 1, OutpostWar = 2, KitinInvasion = 3, SpireRaised = 4, SpireTakeover = 5 };
 
 	uint				Slot;
 	uint				Type;
-	uint32				Sheet;			// outpost war: the outpost
+	uint32				Sheet;			// outpost war: the outpost; spire: index + 1, side in bits 8 and up
 	sint32				SecondsToStart;	// <= 0: under way
 	sint32				SecondsToEnd;
 	bool				HasPos;
@@ -57,7 +57,8 @@ struct CEventNotice
 	std::string			Icon;
 	std::string			Title;			// for the compass: "Malmont Farm", "Atys Gift Caravan"
 	std::string			Announce;		// "Outpost war: Malmont Farm"
-	std::string			Tooltip;
+	std::string			Info;			// what it is, where and when
+	std::string			Tooltip;		// Info, and that a click shows it on the map
 };
 
 /** Reads the notices of the database for both displays, twice a second at most. Nothing is kept of the database itself, its

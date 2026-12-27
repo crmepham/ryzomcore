@@ -14,6 +14,9 @@
 
 class CCharacter;
 
+/// The side of a character: Kami or Karavan when it is a member of that faction, else none
+unsigned spireSideOf(const CCharacter &c);
+
 class CSpireBonus
 {
 public:
@@ -82,6 +85,54 @@ public:
 			if (a == actual.end() || a->second != it->second)
 				toAdd.insert(*it);
 		}
+	}
+
+	//-------------------------------------------------------------------------
+	// the same rules without any string or map: a bonus is a slot (see spire_defs.h), -1 is "not there". This is what the pass over the
+	// players does every few seconds; the strings above are used only when something has to be changed.
+
+	enum { NbSlots = NbSpireBonusSlots, NbStatSlots = 8 };
+
+	/// The number of online spires that a side owns, by slot of their bonus (all 0 for a side that is not Kami or Karavan)
+	static void ownedCounts(const CSpireStore &store, unsigned side, int counts[NbSlots])
+	{
+		for (int k = 0; k < (int)NbSlots; ++k)
+			counts[k] = 0;
+		if (side != SpireSideKami && side != SpireSideKaravan)
+			return;
+		const int *slots = spireBonusSlots();
+		for (int i = 0; i < (int)CSpireStore::NbSpires; ++i)
+			if (slots[i] >= 0 && store.isOnline(i) && store.owner(i) == side)
+				++counts[slots[i]];
+	}
+
+	/// What a member should have: the value by slot, -1 where nothing (the same as wanted(), by slot). base(slot): the character's own
+	/// value of the characteristic of a stat slot, asked only for the stat slots that are owned.
+	static void wantedSlots(const int counts[NbSlots], int percent, const std::function<int(int slot)> &base, int out[NbSlots])
+	{
+		percent = sanePercent(percent);
+		for (int k = 0; k < (int)NbSlots; ++k)
+		{
+			out[k] = -1;
+			if (percent <= 0 || counts[k] <= 0)
+				continue;
+			const int64_t count = counts[k];
+			if (k >= (int)NbStatSlots)
+			{
+				out[k] = (int)(percent * count);
+				continue;
+			}
+			const int64_t points = ((int64_t)(base ? base(k) : 0) * percent * count + 50) / 100;
+			out[k] = (int)(points < 1 ? 1 : points);
+		}
+	}
+
+	static bool sameSlots(const int a[NbSlots], const int b[NbSlots])
+	{
+		for (int k = 0; k < (int)NbSlots; ++k)
+			if (a[k] != b[k])
+				return false;
+		return true;
 	}
 
 	/// A short text that changes when what the members should have may have changed for all of them (an owner, an online state, the percent)

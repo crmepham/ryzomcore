@@ -1,0 +1,306 @@
+<interface_config>
+<!-- Classic+ Spires window: the 39 faction spires. Tabs Map (with the materials of the day), List and Bonuses.
+     A click on a spire (map or list) opens a second window beside it, spire_info, with all about that spire: a turning 3D model,
+     state, balance of batches, takeover, bonus, linked spires, compass button. It closes with the first one.
+     The content is filled by spires.lua from the list the server sends (SPIRES:LIST, read with getSpires(); the window asks for it
+     with spiresRequest()). The map is the group "spire_map" (group_spire_map.cpp), it draws itself from the same list. Opened by a
+     Spire Noticeboard (info_player.lua) or a spire in the world (game:spiresShow). Skin and conventions of the Dye Master window (dyeing.xml).
+
+     GRID. Margins 6 at the sides, 8 above and below, gaps 8, inner padding 8 in every box. Everything is placed with posref="TL TL"
+     (y is minus the distance from the top) on whole pixels. Text sizes: 12 titles, 10 body (white), 9 secondary (190 190 190). Kami
+     gold and Karavan teal only for values, orange only for a running takeover.
+     SPIRES, content 644 x 436: the main box 632 x 420. Tab Map: the map 420 x 420, gap 8, a column of 204 with the materials of the day
+     and the legend. The tabs List and Bonuses use the whole width.
+     SPIRE_INFO, content 292 wide: A scene 170 | B state and balance 68 | C takeover | D bonus | E compass
+     button 16. The heights of B to D follow what they show; spires.lua places them and sets the height of the window. -->
+<lua file="spires.lua" />
+
+<!-- an inset box, as the one of the Dye Master: fill, a dark edge top and left, a light one bottom and right -->
+<template name="spires_inset" keep="true" id="" x="0" y="0" w="16" h="16" posparent="parent" posref="TL TL">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="#w" h="#h">
+		<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="89 89 89 128" />
+		<view type="bitmap" id="ft" posref="TL TL" x="0" y="0" sizeref="w" w="0" h="1" scale="true" texture="blank.tga" color="0 0 0 128" />
+		<view type="bitmap" id="fl" posref="TL TL" x="0" y="-1" sizeref="h" w="1" h="-1" scale="true" texture="blank.tga" color="30 30 30 128" />
+		<view type="bitmap" id="fb" posref="BL BL" x="1" y="0" sizeref="w" w="-1" h="1" scale="true" texture="blank.tga" color="209 209 209 128" />
+		<view type="bitmap" id="fr" posref="TR TR" x="0" y="-1" sizeref="h" w="1" h="-2" scale="true" texture="blank.tga" color="157 157 157 128" />
+	</group>
+</template>
+
+<!-- only the edges of the inset box, for what covers its fill (the map) -->
+<template name="spires_edges" keep="true" id="" x="0" y="0" w="16" h="16" posparent="parent" posref="TL TL">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="#w" h="#h">
+		<view type="bitmap" id="ft" posref="TL TL" x="0" y="0" sizeref="w" w="0" h="1" scale="true" texture="blank.tga" color="0 0 0 128" />
+		<view type="bitmap" id="fl" posref="TL TL" x="0" y="-1" sizeref="h" w="1" h="-1" scale="true" texture="blank.tga" color="30 30 30 128" />
+		<view type="bitmap" id="fb" posref="BL BL" x="1" y="0" sizeref="w" w="-1" h="1" scale="true" texture="blank.tga" color="209 209 209 128" />
+		<view type="bitmap" id="fr" posref="TR TR" x="0" y="-1" sizeref="h" w="1" h="-2" scale="true" texture="blank.tga" color="157 157 157 128" />
+	</group>
+</template>
+
+<!-- a row of the tab Bonuses (628 wide, 17 high): the bonus, its size, the spires that give it -->
+<template name="spires_bonus" keep="true" id="" y="0" bg="0 0 0 70" posparent="parent" posref="TL TL">
+	<group id="#id" posparent="#posparent" posref="#posref" x="2" y="#y" w="628" h="17" active="false">
+		<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="#bg" global_color="false" />
+		<group id="c_name" posref="TL TL" x="8" y="0" w="180" h="17">
+			<view type="text" id="t" posref="TL TL" x="0" y="-3" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+		</group>
+		<group id="c_value" posref="TL TL" x="196" y="0" w="60" h="17">
+			<view type="text" id="t" posref="TL TL" x="0" y="-3" fontsize="10" fontweight="bold" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+		</group>
+		<group id="c_from" posref="TL TL" x="264" y="0" w="356" h="17">
+			<view type="text" id="t" posref="TL TL" x="0" y="-3" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+		</group>
+	</group>
+</template>
+
+<!-- a row of the list (610 wide, 16 high): dot, name, land, state, bar of the batches, bonus. The 39 rows are made once and filled in
+     place by spires.lua. The columns are groups so that a long text is cut at its right edge. k: the row, bg: the colour behind it -->
+<template name="spires_row" keep="true" id="" k="1" w="610" bg="0 0 0 70" posparent="parent" posref="TL TL">
+	<group id="#id" w="#w" h="16" posparent="#posparent" posref="#posref">
+		<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="#bg" global_color="false" />
+		<view type="bitmap" id="dot" posref="TL TL" x="8" y="-4" w="8" h="8" scale="true" texture="blank.tga" color="255 255 255 255" global_color="false" />
+		<group id="c_name" posref="TL TL" x="22" y="0" w="122" h="16">
+			<view type="text" id="t" posref="TL TL" x="0" y="-2" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+		</group>
+		<group id="c_land" posref="TL TL" x="148" y="0" w="110" h="16">
+			<view type="text" id="t" posref="TL TL" x="0" y="-2" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+		</group>
+		<group id="c_state" posref="TL TL" x="262" y="0" w="98" h="16">
+			<view type="text" id="t" posref="TL TL" x="0" y="-2" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+		</group>
+		<view type="bitmap" id="bar_bg" posref="TL TL" x="364" y="-4" w="60" h="8" scale="true" texture="blank.tga" color="0 0 0 160" global_color="false" active="false" />
+		<view type="bitmap" id="bar_k" posref="TL TL" x="364" y="-4" w="1" h="8" scale="true" texture="blank.tga" color="245 190 60 255" global_color="false" active="false" />
+		<view type="bitmap" id="bar_r" posref="TL TL" x="364" y="-4" w="1" h="8" scale="true" texture="blank.tga" color="47 200 205 255" global_color="false" active="false" />
+		<group id="c_bonus" posref="TL TL" x="432" y="0" w="172" h="16">
+			<view type="text" id="t" posref="TL TL" x="0" y="-2" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+		</group>
+		<ctrl type="button" id="b" posref="TL TL" x="0" y="0" w="#w" h="16" button_type="push_button" scale="true" tx_normal="blank.tga" tx_over="blank.tga" tx_pushed="blank.tga" color="0 0 0 0" col_over="255 255 255 40" col_pushed="255 255 255 70" onclick_l="lua" params_l="game:spiresRow(#k)" />
+	</group>
+</template>
+
+<!-- the component asked for in a land (204 x 36): its picture, the land, the name -->
+<template name="spires_mat" keep="true" id="" x="0" y="0" posparent="parent" posref="TL TL">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="204" h="36">
+		<view type="bitmap" id="icon_bg" posref="TL TL" x="8" y="0" w="36" h="36" scale="true" texture="blank.tga" color="0 0 0 110" />
+		<view type="bitmap" id="icon" posref="TL TL" x="10" y="-2" w="32" h="32" scale="true" texture="blank.tga" color="255 255 255 255" global_color="false" />
+		<group id="tx" posref="TL TL" x="52" y="0" w="148" h="36">
+			<view type="text" id="land" posref="TL TL" x="0" y="-4" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+			<view type="text" id="name" posref="TL TL" x="0" y="-17" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+		</group>
+	</group>
+</template>
+
+<!-- a line of text above the materials -->
+<template name="spires_rule" keep="true" id="" x="0" y="0" posparent="parent" posref="TL TL">
+	<group id="#id" posparent="#posparent" posref="#posref" x="#x" y="#y" w="192" h="14">
+		<view type="text" id="t" posref="TL TL" x="0" y="0" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+	</group>
+</template>
+
+<group type="container" id="spires" w="660" h="500" pop_min_w="660" pop_max_w="660" pop_min_h="500" pop_max_h="500"
+	title="uiSpiresWindowTitle" global_color="false" line_at_bottom="false"
+	posref="TL TL" x="80" y="-24" movable="true" active="false" opened="true" openable="false" resizer="false" savable="true" active_savable="false"
+	header_color="UI:SAVE:WIN:COLORS:BOT" escapable="true"
+	on_active="lua" on_active_params="game:spiresOpen()" on_deactive="lua" on_deactive_params="game:spiresClosed()">
+
+	<group id="header_closed" x="0" y="0" w="660" h="24" posref="TL TL" />
+	<group id="header_opened" x="0" y="0" w="644" h="48" posref="TL TL">
+		<group type="tab" id="tabs" child_resize_w="true" h="24" posref="TL TL" x="6" y="-24">
+			<ctrl style="tab_button_new" id="tab0" x="0" posref="TL TL" group="content:page0" hardtext="uiSpiresTabMap" onclick_l="lua" params_l="game:spiresTab(0)" />
+			<ctrl style="tab_button_new" id="tab1" posparent="tab0" group="content:page1" hardtext="uiSpiresTabList" onclick_l="lua" params_l="game:spiresTab(1)" />
+			<ctrl style="tab_button_new" id="tab2" posparent="tab1" group="content:page2" hardtext="uiSpiresTabBonuses" onclick_l="lua" params_l="game:spiresTab(2)" />
+		</group>
+		<!-- the line under the tabs, open under the active one: spires.lua places the two parts -->
+		<view type="bitmap" id="sepl" posref="TL TL" x="6" y="-47" w="1" h="1" scale="true" texture="blank.tga" color="166 166 166 255" active="false" />
+		<view type="bitmap" id="sepr" posref="TL TL" x="6" y="-47" w="632" h="1" scale="true" texture="blank.tga" color="166 166 166 255" />
+	</group>
+
+	<!-- fixed size: with sizeref="wh" the content of a container that cannot be resized gets no height -->
+	<group id="content" x="0" y="0" w="644" h="436" posref="TL TL">
+
+		<!-- the box behind the main area -->
+		<instance template="spires_inset" id="main_bg" x="6" y="-8" w="632" h="420" />
+
+		<!-- TAB MAP: the map 420 x 420, over it the back button and the name of the map; beside it the materials of the day and the legend -->
+		<group id="page0" posref="TL TL" x="6" y="-8" w="632" h="420">
+			<group type="spire_map" id="map" posref="TL TL" x="0" y="0" w="420" h="420" on_select="lua" params_select="game:spiresSelected()" on_map_change="lua" params_map_change="game:spiresMapChanged()" />
+
+			<group id="nav" posref="TL TL" x="8" y="-8" w="200" h="24">
+				<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="0 0 0 190" global_color="false" />
+				<ctrl style="text_button_16" id="back" posref="TL TL" x="4" y="-4" onclick_l="lua" params_l="game:spiresBack()" hardtext="&lt;" tooltip="uiSpiresMapBack" />
+				<view type="text" id="where" posref="TL TL" x="36" y="-5" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+			</group>
+
+			<!-- the materials of the day: the rules, the batches left, the time to the next materials, then one of each land; the legend -->
+			<group id="foot" posref="TL TL" x="428" y="0" w="204" h="420">
+				<group id="g0" posref="TL TL" x="8" y="-8" w="192" h="14">
+					<view type="text" id="t" posref="TL TL" x="0" y="0" fontsize="10" fontweight="bold" shadow="true" color="255 255 255 255" global_color="false" hardtext="uiSpiresToday" auto_clamp="true" auto_clamp_offset="0" />
+				</group>
+				<instance template="spires_rule" id="g1" x="8" y="-26" />
+				<instance template="spires_rule" id="g2" x="8" y="-40" />
+				<instance template="spires_rule" id="g3" x="8" y="-54" />
+				<instance template="spires_mat" id="m1" x="0" y="-76" />
+				<instance template="spires_mat" id="m2" x="0" y="-120" />
+				<instance template="spires_mat" id="m3" x="0" y="-164" />
+				<instance template="spires_mat" id="m4" x="0" y="-208" />
+				<view type="bitmap" id="line" posref="TL TL" x="8" y="-262" w="188" h="1" scale="true" texture="blank.tga" color="255 255 255 50" global_color="false" />
+			</group>
+
+			<group id="legend" posref="TL TL" x="428" y="-280" w="204" h="120">
+				<view type="spire_logo" id="m_k" posref="TL TL" x="8" y="0" w="12" h="12" side="1" />
+				<view type="text" id="t_k" posref="TL TL" x="28" y="1" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresKami" />
+				<view type="spire_logo" id="m_r" posref="TL TL" x="8" y="-20" w="12" h="12" side="2" />
+				<view type="text" id="t_r" posref="TL TL" x="28" y="-19" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresKaravan" />
+				<view type="bitmap" id="m_b" posref="TL TL" x="8" y="-40" w="12" h="12" scale="true" texture="blank.tga" color="170 180 185 255" global_color="false" />
+				<view type="bitmap" id="m_b2" posref="TL TL" x="11" y="-43" w="6" h="6" scale="true" texture="blank.tga" color="20 27 26 255" global_color="false" />
+				<view type="text" id="t_b" posref="TL TL" x="28" y="-39" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresLegendBuilding" />
+				<view type="bitmap" id="m_o" posref="TL TL" x="8" y="-60" w="12" h="12" scale="true" texture="blank.tga" color="255 255 255 255" global_color="false" />
+				<view type="text" id="t_o" posref="TL TL" x="28" y="-59" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresLegendOpen" />
+				<view type="bitmap" id="m_c" posref="TL TL" x="8" y="-80" w="12" h="12" scale="true" texture="blank.tga" color="188 160 255 255" global_color="false" />
+				<view type="text" id="t_c" posref="TL TL" x="28" y="-79" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresLegendClosed" />
+				<view type="bitmap" id="m_h" posref="TL TL" x="8" y="-100" w="12" h="12" scale="true" texture="blank.tga" color="255 162 87 255" global_color="false" />
+				<view type="spire_logo" id="m_h2" posref="TL TL" x="10" y="-102" w="8" h="8" side="1" />
+				<view type="text" id="t_h" posref="TL TL" x="28" y="-99" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresLegendContested" />
+			</group>
+
+			<!-- the inset edges, over the map -->
+			<instance template="spires_edges" id="edges" x="0" y="0" w="420" h="420" />
+		</group>
+
+		<!-- TAB LIST: the titles of the columns and the 39 rows (a scroll bar), the same places as in spires_row -->
+		<group id="page1" posref="TL TL" x="6" y="-8" w="632" h="420" active="false">
+			<group id="heads" posref="TL TL" x="0" y="0" w="632" h="20">
+				<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="0 0 0 120" global_color="false" />
+				<view type="text" id="c_name" posref="TL TL" x="24" y="-4" fontsize="9" fontweight="bold" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresColSpire" />
+				<view type="text" id="c_land" posref="TL TL" x="150" y="-4" fontsize="9" fontweight="bold" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresColLand" />
+				<view type="text" id="c_state" posref="TL TL" x="264" y="-4" fontsize="9" fontweight="bold" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresColState" />
+				<view type="text" id="c_bar" posref="TL TL" x="366" y="-4" fontsize="9" fontweight="bold" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresColBatches" />
+				<view type="text" id="c_bonus" posref="TL TL" x="434" y="-4" fontsize="9" fontweight="bold" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresColBonus" />
+			</group>
+			<!-- 21 rows fit (a row and its space take 18); the 39 rows scroll -->
+			<group id="entries_bg" posref="TL TL" x="0" y="-20" w="632" h="400" />
+			<group type="list" id="entries" posref="TL TL" posparent="entries_bg" x="2" y="-2" w="610" h="376" space="2" />
+			<ctrl style="skin_scroll" id="scroll_entries" posref="TR TR" posparent="entries_bg" x="-2" y="-2" align="T" target="ui:interface:spires:content:page1:entries" target_stepy="18" />
+		</group>
+
+		<!-- TAB BONUSES: what the player gets from the spires of their side; one row a bonus (22 different ones at most), or why there is none -->
+		<group id="page2" posref="TL TL" x="6" y="-8" w="632" h="420" active="false">
+			<group id="heads" posref="TL TL" x="0" y="0" w="632" h="20">
+				<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="0 0 0 120" global_color="false" />
+				<view type="text" id="c_name" posref="TL TL" x="10" y="-4" fontsize="9" fontweight="bold" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresColBonus" />
+				<view type="text" id="c_value" posref="TL TL" x="198" y="-4" fontsize="9" fontweight="bold" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresColValue" />
+				<view type="text" id="c_from" posref="TL TL" x="266" y="-4" fontsize="9" fontweight="bold" shadow="true" color="190 190 190 255" global_color="false" hardtext="uiSpiresColFrom" />
+			</group>
+			<view type="text" id="none" posref="TL TL" x="10" y="-30" w="580" multi_line="true" multi_line_space="2" line_maxw="580" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+			<instance template="spires_bonus" id="n1" y="-21" bg="0 0 0 70" />
+			<instance template="spires_bonus" id="n2" y="-39" bg="255 255 255 14" />
+			<instance template="spires_bonus" id="n3" y="-57" bg="0 0 0 70" />
+			<instance template="spires_bonus" id="n4" y="-75" bg="255 255 255 14" />
+			<instance template="spires_bonus" id="n5" y="-93" bg="0 0 0 70" />
+			<instance template="spires_bonus" id="n6" y="-111" bg="255 255 255 14" />
+			<instance template="spires_bonus" id="n7" y="-129" bg="0 0 0 70" />
+			<instance template="spires_bonus" id="n8" y="-147" bg="255 255 255 14" />
+			<instance template="spires_bonus" id="n9" y="-165" bg="0 0 0 70" />
+			<instance template="spires_bonus" id="n10" y="-183" bg="255 255 255 14" />
+			<instance template="spires_bonus" id="n11" y="-201" bg="0 0 0 70" />
+			<instance template="spires_bonus" id="n12" y="-219" bg="255 255 255 14" />
+			<instance template="spires_bonus" id="n13" y="-237" bg="0 0 0 70" />
+			<instance template="spires_bonus" id="n14" y="-255" bg="255 255 255 14" />
+			<instance template="spires_bonus" id="n15" y="-273" bg="0 0 0 70" />
+			<instance template="spires_bonus" id="n16" y="-291" bg="255 255 255 14" />
+			<instance template="spires_bonus" id="n17" y="-309" bg="0 0 0 70" />
+			<instance template="spires_bonus" id="n18" y="-327" bg="255 255 255 14" />
+			<instance template="spires_bonus" id="n19" y="-345" bg="0 0 0 70" />
+			<instance template="spires_bonus" id="n20" y="-363" bg="255 255 255 14" />
+			<instance template="spires_bonus" id="n21" y="-381" bg="0 0 0 70" />
+			<instance template="spires_bonus" id="n22" y="-399" bg="255 255 255 14" />
+		</group>
+
+		<!-- nothing to show: the list has not come yet, or the spires are not active -->
+		<group id="msg" posref="TL TL" x="142" y="-194" w="360" h="48" active="false">
+			<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" scale="true" texture="blank.tga" color="0 0 0 220" global_color="false" />
+			<view type="text" id="t" posref="MM MM" x="0" y="0" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+		</group>
+	</group>
+</group>
+
+<!-- all about the selected spire; opened and placed by spires.lua -->
+<group type="container" id="spire_info" w="308" h="640" pop_min_w="308" pop_max_w="308" pop_min_h="200" pop_max_h="800"
+	title="" global_color="false" line_at_bottom="false"
+	posref="TL TL" x="716" y="-24" movable="true" active="false" opened="true" openable="false" resizer="false" savable="true" active_savable="false"
+	header_color="UI:SAVE:WIN:COLORS:BOT" escapable="true"
+	on_deactive="lua" on_deactive_params="game:spireInfoClosed()">
+
+	<group id="header_closed" x="0" y="0" w="308" h="24" posref="TL TL" />
+	<group id="header_opened" x="0" y="0" w="292" h="24" posref="TL TL" />
+
+	<group id="content" x="0" y="0" w="292" h="600" posref="TL TL">
+		<group id="side" posref="TL TL" x="6" y="-8" w="280" h="584">
+
+		<!-- A: the land (the name is the title of the window) over the 3D spire on its base. Both models are always in the scene, spires.lua moves the one that is not
+		     shown out of sight and turns the shapes by itself; a drag turns the camera round it -->
+		<instance template="box_widget" id="sback" posref="TL TL" x="0" y="0" w="280" h="170" inherit_gc_alpha="true" />
+		<view type="bitmap" id="sblack" posparent="sback" posref="MM MM" sizeref="wh" w="-2" h="-2" inherit_gc_alpha="true" scale="true" texture="blank.tga" color="0 0 0 110" />
+		<group id="hdr" posref="TL TL" x="0" y="0" w="280" h="24">
+			<view type="text" id="land" posref="TL TL" x="8" y="-8" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+		</group>
+		<scene3d id="scene" posparent="sback" posref="TL TL" x="1" y="-25" w="278" h="144" curcam="cam" user_interaction="true" rotz_factor="0.017" roty_factor="0.005" roty_limit_min="-10" roty_limit_max="25" dist_factor="0.0" dist_limit_min="60" dist_limit_max="140" ambient="45 45 50" sun_ambient="40 40 45" sun_diffuse="70 68 64" sun_specular="0 0 0" sun_direction="-1.0 1.0 -1.0" active="true">
+			<shape id="socle" name="ge_pvp_spire_socle.shape" pos="0.0 0.0 -9.5" rot="0.0 0.0 0.0" />
+			<shape id="kami" name="ge_pvp_spire_kami.shape" pos="5000.0 0.0 -9.5" rot="0.0 0.0 0.0" />
+			<shape id="karavan" name="ge_pvp_spire_karavan.shape" pos="5000.0 0.0 -9.5" rot="0.0 0.0 0.0" />
+			<fx id="fx" name="spire_fx_ka_01.ps" pos="0.0 0.0 -9.5" rot="0.0 0.0 0.0" />
+			<camera id="cam" fov="25" pos="0.0 -100.0 4.6" target="0.0 0.0 0.0" roll="0" />
+			<light id="lgt" pos="0.0 -120.0 80.0" color="90 85 70" near="100.0" far="500.0" />
+		</scene3d>
+
+		<!-- B: the state (the logo of the holder or a coloured dot) and the balance of both sides: Kami from the left, Karavan after
+		     them, the white line in the middle when the spire stands; the counts under the bar -->
+		<instance template="spires_inset" id="b_bg" x="0" y="-178" w="280" h="68" />
+		<group id="b" posref="TL TL" x="0" y="-178" w="280" h="68">
+			<view type="spire_logo" id="st_logo" posref="TL TL" x="8" y="-8" w="20" h="20" side="1" active="false" />
+			<view type="bitmap" id="st_dot" posref="TL TL" x="12" y="-12" w="12" h="12" scale="true" texture="blank.tga" color="255 255 255 255" global_color="false" active="false" />
+			<group id="st_g" posref="TL TL" x="36" y="0" w="236" h="30">
+				<view type="text" id="t" posref="TL TL" x="0" y="-9" fontsize="10" fontweight="bold" shadow="true" color="255 255 255 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+			</group>
+			<group id="gauge" posref="TL TL" x="8" y="-34" w="264" h="12" active="false">
+				<view type="bitmap" id="bg" posref="TL TL" x="0" y="0" w="264" h="12" scale="true" texture="blank.tga" color="0 0 0 160" global_color="false" />
+				<view type="bitmap" id="k" posref="TL TL" x="0" y="0" w="1" h="12" scale="true" texture="blank.tga" color="245 190 60 255" global_color="false" active="false" />
+				<view type="bitmap" id="r" posref="TL TL" x="0" y="0" w="1" h="12" scale="true" texture="blank.tga" color="47 200 205 255" global_color="false" active="false" />
+			</group>
+			<!-- a standing spire: the line at the end of the bar, where a takeover starts -->
+			<group id="mark" posref="TL TL" x="268" y="-47" w="4" h="18" active="false">
+				<view type="bitmap" id="edge" posref="TL TL" x="0" y="0" w="4" h="18" scale="true" texture="blank.tga" color="0 0 0 220" global_color="false" />
+				<view type="bitmap" id="line" posref="TL TL" x="1" y="-1" w="2" h="16" scale="true" texture="blank.tga" color="255 162 87 255" global_color="false" />
+			</group>
+			<group id="ck_g" posref="TL TL" x="8" y="-48" w="200" h="12" active="false">
+				<view type="text" id="t" posref="TL TL" x="0" y="0" fontsize="9" shadow="true" color="245 190 60 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+			</group>
+			<group id="cr_g" posref="TR TR" x="-8" y="-48" w="130" h="12" active="false">
+				<view type="text" id="t" posref="TR TR" x="0" y="0" fontsize="9" shadow="true" color="94 230 232 255" global_color="false" hardtext="" />
+			</group>
+		</group>
+
+		<!-- C: the takeover, or what is needed to build, or why it is closed: three lines of 10 and, under them, two of 9 at most -->
+		<instance template="spires_inset" id="c_bg" x="0" y="-254" w="280" h="84" />
+		<group id="c" posref="TL TL" x="0" y="-254" w="280" h="84">
+			<view type="text" id="ta" posref="TL TL" x="8" y="-8" w="264" multi_line="true" multi_line_space="2" line_maxw="264" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" />
+			<view type="text" id="ta2" posparent="ta" posref="BL TL" x="0" y="-6" w="264" multi_line="true" multi_line_space="2" line_maxw="264" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" />
+		</group>
+
+		<!-- D: in the same box as C: the bonus (line 1), the strength of the links of each side under it (two lines each) -->
+		<group id="d" posref="TL TL" x="0" y="-362" w="280" h="100">
+			<group id="tb_g" posref="TL TL" x="8" y="-8" w="264" h="14">
+				<view type="text" id="t" posref="TL TL" x="0" y="0" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+			</group>
+			<view type="text" id="tl1" posref="TL TL" x="8" y="-44" w="264" multi_line="true" multi_line_space="2" line_maxw="264" fontsize="9" shadow="true" color="245 190 60 255" global_color="false" hardtext="" />
+			<view type="text" id="tl2" posparent="tl1" posref="BL TL" x="0" y="-4" w="264" multi_line="true" multi_line_space="2" line_maxw="264" fontsize="9" shadow="true" color="94 230 232 255" global_color="false" hardtext="" />
+		</group>
+
+		<!-- E: the compass button, on the right -->
+		<ctrl style="text_button_16" id="btn" posref="TR TR" x="0" y="-608" onclick_l="lua" params_l="game:spiresCompass()" hardtext="uiSpiresCompass" active="false" />
+	</group>
+	</group>
+</group>
+
+<tree node="spires" />
+<tree node="spire_info" />
+</interface_config>
