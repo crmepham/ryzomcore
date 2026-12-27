@@ -1,4 +1,4 @@
--- Classic+ Hall of Fame window (hall_of_fame.xml). Four tabs:
+-- Classic+ Hall of Fame window (hall_of_fame.xml). Five tabs:
 --  0, 1: the records of the skills (a skill of a character reaching 100, 150, 200 or 250): the first to reach and the fastest to reach.
 --     The server sends the list the window asked for (HALL_OF_FAME:LIST). getHallOfFame() returns the last list as
 --     { level, kind, skill, race, cult, rows = { {rank,name,race,raceName,cult,cultName,skill,skillName,date,dateText,played}, ... },
@@ -11,6 +11,13 @@
 --  3: the totals of the month (HALL_OF_FAME:MONTHLY_LIST): levels gained, achievement points, missions, Kami, Karavan and all fame gained (value in raw fame, 6000 per point), and the champions of the last month that ended.
 --     getHallOfFameMonthly() = { list, race, cult, month, monthName, ownRank, ownValue, championMonth, championMonthName,
 --     rows = { {rank,name,race,raceName,cult,cultName,value}, ... }, champions = { the same } }; sendHallOfFameMonthlyRequest(race, cult, list).
+--  4: the faction spires (HALL_OF_FAME:SPIRE_LIST): the top contributors (real batches handed in, all time or this month), the faction points
+--     ever earned, and the history of the spires. Filters: the side (the cult drop-down: any, Kami, Karavan) and the spire (not for the points).
+--     getHallOfFameSpires() = { list (0 batches all time, 1 batches this month, 2 faction points, 3 history), side, spire (0 any, else the index from 1),
+--     month, monthName, ownRank, ownValue, rows = { {rank,name,race,raceName,cult,cultName,value}, ... },
+--     events = { {spire,spireName,what (1 online, 2 owner changed, 3 takeover started, 4 takeover stopped),side,date,dateText}, ... },
+--     spires = { {index,name,open}, ... } (the table of spires; open: its phase has come, true when the client does not know) };
+--     sendHallOfFameSpiresRequest(side, spire, list).
 -- C++ calls game:hofRefresh() when a list arrives while the window is open.
 
 local HOF_ROOT = "ui:interface:hall_of_fame"
@@ -22,10 +29,16 @@ local HOF_POINT_LISTS = { "uiHofListRanking", "uiHofTabFirst", "uiHofTabFastest"
 local HOF_TAB_SKILLS_LAST = 1   -- tabs 0 and 1 are the skill lists
 local HOF_TAB_POINTS = 2
 local HOF_TAB_MONTHLY = 3
+local HOF_TAB_SPIRES = 4
+local HOF_SPIRE_LISTS = { "uiHofSpireListAll", "uiHofSpireListMonth", "uiHofSpireListPoints", "uiHofSpireListHistory" }
+local HOF_SPIRE_POINTS = 3    -- index in HOF_SPIRE_LISTS of the faction points (no spire filter)
+local HOF_SPIRE_HISTORY = 4   -- the history
+local HOF_CULT_X = 460        -- the cult drop-down and its title; on the Spires tab they are further right to make room for the spire
+local HOF_CULT_X_SPIRES = 540
 
 -- what the window shows, remembered while the client runs
 local hof = {
-	tab = 0,              -- 0 the first to reach, 1 the fastest, 2 points, 3 monthly
+	tab = 0,              -- 0 the first to reach, 1 the fastest, 2 points, 3 monthly, 4 spires
 	level = 4,            -- index in HOF_LEVELS (250)
 	skill = "",           -- skill name, "" for any
 	race = 0,
@@ -35,6 +48,10 @@ local hof = {
 	pointsList = 1,       -- index in HOF_POINT_LISTS
 	pointsLevel = 1,      -- index in HOF_POINT_LEVELS
 	monthList = 1,        -- index in HOF_MONTH_LISTS
+	spiresList = 1,       -- index in HOF_SPIRE_LISTS
+	spire = 0,            -- the spire of the Spires tab: 0 any, else its index in the table of spires (from 1); the side is cult (0 any, 1, 2)
+	spireIds = { 0 },     -- the spire of each text of the spire drop-down
+	spiresKey = "",       -- what the drop-down was built from
 	modes = {},           -- what each drop-down holds now (c_level, c_skill)
 	waiting = false,      -- a list was asked for and has not come yet
 }
@@ -87,7 +104,39 @@ end
 -- the drop-downs that do not change: race and cult
 local function hofFillStatic()
 	hofFillMode("c_race", "race", { i18n.get("uiHofAny"), i18n.get("ioFyros"), i18n.get("ioMatis"), i18n.get("ioTryker"), i18n.get("ioZorai") }, hof.race)
-	hofFillMode("c_cult", "cult", { i18n.get("uiHofAny"), i18n.get("ioKami"), i18n.get("ioKaravan"), i18n.get("uiPvpClanNeutral") }, hof.cult)
+	if hof.tab == HOF_TAB_SPIRES then
+		-- no neutral side here: a spire has two
+		hofFillMode("c_cult", "cultSpires", { i18n.get("uiHofAny"), i18n.get("ioKami"), i18n.get("ioKaravan") }, hof.cult)
+	else
+		hofFillMode("c_cult", "cult", { i18n.get("uiHofAny"), i18n.get("ioKami"), i18n.get("ioKaravan"), i18n.get("uiPvpClanNeutral") }, hof.cult)
+	end
+end
+
+-- the spire drop-down: any, then the spires by name (only the ones whose phase has come, and the one selected)
+local function hofFillSpires(spires)
+	local list = {}
+	for _, sp in ipairs(spires) do
+		if sp.open or sp.index == hof.spire then table.insert(list, sp) end
+	end
+	table.sort(list, function(a, b) return a.name < b.name end)
+	local key = ""
+	for _, sp in ipairs(list) do key = key .. sp.index .. "," end
+	local c = hofUI("c_spire")
+	if c == nil then return end
+	if key == hof.spiresKey and c:getNumTexts() > 0 then return end
+	hof.spiresKey = key
+	hofSetting = true
+	c:resetTexts()
+	hof.spireIds = { 0 }
+	c:addText(i18n.get("uiHofAny"))
+	local selection = 0
+	for _, sp in ipairs(list) do
+		c:addText(sp.name)
+		table.insert(hof.spireIds, sp.index)
+		if sp.index == hof.spire then selection = #hof.spireIds - 1 end
+	end
+	c.selection = selection
+	hofSetting = false
 end
 
 -- the skill drop-down: any, then the skills that have a record, in the order of the skill tree
@@ -124,6 +173,19 @@ local function hofSetupTab()
 	local tab = hof.tab
 	local skills = tab <= HOF_TAB_SKILLS_LAST
 	local heads = hofUI("heads")
+	local history = tab == HOF_TAB_SPIRES and hof.spiresList == HOF_SPIRE_HISTORY
+	-- the spire drop-down takes the place of the race on the Spires tab (not for the points), the cult moves to make room
+	hofSetActive("c_race", tab ~= HOF_TAB_SPIRES)
+	hofSetActive("l_race", tab ~= HOF_TAB_SPIRES)
+	hofSetActive("c_spire", tab == HOF_TAB_SPIRES and hof.spiresList ~= HOF_SPIRE_POINTS)
+	hofSetActive("l_spire", tab == HOF_TAB_SPIRES and hof.spiresList ~= HOF_SPIRE_POINTS)
+	hofSetActive("heads", not history)
+	hofSetActive("heads_event", history)
+	for _, id in ipairs({ "c_cult", "l_cult" }) do
+		local g = hofUI(id)
+		local x = tab == HOF_TAB_SPIRES and HOF_CULT_X_SPIRES or HOF_CULT_X
+		if g ~= nil and g.x ~= x then g.x = x end
+	end
 	if skills then
 		hofFillMode("c_level", "levels", (function() local l = {} for i = 1, #HOF_LEVELS do l[i] = tostring(HOF_LEVELS[i]) end return l end)(), hof.level - 1)
 		hofSetActive("c_level", true)
@@ -150,6 +212,18 @@ local function hofSetupTab()
 			heads.skill.hardtext = i18n.get("uiHofColPoints")
 			heads.date.active = hof.pointsList > 1
 			heads.played.active = hof.pointsList == 3
+		end
+	elseif tab == HOF_TAB_SPIRES then
+		local texts = {}
+		for i = 1, #HOF_SPIRE_LISTS do texts[i] = i18n.get(HOF_SPIRE_LISTS[i]) end
+		hofFillMode("c_skill", "spireList", texts, hof.spiresList - 1)
+		hofSetActive("c_level", false)
+		hofSetActive("l_level", false)
+		hofText("l_skill", i18n.get("uiHofList"))
+		if heads ~= nil then
+			heads.skill.hardtext = i18n.get(hof.spiresList == HOF_SPIRE_POINTS and "uiHofColFactionPoints" or "uiSpiresColBatches")
+			heads.date.active = false
+			heads.played.active = false
 		end
 	else
 		local texts = {}
@@ -203,6 +277,31 @@ local function hofCollect()
 			if kind == 0 then
 				if data.ownRank > 0 then
 					own = hofFormat("uiHofYourRank", hofNum(data.ownRank), hofFormat("uiHofPointsCount", hofNum(data.ownPoints)))
+				else
+					own = i18n.get("uiHofYourRankNone")
+				end
+			end
+		end
+	elseif tab == HOF_TAB_SPIRES then
+		local data = getHallOfFameSpires()
+		hofFillSpires(data.spires)
+		local list = hof.spiresList - 1
+		mine = data.month ~= 0 and data.list == list and data.side == hof.cult and data.spire == (hof.spiresList == HOF_SPIRE_POINTS and 0 or hof.spire)
+		if mine then
+			hof.waiting = false
+			if hof.spiresList == HOF_SPIRE_HISTORY then
+				for _, e in ipairs(data.events) do
+					local side = e.side == 1 and "Kami" or "Karavan"
+					local what = ({ "Online", "Owner", "Started", "Stopped" })[e.what]
+					table.insert(rows, { event = true, date = e.dateText, spire = e.spireName, what = what and i18n.get("uiHofEvent" .. what .. side) or "" })
+				end
+			else
+				for _, r in ipairs(data.rows) do
+					table.insert(rows, { rank = r.rank, name = r.name, raceName = r.raceName, cultName = r.cultName, col = hofNum(r.value), date = "", played = "" })
+				end
+				local count = hofFormat(hof.spiresList == HOF_SPIRE_POINTS and "uiHofFactionPointsCount" or "uiHofBatchesCount", hofNum(data.ownValue))
+				if data.ownRank > 0 then
+					own = hofFormat("uiHofYourRank", hofNum(data.ownRank), count)
 				else
 					own = i18n.get("uiHofYourRankNone")
 				end
@@ -262,7 +361,9 @@ function game:hofRefresh()
 			empty.hardtext = ""
 		elseif hof.waiting or not mine then
 			empty.hardtext = i18n.get("uiHofLoading")
-		elseif hof.tab == HOF_TAB_POINTS and hof.pointsList == 1 or hof.tab == HOF_TAB_MONTHLY then
+		elseif hof.tab == HOF_TAB_SPIRES and hof.spiresList == HOF_SPIRE_HISTORY then
+			empty.hardtext = i18n.get("uiHofEmptyHistory")
+		elseif hof.tab == HOF_TAB_POINTS and hof.pointsList == 1 or hof.tab == HOF_TAB_MONTHLY or hof.tab == HOF_TAB_SPIRES then
 			empty.hardtext = i18n.get("uiHofEmptyData")
 		else
 			empty.hardtext = i18n.get("uiHofEmpty")
@@ -277,8 +378,19 @@ function game:hofRefresh()
 	for i, r in ipairs(rows) do
 		local bg = "0 0 0 70"
 		if i % 2 == 0 then bg = "255 255 255 14" end
-		local g = createGroupInstance("hof_row", HOF_CONTENT .. ":entries", { id = "r" .. i, w = tostring(w), bg = bg })
-		if g ~= nil then
+		local g
+		if r.event then
+			g = createGroupInstance("hof_event", HOF_CONTENT .. ":entries", { id = "r" .. i, w = tostring(w), bg = bg })
+			if g ~= nil then
+				g.date.hardtext = r.date
+				g.spire.hardtext = r.spire
+				g.what.hardtext = r.what
+				list:addChild(g)
+			end
+		else
+			g = createGroupInstance("hof_row", HOF_CONTENT .. ":entries", { id = "r" .. i, w = tostring(w), bg = bg })
+		end
+		if g ~= nil and not r.event then
 			g.rank.hardtext = hofNum(r.rank)
 			g.name.hardtext = r.name
 			g.race.hardtext = r.raceName
@@ -299,6 +411,8 @@ local function hofRequest()
 	elseif hof.tab == HOF_TAB_POINTS then
 		local kind = hof.pointsList - 1
 		sendHallOfFamePointsRequest(hof.race, hof.cult, kind, kind == 0 and 0 or HOF_POINT_LEVELS[hof.pointsLevel])
+	elseif hof.tab == HOF_TAB_SPIRES then
+		sendHallOfFameSpiresRequest(hof.cult, hof.spiresList == HOF_SPIRE_POINTS and 0 or hof.spire, hof.spiresList - 1)
 	else
 		sendHallOfFameMonthlyRequest(hof.race, hof.cult, hof.monthList - 1)
 	end
@@ -312,7 +426,8 @@ function game:hofChanged()
 	local skill = hofUI("c_skill")
 	local race = hofUI("c_race")
 	local cult = hofUI("c_cult")
-	if level == nil or skill == nil or race == nil or cult == nil then return end
+	local spire = hofUI("c_spire")
+	if level == nil or skill == nil or race == nil or cult == nil or spire == nil then return end
 	if hof.tab <= HOF_TAB_SKILLS_LAST then
 		local l = level.selection + 1
 		if HOF_LEVELS[l] == nil then l = #HOF_LEVELS end
@@ -328,6 +443,14 @@ function game:hofChanged()
 		if p == hof.pointsList and l == hof.pointsLevel and race.selection == hof.race and cult.selection == hof.cult then return end
 		hof.pointsList = p
 		hof.pointsLevel = l
+	elseif hof.tab == HOF_TAB_SPIRES then
+		local p = skill.selection + 1
+		if HOF_SPIRE_LISTS[p] == nil then p = 1 end
+		local sp = hof.spireIds[spire.selection + 1] or 0
+		if cult.selection > 2 then return end
+		if p == hof.spiresList and sp == hof.spire and cult.selection == hof.cult then return end
+		hof.spiresList = p
+		hof.spire = sp
 	else
 		local m = skill.selection + 1
 		if HOF_MONTH_LISTS[m] == nil then m = 1 end
@@ -344,6 +467,8 @@ function game:hofTabChanged(index)
 	if hofSetting then return end
 	if index == nil or index == hof.tab then return end
 	hof.tab = index
+	-- a spire has two sides: the neutral cult of the other tabs becomes any
+	if index == HOF_TAB_SPIRES and hof.cult > 2 then hof.cult = 0 end
 	hofRequest()
 end
 

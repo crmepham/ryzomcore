@@ -322,6 +322,8 @@ public:
 	void centerOnPlayer();
 	// center current map on world coords (if not out of map bounds)
 	void centerOnWorldPos(const NLMISC::CVector2f &worldPos);
+	/// Classic+: the same at the next update, for a map or a scale that has just been set (what it is centred with is not up to date before)
+	void				centerOnWorldPosLater(const NLMISC::CVector2f &worldPos) { m_CenterPending = true; m_CenterPos = worldPos; }
 
 	void setPlayerPos(const NLMISC::CVector2f &p) { _PlayerPos = p; }
 	NLMISC::CVector2f getPlayerPos() const { return _PlayerPos; }
@@ -653,6 +655,8 @@ private:
 		NLMISC::CCDBNodeLeaf *_CaravanStateDB, *_CaravanPosDB, *_CaravanEndDB;
 		sint32				_CaravanShownState;		// state the icon and the tooltip were set for (-1: none yet)
 		std::string			_CaravanShownTime;		// time text the tooltip was set for
+		// Classic+: landmarks of the event notices, one for each slot of SERVER:EVENT_NOTICE (event_notice.h)
+		TLandMarkButtonVect	_NoticeLM;
 		// landmarks for the apartments and the guild hall of the player (Classic+, one for each MapBuildingMarks entry)
 		TLandMarkButtonVect	_BuildingLM;
 		uint32				_BuildingMarksGeneration;
@@ -724,6 +728,9 @@ private:
 		// a search result picked on another map of the continent, shown from checkCoords: switching the map rebuilds
 		// the result list, and the button of the click with it
 		SMap				*m_SearchTargetMap;
+	// Classic+: centerOnWorldPosLater()
+	bool m_CenterPending;
+	NLMISC::CVector2f m_CenterPos;
 		NLMISC::CVector2f	m_SearchTargetPos;
 		std::string			m_SearchTargetName;
 		// following the player between region and city maps: the map last chosen for the player's position (the
@@ -848,6 +855,8 @@ private:
 	void drawWorldMapFog(uint8 alpha);
 	// Classic+: place the caravan landmark (SERVER:CARAVAN:*): its icon (travelling / camped) and its tooltip with the time left
 	void updateCaravanMark();
+	/// Classic+: place the icons of the event notices (for the caravan that walks in: its next camp)
+	void updateNoticeMarks();
 	// Classic+: a position on a continent to the same place in that continent's click zone of the world map; false if it is on none
 	bool caravanToWorldMap(NLMISC::CVector2f &pos) const;
 	// compute uv rect for current map (not including cropping)

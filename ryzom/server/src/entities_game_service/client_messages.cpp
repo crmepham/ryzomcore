@@ -40,6 +40,7 @@
 #include "player_manager/character.h"
 #include "caravan_manager.h"
 #include "spire_collector.h"
+#include "spire_manager.h"
 #include "player_manager/player_room.h"
 #include "player_manager/hall_of_fame.h"
 #include "player_manager/teleporter_manager.h"
@@ -3456,6 +3457,34 @@ void cbClientHallOfFameRequest( NLNET::CMessage& msgin, const std::string & serv
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
+//		CLIENT:SPIRES:REQUEST (Classic+: the Spires window asks for its list)
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
+void cbClientSpiresRequest( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	uint32		held;
+	msgin.serial(userId);
+	msgin.serial(held);
+
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( user && user->getEnterFlag() )
+		CSpireManager::getInstance().request( *user, held );
+}
+
+// CLIENT:SPIRES:CLOSE (the Spires window was closed)
+void cbClientSpiresClose( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	msgin.serial(userId);
+
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( user )
+		CSpireManager::getInstance().close( *user );
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////
 //		CLIENT:HALL_OF_FAME:REQUEST_POINTS (race, cult, kind, level) and REQUEST_MONTHLY (race, cult, list)
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -3487,6 +3516,21 @@ void cbClientHallOfFameRequestMonthly( NLNET::CMessage& msgin, const std::string
 	CCharacter * user = PlayerManager.getChar(userId);
 	if ( user && user->getEnterFlag() )
 		CHallOfFame::getInstance().sendMonthlyList( *user, race, cult, list );
+}
+
+// CLIENT:HALL_OF_FAME:REQUEST_SPIRES (the Spires tab: list, side, spire)
+void cbClientHallOfFameRequestSpires( NLNET::CMessage& msgin, const std::string & serviceName, NLNET::TServiceId serviceId )
+{
+	CEntityId	userId;
+	uint8		list, side, spire;
+	msgin.serial(userId);
+	msgin.serial(list);
+	msgin.serial(side);
+	msgin.serial(spire);
+
+	CCharacter * user = PlayerManager.getChar(userId);
+	if ( user && user->getEnterFlag() )
+		CHallOfFame::getInstance().sendSpireList( *user, list, side, spire );
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -4405,6 +4449,10 @@ TUnifiedCallbackItem CbClientArray[]=
 	{ "CLIENT:HALL_OF_FAME:REQUEST",			cbClientHallOfFameRequest },
 	{ "CLIENT:HALL_OF_FAME:REQUEST_POINTS",		cbClientHallOfFameRequestPoints },
 	{ "CLIENT:HALL_OF_FAME:REQUEST_MONTHLY",	cbClientHallOfFameRequestMonthly },
+	{ "CLIENT:HALL_OF_FAME:REQUEST_SPIRES",		cbClientHallOfFameRequestSpires },
+	// Classic+ Spires window
+	{ "CLIENT:SPIRES:REQUEST",					cbClientSpiresRequest },
+	{ "CLIENT:SPIRES:CLOSE",					cbClientSpiresClose },
 
 	// Classic+ craft window: XP a successful craft would give
 	{ "CLIENT:FABER:XP_PREVIEW_ASK",			cbClientFaberXpPreviewAsk },

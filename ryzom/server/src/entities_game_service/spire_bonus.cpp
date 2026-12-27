@@ -31,6 +31,8 @@ extern CVariable<sint32> SpireBonus;
 
 // seconds between two passes over the online characters (a change of owner or of a setting is handled at once)
 static const TTime PassIntervalMs = 5000;
+// the time over which a pass after a change is spread
+static const TTime ChangePassMs = 1000;
 
 //-----------------------------------------------------------------------------
 // the percent now: 0 while the spires are off
@@ -42,7 +44,7 @@ static int bonusPercent()
 }
 
 //-----------------------------------------------------------------------------
-static unsigned sideOf(const CCharacter &c)
+unsigned spireSideOf(const CCharacter &c)
 {
 	if (c.isMemberOfFaction(PVP_CLAN::Kami))
 		return SpireSideKami;
@@ -81,7 +83,7 @@ static int ownValue(CCharacter &c, const string &bonus)
 static CSpireBonus::TBonuses wantedFor(CCharacter &c)
 {
 	CCharacter *p = &c;
-	return CSpireBonus::wanted(CSpireManager::getInstance().store(), sideOf(c), bonusPercent(), [p](const string &bonus) { return ownValue(*p, bonus); });
+	return CSpireBonus::wanted(CSpireManager::getInstance().store(), spireSideOf(c), bonusPercent(), [p](const string &bonus) { return ownValue(*p, bonus); });
 }
 
 //-----------------------------------------------------------------------------
@@ -133,12 +135,20 @@ static void addBonus(CCharacter &c, const string &name, int value)
 }
 
 //-----------------------------------------------------------------------------
-void spireBonusRefresh(CCharacter &c)
+// the characteristic of a stat slot (the first eight bonuses of spire_defs.h: StatsHP, Sap, Sta, Foc, RegenHP, Sap, Sta, Foc)
+static int ownValueOfSlot(CCharacter &c, int slot)
 {
-	// a dead character has lost its effects and gets them again once alive; an invulnerable one refuses every effect
-	if (c.isDead() || c.invulnerableMode())
-		return;
+	using namespace CHARACTERISTICS;
+	static const TCharacteristics characteristics[CSpireBonus::NbStatSlots] = { constitution, intelligence, strength, dexterity, metabolism, wisdom, well_balanced, will };
+	if (slot < 0 || slot >= (int)CSpireBonus::NbStatSlots)
+		return 0;
+	return max((sint32)0, c.getCharacteristics()._PhysicalCharacteristics[characteristics[slot]].Base);
+}
 
+//-----------------------------------------------------------------------------
+// The slow part: works out the differences with strings, and changes the effects
+static void changeEffects(CCharacter &c)
+{
 	const CSpireBonus::TBonuses wanted = wantedFor(c);
 	map<string, CSEffectPtr> byName;
 	vector<CSEffectPtr> extra;
@@ -166,26 +176,131 @@ void spireBonusRefresh(CCharacter &c)
 }
 
 //-----------------------------------------------------------------------------
-void spireBonusTickUpdate()
+// counts: the spires of the character's side by slot of their bonus. Nothing is built when the character has what it should: the effects
+// are compared with the wanted values slot by slot.
+static void refreshWith(CCharacter &c, const int counts[CSpireBonus::NbSlots], int percent)
 {
-	if (IsRingShard)
+	// a dead character has lost its effects and gets them again once alive; an invulnerable one refuses every effect
+	if (c.isDead() || c.invulnerableMode())
 		return;
-	static string lastSignature;
-	static TTime nextPass = 0;
-	const string signature = CSpireBonus::signature(CSpireManager::getInstance().store(), bonusPercent());
-	const TTime now = CTime::getLocalTime();
-	if (signature == lastSignature && now < nextPass)
-		return;
-	lastSignature = signature;
-	nextPass = now + PassIntervalMs;
 
+	int wanted[CSpireBonus::NbSlots];
+	CCharacter *p = &c;
+	CSpireBonus::wantedSlots(counts, percent, [p](int slot) { return ownValueOfSlot(*p, slot); }, wanted);
+
+	int actual[CSpireBonus::NbSlots];
+	for (int k = 0; k < (int)CSpireBonus::NbSlots; ++k)
+		actual[k] = -1;
+	bool odd = false;	// an effect that is not in the table, or two of one family: the slow part sorts it out
+	const vector<CSEffectPtr> &effects = c.getSEffects();
+	for (size_t i = 0; i < effects.size(); ++i)
+	{
+		if (effects[i] == NULL || !isSpireEffect(*effects[i]))
+			continue;
+		const int slot = (int)effects[i]->getFamily() - (int)EFFECT_FAMILIES::BeginTotemEffects;
+		if (slot < 0 || slot >= (int)CSpireBonus::NbSlots || actual[slot] != -1)
+		{
+			odd = true;
+			break;
+		}
+		actual[slot] = (int)effects[i]->getParamValue();
+	}
+	if (!odd && CSpireBonus::sameSlots(wanted, actual))
+		return;
+	changeEffects(c);
+}
+
+//-----------------------------------------------------------------------------
+void spireBonusRefresh(CCharacter &c)
+{
+	int counts[CSpireBonus::NbSlots];
+	CSpireBonus::ownedCounts(CSpireManager::getInstance().store(), spireSideOf(c), counts);
+	refreshWith(c, counts, bonusPercent());
+}
+
+//-----------------------------------------------------------------------------
+// The pass over the online characters is spread over its duration (a slice of the characters at each update), so that it never costs
+// one update much. It starts every few seconds, and again within a second when an owner, an online state or the percent changed.
+namespace
+{
+	struct SPass
+	{
+		SPass() : Running(false), Next(0), Start(0), Duration(0), OwnersRevision(0), Percent(-1), LastRevision(0), LastPercent(-1), NextPassAt(0) {}
+
+		bool				Running;
+		vector<CEntityId>	Ids;
+		size_t				Next;
+		TTime				Start, Duration;
+		unsigned			OwnersRevision;
+		int					Percent;
+		int					Counts[3][CSpireBonus::NbSlots];	// by side
+		unsigned			LastRevision;
+		int					LastPercent;
+		TTime				NextPassAt;
+	};
+}
+
+static void startPass(SPass &pass, const CSpireStore &store, int percent, TTime now, TTime duration)
+{
+	pass.Ids.clear();
 	for (CPlayerManager::TMapPlayers::const_iterator it = PlayerManager.getPlayers().begin(); it != PlayerManager.getPlayers().end(); ++it)
 	{
 		if ((*it).second.Player == 0)
 			continue;
 		CCharacter *c = (*it).second.Player->getActiveCharacter();
+		if (c && c->getEnterFlag())
+			pass.Ids.push_back(c->getId());
+	}
+	pass.Running = !pass.Ids.empty();
+	pass.Next = 0;
+	pass.Start = now;
+	pass.Duration = duration;
+	pass.OwnersRevision = store.ownersRevision();
+	pass.Percent = percent;
+	for (unsigned side = 0; side < 3; ++side)
+		CSpireBonus::ownedCounts(store, side, pass.Counts[side]);
+	pass.LastRevision = pass.OwnersRevision;
+	pass.LastPercent = percent;
+	pass.NextPassAt = now + PassIntervalMs;
+}
+
+//-----------------------------------------------------------------------------
+void spireBonusTickUpdate()
+{
+	if (IsRingShard)
+		return;
+	static SPass pass;
+	const CSpireStore &store = CSpireManager::getInstance().store();
+	const int percent = bonusPercent();
+	const TTime now = CTime::getLocalTime();
+	if (pass.Running && (store.ownersRevision() != pass.OwnersRevision || percent != pass.Percent))
+		startPass(pass, store, percent, now, ChangePassMs);	// the owners changed in the middle of a pass: again, quickly
+	else if (!pass.Running)
+	{
+		if (store.ownersRevision() != pass.LastRevision || percent != pass.LastPercent)
+			startPass(pass, store, percent, now, ChangePassMs);
+		else if (now >= pass.NextPassAt)
+			startPass(pass, store, percent, now, PassIntervalMs);
+		else
+			return;
+	}
+	if (!pass.Running)
+		return;
+
+	// how far the pass should be by now
+	const TTime elapsed = now - pass.Start;
+	const size_t total = pass.Ids.size();
+	const size_t target = elapsed >= pass.Duration ? total : min(total, (size_t)((double)total * (double)elapsed / (double)pass.Duration) + 1);
+	while (pass.Next < target)
+	{
+		CCharacter *c = PlayerManager.getChar(pass.Ids[pass.Next++]);
 		if (c && c->getEnterFlag() && TheDataset.isAccessible(c->getEntityRowId()))
-			spireBonusRefresh(*c);
+			refreshWith(*c, pass.Counts[spireSideOf(*c)], pass.Percent);
+	}
+	if (pass.Next >= total)
+	{
+		pass.Running = false;
+		pass.Ids.clear();
 	}
 }
 
@@ -217,7 +332,7 @@ NLMISC_COMMAND(spireBonuses, "Classic+: show the spire bonuses a player should h
 	map<string, CSEffectPtr> byName;
 	vector<CSEffectPtr> extra;
 	log.displayNL("Spires: %s (%s) is a member of %s, bonus %d percent (spires %s)", c->getName().toString().c_str(), c->getId().toString().c_str(),
-		CSpireStore::sideName(sideOf(*c)), bonusPercent(), SpireActive.get() ? "active" : "NOT active");
+		CSpireStore::sideName(spireSideOf(*c)), bonusPercent(), SpireActive.get() ? "active" : "NOT active");
 	log.displayNL("  should have: %s", listOf(wantedFor(*c)).c_str());
 	log.displayNL("  has: %s%s", listOf(currentOf(*c, byName, extra)).c_str(), extra.empty() ? "" : " (and some more of the same families)");
 	if (c->isDead() || c->invulnerableMode())

@@ -2,6 +2,7 @@
 // second the manager asks its sources:
 //  - the caravan: a visit walking in to its camp (CCaravanManager::getNotices)
 //  - the outposts with an attacker: an attack or defense period under way or beginning within EventNoticeLeadMinutes (COutpost::getFightPeriod)
+//  - the faction spires: raised within the last hour, or taken by the other side within EventNoticeLeadMinutes (spire_notice.h)
 //  - the posted notices, for events run by staff (command eventNotice) and by other code (post), shown from EventNoticeLeadMinutes before
 //    their start up to their end. They are kept in memory only.
 // The slot of every notice is chosen by CEventNoticeSlots.
@@ -23,7 +24,7 @@ public:
 	static CEventNoticeManager &getInstance();
 
 	/// TYPE of the database
-	enum TType { TypeNone = 0, TypeCaravan = 1, TypeOutpost = 2, TypeKitin = 3 };
+	enum TType { TypeNone = 0, TypeCaravan = 1, TypeOutpost = 2, TypeKitin = 3, TypeSpireRaised = 4, TypeSpireTakeover = 5 };
 
 	/// called every EGS tick: does its work once a second
 	void tickUpdate();
@@ -43,7 +44,7 @@ private:
 	CEventNoticeManager();
 
 	/// the source of a notice
-	enum TSource { SourceCaravan = 1, SourceOutpost, SourcePosted };
+	enum TSource { SourceCaravan = 1, SourceOutpost, SourcePosted, SourceSpire };
 
 	struct CPosted
 	{

@@ -8,6 +8,7 @@
 #include "player_manager/player_room.h"
 #include "player_manager/character_encyclopedia.h"
 #include "player_manager/hall_of_fame.h"
+#include "spire_manager.h"
 #include "zone_manager.h"
 #include "creature_manager/creature.h"
 #include "game_item_manager/game_item.h"
@@ -1114,6 +1115,8 @@ void CAchievementManager::onLogin(CCharacter &character)
 	sendTitles(character);
 	// Hall of Fame: the character is ranked with the points it has already
 	CHallOfFame::getInstance().onPointsChanged(character, pointsOfAccount(_Defs, *acc), 0);
+	// and in the Spires tab with the faction points it has earned
+	CSpireManager::getInstance().refreshPoints(character);
 }
 
 //-----------------------------------------------------------------------------

@@ -83,6 +83,7 @@
 #include "ig_client.h"
 #include "commands.h"
 #include "decor_manager.h"
+#include "spires_world.h"
 #include "nel/gui/view_pointer.h"
 #include "nel/gui/widget_manager.h"
 #include "nel/gui/view_renderer.h"
@@ -6480,6 +6481,7 @@ namespace { void builderMarkerUpdate(); }
 void builderToolUpdate()
 {
 	CDecorClient::update();
+	CSpiresWorld::update();
 	builderMarkerUpdate();
 	if (BuilderClick.Armed && Driver && Driver->AsyncListener.isKeyPushed(NLMISC::KeyESCAPE))
 		builderDisarm("Builder click cancelled");

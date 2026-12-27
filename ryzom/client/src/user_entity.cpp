@@ -43,6 +43,7 @@
 #include "nel/pacs/u_global_position.h"
 // Client.
 #include "user_entity.h"
+#include "spires_world.h"
 #include "motion/user_controls.h"
 #include "pacs_client.h"
 #include "net_manager.h"
@@ -1169,6 +1170,44 @@ void CUserEntity::applyMotion(CEntityCL *target)
 				speed = dirToAimingPos*getMaxSpeed();
 		}
 	}
+	// Classic+: walk up to a faction spire
+	else if(_MoveToAction == CUserEntity::SpireWorld)
+	{
+		// farther than a click can reach: the character was teleported on the way
+		const double SpireGiveUpDist = 200.0;
+		// stopped by something this near (a collector): near enough
+		const double SpireStallDist = 4.0;
+
+		CVectorD dir2spire = _MoveToPlace - pos();
+		dir2spire.z = 0.0;
+		const double dist = dir2spire.norm();
+		bool reached = dist <= _MoveToDist;
+		if(!reached && dist <= _MoveToDist + SpireStallDist)
+		{
+			const float actualSpeed = float((_Position - _LastFramePos).norm() / DT);
+			if(actualSpeed*2 >= getMaxSpeed())
+				_MoveToColStartTime = 0;
+			else if(!_MoveToColStartTime)
+				_MoveToColStartTime = T1;
+			else if(T1 - _MoveToColStartTime >= ClientCfg.MoveToTimeToStopStall)
+				reached = true;
+		}
+		if(dist > SpireGiveUpDist)
+			resetAnyMoveTo();
+		else if(reached)
+		{
+			const uint index = _MoveToSpire;
+			UserControls.needReleaseForward();
+			resetAnyMoveTo();
+			CSpiresWorld::open(index);
+		}
+		else
+		{
+			forceLookEntity(dir2spire, false);
+			dir2spire.normalize();
+			speed = dir2spire*std::min((dist - _MoveToDist + 0.1)/DT, (double)getMaxSpeed());
+		}
+	}
 	else if(follow())
 	{
 		// Check the Target.
@@ -1472,6 +1511,30 @@ void CUserEntity::moveTo(CLFECOMMON::TCLEntityId slot, double dist, TMoveToActio
 
 	moveToCheckStartDist(_MoveToSlot, _MoveToDist, _MoveToAction);
 }// moveTo //
+
+//-----------------------------------------------
+// moveToSpire :
+// Classic+: method to move to a faction spire, which is no entity, and open its window.
+//-----------------------------------------------
+void CUserEntity::moveToSpire(uint index, const NLMISC::CVectorD &place, double dist)
+{
+	resetAnyMoveTo();
+
+	_MoveToSpire = index;
+	_MoveToPlace = place;
+	_MoveToDist = dist;
+	_MoveToAction = CUserEntity::SpireWorld;
+
+	// as in moveToCheckStartDist() and startForceLookEntity()
+	UserControls.autowalkState(false);
+	setAFK(false);
+	if(viewMode()==FirstPV)
+		UserControls.resetCameraDeltaYaw();
+	CVectorD dir2spire = place - pos();
+	dir2spire.z = 0.0;
+	if(dir2spire != CVectorD::Null)
+		forceLookEntity(dir2spire, true, true);
+}// moveToSpire //
 
 //-----------------------------------------------
 // moveToMission :

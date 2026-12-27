@@ -1,0 +1,279 @@
+// Ryzom - MMORPG Framework <http://dev.ryzom.com/projects/ryzom/>
+// Copyright (C) 2010-2019  Winch Gate Property Limited
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+
+#ifndef CL_GROUP_SPIRE_MAP_H
+#define CL_GROUP_SPIRE_MAP_H
+
+#include "nel/misc/vector_2f.h"
+#include "nel/misc/geom_ext.h"
+#include "nel/misc/triangle.h"
+#include "nel/misc/quad.h"
+#include "nel/gui/interface_group.h"
+#include "nel/gui/view_base.h"
+#include "nel/3d/u_material.h"
+#include "../client_sheets/world_sheet.h"
+
+namespace NL3D
+{
+	class UTextureMem;
+	class UTextureFile;
+}
+
+/**
+ * Classic+ Spires window: the map of the 39 faction spires (group type "spire_map").
+ *
+ * It shows the world map or the map of one land and draws the spires and the links between them with animated effects, all
+ * with its own batches of quads (a few driver calls for the whole map). The state comes straight from CSpires (spires_window.h).
+ * Everything is laid out on a square of 600 x 600 units, the picture of the world map, centred in the element and scaled to fit.
+ *
+ * Xml attributes: on_select / params_select (action handler run after the user selected a spire), on_map_change /
+ * params_map_change (after the user changed the map).
+ * Lua: map (string, "world" or a land: fyros, matis, tryker, zorai, nexus, route_gouffre, terre, sources, bagne; read/write),
+ * selected (1-based index in the list of getSpires(), 0 for none; read/write), back() (to the world map).
+ */
+class CGroupSpireMap : public CInterfaceGroup
+{
+public:
+	REFLECT_EXPORT_START(CGroupSpireMap, CInterfaceGroup)
+		REFLECT_STRING("map", getMapName, setMapName);
+		REFLECT_SINT32("selected", getSelected, setSelected);
+		REFLECT_LUA_METHOD("back", luaBack);
+	REFLECT_EXPORT_END
+
+	CGroupSpireMap(const TCtorParam &param);
+	virtual ~CGroupSpireMap() NL_OVERRIDE;
+
+	virtual bool parse(xmlNodePtr cur, CInterfaceGroup *parentGroup) NL_OVERRIDE;
+	virtual void draw() NL_OVERRIDE;
+	virtual bool handleEvent(const NLGUI::CEventDescriptor &event) NL_OVERRIDE;
+	virtual void setActive(bool state) NL_OVERRIDE;
+
+	std::string getMapName() const;
+	void setMapName(const std::string &name);
+	sint32 getSelected() const { return _Selected + 1; }
+	void setSelected(sint32 index);
+	int luaBack(CLuaState &ls);
+
+private:
+	// a point of a curve: where it is, the direction across it and how far along it is (0 to 1)
+	struct SPt
+	{
+		float X, Y, Nx, Ny, U;
+	};
+
+	// a point of a line to draw
+	struct SPt3
+	{
+		float X, Y, U;
+	};
+
+	// a curve in the unzoomed picture
+	struct SCurve
+	{
+		std::vector<SPt>	P;
+		float				L;
+	};
+
+	// a link between two spires shown, or from one to a spire of another land (a stub)
+	struct SLink
+	{
+		uint		A, B;
+		bool		Stub;
+		sint		Seed;
+		SCurve		Curve;
+	};
+
+	struct SLand
+	{
+		std::string							Key;		// the map name: fyros, matis, ...
+		const SMap							*Map;
+		float								X0, Y0, X1, Y1;		// bounds of the map (meters)
+		float								Box[4];		// left, top, width, height on the world picture
+		std::string							Title;
+		std::vector<NLMISC::CVector2f>		Zone;		// click zone on the world picture
+		std::vector<NLMISC::CVector2f>		Tris;		// the zone as triangles (three points each) on the world picture
+		NLMISC::CVector2f					Center;
+		SLand() : Map(NULL), X0(0), Y0(0), X1(1), Y1(1), Center(0.f, 0.f) { Box[0] = Box[1] = Box[2] = Box[3] = 0; }
+	};
+
+	// state of a spire for the drawing
+	struct SState
+	{
+		enum { Later, Shut, Build, Open, On };
+		sint		S;
+		sint		Own;	// 0, 1 Kami, 2 Karavan
+		float		K, R, Goal;
+		bool		Hot;
+	};
+
+	struct SText
+	{
+		float			X, Y, Size;
+		bool			Bold;
+		bool			Fit;		// moved sideways so that it is not cut at the edge of the map
+		NLMISC::CRGBA	Color;
+		std::string		Text;
+	};
+
+	struct SLogo
+	{
+		float		X, Y, R;
+		sint		Side;
+	};
+
+	// the three batches of quads, drawn in this order when there is a need
+	enum TBatch { Nor = 0, Add, Top, NbBatches };
+
+	// setup
+	void createAssets();
+	void releaseAssets();
+	void unloadMapTexture();
+	bool loadMapTexture(const SMap *map);
+	void buildLands();
+	void buildView();
+	void buildCurve(SCurve &c, float px, float py, float qx, float qy, float k) const;
+	float chooseBend(uint a, uint b) const;
+	void setView(sint view, bool byUser);
+	void refreshStrings(uint32 fontPx);
+	bool readStates();
+	void fireAction(IActionHandler *ah, const std::string &params);
+
+	// geometry
+	void layout();
+	void toScreen(float x, float y, float &sx, float &sy) const;
+	float zoomX(float x) const { return x * _Zoom + _PanX; }
+	float zoomY(float y) const { return y * _Zoom + _PanY; }
+	void holdPan();
+	sint hitSpire(float mx, float my) const;
+	sint hitLand(float mx, float my) const;
+	bool mouseToPicture(sint32 x, sint32 y, float &px, float &py) const;
+	bool shown(uint i) const;
+
+	// emitting
+	void quad(sint batch, const float *xs, const float *ys, float u0, float v0, float u1, float v1, NLMISC::CRGBA c0, NLMISC::CRGBA c1, NLMISC::CRGBA c2, NLMISC::CRGBA c3);
+	void glow(sint batch, float x, float y, float r, const NLMISC::CRGBA &col, float a);
+	void disc(sint batch, float x, float y, float r, const NLMISC::CRGBA &col, float a);
+	void ribbon(sint batch, const std::vector<SPt3> &pts, float w, const NLMISC::CRGBA &col, float a, bool fade);
+	void arc(sint batch, float cx, float cy, float r, float a0, float a1, float w, const NLMISC::CRGBA &col, float a);
+	void flushBatch(sint batch, NL3D::UMaterial &mat);
+	void text(const std::string &s, float x, float y, float size, bool bold, const NLMISC::CRGBA &col, bool fit = false);
+	void drawTexts();
+	void drawLogos();
+
+	// effects, on the curve _Cv
+	void loadCurve(const SCurve &c, bool flip, std::vector<SPt> &dest);
+	const SPt &at(float u) const;
+	template<class F> void path(float a, float b, F offset);
+	void kami(double t, float a, float b, float A, float seed);
+	void kara(double t, float a, float b, float A, float seed);
+	void motes(double t, float a, float b, float A, float seed);
+	void drawLink(const SLink &link, double t, bool act);
+	void drawMark(uint i, float x, float y, float r, double t, float seed);
+	float						nameSize() const;
+	void drawNames(float R);
+
+	// the map
+	CWorldSheet					*_WorldSheet;
+	const SMap					*_WorldMap;
+	std::vector<SLand>			_Lands;
+	sint						_LandOf[40];		// land of each spire, -1 when it has none
+	float						_WorldX[40], _WorldY[40];	// place of each spire on the world picture
+	bool						_Built;
+	sint						_View;				// -1 world, else the index in _Lands
+	std::string					_ViewName;
+	sint						_Selected;			// 0-based, -1 none
+	float						_Zoom, _PanX, _PanY;
+
+	// the view
+	float						_BaseX[40], _BaseY[40];
+	std::vector<SLink>			_Links;
+	NL3D::UTextureFile			*_MapTF;
+	bool						_MapFailed;
+	float						_URatio, _VRatio;
+	float						_FitBox[4];
+
+	// layout in the element
+	float						_Sc;				// interface units per unit of the picture
+	float						_OriginX, _OriginY;	// top left corner of the picture (interface units, y up)
+	float						_ScaleUI;
+	uint32						_ScreenW, _ScreenH;
+	float						_Alpha;
+
+	// the user
+	sint						_Hover, _HoverLand;
+	bool						_Dragging, _Moved;
+	float						_DownX, _DownY, _DownPanX, _DownPanY;
+
+	// the state of the spires
+	SState						_State[40];
+
+	// strings
+	std::string					_Titles[40];
+	NLMISC::TTime				_StringsStamp;
+	float						_NameW[40];
+	uint32						_NameFont;
+
+	// drawing
+	NL3D::UTextureMem			*_Atlas;
+	NL3D::UMaterial				_MatNor, _MatAdd, _MatMap;
+	bool						_HasLogos;		// holds the shared logo pictures
+	std::vector<NLMISC::CQuadColorUV>		_Quads[NbBatches];
+	std::vector<NLMISC::CTriangleColorUV>	_TrisOut;
+	std::vector<SPt>			_Cur, _CurFlip;
+	float						_CurL;
+	const std::vector<SPt>		*_Cv;
+	float						_CvL;
+	std::vector<SPt3>			_Pts;
+	std::vector<SText>			_Texts;
+	std::vector<SLogo>			_Logos;
+	std::vector<uint>			_Order;
+	bool						_Fade;
+
+	// xml
+	IActionHandler				*_AHOnSelect;
+	std::string					_AHOnSelectParams;
+	IActionHandler				*_AHOnMapChange;
+	std::string					_AHOnMapChangeParams;
+};
+
+/**
+ * Classic+ Spires window: the logo of a side (view type "spire_logo"), sharp at every size: the interface pictures have no mipmaps
+ * and get rough when they are drawn much smaller than they are.
+ * Xml attribute and lua property: side (1 Kami, 2 Karavan).
+ */
+class CViewSpireLogo : public CViewBase
+{
+public:
+	REFLECT_EXPORT_START(CViewSpireLogo, CViewBase)
+		REFLECT_SINT32("side", getSide, setSide);
+	REFLECT_EXPORT_END
+
+	CViewSpireLogo(const TCtorParam &param);
+	virtual ~CViewSpireLogo() NL_OVERRIDE;
+
+	virtual bool parse(xmlNodePtr cur, CInterfaceGroup *parentGroup) NL_OVERRIDE;
+	virtual void draw() NL_OVERRIDE;
+
+	sint32 getSide() const { return _Side; }
+	void setSide(sint32 side) { _Side = side; }
+
+private:
+	sint32		_Side;
+	bool		_HasLogos;
+};
+
+#endif // CL_GROUP_SPIRE_MAP_H

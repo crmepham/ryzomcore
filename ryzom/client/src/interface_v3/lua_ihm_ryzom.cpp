@@ -71,6 +71,8 @@
 #include "interface_manager.h"
 #include "../achievements.h"
 #include "../hall_of_fame.h"
+#include "../spires_window.h"
+#include "game_share/spire_defs.h"
 #include "../resale_sets_client.h"
 #include "../dyeing_client.h"
 #include "nel/gui/lua_helper.h"
@@ -518,6 +520,10 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 	ls.registerFunc("getHallOfFame", getHallOfFame);
 	ls.registerFunc("getHallOfFamePoints", getHallOfFamePoints);
 	ls.registerFunc("getHallOfFameMonthly", getHallOfFameMonthly);
+	ls.registerFunc("getHallOfFameSpires", getHallOfFameSpires);
+	ls.registerFunc("getSpires", getSpires);
+	ls.registerFunc("getSpiresVersion", getSpiresVersion);
+	ls.registerFunc("getSpire", getSpire);
 	CResaleSetsClient::registerLua(ls);
 	CDyeingClient::registerLua(ls);
 	ls.registerFunc("displayBubble", displayBubble);
@@ -634,6 +640,10 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 		LUABIND_FUNC(sendHallOfFameRequest),
 		LUABIND_FUNC(sendHallOfFamePointsRequest),
 		LUABIND_FUNC(sendHallOfFameMonthlyRequest),
+		LUABIND_FUNC(sendHallOfFameSpiresRequest),
+		LUABIND_FUNC(spiresRequest),
+		LUABIND_FUNC(spiresClose),
+		LUABIND_FUNC(spireSetCompass),
 		LUABIND_FUNC(sendMsgToServerUseItem),
 		LUABIND_FUNC(isGuildQuitAvailable),
 		LUABIND_FUNC(sortGuildMembers),
@@ -2906,6 +2916,146 @@ int CLuaIHMRyzom::getAchievements(CLuaState &ls)
 }
 
 // ***************************************************************************
+// ***************************************************************************
+// Classic+ Spires: a table with the numbers as an array, built on the stack and taken as an object
+static CLuaObject spiresArray(CLuaState &ls, const std::vector<uint32> &values)
+{
+	ls.newTable();
+	for (uint i = 0; i < values.size(); ++i)
+	{
+		ls.push((double)(i + 1));
+		ls.push((double)values[i]);
+		ls.setTable(-3);
+	}
+	return CLuaObject(ls);
+}
+
+// ***************************************************************************
+// Classic+ Spires: the table of one spire (index from 0) of the list: { name, title, land, map, phase, capital, bonus, x, y, stage, owner, kami, karavan,
+// takeoverLeft, calmLeft, goal, linkKami, linkKaravan, links = { indices from 1 } }. Left on the stack as a table.
+static void spiresPushSpire(CLuaState &ls, const CSpireListMsg &list, uint i)
+{
+	const SSpireDef *defs = spireDefs();
+	const SSpireDef &d = defs[i];
+	const CSpireListMsg::SSpire &s = list.Spires[i];
+	std::string name = d.Name;
+	if (name.compare(0, 6, "spire_") == 0)
+		name.erase(0, 6);
+	ls.newTable();
+	CLuaObject t(ls);
+	t.setValue("name", name);
+	t.setValue("title", CSpires::title(i));
+	t.setValue("land", std::string(d.Land));
+	t.setValue("map", std::string(d.Map));
+	t.setValue("phase", (double)d.Phase);
+	t.setValue("capital", d.Capital);
+	t.setValue("bonus", std::string(d.Bonus));
+	t.setValue("x", (double)d.X);
+	t.setValue("y", (double)d.Y);
+	t.setValue("stage", (double)s.Stage);
+	t.setValue("owner", (double)s.Owner);
+	t.setValue("kami", (double)s.Kami);
+	t.setValue("karavan", (double)s.Karavan);
+	t.setValue("takeoverLeft", (double)CSpires::takeoverLeft(i));
+	t.setValue("calmLeft", (double)CSpires::calmLeft(i));
+	t.setValue("goal", (double)(d.Capital ? list.GoalCapital : list.GoalLinked));
+	// the links of the table, as indices from 1 (worked out once)
+	const SSpireLinks &table = spireLinks();
+	std::vector<uint32> links;
+	for (int k = 0; k < table.Count[i]; ++k)
+		links.push_back((uint32)(table.Index[i][k] + 1));
+	t.setValue("links", spiresArray(ls, links));
+	// the strength of each side here: LinkPercent for each linked spire it holds, LinkMaxPercent at most; only at a standing spire
+	uint linkSide[3] = { 0, 0, 0 };
+	if (s.Stage == SpireOnline)
+		for (uint k = 0; k < links.size(); ++k)
+		{
+			const CSpireListMsg::SSpire &o = list.Spires[links[k] - 1];
+			if (o.Stage == SpireOnline && o.Owner <= SpireSideKaravan)
+				linkSide[o.Owner] += list.LinkPercent;
+		}
+	t.setValue("linkKami", (double)std::min<uint>(linkSide[SpireSideKami], list.LinkMaxPercent));
+	t.setValue("linkKaravan", (double)std::min<uint>(linkSide[SpireSideKaravan], list.LinkMaxPercent));
+	t.push();
+}
+
+// ***************************************************************************
+// Classic+ Spires: the last list the server sent, nil until one has arrived: { version, active, goalCapital, goalLinked, bonusPercent, takeoverLead,
+// linkPercent, linkMaxPercent, batchSize, minQuality, side (0 none, 1 Kami, 2 Karavan), batchesLeft, secondsLeft, components = { 5 RM_FABER_TYPE + 1 },
+// nextComponents, spires = { one table per spire, see getSpire(), ... } }
+// (components by land: fyros, matis, tryker, zorai, roots; spires and links in the order of the table of spire_defs.h, from 1)
+// This builds a large table: getSpiresVersion() says cheaply whether the list changed since the last call of getSpires().
+int CLuaIHMRyzom::getSpires(CLuaState &ls)
+{
+	//H_AUTO(Lua_CLuaIHM_getSpires)
+	CLuaIHM::checkArgCount(ls, "getSpires", 0);
+
+	const CSpireListMsg *list = CSpires::get();
+	if (list == NULL)
+	{
+		ls.pushNil();
+		return 1;
+	}
+
+	ls.newTable();
+	CLuaObject res(ls);
+	res.setValue("version", (double)list->Version);
+	res.setValue("active", list->Active);
+	res.setValue("goalCapital", (double)list->GoalCapital);
+	res.setValue("goalLinked", (double)list->GoalLinked);
+	res.setValue("bonusPercent", (double)list->BonusPercent);
+	res.setValue("takeoverLead", (double)list->TakeoverLead);
+	res.setValue("takeoverStop", (double)list->TakeoverStop);
+	res.setValue("linkPercent", (double)list->LinkPercent);
+	res.setValue("linkMaxPercent", (double)list->LinkMaxPercent);
+	res.setValue("batchSize", (double)list->BatchSize);
+	res.setValue("minQuality", (double)list->MinQuality);
+	res.setValue("side", (double)list->Side);
+	res.setValue("batchesLeft", (double)list->BatchesLeft);
+	res.setValue("secondsLeft", (double)CSpires::secondsLeft());
+	res.setValue("components", spiresArray(ls, std::vector<uint32>(list->Components, list->Components + CSpireListMsg::NbLands)));
+	res.setValue("nextComponents", spiresArray(ls, std::vector<uint32>(list->NextComponents, list->NextComponents + CSpireListMsg::NbLands)));
+
+	ls.newTable();
+	for (uint i = 0; i < NbSpireDefs; ++i)
+	{
+		ls.push((double)(i + 1));
+		spiresPushSpire(ls, *list, i);
+		ls.setTable(-3);
+	}
+	CLuaObject spires(ls);
+	res.setValue("spires", spires);
+
+	res.push();
+	return 1;
+}
+
+// ***************************************************************************
+// Classic+ Spires: the version of the list held (0 until one has arrived); it changes when anything in the list changed (not with the countdowns)
+int CLuaIHMRyzom::getSpiresVersion(CLuaState &ls)
+{
+	CLuaIHM::checkArgCount(ls, "getSpiresVersion", 0);
+	ls.push((double)CSpires::version());
+	return 1;
+}
+
+// ***************************************************************************
+// Classic+ Spires: getSpire(index): the table of one spire (index from 1) as in getSpires().spires, nil without a list or for another index
+int CLuaIHMRyzom::getSpire(CLuaState &ls)
+{
+	CLuaIHM::checkArgCount(ls, "getSpire", 1);
+	const CSpireListMsg *list = CSpires::get();
+	const double index = ls.isNumber(1) ? ls.toNumber(1) : 0.0;
+	if (list == NULL || index < 1.0 || index > (double)NbSpireDefs)
+	{
+		ls.pushNil();
+		return 1;
+	}
+	spiresPushSpire(ls, *list, (uint)index - 1);
+	return 1;
+}
+
+// ***************************************************************************
 // Classic+ Hall of Fame: the last list the server sent, { level, kind, skill, race, cult, rows = { {rank, name, race, raceName,
 // cult, cultName, skill, skillName, date, dateText, played}, ... }, skills = { {id, name}, ... } } (skills: the ones that have
 // a record, in the order of the skill tree)
@@ -3101,6 +3251,99 @@ int CLuaIHMRyzom::getHallOfFameMonthly(CLuaState &ls)
 		}
 		ls.setTable(-3);
 	}
+	return 1;
+}
+
+// ***************************************************************************
+// Classic+ Hall of Fame, Spires tab: the last list the server sent, { list, side, spire (0 any, else the index from 1), month, monthName,
+// ownRank, ownValue, rows = { {rank, name, race, raceName, cult, cultName, value}, ... },
+// events = { {spire (index from 1), spireName, what (1 online, 2 owner changed, 3 takeover started, 4 takeover stopped), side, date, dateText}, ... },
+// spires = { {index (from 1), name, open}, ... } }
+int CLuaIHMRyzom::getHallOfFameSpires(CLuaState &ls)
+{
+	//H_AUTO(Lua_CLuaIHM_getHallOfFameSpires)
+	CLuaIHM::checkArgCount(ls, "getHallOfFameSpires", 0);
+
+	const CHallOfFameSpireListMsg &list = CHallOfFame::getSpireList();
+
+	ls.newTable();
+	ls.push("list");
+	ls.push((double)list.List);
+	ls.setTable(-3);
+	ls.push("side");
+	ls.push((double)list.Side);
+	ls.setTable(-3);
+	ls.push("spire");
+	ls.push((double)list.Spire);
+	ls.setTable(-3);
+	ls.push("month");
+	ls.push((double)list.Month);
+	ls.setTable(-3);
+	ls.push("monthName");
+	ls.push(CHallOfFame::monthName(list.Month).c_str());
+	ls.setTable(-3);
+	ls.push("ownRank");
+	ls.push((double)list.OwnRank);
+	ls.setTable(-3);
+	ls.push("ownValue");
+	ls.push((double)list.OwnValue);
+	ls.setTable(-3);
+
+	ls.push("rows");
+	ls.newTable();
+	for (uint i = 0; i < list.Rows.size(); ++i)
+	{
+		const CHallOfFameSpireListMsg::SRow &r = list.Rows[i];
+		ls.newTable();
+		CLuaObject t(ls);
+		t.setValue("rank", (double)(i + 1));
+		t.setValue("name", r.Name);
+		t.setValue("race", (double)r.Race);
+		t.setValue("raceName", CHallOfFame::raceName(r.Race));
+		t.setValue("cult", (double)r.Cult);
+		t.setValue("cultName", CHallOfFame::cultName(r.Cult));
+		t.setValue("value", (double)r.Value);
+		ls.push((double)(i + 1));
+		t.push();
+		ls.setTable(-3);
+	}
+	ls.setTable(-3);
+
+	ls.push("events");
+	ls.newTable();
+	for (uint i = 0; i < list.Events.size(); ++i)
+	{
+		const CHallOfFameSpireListMsg::SEvent &e = list.Events[i];
+		ls.newTable();
+		CLuaObject t(ls);
+		t.setValue("spire", (double)e.Spire);
+		t.setValue("spireName", e.Spire >= 1 && e.Spire <= NbSpireDefs ? CSpires::title((uint)e.Spire - 1) : std::string());
+		t.setValue("what", (double)e.What);
+		t.setValue("side", (double)e.Side);
+		t.setValue("date", (double)e.Date);
+		t.setValue("dateText", CAchievements::dateText(e.Date));
+		ls.push((double)(i + 1));
+		t.push();
+		ls.setTable(-3);
+	}
+	ls.setTable(-3);
+
+	// the table of spires for the drop-down: open is true when the phase of the spire has come, or when the client has no list to tell
+	const CSpireListMsg *spireState = CSpires::get();
+	ls.push("spires");
+	ls.newTable();
+	for (uint i = 0; i < NbSpireDefs; ++i)
+	{
+		ls.newTable();
+		CLuaObject t(ls);
+		t.setValue("index", (double)(i + 1));
+		t.setValue("name", CSpires::title(i));
+		t.setValue("open", spireState == NULL || spireState->Spires[i].Stage != SpireLater);
+		ls.push((double)(i + 1));
+		t.push();
+		ls.setTable(-3);
+	}
+	ls.setTable(-3);
 	return 1;
 }
 
@@ -4572,10 +4815,42 @@ void CLuaIHMRyzom::sendHallOfFamePointsRequest(sint32 race, sint32 cult, sint32 
 }
 
 // ***************************************************************************
+void CLuaIHMRyzom::sendHallOfFameSpiresRequest(sint32 side, sint32 spire, sint32 list)
+{
+	//H_AUTO(Lua_CLuaIHM_sendHallOfFameSpiresRequest)
+	CHallOfFame::requestSpires((uint32)std::max<sint32>(0, list), (uint32)std::max<sint32>(0, side), (uint32)std::max<sint32>(0, spire));
+}
+
+// ***************************************************************************
 void CLuaIHMRyzom::sendHallOfFameMonthlyRequest(sint32 race, sint32 cult, sint32 list)
 {
 	//H_AUTO(Lua_CLuaIHM_sendHallOfFameMonthlyRequest)
 	CHallOfFame::requestMonthly((uint32)std::max<sint32>(0, race), (uint32)std::max<sint32>(0, cult), (uint32)std::max<sint32>(0, list));
+}
+
+// ***************************************************************************
+// tells the server that the window is open and which version of the list is held: when the window opens, then every 30 seconds while it is open
+void CLuaIHMRyzom::spiresRequest()
+{
+	//H_AUTO(Lua_CLuaIHM_spiresRequest)
+	CSpires::request();
+}
+
+// ***************************************************************************
+// tells the server that the window is closed
+void CLuaIHMRyzom::spiresClose()
+{
+	//H_AUTO(Lua_CLuaIHM_spiresClose)
+	CSpires::close();
+}
+
+// ***************************************************************************
+// index of the spire in the list of getSpires(), from 1
+void CLuaIHMRyzom::spireSetCompass(sint32 index)
+{
+	//H_AUTO(Lua_CLuaIHM_spireSetCompass)
+	if (index >= 1)
+		CSpires::setCompass((uint)(index - 1));
 }
 
 // ***************************************************************************

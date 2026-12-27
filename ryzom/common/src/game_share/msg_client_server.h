@@ -38,6 +38,7 @@
 #include "game_share/chat_group.h"
 #include "game_share/pvp_clan.h"
 #include "game_share/far_position.h"
+#include "game_share/spire_defs.h"
 
 ///////////
 // CLASS //
@@ -916,6 +917,227 @@ public:
 
 
 /**
+ * Classic+ faction spires. The Spires window asks with SPIRES:REQUEST (the version of the list it holds, 0 for none) when it opens and
+ * every 30 seconds while it is open, and says SPIRES:CLOSE when it closes. The server answers with the whole list (SPIRES:LIST, this
+ * class) only when the version is not the current one; later it sends SPIRES:UPDATE (CSpireUpdateMsg, only the spires that changed,
+ * the same message to everybody) and, when only something personal changed, SPIRES:SELF (CSpireSelfMsg). Nothing is sent to a client
+ * that does not watch. The table of the spires is in spire_defs.h; everything a spire shows that is not in it is here.
+ * Everything read from the stream is checked: a message that does not fit raises an EStream.
+ */
+class CSpireListMsg
+{
+public:
+	enum { NbLands = 5 };
+
+	/// The state of a spire. Serialized in a compact form: a byte with the stage, the owner and what follows, then the totals only when
+	/// they are not 0, the takeover and the calm only when they run.
+	struct SSpire
+	{
+		uint8 Stage;	// TSpireStage
+		uint8 Owner;	// TSpireSide
+		uint32 Kami;	// batches
+		uint32 Karavan;
+		uint32 TakeoverLeft;	// seconds until the other side takes it, 0 when no takeover is running
+		uint32 CalmLeft;		// seconds in which no takeover can start, 0 when one can
+
+		SSpire() : Stage(0), Owner(0), Kami(0), Karavan(0), TakeoverLeft(0), CalmLeft(0) {}
+
+		void serial(NLMISC::IStream &f)
+		{
+			// bits 0-1 stage, 2-3 owner (3 is not valid), 4 totals follow, 5 takeover follows, 6 calm follows, 7 must be 0
+			uint8 flags = 0;
+			if (!f.isReading())
+				flags = (uint8)((Stage & 3) | ((Owner & 3) << 2) | ((Kami != 0 || Karavan != 0) ? 16 : 0) | (TakeoverLeft != 0 ? 32 : 0) | (CalmLeft != 0 ? 64 : 0));
+			f.serial(flags);
+			if (f.isReading())
+			{
+				if ((flags & 0x80) != 0 || ((flags >> 2) & 3) > 2)
+					throw NLMISC::EInvalidDataStream(f);
+				Stage = (uint8)(flags & 3);
+				Owner = (uint8)((flags >> 2) & 3);
+				Kami = Karavan = TakeoverLeft = CalmLeft = 0;
+			}
+			if (flags & 16)
+			{
+				f.serial(Kami);
+				f.serial(Karavan);
+			}
+			if (flags & 32)
+				f.serial(TakeoverLeft);
+			if (flags & 64)
+				f.serial(CalmLeft);
+		}
+
+		bool operator==(const SSpire &o) const
+		{
+			return Stage == o.Stage && Owner == o.Owner && Kami == o.Kami && Karavan == o.Karavan && TakeoverLeft == o.TakeoverLeft && CalmLeft == o.CalmLeft;
+		}
+	};
+
+	/// of the spires and the settings that are in the message: a client that holds the current one needs nothing
+	uint32 Version;
+	/// false while the spires are switched off on the server: nothing can be handed in
+	bool Active;
+	/// batches of both sides that a spire needs
+	uint16 GoalCapital;
+	uint16 GoalLinked;
+	uint8 BonusPercent;
+	/// the batches that the other side must be ahead to start a takeover
+	uint16 TakeoverLead;
+	/// a running takeover stops when that lead is less than this
+	uint16 TakeoverStop;
+	/// at a spire that stands, a batch counts LinkPercent more for each linked spire that the side holds, LinkMaxPercent at most
+	uint8 LinkPercent;
+	uint8 LinkMaxPercent;
+	uint16 BatchSize;
+	uint16 MinQuality;
+	/// TSpireSide of the player (its cult), 0 for a neutral one
+	uint8 Side;
+	/// the batches the player can still hand in today
+	uint16 BatchesLeft;
+	/// until the materials change, in seconds
+	uint32 SecondsLeft;
+	/// the tick of the server when it was sent: the message can wait behind others (half a minute after a login), and its countdowns run on
+	uint32 SentTick;
+	/// components asked for today and on the next day (RM_FABER_TYPE + 1, 0 none), by land: fyros, matis, tryker, zorai, roots
+	uint8 Components[NbLands];
+	uint8 NextComponents[NbLands];
+	/// in the order of spireDefs(), NbSpireDefs of them
+	std::vector<SSpire> Spires;
+
+	CSpireListMsg() : Version(0), Active(false), GoalCapital(0), GoalLinked(0), BonusPercent(0), TakeoverLead(0), TakeoverStop(0), LinkPercent(0), LinkMaxPercent(0), BatchSize(0), MinQuality(0), Side(0), BatchesLeft(0), SecondsLeft(0), SentTick(0)
+	{
+		for (uint i = 0; i < NbLands; ++i)
+			Components[i] = NextComponents[i] = 0;
+	}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(Version);
+		f.serial(Active);
+		f.serial(GoalCapital);
+		f.serial(GoalLinked);
+		f.serial(BonusPercent);
+		f.serial(TakeoverLead);
+		f.serial(TakeoverStop);
+		f.serial(LinkPercent);
+		f.serial(LinkMaxPercent);
+		f.serial(BatchSize);
+		f.serial(MinQuality);
+		f.serial(Side);
+		f.serial(BatchesLeft);
+		f.serial(SecondsLeft);
+		f.serial(SentTick);
+		for (uint i = 0; i < NbLands; ++i)
+			f.serial(Components[i]);
+		for (uint i = 0; i < NbLands; ++i)
+			f.serial(NextComponents[i]);
+		uint8 count = (uint8)Spires.size();
+		f.serial(count);
+		if (f.isReading())
+		{
+			if (count != NbSpireDefs || Side > SpireSideKaravan)
+				throw NLMISC::EInvalidDataStream(f);
+			Spires.assign(count, SSpire());
+		}
+		for (uint i = 0; i < count; ++i)
+			Spires[i].serial(f);
+	}
+};
+
+/// SPIRES:UPDATE: the spires that changed between two versions. A client that holds the version From moves to To; any other asks for the list.
+class CSpireUpdateMsg
+{
+public:
+	struct SChange
+	{
+		uint8 Index;	// in the order of spireDefs()
+		CSpireListMsg::SSpire State;
+
+		SChange() : Index(0) {}
+		SChange(uint8 index, const CSpireListMsg::SSpire &state) : Index(index), State(state) {}
+
+		void serial(NLMISC::IStream &f)
+		{
+			f.serial(Index);
+			if (f.isReading() && Index >= NbSpireDefs)
+				throw NLMISC::EInvalidDataStream(f);
+			State.serial(f);
+		}
+	};
+
+	uint32 From;
+	uint32 To;
+	uint32 SentTick;	// see CSpireListMsg
+	std::vector<SChange> Changes;
+
+	CSpireUpdateMsg() : From(0), To(0), SentTick(0) {}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(From);
+		f.serial(To);
+		f.serial(SentTick);
+		uint8 count = (uint8)Changes.size();
+		f.serial(count);
+		if (f.isReading())
+		{
+			if (count > NbSpireDefs)
+				throw NLMISC::EInvalidDataStream(f);
+			Changes.assign(count, SChange());
+		}
+		for (uint i = 0; i < count; ++i)
+			Changes[i].serial(f);
+	}
+};
+
+/// SPIRES:SELF: what is personal in the list, sent when it changed (a hand-in, a change of side)
+class CSpireSelfMsg
+{
+public:
+	uint8 Side;
+	uint16 BatchesLeft;
+
+	CSpireSelfMsg() : Side(0), BatchesLeft(0) {}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(Side);
+		f.serial(BatchesLeft);
+		if (f.isReading() && Side > SpireSideKaravan)
+			throw NLMISC::EInvalidDataStream(f);
+	}
+};
+
+/// SPIRES:WORLD: what stands in the world at each spire (TSpireWorld, 3 bits each), sent when a character enters the game and to
+/// everybody when it changes. The client shows the models (spires_world.cpp).
+class CSpireWorldMsg
+{
+public:
+	uint8 What[NbSpireDefs];
+
+	CSpireWorldMsg() { for (uint i = 0; i < NbSpireDefs; ++i) What[i] = SpireWorldNothing; }
+
+	bool operator==(const CSpireWorldMsg &o) const
+	{
+		for (uint i = 0; i < NbSpireDefs; ++i)
+			if (What[i] != o.What[i])
+				return false;
+		return true;
+	}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		for (uint i = 0; i < NbSpireDefs; ++i)
+		{
+			uint32 v = What[i];
+			f.serial(v, 3);
+			What[i] = v <= SpireWorldClosed ? (uint8)v : (uint8)SpireWorldNothing;
+		}
+	}
+};
+
+/**
  * Classic+ Hall of Fame (HALL_OF_FAME:REQUEST and HALL_OF_FAME:LIST).
  * The window asks for a list with HALL_OF_FAME:REQUEST (skill name, race, cult, level, kind: the fields of the message
  * itself, see msg.xml) and the server answers with this list. The records (a character whose skill reached 100, 150,
@@ -1085,6 +1307,78 @@ public:
 		f.serial(OwnValue);
 		f.serial(ChampionMonth);
 		f.serialCont(Champions);
+	}
+};
+
+/**
+ * HALL_OF_FAME:SPIRE_LIST (Classic+): the answer to HALL_OF_FAME:REQUEST_SPIRES, the Spires tab of the Hall of Fame.
+ * List: 0 contributors (real batches handed in at the spires) of all time, 1 contributors this month, 2 faction points ever earned,
+ * 3 history of the spires. Side (0 any, 1 Kami, 2 Karavan) and Spire (0 any, else the index in the table of spires + 1) echo the request.
+ * Rows are the best 25 of lists 0 to 2 (Value: batches or points), OwnRank (0: not in the list) and OwnValue are the player's.
+ * Events (list 3), newest first, at most 50: What 1 came online, 2 changed owner, 3 takeover started, 4 takeover stopped; Side is the new owner
+ * (1, 2), the attacker (3) or the owner that keeps it (4); Date in seconds since 1970.
+ */
+class CHallOfFameSpireListMsg
+{
+public:
+	struct SRow
+	{
+		std::string Name;
+		uint8 Race;
+		uint8 Cult;
+		uint32 Value;
+
+		SRow() : Race(0), Cult(0), Value(0) {}
+
+		void serial(NLMISC::IStream &f)
+		{
+			f.serial(Name);
+			f.serial(Race);
+			f.serial(Cult);
+			f.serial(Value);
+		}
+	};
+
+	struct SEvent
+	{
+		uint8 Spire;	// index in the table of spires + 1
+		uint8 What;
+		uint8 Side;
+		uint32 Date;
+
+		SEvent() : Spire(0), What(0), Side(0), Date(0) {}
+
+		void serial(NLMISC::IStream &f)
+		{
+			f.serial(Spire);
+			f.serial(What);
+			f.serial(Side);
+			f.serial(Date);
+		}
+	};
+
+	uint8 List;
+	uint8 Side;
+	uint8 Spire;
+	/// the month of the totals of list 1 (yyyymm, UTC)
+	uint32 Month;
+	std::vector<SRow> Rows;
+	uint32 OwnRank;
+	uint32 OwnValue;
+	std::vector<SEvent> Events;
+
+	CHallOfFameSpireListMsg() : List(0), Side(0), Spire(0), Month(0), OwnRank(0), OwnValue(0) {}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(List);
+		f.serial(Side);
+		f.serial(Spire);
+		f.serial(Month);
+		f.serialCont(Rows);
+		f.serial(OwnRank);
+		f.serial(OwnValue);
+		f.serialCont(Events);
 	}
 };
 

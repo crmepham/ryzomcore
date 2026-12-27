@@ -52,6 +52,8 @@
 #include "entities.h"
 #include "teleporter_altars.h"
 #include "achievements.h"
+#include "spires_window.h"
+#include "spires_world.h"
 #include "decor_manager.h"
 #include "net_manager.h"
 #include "pacs_client.h"
@@ -275,6 +277,8 @@ void	releaseMainLoopReselect()
 	EntitiesMngr.release();
 	CTeleporterAltars::clear();
 	CAchievements::clear();
+	CSpires::clear();
+	CSpiresWorld::clear();
 	CDecorClient::clear();
 
 	if (Driver)
@@ -424,6 +428,8 @@ void releaseMainLoop(bool closeConnection)
 	EntitiesMngr.release();
 	CTeleporterAltars::clear();
 	CAchievements::clear();
+	CSpires::clear();
+	CSpiresWorld::clear();
 	CDecorClient::clear();
 
 	// Reset Fx manager (must be done after EntitiesMngr.release())

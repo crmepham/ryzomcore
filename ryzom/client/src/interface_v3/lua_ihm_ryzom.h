@@ -125,6 +125,10 @@ private:
 	static int getHallOfFame(CLuaState &ls);
 	static int getHallOfFamePoints(CLuaState &ls);
 	static int getHallOfFameMonthly(CLuaState &ls);
+	static int getHallOfFameSpires(CLuaState &ls);
+	static int getSpires(CLuaState &ls);
+	static int getSpiresVersion(CLuaState &ls);
+	static int getSpire(CLuaState &ls);
 	static int getIslandId(CLuaState &ls);//TEMP
 
 	static int addShape(CLuaState &ls);
@@ -258,6 +262,10 @@ private:
 	static void	sendHallOfFameRequest(const std::string &skill, sint32 race, sint32 cult, sint32 level, sint32 kind);
 	static void	sendHallOfFamePointsRequest(sint32 race, sint32 cult, sint32 kind, sint32 level);
 	static void	sendHallOfFameMonthlyRequest(sint32 race, sint32 cult, sint32 list);
+	static void	sendHallOfFameSpiresRequest(sint32 side, sint32 spire, sint32 list);
+	static void	spiresRequest();
+	static void	spiresClose();
+	static void	spireSetCompass(sint32 index);
 	static void	sendMsgToServerUseItem(sint32 slot);
 	static bool	isGuildQuitAvailable();
 	static void	sortGuildMembers();

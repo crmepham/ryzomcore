@@ -21,6 +21,7 @@ NLMISC::CVariable<bool> HallOfFameIncludeStaff("egs", "HallOfFameIncludeStaff", 
 #include "player_manager/character.h"
 #include "player_manager/player_manager.h"
 #include "hall_of_fame.h"
+#include "spire_manager.h"
 
 using namespace std;
 using namespace NLMISC;
@@ -365,6 +366,57 @@ void CHallOfFame::sendMonthlyList(CCharacter &c, uint32 race, uint32 cult, uint3
 		msg.Champions.push_back(row);
 	}
 	sendToClient(c, "HALL_OF_FAME:MONTHLY_LIST", msg);
+}
+
+//-----------------------------------------------------------------------------
+void CHallOfFame::sendSpireList(CCharacter &c, uint32 list, uint32 side, uint32 spire)
+{
+	// what the client sends is not trusted
+	if (list > 3 || side > SpireSideKaravan || spire > (uint32)NbSpireDefs)
+		return;
+	CSpireManager &manager = CSpireManager::getInstance();
+	if (IsRingShard || !manager.historyLoaded())
+		return;
+	const unsigned month = CHallOfFameStore::monthOf((unsigned)CTime::getSecondsSince1970());
+	const int spireIndex = (int)spire - 1;
+	const string eid = c.getId().toString();
+
+	CHallOfFameSpireListMsg msg;
+	msg.List = (uint8)list;
+	msg.Side = (uint8)side;
+	msg.Spire = (uint8)spire;
+	msg.Month = month;
+	const CSpireHistory &history = manager.history();
+	if (list == 3)
+	{
+		const vector<SSpireHistoryEvent> events = history.events(side, spireIndex);
+		for (size_t i = 0; i < events.size(); ++i)
+		{
+			CHallOfFameSpireListMsg::SEvent e;
+			e.Spire = (uint8)(events[i].Spire + 1);
+			e.What = (uint8)events[i].What;
+			e.Side = (uint8)events[i].Side;
+			e.Date = events[i].Date;
+			msg.Events.push_back(e);
+		}
+	}
+	else
+	{
+		unsigned ownRank = 0, ownValue = 0;
+		const vector<SSpireHistoryRow> rows = list == 2 ? history.points(side, eid, ownRank, ownValue) : history.contributors(list, side, spireIndex, month, eid, ownRank, ownValue);
+		for (size_t i = 0; i < rows.size(); ++i)
+		{
+			CHallOfFameSpireListMsg::SRow row;
+			row.Name = rows[i].Name;
+			row.Race = (uint8)rows[i].Race;
+			row.Cult = (uint8)rows[i].Cult;
+			row.Value = rows[i].Value;
+			msg.Rows.push_back(row);
+		}
+		msg.OwnRank = ownRank;
+		msg.OwnValue = ownValue;
+	}
+	sendToClient(c, "HALL_OF_FAME:SPIRE_LIST", msg);
 }
 
 //-----------------------------------------------------------------------------
