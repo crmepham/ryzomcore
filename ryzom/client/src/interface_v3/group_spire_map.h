@@ -23,7 +23,6 @@
 #include "nel/misc/triangle.h"
 #include "nel/misc/quad.h"
 #include "nel/gui/interface_group.h"
-#include "nel/gui/view_base.h"
 #include "nel/3d/u_material.h"
 #include "../client_sheets/world_sheet.h"
 
@@ -68,7 +67,7 @@ public:
 	void setSelected(sint32 index);
 	int luaBack(CLuaState &ls);
 
-private:
+protected:		// CGroupSpireMark draws one symbol with the same code
 	// a point of a curve: where it is, the direction across it and how far along it is (0 to 1)
 	struct SPt
 	{
@@ -251,29 +250,35 @@ private:
 };
 
 /**
- * Classic+ Spires window: the logo of a side (view type "spire_logo"), sharp at every size: the interface pictures have no mipmaps
- * and get rough when they are drawn much smaller than they are.
- * Xml attribute and lua property: side (1 Kami, 2 Karavan).
+ * Classic+ Spires window: the symbol of one spire as the map draws it (group type "spire_mark"), for the window of a spire and the
+ * legend. The lights reach over the edges of the element, which is laid out for the symbol itself.
+ * Xml attributes and lua properties: spire (1-based index in the list of getSpires(), 0 for none), or for the legend state: later,
+ * closed, open, building, kami, karavan or contested.
  */
-class CViewSpireLogo : public CViewBase
+class CGroupSpireMark : public CGroupSpireMap
 {
 public:
-	REFLECT_EXPORT_START(CViewSpireLogo, CViewBase)
-		REFLECT_SINT32("side", getSide, setSide);
+	REFLECT_EXPORT_START(CGroupSpireMark, CGroupSpireMap)
+		REFLECT_SINT32("spire", getSpire, setSpire);
+		REFLECT_STRING("state", getStateName, setStateName);
 	REFLECT_EXPORT_END
 
-	CViewSpireLogo(const TCtorParam &param);
-	virtual ~CViewSpireLogo() NL_OVERRIDE;
+	CGroupSpireMark(const TCtorParam &param);
 
 	virtual bool parse(xmlNodePtr cur, CInterfaceGroup *parentGroup) NL_OVERRIDE;
 	virtual void draw() NL_OVERRIDE;
+	virtual bool handleEvent(const NLGUI::CEventDescriptor &/* event */) NL_OVERRIDE { return false; }
 
-	sint32 getSide() const { return _Side; }
-	void setSide(sint32 side) { _Side = side; }
+	sint32 getSpire() const { return _Spire; }
+	void setSpire(sint32 spire) { _Spire = spire; }
+	std::string getStateName() const { return _StateName; }
+	void setStateName(const std::string &name) { _StateName = name; }
 
 private:
-	sint32		_Side;
-	bool		_HasLogos;
+	bool nameToState(SState &state) const;
+
+	sint32			_Spire;
+	std::string		_StateName;
 };
 
 #endif // CL_GROUP_SPIRE_MAP_H

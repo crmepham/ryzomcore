@@ -140,6 +140,30 @@ TEST(SpireHandIn, BatchesAllowed)
 	EXPECT_EQ(batchesAllowed(0xffffffffu, 5, 50), 0u);
 }
 
+TEST(SpireHandIn, FameGivesMoreBatches)
+{
+	EXPECT_EQ(fameBatches(-100, 1), 0u);
+	EXPECT_EQ(fameBatches(0, 1), 0u);
+	EXPECT_EQ(fameBatches(49, 1), 0u);
+	EXPECT_EQ(fameBatches(50, 1), 1u);
+	EXPECT_EQ(fameBatches(99, 1), 1u);
+	EXPECT_EQ(fameBatches(100, 1), 2u);
+	EXPECT_EQ(fameBatches(100, 0), 0u);				// off
+	EXPECT_EQ(fameBatches(100, -3), 0u);
+
+	EXPECT_EQ(batchesAllowed(0, 5, 50, 0), 10u);
+	EXPECT_EQ(batchesAllowed(0, 5, 50, 1), 11u);
+	EXPECT_EQ(batchesAllowed(0, 5, 50, 2), 12u);
+	EXPECT_EQ(batchesAllowed(50, 5, 50, 0), 0u);
+	EXPECT_EQ(batchesAllowed(50, 5, 50, 1), 1u);	// what was earned today still counts
+	EXPECT_EQ(batchesAllowed(55, 5, 50, 1), 0u);
+	EXPECT_EQ(batchesAllowed(60, 5, 50, 1), 0u);	// the fame fell after the hand-in
+	EXPECT_EQ(batchesAllowed(0, 7, 50, 1), 8u);		// a limit that isn't whole batches: one more, not two
+	EXPECT_EQ(batchesAllowed(0, 0, 50, 2), 0u);
+	EXPECT_EQ(batchesAllowed(0, 5, 0, 2), 0u);		// no hand-ins at all stays none
+	EXPECT_EQ(batchesAllowed(0, 5, 0x7fffffff, 2), 0x7fffffffu / 5);
+}
+
 TEST(SpireHandIn, BatchesAllowedWithBadSettings)
 {
 	EXPECT_EQ(batchesAllowed(0, 0, 50), 0u);

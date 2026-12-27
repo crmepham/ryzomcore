@@ -81,6 +81,8 @@ public:
 	bool loaded() const { return _Loaded; }
 	bool historyLoaded() const { return _HistoryLoaded; }
 	CSpireStore &store() { return _Store; }
+	/// The batches that a character can still hand in to a side on this day: the limit of the account and the fame of the character
+	unsigned batchesLeft(const CCharacter &c, unsigned side, unsigned day) const;
 	CSpireHistory &history() { return _History; }
 
 private:

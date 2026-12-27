@@ -6,6 +6,8 @@
 #include "nel/misc/time_nl.h"
 #include "nel/misc/variable.h"
 #include "game_share/backup_service_interface.h"
+#include "game_share/fame.h"
+#include "game_share/pvp_clan.h"
 #include "server_share/r2_variables.h"
 
 #include "egs_globals.h"
@@ -37,6 +39,7 @@ CVariable<sint32> SpireDrainPercent("egs", "SpireDrainPercent", "Classic+: perce
 // (for the hand-in and the bonus: not used yet)
 CVariable<sint32> SpirePointsPerBatch("egs", "SpirePointsPerBatch", "Classic+: faction points that a batch handed in gives", 5, 0, true);
 CVariable<sint32> SpirePointsPerDay("egs", "SpirePointsPerDay", "Classic+: faction points that an account (all its characters together) can earn from hand-ins each day", 50, 0, true);
+CVariable<sint32> SpireFameBatches("egs", "SpireFameBatches", "Classic+: more batches a day from 50 fame with the side that takes them, and twice as many at 100 (0: none)", 1, 0, true);
 CVariable<sint32> SpireTakeoverLead("egs", "SpireTakeoverLead", "Classic+: batches that the other side must be ahead of the owner of a spire to start a takeover (at least 1)", 50, 0, true);
 CVariable<sint32> SpireTakeoverStop("egs", "SpireTakeoverStop", "Classic+: a running takeover stops when the lead falls below this many batches (1: at a draw; never more than SpireTakeoverLead)", 25, 0, true);
 CVariable<sint32> SpireTakeoverHours("egs", "SpireTakeoverHours", "Classic+: hours from the start of a takeover to the change of owner (0: at once)", 72, 0, true);
@@ -82,6 +85,16 @@ void CSpireManager::refreshSync(unsigned now, TTime nowMs)
 }
 
 //-----------------------------------------------------------------------------
+unsigned CSpireManager::batchesLeft(const CCharacter &c, unsigned side, unsigned day) const
+{
+	const PVP_CLAN::TPVPClan clan = side == SpireSideKaravan ? PVP_CLAN::Karavan : PVP_CLAN::Kami;
+	sint32 fame = CFameInterface::getInstance().getFameIndexed(c.getId(), PVP_CLAN::getFactionIndex(clan));
+	fame = fame == NO_FAME ? 0 : fame / 6000;	// as shown, -100 to 100
+	return SPIRE_HANDIN::batchesAllowed(_Store.handInPoints(PlayerManager.getPlayerId(c.getId()), day), SpirePointsPerBatch.get(), SpirePointsPerDay.get(),
+		SPIRE_HANDIN::fameBatches(fame, SpireFameBatches.get()));
+}
+
+//-----------------------------------------------------------------------------
 // the personal fields of a watched character: false when it is not in the game (any more)
 bool CSpireManager::personalOf(uint64 key, uint8 &side, uint16 &batches) const
 {
@@ -95,9 +108,11 @@ bool CSpireManager::personalOf(uint64 key, uint8 &side, uint16 &batches) const
 		return true;
 	}
 	// as the collector counts the batches that the daily limit still allows
+	// (a neutral player may serve either side: the higher of both)
 	const unsigned today = SPIRE_HANDIN::dayOf((unsigned)CTime::getSecondsSince1970());
-	const unsigned earned = _Store.handInPoints(PlayerManager.getPlayerId(c->getId()), today);
-	batches = (uint16)SPIRE_WINDOW::clampInt(SPIRE_HANDIN::batchesAllowed(earned, SpirePointsPerBatch.get(), SpirePointsPerDay.get()), 0, 0xffff);
+	const unsigned left = side != SpireSideNone ? batchesLeft(*c, side, today)
+		: std::max(batchesLeft(*c, SpireSideKami, today), batchesLeft(*c, SpireSideKaravan, today));
+	batches = (uint16)SPIRE_WINDOW::clampInt(left, 0, 0xffff);
 	return true;
 }
 

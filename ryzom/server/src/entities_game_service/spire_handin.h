@@ -77,6 +77,24 @@ inline unsigned batchesAllowed(unsigned earnedToday, int pointsPerBatch, int poi
 	return ((unsigned)pointsPerDay - earnedToday) / (unsigned)pointsPerBatch;
 }
 
+/// The extra batches a day for the fame (-100 to 100) of the player with the side that takes them: perStep more from 50, twice that at 100.
+/// Less fame never takes any away. A setting of 0 or less gives none.
+inline unsigned fameBatches(int fame, int perStep)
+{
+	if (fame < 50 || perStep <= 0)
+		return 0;
+	return (fame >= 100 ? 2u : 1u) * (unsigned)perStep;
+}
+
+/// The same with the extra batches: they are added to the limit in points, so what was earned today still counts
+inline unsigned batchesAllowed(unsigned earnedToday, int pointsPerBatch, int pointsPerDay, unsigned extraBatches)
+{
+	if (pointsPerBatch <= 0 || pointsPerDay <= 0)
+		return 0;
+	const long long limit = (long long)pointsPerDay / pointsPerBatch * pointsPerBatch + (long long)extraBatches * pointsPerBatch;
+	return batchesAllowed(earnedToday, pointsPerBatch, (int)(limit > 0x7fffffff ? 0x7fffffff : limit));
+}
+
 /// A stack of raw materials of the bag
 struct SStack
 {
