@@ -753,11 +753,25 @@ namespace TAMING
 	}
 }
 
+static sint32 tameBestChainValue(CCharacter *player);
+
 //-----------------------------------------------
-// Classic+: the quality a Taming Stick counts as: its own, at most the taming skill of its wielder for the beast
+// Classic+: the taming level that the level checks and the chance use. In the Prime Roots it is the better of the Prime Roots
+// Taming skill and the best mainland region: the weakest Prime Roots beasts are level 100, so a Prime Roots skill that starts
+// at 50 could never begin. The Prime Roots penalty (TamePrimeRootsPenalty) still follows the Prime Roots skill, and the XP goes to it
+static sint32 tameEffectiveSkill(CCharacter *player, SKILLS::ESkills topSkill)
+{
+	const sint32 skill = player->getSkillValue(topSkill);
+	if (topSkill != SKILLS::STBPAEM)
+		return skill;
+	return std::max(skill, tameBestChainValue(player));
+}
+
+//-----------------------------------------------
+// Classic+: the quality a Taming Stick counts as: its own, at most the taming level of its wielder for the beast
 static sint32 tameStickQuality(const CGameItemPtr &stick, CCharacter *player, SKILLS::ESkills topSkill)
 {
-	return std::min((sint32)stick->quality(), std::max((sint32)0, player->getSkillValue(topSkill)));
+	return std::min((sint32)stick->quality(), std::max((sint32)0, tameEffectiveSkill(player, topSkill)));
 }
 
 // the share (0 to 1) of the crafted Quick and Steady bonuses of a stick that its effective quality gives
@@ -1032,7 +1046,7 @@ bool CTameTimedAction::check(CTimedActionPhrase *phrase, CCharacter *player, CCr
 
 	// the level of the beast: at most a little above the taming level of the player, and what the phrase tames
 	const sint32 beastLevel = (sint32)form->getXPLevel();
-	if (beastLevel > player->getSkillValue(topSkill) + TameLevelMargin.get())
+	if (beastLevel > tameEffectiveSkill(player, topSkill) + TameLevelMargin.get())
 		TAME_REFUSE("TAME_BEAST_TOO_STRONG");
 	if (beastLevel > (sint32)_MaxBeastLevel)
 		TAME_REFUSE("TAME_BEAST_ABOVE_ACTION");
@@ -1163,7 +1177,7 @@ void CTameTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *acto
 
 	// the chance: at or above the level of the beast, the taming curve (75% at even level, +2% a level, up to 95%); below
 	// it, the fight action success table on (taming skill - level of the beast); then Steady Hand and Ecosystem Lore
-	const sint32 deltaLevel = player->getSkillValue(topSkill) - beastLevel;
+	const sint32 deltaLevel = tameEffectiveSkill(player, topSkill) - beastLevel;
 	sint32 chance;
 	if (deltaLevel >= 0)
 		chance = (sint32)(std::min(TameChanceMaxAbove.get(), TameChanceEvenLevel.get() + (float)deltaLevel * TameChancePerLevelAbove.get()) + 0.5f);
