@@ -74,7 +74,7 @@ public:
 	/// return all the buildings where the player has an apartment
 	void getBuildings(std::vector<CBuildingPhysicalPlayer *> & buildings) const;
 
-	/// return true if the player has an apartment in this very building
+	/// return true if the player has an apartment that opens from this entrance (same continent)
 	bool hasBuilding(const CBuildingPhysicalPlayer * building) const;
 
 	/// set the building of the apartment of the continent of this building (keeps the storage of an existing apartment)
@@ -159,6 +159,9 @@ private:
 
 	/// add an apartment (takes ownership of data); one whose continent already has an apartment is kept under a spare key
 	bool addRoom(CCharacter * owner, CPlayerRoomData * data);
+
+	/// the apartment that opens from this entrance: the one of its continent (NULL if none)
+	CPlayerRoomData * findRoom(const CBuildingPhysicalPlayer * building) const;
 
 	/// bind the client view to the inventory of the given apartment and resend it to the client
 	void activate(CPlayerRoomData * data);

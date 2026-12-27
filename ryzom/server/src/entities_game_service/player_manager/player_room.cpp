@@ -117,12 +117,31 @@ void CPlayerRoomInterface::getBuildings(std::vector<CBuildingPhysicalPlayer *> &
 //----------------------------------------------------------------------------
 bool CPlayerRoomInterface::hasBuilding(const CBuildingPhysicalPlayer * building) const
 {
+	return findRoom(building) != NULL;
+}
+
+//----------------------------------------------------------------------------
+CPlayerRoomInterface::CPlayerRoomData * CPlayerRoomInterface::findRoom(const CBuildingPhysicalPlayer * building) const
+{
+	if (building == NULL)
+		return NULL;
+
+	// the apartment of a continent opens from every apartment entrance of the continent
+	const CONTINENT::TContinent continent = getBuildingContinent(building);
+	if (continent != CONTINENT::UNKNOWN)
+	{
+		map<CONTINENT::TContinent, CPlayerRoomData *>::const_iterator it = _Rooms.find(continent);
+		if (it != _Rooms.end())
+			return it->second;
+	}
+
+	// an apartment kept apart (see addRoom) or of an unknown continent: its own entrance only
 	for (map<CONTINENT::TContinent, CPlayerRoomData *>::const_iterator it = _Rooms.begin(); it != _Rooms.end(); ++it)
 	{
 		if (it->second->Building == building)
-			return true;
+			return it->second;
 	}
-	return false;
+	return NULL;
 }
 
 //----------------------------------------------------------------------------
@@ -233,22 +252,18 @@ void CPlayerRoomInterface::activate(CPlayerRoomData * data)
 //----------------------------------------------------------------------------
 void CPlayerRoomInterface::enterBuilding(const CBuildingPhysicalPlayer * building)
 {
-	for (map<CONTINENT::TContinent, CPlayerRoomData *>::const_iterator it = _Rooms.begin(); it != _Rooms.end(); ++it)
-	{
-		if (it->second->Building == building)
-		{
-			_Inside = it->second;
-			activate(it->second);
-			updateDb();
-			return;
-		}
-	}
+	CPlayerRoomData * data = findRoom(building);
+	if (data == NULL)
+		return;
+	_Inside = data;
+	activate(data);
+	updateDb();
 }
 
 //----------------------------------------------------------------------------
 void CPlayerRoomInterface::leaveBuilding(const CBuildingPhysicalPlayer * building)
 {
-	if (_Inside == NULL || _Inside->Building != building)
+	if (_Inside == NULL || _Inside != findRoom(building))
 		return;
 
 	// the items stay in the ROOM inventory of the client, which can no longer use them
@@ -343,12 +358,12 @@ void CPlayerRoomInterface::setBuilding(CCharacter * owner, CBuildingPhysicalPlay
 	CPlayerRoomData * data = it->second;
 	if (data->Building != building)
 	{
-		data->Building->onPlayerDeletion(owner->getId());
+		// the other entrances of the continent stay open: only the building saved as home door changes
 		data->Building = building;
 		if (owner->getEnterFlag())
 			owner->sendBuildingMarks(); // Classic+: the map shows the entrance of the apartments
 	}
-	building->addPlayer(owner->getId());
+	CBuildingManager::getInstance()->registerApartmentDoors(owner, building);
 }
 
 //----------------------------------------------------------------------------
@@ -367,10 +382,7 @@ void CPlayerRoomInterface::init(CCharacter * owner, CBuildingPhysicalPlayer * bu
 	{
 		CPlayerRoomData * old = it->second;
 
-		// unregister the player from the old building only
-		if (old->Building != NULL)
-			old->Building->onPlayerDeletion(owner->getId());
-
+		// the owner stays registered at the entrances of the continent (all of them open the new apartment)
 		old->clear();
 		if (_Inside == old)
 			_Inside = NULL;
@@ -386,8 +398,8 @@ void CPlayerRoomInterface::init(CCharacter * owner, CBuildingPhysicalPlayer * bu
 
 	CPlayerRoomData * data = new CPlayerRoomData(owner, building);
 
-	// update the destination by registering this room
-	building->addPlayer(owner->getId());
+	// update the destinations by registering the owner at every entrance of the continent
+	CBuildingManager::getInstance()->registerApartmentDoors(owner, building);
 
 	addRoom(owner, data);
 }
@@ -455,12 +467,13 @@ bool CPlayerRoomInterface::canUseInventory(const CCharacter * owner, const CChar
 
 	// the user must be inside one of his apartments...
 	const CBuildingPhysicalPlayer * building = dynamic_cast<const CBuildingPhysicalPlayer *>(room->getBuilding());
-	if (building == NULL || !hasBuilding(building))
+	CPlayerRoomData * inside = findRoom(building);
+	if (inside == NULL)
 		return false;
 
 	// ...and it must be the one whose storage the client views: the client indexes the items by the slots of the viewed
 	// storage, so the apartment is never switched here (a user inside A while viewing B cannot touch either)
-	if (_Active == NULL || _Active->Building != building)
+	if (_Active == NULL || _Active != inside)
 	{
 		nldebug("<BUILDING> character %s is inside an apartment that is not the one he views, room inventory refused", user->getId().toString().c_str());
 		return false;

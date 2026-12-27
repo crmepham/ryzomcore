@@ -871,6 +871,8 @@ void CPlayerService::egsUpdate()
 	CCaravanManager::getInstance().tickUpdate();
 	// Classic+: event notices
 	CEventNoticeManager::getInstance().tickUpdate();
+	// Classic+: the walk-in zones of the apartment entrances
+	CBuildingManager::getInstance()->tickUpdate();
 	STL_ALLOC_TEST
 	// check file changes every 5 sec.
 	// that can be a source of lag, disable until we can check that, anyway others service not use that

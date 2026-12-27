@@ -3536,6 +3536,9 @@
 		<DYNAMIC_CHILD CLASS_NAME="teleport_destination"/>
 		<STATIC_CHILD CLASS_NAME="alias" NAME="alias"/>
 		<PARAMETER NAME="building_template" TYPE="string" VISIBLE="true"/>
+		<!-- Classic+ apartment keeper: where the keeper sends the owner (room of the template and spawn zone inside), optional -->
+		<PARAMETER NAME="keeper_arrival_room" TYPE="string" VISIBLE="true"/>
+		<PARAMETER NAME="keeper_arrival_spawn" TYPE="string" VISIBLE="true"/>
 	</PRIMITIVE>
 	<!-- building destination -->
 	<PRIMITIVE CLASS_NAME="building_destination" TYPE="node" R="228" G="120" B="200" A="128" AUTO_INIT="true" DELETABLE="true" NUMBERIZE="false">

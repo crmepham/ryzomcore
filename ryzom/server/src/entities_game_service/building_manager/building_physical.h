@@ -57,6 +57,10 @@ public:
 	inline const CTPDestination* getExit( uint8 idx )const;
 	/// return the default exit spawn zone
 	inline uint16 getDefaultExitSpawn() const;
+	/// Classic+: where an apartment keeper standing at this building sends the owner: the room index (0xFFFF if the building has
+	/// no keeper) and the spawn zone id (see the properties keeper_arrival_room and keeper_arrival_spawn of the building instance)
+	inline uint16 getKeeperRoom() const { return _KeeperRoom; }
+	inline uint16 getKeeperSpawn() const { return _KeeperSpawn; }
 	/// return the Cell of roomIdx and ownerId
 	inline sint32 getRoomCell( uint16 roomIdx, uint16 ownerIdx );
 	//@}
@@ -100,6 +104,9 @@ protected:
 	std::vector<CTPDestination*>	_Exits;
 	/// id of the default exit spawn zone
 	uint16							_DefaultExitSpawn;
+	/// Classic+: room and spawn zone where an apartment keeper sends the owner (0xFFFF if none)
+	uint16							_KeeperRoom;
+	uint16							_KeeperSpawn;
 	/// state counter of the building
 	uint16							_StateCounter;
 	

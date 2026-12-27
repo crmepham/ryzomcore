@@ -159,6 +159,7 @@ private:
 	CViewTextMenuPtr _TextDye;
 	CViewTextMenuPtr _TextOffering;
 	CViewTextMenuPtr _TextSpire;
+	CViewTextMenuPtr _TextApartment;
 	CViewTextMenuPtr _TextTradePact;
 	CViewTextMenuPtr _TextTradePhrase;
 	CViewTextMenuPtr _TextChooseMission;
@@ -195,6 +196,7 @@ private:
 	bool			_OkTextDye;
 	bool			_OkTextOffering;
 	bool			_OkTextSpire;
+	bool			_OkTextApartment;
 	bool			_OkTextTradePact;
 	bool			_OkTextTradePhrase;
 	bool			_OkTextChooseMission;

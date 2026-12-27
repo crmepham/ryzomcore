@@ -96,6 +96,7 @@ void contextCosmetic		(bool rightClick, bool dblClick);
 void contextDye				(bool rightClick, bool dblClick);
 void contextOffering		(bool rightClick, bool dblClick);
 void contextSpire			(bool rightClick, bool dblClick);
+void contextApartment		(bool rightClick, bool dblClick);
 void contextSpireSelect		(bool rightClick, bool dblClick);
 void contextSpireWorld		(bool rightClick, bool dblClick);
 void contextTalk			(bool rightClick, bool dblClick);
@@ -139,6 +140,7 @@ void initContextualCursor()
 	ContextCur.add(true,	"DYE",				string("uimGcmDye"),				0.0f,	checkUnderCursor,	contextDye);
 	ContextCur.add(true,	"OFFERING",			string("uimGcmOffering"),			0.0f,	checkUnderCursor,	contextOffering);
 	ContextCur.add(true,	"SPIRE",			string("uimGcmSpire"),				0.0f,	checkUnderCursor,	contextSpire);
+	ContextCur.add(true,	"APARTMENT",		string("uimGcmApartment"),			0.0f,	checkUnderCursor,	contextApartment);
 	ContextCur.add(true,	"SPIRE WORLD",		string("uimGcmSpireWindow"),		0.0f,	checkUnderCursor,	contextSpireWorld);
 	//	ContextCur.add(true,	"TALK",				string("uimGcmTalk"),				0.0f,	checkUnderCursor,	contextTalk);
 	ContextCur.add(true,	"EXTRACT_RM",		string("uimGcmExtractRM"),			0.0f,	checkUnderCursor,	contextExtractRM);
@@ -407,6 +409,12 @@ void checkUnderCursor()
 							else if(availablePrograms & (1 << BOTCHATTYPE::SpireFlag))
 							{
 								if(ContextCur.context("SPIRE"))
+									return;
+							}
+							// Classic+: an apartment keeper
+							else if(availablePrograms & (1 << BOTCHATTYPE::ApartmentFlag))
+							{
+								if(ContextCur.context("APARTMENT"))
 									return;
 							}
 							// Trade Item
@@ -870,6 +878,18 @@ void contextSpire(bool rightClick, bool dblClick)
 }// contextSpire //
 
 //-----------------------------------------------
+// contextApartment : Classic+, an apartment keeper (the same message as the Keeper of Offerings, the server tells them apart)
+//-----------------------------------------------
+void contextApartment(bool rightClick, bool dblClick)
+{
+	if(rightClick)
+		return;
+	if( ClientCfg.DblClickMode && !dblClick)
+		return;
+	UserEntity->moveTo(SlotUnderCursor, 2.0, CUserEntity::Offering);
+}// contextApartment //
+
+//-----------------------------------------------
 // contextTalk :
 //-----------------------------------------------
 void contextTalk(bool rightClick, bool dblClick)
@@ -895,6 +915,9 @@ void contextTalk(bool rightClick, bool dblClick)
 		UserEntity->moveTo(SlotUnderCursor, 2.0, CUserEntity::Offering);
 	// Classic+: a spire collector
 	else if(availablePrograms & (1 << BOTCHATTYPE::SpireFlag))
+		UserEntity->moveTo(SlotUnderCursor, 2.0, CUserEntity::Offering);
+	// Classic+: an apartment keeper
+	else if(availablePrograms & (1 << BOTCHATTYPE::ApartmentFlag))
 		UserEntity->moveTo(SlotUnderCursor, 2.0, CUserEntity::Offering);
 	// Trade Item
 	else if     (availablePrograms & (1 << BOTCHATTYPE::TradeItemFlag))

@@ -2329,6 +2329,9 @@ void cbClientCaravanOfferingOpen( NLNET::CMessage& msgin, const std::string &ser
 	const CCreature *target = CreatureManager.getCreature(user->getTarget());
 	if (target != NULL && (target->getBotChatProgram() & (1 << BOTCHATTYPE::SpireFlag)) != 0)
 		CSpireCollector::getInstance().open(*user);
+	// Classic+ apartments: nor an apartment keeper
+	else if (target != NULL && (target->getBotChatProgram() & (1 << BOTCHATTYPE::ApartmentFlag)) != 0)
+		CBuildingManager::getInstance()->apartmentKeeperOpen(*user);
 	else
 		CCaravanManager::getInstance().offeringOpen(*user);
 	user->setAfkState(false);

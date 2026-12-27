@@ -15,6 +15,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "stdpch.h"
+#include "building_manager/building_manager.h"
 #include "mission_manager/mission_manager.h"
 #include "mission_manager/mission_queue_manager.h"
 #include "egs_pd.h"
@@ -211,9 +212,10 @@ void cbClientBotChatDynChatSend( NLNET::CMessage& msgin, const std::string &serv
 		return;
 	}
 	// Classic+: the question of a Keeper of Offerings is not a mission's
-	// Classic+: nor the question of a spire collector
+	// Classic+: nor the question of a spire collector, nor of an apartment keeper
 	if ( CCaravanManager::getInstance().offeringAnswer( *user, TheDataset.getCurrentDataSetRow(index), choice )
-		|| CSpireCollector::getInstance().answer( *user, TheDataset.getCurrentDataSetRow(index), choice ) )
+		|| CSpireCollector::getInstance().answer( *user, TheDataset.getCurrentDataSetRow(index), choice )
+		|| CBuildingManager::getInstance()->apartmentKeeperAnswer( *user, TheDataset.getCurrentDataSetRow(index), choice ) )
 	{
 		user->setAfkState(false);
 		return;
