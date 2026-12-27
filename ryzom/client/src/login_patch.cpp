@@ -958,18 +958,29 @@ void CPatchManager::createBatchFile(CProductDescriptionForClient &descFile, bool
 						string realDstPath = toString("\"%%ROOTPATH%%\\%s\"", batchRelativeDstPath.c_str());
 						string realSrcPath = toString("\"%%UNPACKPATH%%\\%s\"", FileName.c_str());
 
+						// the old file stays until the new one replaces it: a new file that is missing (taken by an
+						// antivirus, removed by another client) or cannot be moved leaves the old one in place, never
+						// a client without its program. move /Y fails while the client still runs, so it is tried
+						// again each second, for at most 2 minutes
+						content += "set TRIES=0\n";
 						content += toString(":loop%u\n", nblab);
-						content += toString("attrib -r -a -s -h %s\n", realDstPath.c_str());
-						content += toString("del %s\n", realDstPath.c_str());
-						content += toString("if exist %s goto loop%u\n", realDstPath.c_str(), nblab);
-						content += toString("move %s %s\n", realSrcPath.c_str(), realDstPath.c_str());
+						content += toString("if not exist %s goto done%u\n", realSrcPath.c_str(), nblab);
+						content += toString("if exist %s attrib -r -a -s -h %s\n", realDstPath.c_str(), realDstPath.c_str());
+						content += toString("move /Y %s %s >nul 2>&1\n", realSrcPath.c_str(), realDstPath.c_str());
+						content += toString("if not exist %s goto done%u\n", realSrcPath.c_str(), nblab);
+						content += "set /a TRIES+=1\n";
+						content += toString("if %%TRIES%% LSS 120 (ping -n 2 127.0.0.1 >nul & goto loop%u)\n", nblab);
+						content += toString(":done%u\n", nblab);
 #else
 						// use DSTPATH and SRCPATH variables and append filenames
 						string realDstPath = toString("\"$ROOTPATH/%s\"", batchRelativeDstPath.c_str());
 						string realSrcPath = toString("\"$UNPACKPATH/%s\"", FileName.c_str());
 
-						content += toString("rm -rf %s\n", realDstPath.c_str());
-						content += toString("mv %s %s\n", realSrcPath.c_str(), realDstPath.c_str());
+						// mv -f replaces the old file in one step, and only when the new one is there
+						content += toString("if [ -e %s ]; then\n", realSrcPath.c_str());
+						content += toString("\tif [ -d %s ]; then rm -rf %s; fi\n", realDstPath.c_str(), realDstPath.c_str());
+						content += toString("\tmv -f %s %s\n", realSrcPath.c_str(), realDstPath.c_str());
+						content += "fi\n";
 #endif
 
 						content += "\n";
@@ -1005,7 +1016,7 @@ void CPatchManager::createBatchFile(CProductDescriptionForClient &descFile, bool
 			if (!succeeded)
 			{
 #ifdef NL_OS_WINDOWS
-				patchContent += toString("del \"%%ROOTPATH%%\\patch\\%s\"\n", vFileList[i].c_str());
+				patchContent += toString("del \"%%ROOTPATH%%\\patch\\%s\" 2>nul\n", vFileList[i].c_str());
 #else
 				patchContent += toString("rm -f \"$ROOTPATH/patch/%s\"\n", vFileList[i].c_str());
 #endif
@@ -1015,12 +1026,17 @@ void CPatchManager::createBatchFile(CProductDescriptionForClient &descFile, bool
 		if (!patchContent.empty())
 		{
 #ifdef NL_OS_WINDOWS
+			content += "set TRIES=0\n";
 			content += ":looppatch\n";
 
 			content += patchContent;
 
-			content += "rd /Q /S \"%%ROOTPATH%%\\patch\"\n";
-			content += "if exist \"%%ROOTPATH%%\\patch\" goto looppatch\n";
+			// no toString here: one % each, else the script reads the folder "%ROOTPATH%\patch" and says it is not found
+			content += "rd /Q /S \"%ROOTPATH%\\patch\" 2>nul\n";
+			content += "if not exist \"%ROOTPATH%\\patch\" goto donepatch\n";
+			content += "set /a TRIES+=1\n";
+			content += "if %TRIES% LSS 30 (ping -n 2 127.0.0.1 >nul & goto looppatch)\n";
+			content += ":donepatch\n";
 #else
 			content += "rm -rf \"$ROOTPATH/patch\"\n";
 #endif
