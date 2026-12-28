@@ -110,13 +110,14 @@ struct SStack
 	unsigned	Grade;		// 0 basic to 4 supreme (RM_CLASS_TYPE)
 };
 
+/// Basic materials are never taken: they are the ones that the merchants sell without end, and what a spire gets must be dug up or hunted.
 /// Supreme materials are never taken: they are rare, and a player who hands in everything would lose them without noticing
-enum { MaxGrade = 3 };
+enum { MinGrade = 1, MaxGrade = 3 };
 
 /// Whether a stack is what the collector asks for
 inline bool fits(const SStack &s, const SAsk &ask)
 {
-	return s.Quantity != 0 && s.Quality >= ask.MinQuality && s.Grade <= (unsigned)MaxGrade
+	return s.Quantity != 0 && s.Quality >= ask.MinQuality && s.Grade >= (unsigned)MinGrade && s.Grade <= (unsigned)MaxGrade
 		&& ask.Component >= 0 && ask.Component < 32 && (s.Components & (1u << ask.Component)) != 0
 		&& (s.Lands & landBit(ask.Land)) != 0;
 }

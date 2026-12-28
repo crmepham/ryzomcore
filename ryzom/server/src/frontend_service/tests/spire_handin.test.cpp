@@ -195,7 +195,7 @@ const int Fyros = 0, Matis = 1;
 const SAsk Ask(Stuffing, Fyros, 50);
 
 // a stack for a land (-1: found in all of them)
-SStack stack(unsigned slot, unsigned quantity, unsigned quality, int land = -1, unsigned grade = 0, unsigned components = 1u << 14 | 1u << 13)
+SStack stack(unsigned slot, unsigned quantity, unsigned quality, int land = -1, unsigned grade = 1, unsigned components = 1u << 14 | 1u << 13)
 {
 	return SStack(slot, quantity, quality, components, land < 0 ? allLands() : landBit(land), grade);
 }
@@ -301,8 +301,8 @@ TEST(SpireHandIn, QualityTooLow)
 TEST(SpireHandIn, OtherMaterialsAreNotTaken)
 {
 	std::vector<SStack> bag;
-	bag.push_back(stack(0, 500, 100, -1, 0, 1u << Blade));		// for another component
-	bag.push_back(stack(1, 500, 100, -1, 0, 0));				// for none
+	bag.push_back(stack(0, 500, 100, -1, 1, 1u << Blade));		// for another component
+	bag.push_back(stack(1, 500, 100, -1, 1, 0));				// for none
 	bag.push_back(stack(2, 500, 100, Matis));					// of another land
 	bag.push_back(stack(3, 500, 250, Fyros, 4));				// supreme
 	bag.push_back(stack(4, 10, 100));
@@ -314,11 +314,30 @@ TEST(SpireHandIn, OtherMaterialsAreNotTaken)
 	EXPECT_EQ(picks[0].Slot, 4u);
 }
 
+TEST(SpireHandIn, BasicMaterialsAreNotTaken)
+{
+	// the merchants sell basic materials: they never count, whatever their quality, and are left in the bag
+	std::vector<SStack> bag;
+	bag.push_back(stack(0, 500, 100, Fyros, 0));
+	bag.push_back(stack(1, 500, 250, -1, 0));
+	std::vector<SPick> picks;
+	EXPECT_EQ(unitsOf(bag, Ask), 0u);
+	EXPECT_EQ(batchesIn(bag, Ask, 50), 0u);
+	EXPECT_FALSE(chooseStacks(bag, Ask, 1, picks));
+	// fine, choice and excellent do
+	for (unsigned grade = 1; grade <= 3; ++grade)
+		bag.push_back(stack(1 + grade, 50, 50, Fyros, grade));
+	EXPECT_EQ(batchesIn(bag, Ask, 50), 3u);
+	ASSERT_TRUE(chooseStacks(bag, Ask, 150, picks));
+	for (size_t i = 0; i < picks.size(); ++i)
+		EXPECT_GE(picks[i].Slot, 2u);
+}
+
 TEST(SpireHandIn, MixedMaterialsMakeABatch)
 {
 	// dug and hunted, common and of the land, for several components: all count for one batch
 	std::vector<SStack> bag;
-	bag.push_back(stack(0, 20, 100, -1, 0, 1u << Stuffing));
+	bag.push_back(stack(0, 20, 100, -1, 1, 1u << Stuffing));
 	bag.push_back(stack(1, 20, 60, Fyros, 1, 1u << Stuffing | 1u << Blade));
 	bag.push_back(stack(2, 10, 250, Fyros, 3));
 	EXPECT_EQ(batchesIn(bag, Ask, 50), 1u);
@@ -335,8 +354,8 @@ TEST(SpireHandIn, LowestGradeFirst)
 	// a good material goes last, even when its quality is lower
 	std::vector<SStack> bag;
 	bag.push_back(stack(0, 50, 60, Fyros, 3));
-	bag.push_back(stack(1, 50, 250, Fyros, 0));
-	bag.push_back(stack(2, 50, 100, Fyros, 1));
+	bag.push_back(stack(1, 50, 250, Fyros, 1));
+	bag.push_back(stack(2, 50, 100, Fyros, 2));
 	std::vector<SPick> picks;
 	ASSERT_TRUE(chooseStacks(bag, Ask, 150, picks));
 	ASSERT_EQ(picks.size(), 3u);
