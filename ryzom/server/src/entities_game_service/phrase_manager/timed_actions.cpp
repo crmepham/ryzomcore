@@ -384,7 +384,17 @@ void CUnmountTimedAction::applyAction(CTimedActionPhrase *phrase, CEntityBase *a
 	if (!playerChar)
 		return;
 
+	// Classic+: a mount follows its owner as soon as the owner gets off, as with the order Follow Me (unmount() clears IsMounted: look first)
+	sint32 mountIndex = -1;
+	const std::vector<CPetAnimal> &pets = playerChar->getPlayerPets();
+	for (uint i = 0; i < pets.size() && mountIndex < 0; ++i)
+		if (pets[i].IsMounted)
+			mountIndex = (sint32)i;
+
 	playerChar->unmount();
+
+	if (mountIndex >= 0)
+		playerChar->sendPetCommand(CPetCommandMsg::FOLLOW, (uint)mountIndex, true);
 }
 
 //-----------------------------------------------
