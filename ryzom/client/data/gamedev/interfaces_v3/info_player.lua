@@ -1253,7 +1253,8 @@ function game:refreshMissionListHeight()
 	local n = self:countJournalMissions()
 	if n == self.JournalMissionCount then return end
 	self.JournalMissionCount = n
-	if getDbProp("UI:SAVE:EXPAND_MISSION_LIST") == 1 then self:updateMissionWindowLayout() end
+	-- a hidden window has no height: its layout is made when it opens
+	if getMissionWindow().active and getDbProp("UI:SAVE:EXPAND_MISSION_LIST") == 1 then self:updateMissionWindowLayout() end
 end
 
 --------------------------------------------------------------------------------------------------------------
@@ -1285,7 +1286,8 @@ function game:updateMissionWindowLayout()
 			-- Classic+: the list takes the height of its titles (up to half the window, then it scrolls), not always half the window
 			-- one 18 px line per mission title (the list group may not be laid out yet when a mission was just added)
 			local listH = self:countJournalMissions() * 18 + 4
-			local maxListH = math.floor(win.h_real / 2) - 42
+			-- (h, not h_real: the layout pass of a hidden window sets h_real to 0, and it is still 0 when the window opens)
+			local maxListH = math.floor(win.h / 2) - 42
 			if listH > maxListH then listH = maxListH end
 			if listH < 16 then listH = 16 end
 			fake.sizeref=""
