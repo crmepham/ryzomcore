@@ -231,6 +231,9 @@ public:
 	/// Classic+: a creature (the Kami of a teleporter altar) walks from start to dest (metres) next to a mount that comes to the altar,
 	/// then fades out (the EGS sets the FADE_OUT behaviour) and is despawned. False when it could not be created (the mount comes alone)
 	bool startMountEscort(NLMISC::CSheetId const &sheetId, CAIVector const &start, CAIVector const &dest, sint32 destHeight, TDataSetRow const &mountRow);
+	/// Classic+: the owner took the mount over (an order, or got on it): the creature that leads it stops and fades out, the mount stays
+	/// where it is. Nothing happens when this mount is not escorted
+	void stopMountEscort(TDataSetRow const &mountRow);
 
 	/// create a new easter egg
 	CBotEasterEgg* createEasterEgg(uint32 easterEggId, NLMISC::CSheetId const& sheetId, std::string const& botName, double x, double y, double z, double heading, const std::string& look);
@@ -300,6 +303,7 @@ private:
 	};
 	std::vector<CMountEscort> _MountEscorts;
 	void updateMountEscorts();
+	void endMountEscort(CMountEscort &escort);
 	bool spawnMountEscort(NLMISC::CSheetId const &sheetId, RYAI_MAP_CRUNCH::CWorldPosition const &startPos, RYAI_MAP_CRUNCH::CWorldPosition const &destPos, TDataSetRow const &mountRow);
 
 	/// matrices used for vision generation and their associated iterator tables
