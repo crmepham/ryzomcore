@@ -438,6 +438,8 @@ public:
 
 
 	bool isIsland() const { return _IsIsland; }
+	// Classic+: the fog of the world map as one texture, brought up to date (the Spires window draws it too); NULL: no fog
+	NL3D::UTextureMem *updateWorldFog(const CWorldSheet *worldSheet, const SMap *world);
 
 	void updateClosestLandMarkMenu(const std::string &menu, const NLMISC::CVector2f &pos) const;
 

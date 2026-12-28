@@ -17,6 +17,7 @@
 
 #include "stdpch.h"
 #include "group_spire_map.h"
+#include "group_map.h"
 #include "interface_manager.h"
 #include "../continent_manager.h"
 #include "../continent.h"
@@ -335,6 +336,25 @@ void CGroupSpireMap::createAssets()
 			m.setTexture(_Atlas);
 	}
 
+	// the fog of war, as on the map window: the colour of the texture, opaque where its alpha is 0 (unexplored)
+	_MatFog = Driver->createMaterial();
+	if (!_MatFog.empty())
+	{
+		_MatFog.initUnlit();
+		_MatFog.setSrcBlend(UMaterial::srcalpha);
+		_MatFog.setDstBlend(UMaterial::invsrcalpha);
+		_MatFog.setBlend(true);
+		_MatFog.setZFunc(UMaterial::always);
+		_MatFog.setZWrite(false);
+		_MatFog.setDoubleSided(true);
+		_MatFog.setColor(CRGBA::White);
+		_MatFog.texEnvOpRGB(0, UMaterial::Replace);
+		_MatFog.texEnvArg0RGB(0, UMaterial::Texture, UMaterial::SrcColor);
+		_MatFog.texEnvOpAlpha(0, UMaterial::Modulate);
+		_MatFog.texEnvArg0Alpha(0, UMaterial::Texture, UMaterial::InvSrcAlpha);
+		_MatFog.texEnvArg1Alpha(0, UMaterial::Diffuse, UMaterial::SrcAlpha);
+	}
+
 	acquireLogos(_HasLogos);
 }
 
@@ -345,8 +365,8 @@ void CGroupSpireMap::releaseAssets()
 	releaseLogos(_HasLogos);
 	if (Driver == NULL)
 		return;
-	UMaterial *mats[3] = { &_MatNor, &_MatAdd, &_MatMap };
-	for (uint i = 0; i < 3; ++i)
+	UMaterial *mats[4] = { &_MatNor, &_MatAdd, &_MatMap, &_MatFog };
+	for (uint i = 0; i < 4; ++i)
 		if (!mats[i]->empty())
 		{
 			mats[i]->setTexture(0, NULL);
@@ -671,6 +691,40 @@ void CGroupSpireMap::buildView()
 	// the map picture
 	const SMap *map = _View < 0 ? _WorldMap : _Lands[_View].Map;
 	_MapFailed = !loadMapTexture(map);
+}
+
+//============================================================================================================
+// The fog of war of the map shown, the same as on the map window, and where the top left and bottom right corners of the picture are in
+// it; NULL when there is no fog
+NL3D::UTextureMem *CGroupSpireMap::fogTexture(CUV &topLeft, CUV &bottomRight)
+{
+	if (!_Built || _MatFog.empty())
+		return NULL;
+	if (_View < 0)
+	{
+		CGroupMap *map = dynamic_cast<CGroupMap *>(CWidgetManager::getInstance()->getElementFromId("ui:interface:map:content:map_content:actual_map"));
+		if (map == NULL)
+			return NULL;
+		topLeft.set(0.f, 0.f);
+		bottomRight.set(1.f, 1.f);
+		return map->updateWorldFog(_WorldSheet, _WorldMap);
+	}
+	const SLand &land = _Lands[_View];
+	CContinent *continent = ContinentMngr.get(land.Map->ContinentName);
+	if (continent == NULL)
+		return NULL;
+	CFogOfWar &fow = continent->FoW;
+	if (!fow.Loaded)
+		fow.load(continent->SelectionName.empty() ? continent->Name : continent->SelectionName);
+	const float w = fow.getMaxX() - fow.getMinX(), h = fow.getMaxY() - fow.getMinY();
+	if (!fow.fogActive() || w <= 0.f || h <= 0.f || fow.getRealWidth() <= 0 || fow.getRealHeight() <= 0)
+		return NULL;
+	fow.animate();
+	// the first row of the texture is the south
+	const float ku = (float)fow.getMapWidth() / (float)fow.getRealWidth() / w, kv = (float)fow.getMapHeight() / (float)fow.getRealHeight() / h;
+	topLeft.set((land.X0 - fow.getMinX()) * ku, (land.Y1 - fow.getMinY()) * kv);
+	bottomRight.set((land.X1 - fow.getMinX()) * ku, (land.Y0 - fow.getMinY()) * kv);
+	return fow.Tx;
 }
 
 //============================================================================================================
@@ -1659,6 +1713,23 @@ void CGroupSpireMap::draw()
 			q.Uv3.set(0.f, 0.f);
 			flushBatch(Nor, _MatMap);
 		}
+		// the fog of war over the map; the links and the spires are drawn later, above it
+		CUV fogTL, fogBR;
+		UTextureMem *fogTx = _MapTF != NULL ? fogTexture(fogTL, fogBR) : NULL;
+		if (fogTx != NULL)
+		{
+			const float bx = zoomX(_FitBox[0]), by = zoomY(_FitBox[1]), bw = _FitBox[2] * _Zoom, bh = _FitBox[3] * _Zoom;
+			const float xs[4] = { bx, bx + bw, bx + bw, bx }, ys[4] = { by + bh, by + bh, by, by };
+			const CRGBA c(255, 255, 255, (uint8)(255.f * _Alpha));
+			quad(Nor, xs, ys, 0.f, 0.f, 1.f, 1.f, c, c, c, c);
+			CQuadColorUV &q = _Quads[Nor].back();
+			q.Uv0.set(fogTL.U, fogBR.V);
+			q.Uv1.set(fogBR.U, fogBR.V);
+			q.Uv2.set(fogBR.U, fogTL.V);
+			q.Uv3.set(fogTL.U, fogTL.V);
+			_MatFog.setTexture(0, fogTx);
+			flushBatch(Nor, _MatFog);
+		}
 		{
 			const float xs[4] = { 0.f, Pic, Pic, 0.f }, ys[4] = { Pic, Pic, 0.f, 0.f };
 			const CRGBA c(14, 10, 24, (uint8)(255.f * (_View < 0 ? 0.42f : 0.3f) * _Alpha));
@@ -1689,6 +1760,18 @@ void CGroupSpireMap::draw()
 					}
 				}
 				Driver->drawTriangles(_TrisOut, _MatMap);
+				if (fogTx != NULL)
+				{
+					// its fog again (the texture covers the whole world map)
+					for (uint k = 0; k < _TrisOut.size(); ++k)
+					{
+						CTriangleColorUV &tr = _TrisOut[k];
+						CUV *uvs[3] = { &tr.Uv0, &tr.Uv1, &tr.Uv2 };
+						for (uint j = 0; j < 3; ++j)
+							uvs[j]->set(land.Tris[k * 3 + j].x / Pic, land.Tris[k * 3 + j].y / Pic);
+					}
+					Driver->drawTriangles(_TrisOut, _MatFog);
+				}
 				// the 12% of darkness the picture keeps
 				for (uint k = 0; k < _TrisOut.size(); ++k)
 				{
@@ -1712,6 +1795,9 @@ void CGroupSpireMap::draw()
 			ribbon(Nor, _Pts, 1.6f, CRGBA(255, 255, 255), 1.f, false);
 		}
 		flushBatch(Nor, _MatNor);
+		// (the texture can be deleted while this window is closed)
+		if (fogTx != NULL)
+			_MatFog.setTexture(0, NULL);
 
 		if (haveList && _Built)
 		{

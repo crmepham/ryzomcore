@@ -149,6 +149,7 @@ protected:		// CGroupSpireMark draws one symbol with the same code
 	bool loadMapTexture(const SMap *map);
 	void buildLands();
 	void buildView();
+	NL3D::UTextureMem *fogTexture(NLMISC::CUV &topLeft, NLMISC::CUV &bottomRight);
 	void buildCurve(SCurve &c, float px, float py, float qx, float qy, float k) const;
 	float chooseBend(uint a, uint b) const;
 	void setView(sint view, bool byUser);
@@ -233,7 +234,7 @@ protected:		// CGroupSpireMark draws one symbol with the same code
 
 	// drawing
 	NL3D::UTextureMem			*_Atlas;
-	NL3D::UMaterial				_MatNor, _MatAdd, _MatMap;
+	NL3D::UMaterial				_MatNor, _MatAdd, _MatMap, _MatFog;
 	bool						_HasLogos;		// holds the shared logo pictures
 	std::vector<NLMISC::CQuadColorUV>		_Quads[NbBatches];
 	std::vector<NLMISC::CTriangleColorUV>	_TrisOut;
