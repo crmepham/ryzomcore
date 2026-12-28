@@ -420,7 +420,11 @@ CMissionLootZones &CMissionLootZones::getInstance()
 bool CMissionLootZones::continentMatches(const std::string &a, const std::string &b)
 {
 	if (a == b) return true;
-	return (a == "zorai" && b == "lepaysmalade") || (a == "lepaysmalade" && b == "zorai");
+	// the name in ryzom.world and the one of the continent
+	static const char *names[][2] = { { "zorai", "lepaysmalade" }, { "matis", "lesfalaises" }, { "nexus", "lecarrefour" } };
+	for (uint i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+		if ((a == names[i][0] && b == names[i][1]) || (a == names[i][1] && b == names[i][0])) return true;
+	return false;
 }
 
 //============================================================================================================
@@ -680,20 +684,65 @@ void CNpcIndex::search(const std::string &continent, const std::vector<ucstring>
 
 		CResult res;
 		res.Pos.set((float) e.X, (float) e.Y);
-		std::string title = e.Name;
-		if (e.Title != 0xffff)
-		{
-			std::string job = CStringManagerClient::getTitleLocalizedName(_Titles[e.Title], false);
-			std::string::size_type b = job.find_first_not_of(' ');
-			job = (b == std::string::npos) ? std::string() : job.substr(b);
-			if (!job.empty())
-			{
-				if (!title.empty()) title += (job[0] == '(') ? " " : " - ";
-				title += job;
-			}
-		}
-		res.Title = ucstring::makeFromUtf8(title);
+		res.Title = ucstring::makeFromUtf8(displayTitle(e));
 		results.push_back(res);
+	}
+}
+
+//============================================================================================================
+std::string CNpcIndex::displayTitle(const CEntry &e) const
+{
+	std::string title = e.Name;
+	if (e.Title != 0xffff)
+	{
+		std::string job = CStringManagerClient::getTitleLocalizedName(_Titles[e.Title], false);
+		std::string::size_type b = job.find_first_not_of(' ');
+		job = (b == std::string::npos) ? std::string() : job.substr(b);
+		if (!job.empty())
+		{
+			if (!title.empty()) title += (job[0] == '(') ? " " : " - ";
+			title += job;
+		}
+	}
+	return title;
+}
+
+//============================================================================================================
+void CNpcIndex::shops(const std::string &continent, float minX, float minY, float maxX, float maxY, std::vector<CShop> &results)
+{
+	// title key of the NPC -> kind of icon
+	static const char *kinds[][2] =
+	{
+		{ "fct_larmor_merchant", "armor" }, { "fct_marmor_merchant", "armor" }, { "fct_harmor_merchant", "armor" },
+		{ "fct_meleeweapon_merchant", "melee" }, { "fct_rangeweapon_merchant", "range" }, { "fct_jewel_merchant", "jewel" },
+		{ "fct_tool_merchant", "tools" }, { "fct_rm_merchant", "materials" }, { "fct_stableboy_merchant", "stable" },
+		{ "fct_dye_master", "dye" }, { "fct_f_hairdresser", "hair" }, { "fct_h_hairdresser", "hair" },
+		{ "fct_f_tattooer", "tattoo" }, { "fct_h_tattooer", "tattoo" }, { "fct_f_trainer", "t_fight" },
+		{ "fct_m_trainer", "t_magic" }, { "fct_c_trainer", "t_craft" }, { "fct_h_trainer", "t_harvest" }, { "fct_t_trainer", "t_tame" },
+		// allegiance of the player and of the guild to the nation
+		{ "fct_imperial_magistrate", "civic" }, { "fct_imperial_magistrate_guild", "civic" },
+		{ "fct_royal_magistrate", "civic" }, { "fct_royal_magistrate_guild", "civic" },
+		{ "fct_federal_magistrate", "civic" }, { "fct_federal_magistrate_guild", "civic" },
+		{ "fct_dynastic_magistrate", "civic" }, { "fct_dynastic_magistrate_guild", "civic" }
+	};
+	if (!_Loaded) load();
+	std::vector<const char *> titleKinds(_Titles.size(), (const char *) nullptr);
+	for (uint t = 0; t < _Titles.size(); ++t)
+		for (uint k = 0; k < sizeof(kinds) / sizeof(kinds[0]); ++k)
+			if (_Titles[t] == kinds[k][0])
+				titleKinds[t] = kinds[k][1];
+
+	for (uint i = 0; i < _Npcs.size(); ++i)
+	{
+		const CEntry &e = _Npcs[i];
+		if (e.Title == 0xffff || titleKinds[e.Title] == nullptr) continue;
+		if (e.X < minX || e.X > maxX || e.Y < minY || e.Y > maxY) continue;
+		if (!CMissionLootZones::continentMatches(_Continents[e.Continent], continent)) continue;
+		CShop shop;
+		shop.Pos.set((float) e.X, (float) e.Y);
+		shop.Kind = titleKinds[e.Title];
+		shop.Title = displayTitle(e);
+		results.push_back(shop);
 	}
 }
 
@@ -1248,6 +1297,7 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 	_GiverMapMax.set(0.f, 0.f);
 	_GiverToggleDB = NULL;
 	_GiverToggleShown = true;
+	_CityPlacedW = _CityPlacedH = 0.f;
 	_LandmarkFilter.clear();
 	_MatchedLandmarks.clear();
 	//
@@ -1854,6 +1904,7 @@ void CGroupMap::updateCoords()
 		// apartments and guild hall (never fogged)
 		updateLandMarkList(_BuildingLM);
 		updateLandMarkList(_GiverLM);
+		updateCityMarks();
 
 		for (uint32 i = 0; i < _PolyButtons.size(); ++i)
 			_PolyButtons[i]->updateCoords();
@@ -4564,6 +4615,144 @@ void CGroupMap::updateLandMarkFog()
 		float radius = _ContinentText[i]->Type == CContLandMark::Region ? 400.f : 80.f;
 		_ContinentText[i]->Fogged = fog && !isAreaExplored(_ContinentText[i]->Pos, radius);
 	}
+	for (uint i = 0; i < _CityLM.size(); ++i)
+	{
+		_CityLM[i]->Fogged = fog && !isAreaExplored(_CityLM[i]->Pos, 50.f);
+		_CityLM[i]->setActive(!_CityLM[i]->Fogged);
+	}
+	_CityPlacedW = 0.f;
+}
+
+//============================================================================================================
+// Classic+: an icon for the merchants and trainers, on the maps of the cities only. These maps are the ones with a bitmap
+// "<people>_cit_<city>": the people gives the board of the icons. The NPCs of the same kind that stand together share one.
+void CGroupMap::createCityMarks()
+{
+	removeLandMarks(_CityLM);
+	_CityPlacedW = 0.f;
+	if (_CurMap == nullptr || _CurContinent == nullptr || _IsIsland) return;
+
+	const std::string bitmap = NLMISC::toLowerAscii(_CurMap->BitmapName);
+	if (bitmap.size() < 7 || bitmap.compare(2, 5, "_cit_") != 0) return;
+	const std::string code = bitmap.substr(0, 2);
+	const char *people = code == "fy" ? "fyros" : code == "ma" ? "matis" : code == "tr" ? "tryker" : code == "zo" ? "zorai" : nullptr;
+	if (people == nullptr) return;
+
+	std::vector<CNpcIndex::CShop> shops;
+	CNpcIndex::getInstance().shops(NLMISC::toLowerAscii(_CurMap->ContinentName), _MapMinCorner.x, _MapMinCorner.y, _MapMaxCorner.x, _MapMaxCorner.y, shops);
+
+	const float together = 25.f; // meters
+	std::vector<CNpcIndex::CShop> icons;
+	std::vector<CVector2f> first, sum;
+	std::vector<uint> count;
+	for (uint i = 0; i < shops.size(); ++i)
+	{
+		uint k = 0;
+		while (k < icons.size() && !(icons[k].Kind == shops[i].Kind && fabsf(first[k].x - shops[i].Pos.x) < together && fabsf(first[k].y - shops[i].Pos.y) < together))
+			++k;
+		if (k == icons.size())
+		{
+			icons.push_back(shops[i]);
+			first.push_back(shops[i].Pos);
+			sum.push_back(shops[i].Pos);
+			count.push_back(1);
+			continue;
+		}
+		icons[k].Title += "\n" + shops[i].Title;
+		sum[k] += shops[i].Pos;
+		++count[k];
+	}
+
+	for (uint k = 0; k < icons.size(); ++k)
+	{
+		const CVector2f worldPos = sum[k] / (float) count[k];
+		CLandMarkOptions options;
+		options.LandMarkTexNormal = options.LandMarkTexOver = options.LandMarkTexPushed = NLMISC::toString("city_%s_%s.tga", people, icons[k].Kind.c_str());
+		options.ColorOver.set(255, 255, 190, 255);
+		CLandMarkButton *lmb = createLandMarkButton(options);
+		lmb->setScale(true);
+		lmb->setW(19);
+		lmb->setH(19);
+		worldToMap(lmb->Pos, worldPos);
+		lmb->setDefaultContextHelp(icons[k].Title);
+		lmb->setParent(this);
+		addCtrl(lmb, 0); // drawn first: the player's own marks, missions and target stay above
+		_CityLM.push_back(lmb);
+
+		// the plain pin of the stable is replaced by this icon (the pin stays when the search box found it)
+		if (icons[k].Kind != "stable") continue;
+		for (uint i = 0; i < _ContinentLM.size();)
+		{
+			CVector2f pin;
+			mapToWorld(pin, _ContinentLM[i]->Pos);
+			if (_ContinentLM[i]->Type == CContLandMark::Stable && !_ContinentLM[i]->SearchMatch && (pin - worldPos).norm() < 60.f)
+			{
+				delCtrl(_ContinentLM[i]);
+				_ContinentLM.erase(_ContinentLM.begin() + i);
+			}
+			else
+				++i;
+		}
+	}
+}
+
+//============================================================================================================
+// Icons that would cover each other are moved apart. Only the zoom changes that: panning keeps the same shifts.
+void CGroupMap::updateCityMarks()
+{
+	if (_CityLM.empty()) return;
+	const float mapW = _MapTexW * _Scale, mapH = _MapTexH * _Scale;
+	if (mapW != _CityPlacedW || mapH != _CityPlacedH || _CityShift.size() != _CityLM.size())
+	{
+		_CityPlacedW = mapW;
+		_CityPlacedH = mapH;
+		const uint nb = (uint) _CityLM.size();
+		const float side = 19.5f;
+		std::vector<CVector2f> pos(nb);
+		uint i, j;
+		for (i = 0; i < nb; ++i)
+			pos[i].set(_CityLM[i]->Pos.x * mapW, _CityLM[i]->Pos.y * mapH);
+		bool moved = true;
+		for (uint pass = 0; pass < 200 && moved; ++pass)
+		{
+			moved = false;
+			for (i = 0; i < nb; ++i)
+			{
+				if (_CityLM[i]->Fogged) continue;
+				for (j = i + 1; j < nb; ++j)
+				{
+					if (_CityLM[j]->Fogged) continue;
+					const float dx = pos[j].x - pos[i].x, dy = pos[j].y - pos[i].y;
+					const float overX = side - fabsf(dx), overY = side - fabsf(dy);
+					if (overX <= 0.05f || overY <= 0.05f) continue;
+					moved = true;
+					if (overX < overY)
+					{
+						const float d = dx < 0.f ? -overX * 0.5f : overX * 0.5f;
+						pos[i].x -= d;
+						pos[j].x += d;
+					}
+					else
+					{
+						const float d = dy < 0.f ? -overY * 0.5f : overY * 0.5f;
+						pos[i].y -= d;
+						pos[j].y += d;
+					}
+				}
+			}
+		}
+		_CityShift.resize(nb);
+		for (i = 0; i < nb; ++i)
+			_CityShift[i].set(pos[i].x - _CityLM[i]->Pos.x * mapW, pos[i].y - _CityLM[i]->Pos.y * mapH);
+	}
+
+	for (uint i = 0; i < _CityLM.size(); ++i)
+	{
+		sint32 x, y;
+		mapToWindowSnapped(x, y, _CityLM[i]->Pos);
+		_CityLM[i]->setX(x + (sint32) floorf(_CityShift[i].x + 0.5f));
+		_CityLM[i]->setY(y - (sint32) floorf(_CityShift[i].y + 0.5f)); // up in the window, down on the map
+	}
 }
 
 //============================================================================================================
@@ -4618,6 +4807,9 @@ void CGroupMap::createContinentLandMarks()
 			}
 		}
 	}
+
+	// Classic+: the merchants and trainers, on the maps of the cities
+	createCityMarks();
 
 	// Classic+: the NPCs of the continent, by name or by job, after the places
 	if (_LandmarkFilter.size() > 0 && _CurMap->Name != "world" && _CurContinent && !isIsland())
@@ -5287,6 +5479,19 @@ void CGroupMap::targetLandmark(CCtrlButton *lm)
 				found = true;
 				break;
 			}
+		}
+	}
+	// merchants and trainers of a city: the compass goes to them
+	if (!found)
+	{
+		it = std::find(_CityLM.begin(), _CityLM.end(), lm);
+		if (it != _CityLM.end())
+		{
+			ct.setType(CCompassTarget::UserLandMark);
+			(*it)->getContextHelp(ct.Name);
+			ct.Name = ct.Name.substr(0, ct.Name.find('\n'));
+			mapToWorld(ct.Pos, (*it)->Pos);
+			found = true;
 		}
 	}
 	// target

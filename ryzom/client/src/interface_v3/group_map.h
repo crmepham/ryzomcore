@@ -221,14 +221,25 @@ public:
 		NLMISC::CVector2f	Pos;
 		ucstring			Title;	// "Name (Job)"
 	};
+	/// a merchant or trainer of a city
+	struct CShop
+	{
+		NLMISC::CVector2f	Pos;
+		std::string			Kind;	// "armor", "t_fight"... : the end of the name of its icon
+		std::string			Title;	// "Name (Job)"
+	};
 	static CNpcIndex &getInstance();
 	/// the NPCs of this continent (name of the world sheet, lower case) matching all the words (lower case), at most maxResults
 	void search(const std::string &continent, const std::vector<ucstring> &words, uint maxResults, std::vector<CResult> &results);
+	/// the merchants and trainers of this continent standing in the rectangle (world coordinates)
+	void shops(const std::string &continent, float minX, float minY, float maxX, float maxY, std::vector<CShop> &results);
 
 private:
 	CNpcIndex() : _Loaded(false), _Ready(false) {}
 	void load();
 	void prepare();
+	struct CEntry;
+	std::string displayTitle(const CEntry &e) const;	// "Name (Job)"
 	struct CEntry
 	{
 		uint8		Continent;
@@ -670,6 +681,10 @@ private:
 		NLMISC::CVector2f	_GiverMapMin, _GiverMapMax; // corners of the map they were placed on
 		NLMISC::CCDBNodeLeaf *_GiverToggleDB;		// UI:SAVE:MAP_GIVERS (the toggle button of the toolbar)
 		bool				_GiverToggleShown;		// the mission givers were shown when the marks were last placed (rites always are)
+		// Classic+: the merchants and trainers, on the maps of the cities only (createCityMarks)
+		TLandMarkButtonVect	_CityLM;
+		std::vector<NLMISC::CVector2f> _CityShift;	// pixels each icon is moved by, so that they do not cover each other
+		float				_CityPlacedW, _CityPlacedH;	// size of the map (pixels) _CityShift was computed for, 0: compute it
 		CLandMarkOptions	_GiverLMOptions;
 		CLandMarkOptions	_RiteLMOptions;			// the amber cube of the rites the player could take
 		CLandMarkOptions	_ApartmentLMOptions;
@@ -849,6 +864,9 @@ private:
 	// Classic+: ask the server for the bots that have a mission for the player (when the map opens, then every 30 s) and
 	// create / move / name their landmarks (MapGiverMarks)
 	void updateGiverMarks();
+	// the merchants and trainers of the map of a city: create their icons / place them
+	void createCityMarks();
+	void updateCityMarks();
 	// Classic+: bounding box (world map coordinates) of a continent's click zone on the world map
 	bool worldMapZoneBox(const std::string &zoneName, NLMISC::CVector2f &zmin, NLMISC::CVector2f &zmax) const;
 	// Classic+: draw each continent's fog of war over its zone when the world map is shown
