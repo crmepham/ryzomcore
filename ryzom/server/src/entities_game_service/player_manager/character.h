@@ -1587,6 +1587,10 @@ public:
 	/// end the bot chat. newBotChat must be set to true if the chat is canceled because of another bot chat. closeDynChat must be true to close the current dynChat
 	void endBotChat(bool newBotChat = false, bool closeDynChat = false);
 
+	/// Classic+: after a mission was picked in the mission list of a bot: show the list again with its new states in the window
+	/// the client still has open, or close that window if something else (a dyn chat of the mission...) goes on now
+	void resumeMissionList( const NLMISC::CEntityId & botId );
+
 	/// return the current bot chat type
 	uint8 getBotChatType()const;
 

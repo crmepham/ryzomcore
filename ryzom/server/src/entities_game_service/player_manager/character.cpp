@@ -17839,6 +17839,23 @@ void CCharacter::buildMissionList( CCreature * creature,uint16 sessionId )
 }// buildMissionList
 
 //-----------------------------------------------
+// resumeMissionList
+//-----------------------------------------------
+void CCharacter::resumeMissionList( const CEntityId & botId )
+{
+	// a dyn chat, a gift or a trade opened by the mission, a death or another target: the list does not come back
+	if ( !_CurrentInterlocutor.isUnknownId() || _BotGift != NULL || _ShoppingList != 0 || isDead() || _Target() != TheDataset.getDataSetRow(botId) )
+	{
+		sendBotChatForceEnd();
+		return;
+	}
+	// (closes the window of the client itself if the bot chat is refused)
+	CCreature * bot = startBotChat( BOTCHATTYPE::ChooseMissionFlag );
+	if ( bot )
+		buildMissionList( bot, CBankAccessor_PLR::getCHOOSE_MISSIONS().getSESSION(_PropertyDatabase) );
+}
+
+//-----------------------------------------------
 // sendMissionPrerequisitInfos
 //-----------------------------------------------
 void CCharacter::sendMissionPrerequisitInfos( uint16 missionIndex )
