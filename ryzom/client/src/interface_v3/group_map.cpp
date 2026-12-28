@@ -723,7 +723,8 @@ void CNpcIndex::shops(const std::string &continent, float minX, float minY, floa
 		{ "fct_imperial_magistrate", "civic" }, { "fct_imperial_magistrate_guild", "civic" },
 		{ "fct_royal_magistrate", "civic" }, { "fct_royal_magistrate_guild", "civic" },
 		{ "fct_federal_magistrate", "civic" }, { "fct_federal_magistrate_guild", "civic" },
-		{ "fct_dynastic_magistrate", "civic" }, { "fct_dynastic_magistrate_guild", "civic" }
+		{ "fct_dynastic_magistrate", "civic" }, { "fct_dynastic_magistrate_guild", "civic" },
+		{ "fct_registar", "clerk" } // Guild Clerk
 	};
 	if (!_Loaded) load();
 	std::vector<const char *> titleKinds(_Titles.size(), (const char *) nullptr);
@@ -1865,12 +1866,16 @@ void CGroupMap::updateCoords()
 			else
 				setupFromZoom(_ContinentLM[i], _ContinentLM[i]->Type, _MeterPerPixel);
 		}
+		// Classic+: on the map of a city the street and place names would cover the icons: they show once zoomed in (two steps)
+		const bool hideStreets = !_CityLM.empty() && _UserScale < 1.6f;
 		for (i = 0; i < _ContinentText.size(); ++i)
 		{
 			if (_ContinentText[i]->Fogged)
 				_ContinentText[i]->setActive(false);
 			else if (_ContinentText[i]->SearchMatch)
 				_ContinentText[i]->setActive(true);
+			else if (hideStreets && (_ContinentText[i]->Type == CContLandMark::Street || _ContinentText[i]->Type == CContLandMark::Place))
+				_ContinentText[i]->setActive(false);
 			else
 				setupFromZoom(_ContinentText[i], _ContinentText[i]->Type, _MeterPerPixel);
 		}
