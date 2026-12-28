@@ -28,6 +28,7 @@
 #include "../continent.h"
 #include "../client_map_fog.h"
 #include "game_share/map_fog.h"
+#include "game_share/region_levels.h"
 #include "../zone_util.h"
 #include "../user_entity.h"
 #include "nel/gui/ctrl_button.h"
@@ -4421,7 +4422,7 @@ void CGroupMap::updateLandMarkTextList(TLandMarkTextVect &lmVect)
 			sint32 x, y;
 			mapToWindowSnapped(x, y, lmt->Pos);
 			lmt->setX(x);
-			lmt->setY(y);
+			lmt->setY(y + lmt->OffsetY);
 		}
 	}
 }
@@ -4556,6 +4557,29 @@ void CGroupMap::createLMWidgets(const std::vector<CContLandMark> &lms)
 			pNewText->SearchMatch = searchMatch;
 			_ContinentText.push_back(pNewText);
 			addView(pNewText);
+
+			// Classic+: the levels of the region, in brackets under its name
+			const CRegionLevels *levels = rCLM.Type == CContLandMark::Region ? getRegionLevels(rCLM.TitleTextID.c_str()) : NULL;
+			if (levels != NULL)
+			{
+				CLandMarkText *pLevels = new CLandMarkText(CViewBase::TCtorParam());
+				pLevels->setText(toString("(%u-%u)", levels->Min, levels->Max));
+				pLevels->Pos = mapPos;
+				pLevels->OffsetY = -13;
+				pLevels->setParent(this);
+				pLevels->setParentPosRef(Hotspot_BL);
+				pLevels->setPosRef(Hotspot_MM);
+				pLevels->setFontSize(9); // a little more than half the size of the name
+				pLevels->setColor(CRGBA(255,255,255,255));
+				pLevels->setShadow(true);
+				pLevels->setShadowOutline(false);
+				pLevels->setShadowColor(CRGBA(0,0,0,255));
+				pLevels->setModulateGlobalColor(false);
+				pLevels->Type = rCLM.Type;
+				pLevels->SearchMatch = searchMatch;
+				_ContinentText.push_back(pLevels);
+				addView(pLevels);
+			}
 		}
 
 		// If the name of the landmark is used as a click zone name of the current map, create a polybutton
@@ -5678,6 +5702,7 @@ CGroupMap::CLandMarkText* CGroupMap::findClosestLandmark(const CVector2f &center
 	closest = std::numeric_limits<float>::max();
 	for(TLandMarkTextVect::const_iterator it = landmarks.begin(); it != landmarks.end(); ++it)
 	{
+		if ((*it)->OffsetY != 0) continue; // the levels under a region name
 		ucstring lc;
 		lc = CUtfStringView((*it)->getText()).toUtf16();
 		if(filterLandmark(lc, keywords, startsWith)) {
