@@ -2945,14 +2945,16 @@ bool CGroupMap::worldMapZoneBox(const std::string &zoneName, NLMISC::CVector2f &
 // overlap the fogs are blended with smooth weights, so there are no rectangles; the fog fades out a little beyond the outer
 // zones. Drawn right after the map, so the landmarks and the player arrow (the child views, drawn after) stay above it.
 // The composite is rebuilt only when a continent's fog texture was recomposed (the clouds drift about 13 times a second).
-void CGroupMap::drawWorldMapFog(uint8 alpha)
+// The map of the Spires window (CGroupSpireMap) draws the same texture. NULL: no fog.
+NL3D::UTextureMem *CGroupMap::updateWorldFog(const CWorldSheet *worldSheet, const SMap *world)
 {
-	if (_WorldSheet == nullptr || _CurMap == nullptr || _CurMap->Name != "world" || _FogMaterial.empty())
-		return;
-	if (_MapMaxCorner.x <= _MapMinCorner.x || _MapMaxCorner.y <= _MapMinCorner.y)
-		return;
-	CViewRenderer &vr = *CViewRenderer::getInstance();
-	const uint cw = 512, ch = 512;	// the composite covers the whole world map (_MapMinCorner .. _MapMaxCorner)
+	if (worldSheet == nullptr || world == nullptr || Driver == nullptr)
+		return nullptr;
+	const NLMISC::CVector2f mapMin(std::min(world->MinX, world->MaxX), std::min(world->MinY, world->MaxY));
+	const NLMISC::CVector2f mapMax(std::max(world->MinX, world->MaxX), std::max(world->MinY, world->MaxY));
+	if (mapMax.x <= mapMin.x || mapMax.y <= mapMin.y)
+		return nullptr;
+	const uint cw = 512, ch = 512;	// the composite covers the whole world map
 
 	struct SFogZone
 	{
@@ -2964,13 +2966,13 @@ void CGroupMap::drawWorldMapFog(uint8 alpha)
 	};
 	std::vector<SFogZone> zones;
 	std::vector<uint32> sig;
-	for (uint i = 0; i < _CurMap->Children.size(); ++i)
+	for (uint i = 0; i < world->Children.size(); ++i)
 	{
-		const SMap::SChild &child = _CurMap->Children[i];
+		const SMap::SChild &child = world->Children[i];
 		const SMap *cont = nullptr;
-		for (uint j = 0; j < _WorldSheet->Maps.size() && cont == nullptr; ++j)
-			if (_WorldSheet->Maps[j].Name == child.Name)
-				cont = &_WorldSheet->Maps[j];
+		for (uint j = 0; j < worldSheet->Maps.size() && cont == nullptr; ++j)
+			if (worldSheet->Maps[j].Name == child.Name)
+				cont = &worldSheet->Maps[j];
 		if (cont == nullptr || cont->MaxX <= cont->MinX || cont->MaxY <= cont->MinY)
 			continue;
 		CContinent *continent = ContinentMngr.get(cont->ContinentName);
@@ -2999,14 +3001,14 @@ void CGroupMap::drawWorldMapFog(uint8 alpha)
 		sig.push_back(fow.ComposeCount);
 	}
 	if (zones.empty())
-		return;
+		return nullptr;
 
 	// (re)build the composite if a continent's fog changed
 	if (_WorldFogTx == nullptr)
 	{
 		_WorldFogTx = Driver->createTextureMem(cw, ch, NLMISC::CBitmap::RGBA);
 		if (_WorldFogTx == nullptr)
-			return;
+			return nullptr;
 		_WorldFogTx->setWrapS(NL3D::UTexture::Clamp);
 		_WorldFogTx->setWrapT(NL3D::UTexture::Clamp);
 		_WorldFogSig.clear();
@@ -3018,8 +3020,8 @@ void CGroupMap::drawWorldMapFog(uint8 alpha)
 		_WorldFogLastBuild = now;
 		uint8 *data = _WorldFogTx->getPointer();
 		memset(data, 255, (size_t)cw * ch * 4);	// alpha 255 = explored = no fog, where no zone has fog
-		const float wx0 = _MapMinCorner.x, wy1 = _MapMaxCorner.y;
-		const float sx = (_MapMaxCorner.x - _MapMinCorner.x) / (float)cw, sy = (_MapMaxCorner.y - _MapMinCorner.y) / (float)ch;
+		const float wx0 = mapMin.x, wy1 = mapMax.y;
+		const float sx = (mapMax.x - mapMin.x) / (float)cw, sy = (mapMax.y - mapMin.y) / (float)ch;
 		// per zone and column: the distance to the zone box sides and the fog texel column (clamped, as a float)
 		std::vector<float> colDist(zones.size() * cw), colFu(zones.size() * cw);
 		for (uint k = 0; k < zones.size(); ++k)
@@ -3107,13 +3109,26 @@ void CGroupMap::drawWorldMapFog(uint8 alpha)
 		_WorldFogTx->touch();
 		_WorldFogSig = sig;
 	}
+	return _WorldFogTx;
+}
+
+//============================================================================================================
+// Classic+: draws the fog of the world map over it
+void CGroupMap::drawWorldMapFog(uint8 alpha)
+{
+	if (_CurMap == nullptr || _CurMap->Name != "world" || _FogMaterial.empty())
+		return;
+	NL3D::UTextureMem *fogTx = updateWorldFog(_WorldSheet, _CurMap);
+	if (fogTx == nullptr)
+		return;
+	CViewRenderer &vr = *CViewRenderer::getInstance();
 
 	// one quad over the visible part of the map, like the map itself
 	float minU, minV, maxU, maxV;
 	computeUVRect(minU, minV, maxU, maxV);
 	const sint32 mapW = std::min(_MapW, _WReal);
 	const sint32 mapH = std::min(_MapH, _HReal);
-	_FogMaterial.setTexture(0, _WorldFogTx);
+	_FogMaterial.setTexture(0, fogTx);
 	vr.drawCustom(_XReal + std::max(_MapX, (sint32) 0), _YReal - std::min(_MapY, (sint32) 0), mapW, mapH,
 		CUV(minU, minV), CUV(maxU, maxV), CUV(0.f, 0.f), CUV(1.f, 1.f),
 		CRGBA(255, 255, 255, alpha), _FogMaterial);
