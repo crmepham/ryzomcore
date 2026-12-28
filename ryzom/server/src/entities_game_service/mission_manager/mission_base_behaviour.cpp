@@ -1882,6 +1882,23 @@ uint CMissionBaseBehaviour::_updateCompass(CCharacter & user, DBType &missionDb)
 			compassIdx++;
 		}
 	}
+
+	// Classic+: the pin of the next NPC (NEXT_TARGET) follows the NPC too, as the targets above: with a position sent only once, a walking
+	// NPC had one pin on the map for each mission. Only a pin that is shown (an entry that was cleared stays clear)
+	std::map<NLMISC::CEntityId, CNextStepCache>::const_iterator next = _NextStepCache.find( user.getId() );
+	if ( next != _NextStepCache.end() && next->second.NextBot != CAIAliasTranslator::Invalid && _ClientIndex < 15 && !_Mission->getFinished() )
+	{
+		typename DBType::TArray::TNEXT_TARGET &target = missionDb.getArray(_ClientIndex).getNEXT_TARGET();
+		if ( target.getX(user._PropertyDatabase) != 0 || target.getY(user._PropertyDatabase) != 0 )
+		{
+			CCreature * bot = CreatureManager.getCreature( CAIAliasTranslator::getInstance()->getEntityId( next->second.NextBot ) );
+			if ( bot )
+			{
+				target.setX(user._PropertyDatabase, bot->getState().X());
+				target.setY(user._PropertyDatabase, bot->getState().Y());
+			}
+		}
+	}
 	return compassIdx;
 }
 
