@@ -1912,6 +1912,10 @@ void CInterfaceManager::setupOptions()
 	sFont = wm->getSystemOption (CWidgetManager::OptionMonospaceFont).getValStr();
 	if ((!sFont.empty()) && (Driver != nullptr))
 		CViewRenderer::registerFont("monospace", sFont);
+
+	// Classic+: the Ryzom font, for titles (view texts with the font name "title", the normal font without it)
+	if (Driver != nullptr && CI18N::hasTranslation("uiFontTitle"))
+		CViewRenderer::registerFont("title", "uiFontTitle");
 }
 
 // ------------------------------------------------------------------------------------------------

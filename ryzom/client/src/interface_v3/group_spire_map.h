@@ -26,6 +26,11 @@
 #include "nel/3d/u_material.h"
 #include "../client_sheets/world_sheet.h"
 
+namespace NLGUI
+{
+	class CViewText;
+}
+
 namespace NL3D
 {
 	class UTextureMem;
@@ -279,6 +284,50 @@ private:
 
 	sint32			_Spire;
 	std::string		_StateName;
+};
+
+/**
+ * Classic+: the lights of the banner "a spire was raised" (group type "spire_banner_fx", spire_banner.h, the window "spire_banner" of
+ * spires.xml). The window has two of them, layer="back" (behind the 3D plinth and spire: the shade, the glow of the ground) and
+ * layer="front" (over them: the lights that stream in, the glowing edge of the growing spire, the flash, the beam, the ring, the embers).
+ * The one of the back also advances the clock of the banner once a frame (CSpireBanner::tick) and places the other elements of the
+ * window (the 3D scenes, the texts) from the screen size and the time. It never takes a click.
+ */
+class CGroupSpireBannerFx : public CGroupSpireMap
+{
+public:
+	CGroupSpireBannerFx(const TCtorParam &param);
+
+	virtual bool parse(xmlNodePtr cur, CInterfaceGroup *parentGroup) NL_OVERRIDE;
+	virtual void checkCoords() NL_OVERRIDE;
+	virtual void draw() NL_OVERRIDE;
+	virtual bool handleEvent(const NLGUI::CEventDescriptor &/* event */) NL_OVERRIDE { return false; }
+
+private:
+	struct SGeom
+	{
+		float W, H, Cx;
+		float SpireTop, SpireH, BaseY;		// the spire with its plinth on the screen (y down)
+		float FrameTop, FrameH, FrameW, FrameX;	// the 3D frame
+		float U;							// the width used for the sizes that follow it
+		float S;							// scale of the sizes of the lights (screen height / 1027)
+	};
+
+	void geometry(SGeom &g) const;
+	void layout(const SGeom &g, double t);
+	void setup3D(const SGeom &g);
+	void light3D(double t);
+	void ellipse(sint batch, float x, float y, float rx, float ry, const NLMISC::CRGBA &col, float a);
+	void ringOfLight(float x, float y, float r, float w, const NLMISC::CRGBA &col, float a);
+	void drawBack(const SGeom &g, double t);
+	void drawFront(const SGeom &g, double t);
+
+	bool			_Front;
+	uint			_Serial;
+	float			_LastW, _LastH;
+	bool			_FxStarted, _FxModels;
+	CInterfaceGroup	*_Plinth, *_Reveal;
+	NLGUI::CViewText *_Text[3];
 };
 
 #endif // CL_GROUP_SPIRE_MAP_H

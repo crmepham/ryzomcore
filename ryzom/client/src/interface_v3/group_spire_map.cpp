@@ -21,6 +21,8 @@
 #include "../continent_manager.h"
 #include "../continent.h"
 #include "../spires_window.h"
+#include "../spire_banner.h"
+#include "interface_3d_scene.h"
 #include "../string_manager_client.h"
 #include "../sheet_manager.h"
 #include "../global.h"
@@ -30,6 +32,8 @@
 #include "nel/gui/widget_manager.h"
 #include "nel/gui/view_renderer.h"
 #include "nel/gui/lua_ihm.h"
+#include "nel/gui/view_text.h"
+#include "nel/gui/group_container.h"
 #include "nel/misc/path.h"
 #include "nel/misc/bitmap.h"
 #include "nel/misc/polygon.h"
@@ -50,14 +54,15 @@ extern CContinentManager ContinentMngr;
 
 NLMISC_REGISTER_OBJECT(CViewBase, CGroupSpireMap, std::string, "spire_map");
 NLMISC_REGISTER_OBJECT(CViewBase, CGroupSpireMark, std::string, "spire_mark");
+NLMISC_REGISTER_OBJECT(CViewBase, CGroupSpireBannerFx, std::string, "spire_banner_fx");
 
 // The map is laid out on a square picture of this size, like the world map picture
 static const float Pic = 600.f;
 static const float Tau = 6.28318530718f;
 // how wide the links are drawn: the glow and the spread, and the fine lines (which must stay visible)
-static const float LinkW = 0.7f, LineW = 0.85f;
+static const float LinkW = 1.f, LineW = 1.f;
 // the same for the purple ones, whose spires both sleep
-static const float SleepW = 0.75f;
+static const float SleepW = 1.f;
 
 // where each land is on the world picture: left, top, width, height
 struct SLandBox
@@ -1312,9 +1317,12 @@ void CGroupSpireMap::kara(double t, float a, float b, float A, float seed)
 }
 
 //============================================================================================================
-// A sleeping link: faint motes that light up one after the other
+// A sleeping link: a barely visible purple line, with motes that light up one after the other
 void CGroupSpireMap::motes(double t, float a, float b, float A, float seed)
 {
+	path(a, b, [](const SPt &) { return 0.f; });
+	ribbon(Add, _Pts, 6.f * SleepW, GlowLilac, 0.10f * A, false);
+	ribbon(Add, _Pts, 1.8f * SleepW, GlowLilac, 0.22f * A, false);
 	const sint n = std::max(3, (sint)floor(_CvL * (b - a) / 11.f + 0.5f));
 	for (sint i = 0; i <= n; ++i)
 	{
@@ -1860,4 +1868,546 @@ void CGroupSpireMark::draw()
 	flushBatch(Top, _MatNor);
 
 	Driver->setScissor(oldScissor);
+}
+
+//============================================================================================================
+// CGroupSpireBannerFx: the lights of the banner "a spire was raised" (spire_banner.h)
+//============================================================================================================
+namespace
+{
+	namespace B = CSpireBanner::Banner;
+
+	// the elements of the window spire_banner (spires.xml)
+	const char *BannerScenePlinth = "ui:interface:spire_banner:header_opened:plinth:scene";
+	const char *BannerSceneReveal = "ui:interface:spire_banner:header_opened:reveal:scene";
+
+	float smooth(double a, double b, double x)
+	{
+		const double v = std::min(1.0, std::max(0.0, (x - a) / (b - a)));
+		return (float)(v * v * (3.0 - 2.0 * v));
+	}
+
+	CRGBA sideLight(uint side)
+	{
+		return side == SpireSideKaravan ? B::KaravanLight : B::KamiLight;
+	}
+}
+
+CGroupSpireBannerFx::CGroupSpireBannerFx(const TCtorParam &param)
+: CGroupSpireMap(param), _Front(false), _Serial(0), _LastW(0.f), _LastH(0.f), _FxStarted(false), _FxModels(false), _Plinth(NULL), _Reveal(NULL)
+{
+	for (uint i = 0; i < 3; ++i)
+		_Text[i] = NULL;
+}
+
+bool CGroupSpireBannerFx::parse(xmlNodePtr cur, CInterfaceGroup *parentGroup)
+{
+	if (!CGroupSpireMap::parse(cur, parentGroup))
+		return false;
+	CXMLAutoPtr layer((const char *)xmlGetProp(cur, (xmlChar *)"layer"));
+	_Front = layer && std::string((const char *)layer) == "front";
+	return true;
+}
+
+//============================================================================================================
+// the geometry of the banner from the size of the screen (interface units)
+void CGroupSpireBannerFx::geometry(SGeom &g) const
+{
+	uint32 w = 0, h = 0;
+	CViewRenderer::getInstance()->getScreenSize(w, h);
+	g.W = (float)std::max<uint32>(w, 1);
+	g.H = (float)std::max<uint32>(h, 1);
+	g.Cx = g.W * 0.5f;
+	g.SpireTop = B::SpireTop * g.H;
+	g.SpireH = B::SpireHeight * g.H;
+	g.BaseY = g.SpireTop + g.SpireH;
+	g.FrameH = g.SpireH / B::FrameFill;
+	g.FrameW = g.FrameH * B::FrameAspect;
+	g.FrameX = g.Cx - g.FrameW * 0.5f;
+	g.FrameTop = g.SpireTop + g.SpireH * 0.5f - g.FrameH * 0.5f;
+	g.U = std::max(g.W, B::MinWidth);
+	g.S = g.H / 1027.f;
+}
+
+//============================================================================================================
+// once a frame, by the layer at the back: the clock, the window, the 3D scenes, the texts
+void CGroupSpireBannerFx::checkCoords()
+{
+	if (!_Front && CSpireBanner::active())
+	{
+		CSpireBanner::tick();
+		if (CSpireBanner::active())
+		{
+			SGeom g;
+			geometry(g);
+			layout(g, CSpireBanner::time());
+		}
+	}
+	CGroupSpireMap::checkCoords();
+}
+
+//============================================================================================================
+// the scenes of the window: the shapes of the side (the other waits out of sight)
+void CGroupSpireBannerFx::setup3D(const SGeom & /* g */)
+{
+	const bool karavan = CSpireBanner::show().Side == SpireSideKaravan;
+	const std::string reveal = BannerSceneReveal;
+	CInterface3DShape *kami = dynamic_cast<CInterface3DShape *>(CWidgetManager::getInstance()->getElementFromId(reveal + ":kami"));
+	CInterface3DShape *kara = dynamic_cast<CInterface3DShape *>(CWidgetManager::getInstance()->getElementFromId(reveal + ":karavan"));
+	if (kami != NULL)
+		kami->setPosX(karavan ? 5000.f : 0.f);
+	if (kara != NULL)
+		kara->setPosX(karavan ? 0.f : 5000.f);
+	// the effect of the bonus waits for the Hit (light3D)
+	CInterface3DFX *fx = dynamic_cast<CInterface3DFX *>(CWidgetManager::getInstance()->getElementFromId(reveal + ":fx"));
+	if (fx != NULL && fx->getStarted())
+		fx->setStarted(false);
+	_FxStarted = false;
+	_FxModels = false;
+}
+
+//============================================================================================================
+// the light on the models: dim while the spire is built, very bright at the Hit, then the light of a spire that stands; and the
+// effect of its bonus from the Hit on, the one it has in the world (as in spires.lua)
+void CGroupSpireBannerFx::light3D(double t)
+{
+	const CSpireBanner::SShow &show = CSpireBanner::show();
+	const bool karavan = show.Side == SpireSideKaravan;
+	const float lit = smooth(B::Hit - 0.3, B::Hit + 0.1, t);
+	const float burst = t > B::Hit ? (float)exp(-(t - B::Hit) * B::GlowDecay) : 0.f;
+	const CRGBA stands = karavan ? B::KaravanStands : B::KamiStands;
+	const float build[3] = { (float)B::BuildLight.R, (float)B::BuildLight.G, (float)B::BuildLight.B };
+	const float full[3] = { (float)stands.R, (float)stands.G, (float)stands.B };
+	sint32 c[3];
+	for (uint k = 0; k < 3; ++k)
+		c[k] = std::min(255, (sint32)(build[k] + (full[k] - build[k]) * lit + 60.f * burst));
+	const char *scenes[2] = { BannerScenePlinth, BannerSceneReveal };
+	for (uint i = 0; i < 2; ++i)
+	{
+		CInterface3DLight *l = dynamic_cast<CInterface3DLight *>(CWidgetManager::getInstance()->getElementFromId(std::string(scenes[i]) + ":lgt"));
+		if (l == NULL)
+			continue;
+		l->setColR(c[0]);
+		l->setColG(c[1]);
+		l->setColB(c[2]);
+	}
+	if (!_FxStarted && t >= B::Hit && show.Spire < NbSpireDefs)
+	{
+		_FxStarted = true;
+		static const char *const names[] = { "TotemStatsHP", "TotemStatsSap", "TotemStatsSta", "TotemStatsFoc", "TotemRegenHP", "TotemRegenSap",
+			"TotemRegenSta", "TotemRegenFoc", "TotemHarvestAgg", "TotemHarvestQty", "TotemHarvestZRs", "TotemCraftSuc", "TotemMiscMov", "TotemCombatRes",
+			"TotemCombatPar", "TotemCombatCri", "TotemCombatMagOff", "TotemCombatMagDef", "TotemCombatMROff", "TotemCombatMRSpd", "TotemCombatDS", "TotemCombatArm" };
+		const std::string bonus = spireDefs()[show.Spire].Bonus;
+		uint number = bonus == "TotemCombatPoZ" ? 21 : 0;
+		for (uint i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+			if (bonus == names[i])
+				number = i + 1;
+		CInterface3DFX *fx = dynamic_cast<CInterface3DFX *>(CWidgetManager::getInstance()->getElementFromId(std::string(BannerSceneReveal) + ":fx"));
+		if (fx != NULL && number != 0)
+		{
+			fx->setName(NLMISC::toString("spire_fx_%s_%02u.ps", karavan ? "ca" : "ka", number));
+			fx->setStarted(true);
+			// the effect has its own spire and plinth in it (as in the world): it takes over from ours, behind the flash
+			_FxModels = fx->getStarted();
+			if (_FxModels)
+			{
+				const char *shapes[2] = { ":kami", ":karavan" };
+				for (uint i = 0; i < 2; ++i)
+				{
+					CInterface3DShape *shape = dynamic_cast<CInterface3DShape *>(CWidgetManager::getInstance()->getElementFromId(std::string(BannerSceneReveal) + shapes[i]));
+					if (shape != NULL)
+						shape->setPosX(5000.f);
+				}
+			}
+		}
+	}
+}
+
+void CGroupSpireBannerFx::layout(const SGeom &g, double t)
+{
+	CInterfaceGroup *root = _Parent;
+	if (root == NULL)
+		return;
+	const CSpireBanner::SShow &show = CSpireBanner::show();
+	const double hit = show.Fight ? B::FightHit : B::Hit;
+	const float out = 1.f - smooth(B::FadeOutStart, B::End, t);
+	const bool on = t >= 0.0 && t < B::End;
+	// the models cannot fade: a light swells over them at the end and they are gone behind it
+	const bool models = on && !show.Fight && t < B::Vanish;
+
+	if (_Plinth == NULL)
+		_Plinth = root->getGroup("plinth");
+	if (_Reveal == NULL)
+		_Reveal = root->getGroup("reveal");
+	for (uint i = 0; i < 3; ++i)
+		if (_Text[i] == NULL)
+		{
+			static const char *ids[3] = { "ta", "tb", "tc" };
+			_Text[i] = dynamic_cast<NLGUI::CViewText *>(root->getView(ids[i]));
+		}
+
+	const sint32 sw = (sint32)g.W, sh = (sint32)g.H;
+	// the window and its content cover the screen (the interface centres a window that it opens for the first time)
+	if (root->getParent() != NULL)
+	{
+		CInterfaceGroup *win = root->getParent();
+		// a container is placed from the bottom of the screen once it has been laid out
+		const sint32 y = (win->getParentPosRef() & Hotspot_Bx) ? sh : 0;
+		if (win->getX() != 0 || win->getY() != y)
+		{
+			win->setX(0);
+			win->setY(y);
+			win->invalidateCoords();
+		}
+	}
+
+	const bool resized = g.W != _LastW || g.H != _LastH;
+	if (resized)
+	{
+		_LastW = g.W;
+		_LastH = g.H;
+		root->setW(sw);
+		root->setH(sh);
+		root->invalidateCoords();
+		if (root->getParent() != NULL)
+		{
+			root->getParent()->setW(sw);
+			root->getParent()->setH(sh);
+			root->getParent()->invalidateCoords();
+		}
+	}
+
+	// the 3D plinth and spire: appear and grow from the bottom of their frame up, and vanish in a light at the end
+	if (_Plinth != NULL && _Reveal != NULL)
+	{
+		const sint32 fx = (sint32)g.FrameX, fw = (sint32)g.FrameW, fh = (sint32)g.FrameH, ftop = (sint32)g.FrameTop;
+		const float plinth = on && !show.Fight ? smooth(B::PlinthIn0, B::PlinthIn1, t) : 0.f;
+		const float grow = on && !show.Fight ? smooth(B::GrowStart, B::Hit, t) : 0.f;
+		// the plinth shows the bottom of its frame up to the top of the plinth, the spire the rest
+		const float plinthTop = B::RevealFrom;
+		const sint32 ph = (sint32)(g.FrameH * B::PlinthShow * plinth);
+		const sint32 rh = (sint32)(g.FrameH * (plinthTop + (1.f - plinthTop) * grow));
+
+		const bool plinthOn = models && !_FxModels && plinth > 0.001f && ph > 0;
+		const bool revealOn = models && grow > 0.001f && rh > 0;
+		if (_Plinth->getActive() != plinthOn)
+			_Plinth->setActive(plinthOn);
+		if (_Reveal->getActive() != revealOn)
+			_Reveal->setActive(revealOn);
+
+		if (plinthOn)
+		{
+			// anchored at the bottom of the frame: its top moves up
+			_Plinth->setX(fx);
+			_Plinth->setY(-(ftop + fh - ph));
+			_Plinth->setW(fw);
+			_Plinth->setH(ph);
+			_Plinth->invalidateCoords();
+		}
+		if (revealOn)
+		{
+			_Reveal->setX(fx);
+			_Reveal->setY(-(ftop + fh - rh));
+			_Reveal->setW(fw);
+			_Reveal->setH(rh);
+			_Reveal->invalidateCoords();
+		}
+		if (resized || _Serial != CSpireBanner::serial())
+		{
+			// the scenes keep the size of the whole frame, anchored at the bottom of their group (what is above the group is cut)
+			CInterfaceGroup *scenes[2] = { dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId(BannerScenePlinth)), dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId(BannerSceneReveal)) };
+			for (uint i = 0; i < 2; ++i)
+				if (scenes[i] != NULL)
+				{
+					scenes[i]->setW(fw);
+					scenes[i]->setH(fh);
+					scenes[i]->invalidateCoords();
+				}
+		}
+		if (plinthOn || revealOn)
+			light3D(t);
+		// the models turn
+		const float rot = (float)(B::SpinPerSecond * std::max(0.0, t));
+		const char *shapes[3] = { "ui:interface:spire_banner:header_opened:plinth:scene:socle", "ui:interface:spire_banner:header_opened:reveal:scene:kami", "ui:interface:spire_banner:header_opened:reveal:scene:karavan" };
+		if (plinthOn || revealOn)
+			for (uint i = 0; i < 3; ++i)
+			{
+				CInterface3DShape *shape = dynamic_cast<CInterface3DShape *>(CWidgetManager::getInstance()->getElementFromId(shapes[i]));
+				if (shape != NULL)
+					shape->setRotZ(rot);
+			}
+	}
+
+	// the texts
+	const bool newBanner = _Serial != CSpireBanner::serial();
+	if (newBanner)
+	{
+		_Serial = CSpireBanner::serial();
+		setup3D(g);
+		const float sizes[3] = { B::FontA, B::FontB, B::FontC };
+		const sint mins[3] = { B::FontMinA, B::FontMinB, B::FontMinC };
+		const float gaps[3] = { 0.f, B::GapAB, B::GapBC };
+		const float top = (show.Fight ? B::FightTextTop : B::TextTop) * g.H;
+		float centre = 0.f;
+		for (uint i = 0; i < 3; ++i)
+		{
+			if (_Text[i] == NULL)
+				continue;
+			const sint size = std::max(mins[i], (sint)floor(sizes[i] * g.U + 0.5f));
+			if (i == 0)
+				centre = top + 0.5f * (float)size;
+			else
+				centre += gaps[i] * g.U;
+			_Text[i]->setFontName("title");
+			_Text[i]->setFontSize(size, false);
+			_Text[i]->setText(CSpireBanner::line(i));
+			_Text[i]->setX(0);
+			_Text[i]->setY(-(sint32)(centre - 0.6f * (float)size));
+			_Text[i]->invalidateCoords();
+		}
+	}
+	const NLMISC::CRGBA text = show.Side == SpireSideKaravan ? B::KaravanText : B::KamiText;
+	for (uint i = 0; i < 3; ++i)
+	{
+		if (_Text[i] == NULL)
+			continue;
+		const float a = on ? smooth(hit + B::TextDelay[i], hit + B::TextDelay[i] + B::TextFade, t) * out : 0.f;
+		NLMISC::CRGBA c = i == 1 ? text : B::TextWhite;
+		c.A = (uint8)(std::min(1.f, std::max(0.f, a)) * 255.f + 0.5f);
+		_Text[i]->setColor(c);
+		_Text[i]->setShadowColor(NLMISC::CRGBA(0, 0, 0, (uint8)((uint)c.A * c.A / 255)));
+	}
+}
+
+//============================================================================================================
+// an ellipse of light (the picture of glow())
+void CGroupSpireBannerFx::ellipse(sint batch, float x, float y, float rx, float ry, const CRGBA &col, float a)
+{
+	if (rx <= 0.f || ry <= 0.f || a <= 0.f)
+		return;
+	const float xs[4] = { x - rx, x + rx, x + rx, x - rx }, ys[4] = { y + ry, y + ry, y - ry, y - ry };
+	const CRGBA c = withAlpha(col, a, 1.f);
+	quad(batch, xs, ys, GlowU0, GlowV0, GlowU1, GlowV1, c, c, c, c);
+}
+
+//============================================================================================================
+// a flat ring seen from the side, w wide (the picture of ribbon())
+void CGroupSpireBannerFx::ringOfLight(float x, float y, float r, float w, const CRGBA &col, float a)
+{
+	if (a <= 0.f)
+		return;
+	const float flat = 0.26f, r0 = std::max(0.f, r - w), r1 = r + w;
+	const CRGBA c = withAlpha(col, a, 1.f);
+	const uint n = 64;
+	for (uint i = 0; i < n; ++i)
+	{
+		const float a0 = Tau * (float)i / (float)n, a1 = Tau * (float)(i + 1) / (float)n;
+		const float xs[4] = { x + cosf(a0) * r1, x + cosf(a1) * r1, x + cosf(a1) * r0, x + cosf(a0) * r0 };
+		const float ys[4] = { y + sinf(a0) * r1 * flat, y + sinf(a1) * r1 * flat, y + sinf(a1) * r0 * flat, y + sinf(a0) * r0 * flat };
+		quad(Add, xs, ys, LineU, LineV0, LineU, LineV1, c, c, c, c);
+	}
+}
+
+//============================================================================================================
+void CGroupSpireBannerFx::draw()
+{
+	if (!CSpireBanner::active())
+		return;
+	CViewRenderer &vr = *CViewRenderer::getInstance();
+	if (vr.isMinimized() || Driver == NULL)
+		return;
+	const double t = CSpireBanner::time();
+	if (t < 0.0 || t >= B::End)
+		return;
+	createAssets();
+	if (_MatNor.empty() || _MatAdd.empty())
+		return;
+
+	vr.flush();		// what is behind it first
+	SGeom g;
+	geometry(g);
+	_ScreenW = (uint32)g.W;
+	_ScreenH = (uint32)g.H;
+	_Alpha = 1.f;
+	_Sc = 1.f;
+	// the drawing is in interface units from the top left corner of the screen, y down
+	_OriginX = 0.f;
+	_OriginY = g.H;
+	_Texts.clear();
+	for (uint b = 0; b < NbBatches; ++b)
+		_Quads[b].clear();
+
+	if (_Front)
+		drawFront(g, t);
+	else
+		drawBack(g, t);
+	flushBatch(Nor, _MatNor);
+	flushBatch(Add, _MatAdd);
+}
+
+//============================================================================================================
+// behind the 3D models: the dark shade behind the spire, the light on the ground
+void CGroupSpireBannerFx::drawBack(const SGeom &g, double t)
+{
+	const CSpireBanner::SShow &show = CSpireBanner::show();
+	if (show.Fight)
+		return;
+	const float out = 1.f - smooth(B::FadeOutStart, B::End, t);
+	const CRGBA shade(8, 6, 18);
+	const float a = smooth(0.0, B::ShadeIn, t) * out;
+	// strongest behind the spire, fading to nothing at its edges: stacked soft ellipses, no rectangle
+	const float cy = B::ShadeCentreY * g.H;
+	ellipse(Nor, g.Cx, cy, B::ShadeRadiusX * g.W, B::ShadeRadiusY * g.H, shade, B::ShadeStrength * a);
+	ellipse(Nor, g.Cx, cy, B::ShadeRadiusX * g.W * 0.55f, B::ShadeRadiusY * g.H * 0.6f, shade, 0.5f * a);
+	// and a band from the top of the screen that fades down
+	{
+		const float bandH = B::ShadeTopEnd * g.H;
+		const CRGBA c0(shade.R, shade.G, shade.B, (uint8)(B::ShadeTopStrength * a * 255.f + 0.5f)), c1(shade.R, shade.G, shade.B, 0);
+		const float xs[4] = { 0.f, g.W, g.W, 0.f }, ys[4] = { 0.f, 0.f, bandH, bandH };
+		quad(Nor, xs, ys, WhiteU, WhiteV, WhiteU, WhiteV, c0, c0, c1, c1);
+	}
+	// the light on the ground under the plinth
+	const CRGBA light = sideLight(show.Side);
+	const float ground = smooth(B::PlinthIn0, B::PlinthIn1, t) * out;
+	ellipse(Add, g.Cx, g.BaseY, g.SpireH * 0.42f, g.SpireH * 0.07f, light, 0.30f * ground);
+}
+
+//============================================================================================================
+// over the 3D models: the lights that stream in, the glowing edge, the flash, the beam, the ring, the embers
+void CGroupSpireBannerFx::drawFront(const SGeom &g, double t)
+{
+	const CSpireBanner::SShow &show = CSpireBanner::show();
+	const bool kami = show.Side != SpireSideKaravan;
+	const CRGBA light = sideLight(show.Side);
+	const float out = 1.f - smooth(B::FadeOutStart, B::End, t);
+	const double hit = show.Fight ? B::FightHit : B::Hit;
+	const double h = t - hit;
+
+	// the flash, in the colour of the side: a soft ellipse over the upper middle of the screen
+	if (h >= 0.0)
+	{
+		const float strength = (show.Fight ? B::FightFlash : 1.f) * B::FlashStrength * (float)exp(-h * B::FlashDecay) * out;
+		const float cy = show.Fight ? (B::FightTextTop + 0.05f) * g.H : 0.25f * g.H;
+		const float k = show.Fight ? 0.7f : 1.f;
+		ellipse(Add, g.Cx, cy, 0.42f * g.W * k, 0.52f * g.H * k, light, 0.95f * strength);
+		ellipse(Add, g.Cx, cy, 0.20f * g.W * k, 0.26f * g.H * k, CRGBA(255, 250, 225), 0.55f * strength);
+	}
+	if (show.Fight)
+		return;
+
+	const float p = smooth(B::GrowStart, B::Hit, t);
+	const float frameBottom = g.FrameTop + g.FrameH;
+	const float edgeY = frameBottom - g.FrameH * (B::RevealFrom + (1.f - B::RevealFrom) * p);
+	const float topY = g.SpireTop;
+
+	// the lights that stream in to the plinth, and to the growing edge, along curves that wind in
+	const float flow = smooth(B::FlowStart, B::FlowStart + B::FlowFadeIn, t) * (1.f - smooth(B::Hit - 0.5, B::Hit, t)) * out;
+	if (flow > 0.f)
+	{
+		const float baseX = g.Cx, plinthY = g.BaseY - g.SpireH * 0.07f;
+		for (uint i = 0; i < B::Motes; ++i)
+		{
+			const float seed = (float)i * 7.13f;
+			const float speed = 0.30f + 0.25f * rnd(seed);
+			const float u = (float)fmod(t * speed + rnd(seed + 1.f), 1.0);
+			const float ang = 3.14159265f * (-0.1f + 1.2f * rnd(seed + 2.f));
+			const float r0 = (0.10f + 0.14f * rnd(seed + 3.f)) * g.U;
+			const float tx = baseX, ty = (i & 1) ? std::min(plinthY, edgeY + g.SpireH * 0.05f) : plinthY;
+			const float sx = baseX + cos(ang) * r0, sy = ty - sin(ang) * r0 * 0.55f;
+			const float k = (float)pow(1.f - u, 1.7f);
+			// winds in: the offset from the target turns as it shrinks
+			const float turn = u * 1.7f * ((i % 3) ? 1.f : -1.f);
+			const float ox = (sx - tx) * k, oy = (sy - ty) * k;
+			const float cr = cos(turn), sr = sin(turn);
+			const float x = tx + ox * cr - oy * sr, y = ty + (ox * sr + oy * cr) * 0.8f;
+			const float a = env(u) * flow;
+			const CRGBA col = kami ? ((i % 3) ? B::KamiLight : B::KamiGreen) : ((i % 3) ? B::KaravanLight : CRGBA(220, 255, 255));
+			const float size = (3.f + 3.f * rnd(seed + 4.f)) * g.S;
+			ellipse(Add, x, y, size * 3.f, size * 3.f, col, 0.35f * a);
+			ellipse(Add, x, y, size, size, CRGBA(255, 250, 225), 0.9f * a);
+		}
+	}
+
+	// the edge of light at the top of what is shown, while it grows
+	if (p > 0.004f && p < 0.996f)
+	{
+		const float e = smooth(0.0, 0.08, p) * (1.f - smooth(0.92, 1.0, p));
+		ellipse(Add, g.Cx, edgeY, g.SpireH * 0.30f, g.SpireH * 0.045f, light, 0.85f * e);
+		ellipse(Add, g.Cx, edgeY, g.SpireH * 0.12f, g.SpireH * 0.02f, CRGBA(255, 250, 225), 0.9f * e);
+	}
+
+	// around the spire: a faint glow while it grows, a burst of it at the Hit
+	{
+		const float gl = 0.12f + 0.95f * smooth(B::Hit - 0.4, B::Hit + 0.1, t) + (h > 0.0 ? 0.9f * (float)exp(-h * B::GlowDecay) : 0.f);
+		const float cy = topY + g.SpireH * 0.42f;
+		ellipse(Add, g.Cx, cy, g.SpireH * 0.32f * (0.8f + 0.5f * gl), g.SpireH * 0.5f * (0.8f + 0.5f * gl), light, std::min(1.f, 0.30f * gl) * std::min(1.f, p * 3.f) * out);
+	}
+
+	if (h < 0.0)
+		return;
+
+	// the light in which the models vanish at the end
+	{
+		const float v = t < B::Vanish ? smooth(B::Vanish - B::VanishIn, B::Vanish, t) : 1.f - smooth(B::Vanish, B::Vanish + 0.6, t);
+		const float cy = topY + g.SpireH * 0.5f;
+		const float thin = t < B::Vanish ? 1.f : 0.35f + 0.65f * v;		// it closes to a thin line of light
+		ellipse(Add, g.Cx, cy, g.SpireH * 0.55f * thin, g.SpireH * 0.75f, light, 0.8f * v);
+		ellipse(Add, g.Cx, cy, g.SpireH * 0.26f * thin, g.SpireH * 0.62f, CRGBA(255, 250, 225), 0.75f * v);
+	}
+
+	// the beam of light upwards from the top of the spire
+	const float b = (float)(h / B::RingLength);
+	const float beamEnd = B::BeamLength / B::RingLength;
+	if (b < beamEnd)
+	{
+		const float bm = std::min(1.f, std::min(1.f, b * 6.f) * (float)pow(1.f - b / beamEnd, 1.3f) * 1.25f) * out;
+		// from the top of the screen down into the spire, where it fades out
+		const uint n = 16;
+		const float y0 = -g.H * 0.05f, y1 = topY + g.SpireH * 0.55f;
+		_Pts.resize(n + 1);
+		for (uint i = 0; i <= n; ++i)
+		{
+			const float u = (float)i / (float)n;
+			_Pts[i].X = g.Cx;
+			_Pts[i].Y = y0 + (y1 - y0) * u;
+			_Pts[i].U = 0.75f * u;
+		}
+		ribbon(Add, _Pts, 0.075f * g.H, light, 0.30f * bm, true);
+		ribbon(Add, _Pts, 0.026f * g.H, light, 0.55f * bm, true);
+		ribbon(Add, _Pts, 0.009f * g.H, CRGBA(255, 250, 225), 0.80f * bm, true);
+	}
+
+	// the ring on the ground
+	if (b < 1.f)
+	{
+		for (uint k = 0; k < 2; ++k)
+		{
+			const float bk = b - 0.12f * (float)k;
+			if (bk <= 0.f)
+				continue;
+			const float r = (float)pow(bk, 0.6f) * B::RingRadius * g.U;
+			const float ra = B::RingStrength * (k ? 0.6f : 1.f) * (float)pow(1.f - bk, 1.6f) * out;
+			// a wide soft glow and a fine line in it (between two ellipses, so that the narrow sides stay clean)
+			ringOfLight(g.Cx, g.BaseY, r, 0.030f * g.H, light, 0.40f * ra);
+			ringOfLight(g.Cx, g.BaseY, r, 0.007f * g.H, light, ra);
+		}
+	}
+
+	// embers that drift up and fade
+	const float emberOn = (0.5f + 0.5f * smooth(B::Hit, B::Hit + 0.3, t)) * out;
+	for (uint i = 0; i < B::Embers; ++i)
+	{
+		const float seed = (float)i * 3.77f + 11.f;
+		const float life = 3.5f + 3.f * rnd(seed);
+		const float age = (float)h - rnd(seed + 1.f) * 1.2f;
+		if (age <= 0.f || age >= life)
+			continue;
+		const float u = age / life;
+		const float x = g.Cx + (rnd(seed + 2.f) - 0.5f) * 0.14f * g.U + sin(age * 1.3f + seed) * 0.012f * g.U;
+		const float y = g.BaseY - g.SpireH * (0.08f + 0.85f * rnd(seed + 3.f)) - u * g.SpireH * (0.35f + 0.6f * rnd(seed + 4.f));
+		const float size = (2.f + 3.f * rnd(seed + 5.f)) * g.S;
+		const CRGBA col = kami ? ((i % 3) ? B::KamiLight : B::KamiGreen) : ((i % 3) ? B::KaravanLight : CRGBA(220, 255, 255));
+		ellipse(Add, x, y, size * 3.f, size * 3.f, col, 0.30f * env(u) * emberOn);
+		ellipse(Add, x, y, size, size, CRGBA(255, 250, 225), 0.85f * env(u) * emberOn);
+	}
 }

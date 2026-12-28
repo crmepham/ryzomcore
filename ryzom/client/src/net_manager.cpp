@@ -54,6 +54,7 @@
 #include "achievements.h"
 #include "hall_of_fame.h"
 #include "spires_window.h"
+#include "spire_banner.h"
 #include "spires_world.h"
 #include "resale_sets_client.h"
 #include "dyeing_client.h"
@@ -3449,6 +3450,16 @@ void impulseSpiresWorld(NLMISC::CBitMemStream &impulse)
 	CSpiresWorld::set(msg);
 }
 
+// a spire was raised: the banner on the screen (spire_banner.h); a damaged message is dropped
+void impulseSpiresRaised(NLMISC::CBitMemStream &impulse)
+{
+	CSpireRaisedMsg msg;
+	try { msg.serial(impulse); }
+	catch (const NLMISC::EStream &) { nlwarning("SPIRES:RAISED: damaged message dropped"); return; }
+	if (PermanentlyBanned) return;
+	CSpireBanner::raised(msg);
+}
+
 void impulseSpiresSelf(NLMISC::CBitMemStream &impulse)
 {
 	CSpireSelfMsg msg;
@@ -4288,6 +4299,7 @@ void initializeNetwork()
 	GenericMsgHeaderMngr.setCallback("SPIRES:UPDATE", impulseSpiresUpdate);
 	GenericMsgHeaderMngr.setCallback("SPIRES:SELF", impulseSpiresSelf);
 	GenericMsgHeaderMngr.setCallback("SPIRES:WORLD", impulseSpiresWorld);
+	GenericMsgHeaderMngr.setCallback("SPIRES:RAISED", impulseSpiresRaised);
 	GenericMsgHeaderMngr.setCallback("DECOR:LIST", impulseDecorList);
 	GenericMsgHeaderMngr.setCallback("DECOR:SET", impulseDecorSet);
 	GenericMsgHeaderMngr.setCallback("DECOR:REMOVE", impulseDecorRemove);

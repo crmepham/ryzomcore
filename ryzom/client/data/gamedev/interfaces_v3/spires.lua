@@ -381,13 +381,15 @@ end
 -- only given then), one that is being built is dark and still. ready: it can be built or is being built, the white swirl turns above the base. The shapes are only moved, never renamed.
 local function showSpire(which, bonus, ready)
 	local b = sp.b
-	setProp(b.kami, "kamiShape", "posx", which == 1 and 0 or FAR)
-	setProp(b.karavan, "karavanShape", "posx", which == 2 and 0 or FAR)
+	-- the effect of a bonus has its own spire and base in it (as in the world): the models only show without it
+	local fx = which ~= 0 and bonus and FX[bonus]
+	setProp(b.socle, "socleShape", "posx", fx and FAR or 0)
+	setProp(b.kami, "kamiShape", "posx", which == 1 and not fx and 0 or FAR)
+	setProp(b.karavan, "karavanShape", "posx", which == 2 and not fx and 0 or FAR)
 	local c = which == 0 and LIT_BASE or bonus and LIT_STANDS[which] or LIT_BUILD
 	setProp(b.light, "lightR", "colr", c[1])
 	setProp(b.light, "lightG", "colg", c[2])
 	setProp(b.light, "lightB", "colb", c[3])
-	local fx = which ~= 0 and bonus and FX[bonus]
 	if fx then
 		setProp(b.fx, "fx", "name", string.format("spire_fx_%s_%02d.ps", which == 1 and "ka" or "ca", fx))
 	elseif ready then

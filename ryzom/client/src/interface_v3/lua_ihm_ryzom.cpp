@@ -72,6 +72,7 @@
 #include "../achievements.h"
 #include "../hall_of_fame.h"
 #include "../spires_window.h"
+#include "../spire_banner.h"
 #include "game_share/spire_defs.h"
 #include "../resale_sets_client.h"
 #include "../dyeing_client.h"
@@ -644,6 +645,7 @@ void CLuaIHMRyzom::RegisterRyzomFunctions(NLGUI::CLuaState &ls)
 		LUABIND_FUNC(spiresRequest),
 		LUABIND_FUNC(spiresClose),
 		LUABIND_FUNC(spireSetCompass),
+		LUABIND_FUNC(spireBanner),
 		LUABIND_FUNC(sendMsgToServerUseItem),
 		LUABIND_FUNC(isGuildQuitAvailable),
 		LUABIND_FUNC(sortGuildMembers),
@@ -4851,6 +4853,16 @@ void CLuaIHMRyzom::spireSetCompass(sint32 index)
 	//H_AUTO(Lua_CLuaIHM_spireSetCompass)
 	if (index >= 1)
 		CSpires::setCompass((uint)(index - 1));
+}
+
+// ***************************************************************************
+// shows the banner "a spire was raised" without the server (game:spireBanner in spire_banner.lua); index of the spire from 1,
+// side 1 Kami or 2 Karavan
+void CLuaIHMRyzom::spireBanner(sint32 index, sint32 side)
+{
+	//H_AUTO(Lua_CLuaIHM_spireBanner)
+	if (index >= 1 && side >= 1)
+		CSpireBanner::play((uint)(index - 1), (uint)side);
 }
 
 // ***************************************************************************

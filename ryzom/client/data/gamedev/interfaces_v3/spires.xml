@@ -14,6 +14,7 @@
      SPIRE_INFO, content 292 wide: A scene 170 | B state and balance 68 | C takeover | D bonus | E compass
      button 16. The heights of B to D follow what they show; spires.lua places them and sets the height of the window. -->
 <lua file="spires.lua" />
+<lua file="spire_banner.lua" />
 
 <!-- an inset box, as the one of the Dye Master: fill, a dark edge top and left, a light one bottom and right -->
 <template name="spires_inset" keep="true" id="" x="0" y="0" w="16" h="16" posparent="parent" posref="TL TL">
@@ -300,4 +301,42 @@
 
 <tree node="spires" />
 <tree node="spire_info" />
+<!-- Classic+: the banner "a spire was raised" (spire_banner.h, group_spire_map.cpp: spire_banner_fx, spires.lua: game:spireBanner to test).
+     A window over the whole screen that is inactive when there is nothing to show: no click (use_cursor="false"), no key, not saved, not
+     in the window lists. C++ (CSpireBanner) sets its size, shows it, places everything in it and hides it; the one clock and all the numbers
+     of the look are in spire_banner.h. Back to front: the shade and the glow of the ground (fx back), the 3D plinth, the 3D spire (its group
+     grows from the bottom up, which shows the model from the bottom up), the lights (fx front), the three lines of text. The sizes below
+     are placeholders: C++ sets them from the screen. -->
+<group type="container" id="spire_banner" posref="TL TL" x="0" y="0" w="800" h="600" pop_min_w="0" pop_max_w="10000" pop_min_h="0" pop_max_h="10000" title="" global_color="false" movable="false" resizer="false"
+	header_active="false" right_button="false" options="no_bordure" openable="false" savable="false" opened="true" active="false" escapable="false"
+	use_cursor="false" win_priority="%win_priority_high">
+	<group id="header_closed" x="0" y="0" w="0" h="0" posref="TL TL" />
+	<group id="header_opened" x="0" y="0" w="800" h="600" posref="TL TL">
+		<group type="spire_banner_fx" id="fx_back" layer="back" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" />
+
+		<group id="plinth" posref="TL TL" x="0" y="0" w="278" h="30" active="false">
+			<scene3d id="scene" posref="BL BL" x="0" y="0" w="278" h="144" curcam="cam" user_interaction="false" ambient="45 45 50" sun_ambient="40 40 45" sun_diffuse="70 68 64" sun_specular="0 0 0" sun_direction="-1.0 1.0 -1.0" active="true">
+			<shape id="socle" name="ge_pvp_spire_socle.shape" pos="0.0 0.0 -9.5" rot="0.0 0.0 0.0" />
+			<camera id="cam" fov="25" pos="0.0 -100.0 4.6" target="0.0 0.0 0.0" roll="0" />
+			<light id="lgt" pos="0.0 -120.0 80.0" color="90 85 70" near="100.0" far="500.0" />
+		</scene3d>
+		</group>
+		<group id="reveal" posref="TL TL" x="0" y="0" w="278" h="30" active="false">
+			<scene3d id="scene" posref="BL BL" x="0" y="0" w="278" h="144" curcam="cam" user_interaction="false" ambient="45 45 50" sun_ambient="40 40 45" sun_diffuse="70 68 64" sun_specular="0 0 0" sun_direction="-1.0 1.0 -1.0" active="true">
+			<shape id="kami" name="ge_pvp_spire_kami.shape" pos="0.0 0.0 -9.5" rot="0.0 0.0 0.0" />
+			<shape id="karavan" name="ge_pvp_spire_karavan.shape" pos="5000.0 0.0 -9.5" rot="0.0 0.0 0.0" />
+			<fx id="fx" name="spire_fx_ka_01.ps" pos="0.0 0.0 -9.5" rot="0.0 0.0 0.0" />
+			<camera id="cam" fov="25" pos="0.0 -100.0 4.6" target="0.0 0.0 0.0" roll="0" />
+			<light id="lgt" pos="0.0 -120.0 80.0" color="90 85 70" near="100.0" far="500.0" />
+		</scene3d>
+		</group>
+
+		<group type="spire_banner_fx" id="fx_front" layer="front" posref="TL TL" x="0" y="0" sizeref="wh" w="0" h="0" />
+
+		<view type="text" id="ta" posref="TM TM" x="0" y="-400" fontsize="14" shadow="true" shadow_outline="true" color="255 255 255 0" global_color="false" hardtext="" />
+		<view type="text" id="tb" posref="TM TM" x="0" y="-420" fontsize="30" shadow="true" shadow_outline="true" color="255 255 255 0" global_color="false" hardtext="" />
+		<view type="text" id="tc" posref="TM TM" x="0" y="-460" fontsize="12" shadow="true" shadow_outline="true" color="255 255 255 0" global_color="false" hardtext="" />
+	</group>
+</group>
+<tree node="spire_banner" />
 </interface_config>

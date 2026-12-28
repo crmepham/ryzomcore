@@ -31,12 +31,13 @@ using namespace NLMISC;
 using namespace NLNET;
 
 // Classic+: the settings of the spires, changeable while the shard runs
-CVariable<bool> SpireActive("egs", "SpireActive", "Classic+: 1: the spires accept batches and drain; 0: nothing is accepted and nothing drains", false, 0, true);
+CVariable<bool> SpireActive("egs", "SpireActive", "Classic+: 1: the spires accept batches and drain; 0: nothing is accepted and nothing drains", true, 0, true);
 CVariable<sint32> SpireGoalCapital("egs", "SpireGoalCapital", "Classic+: batches (of both sides together) that a spire of a capital needs to come online", 150, 0, true);
 CVariable<sint32> SpireGoalLinked("egs", "SpireGoalLinked", "Classic+: batches (of both sides together) that a linked spire needs to come online", 200, 0, true);
 CVariable<sint32> SpireOpenPhase("egs", "SpireOpenPhase", "Classic+: the spires of this phase (1 to 3) and the ones before it can be built", 1, 0, true);
 CVariable<sint32> SpireDrainPercent("egs", "SpireDrainPercent", "Classic+: percent that each total of an online spire loses every UTC day", 1, 0, true);
 // (for the hand-in and the bonus: not used yet)
+extern CVariable<sint32> SpireBonus;
 CVariable<sint32> SpirePointsPerBatch("egs", "SpirePointsPerBatch", "Classic+: faction points that a batch handed in gives", 5, 0, true);
 CVariable<sint32> SpirePointsPerDay("egs", "SpirePointsPerDay", "Classic+: faction points that an account (all its characters together) can earn from hand-ins each day", 50, 0, true);
 CVariable<sint32> SpireFameBatches("egs", "SpireFameBatches", "Classic+: more batches a day from 50 fame with the side that takes them, and twice as many at 100 (0: none)", 1, 0, true);
@@ -354,7 +355,41 @@ void CSpireManager::logOnline(int spire)
 	nlinfo("<CSpireManager> %s is online: kami %u karavan %u, owned by %s", CSpireStore::def(spire).Name, s.Kami, s.Karavan, CSpireStore::sideName(s.Owner));
 	// every transition goes through here or logEvent once (logEvent leaves the one that came online to this)
 	_History.addEvent(spire, SpireHistOnline, s.Owner, (unsigned)CTime::getSecondsSince1970());
-	announce(spire, "RAISED", s.Owner, SpireSideNone);
+	broadcastRaised(spire, s.Owner);
+}
+
+//-----------------------------------------------------------------------------
+void CSpireManager::broadcastRaised(int spire, unsigned side) const
+{
+	if (!CSpireStore::valid(spire) || (side != SpireSideKami && side != SpireSideKaravan))
+		return;
+	// "spire_libertylake" stands in the region "region_libertylake" (as in the Spires window)
+	string region = CSpireStore::def(spire).Name;
+	if (region.compare(0, 6, "spire_") == 0)
+		region.erase(0, 6);
+	const string phrase = side == SpireSideKami ? "SPIRE_NEWS_RAISED_KAMI" : "SPIRE_NEWS_RAISED_KARAVAN";
+
+	CSpireRaisedMsg msg;
+	msg.Spire = (uint8)spire;
+	msg.Side = (uint8)side;
+	msg.Percent = (uint8)CSpireBonus::sanePercent(SpireBonus.get());
+
+	const CPlayerManager::TMapPlayers &players = PlayerManager.getPlayers();
+	for (CPlayerManager::TMapPlayers::const_iterator it = players.begin(); it != players.end(); ++it)
+	{
+		CCharacter *c = it->second.Player ? it->second.Player->getActiveCharacter() : NULL;
+		if (c == NULL || !c->getEnterFlag())
+			continue;
+		// the banner
+		CBitMemStream bms;
+		if (serialMessage("SPIRES:RAISED", msg, bms))
+			sendStream(c->getId(), bms);
+		// the line in the Universe chat, as the one for a skill milestone (the phrases are rebuilt for each receiver)
+		TVectorParamCheck params(1);
+		params[0].Type = STRING_MANAGER::place;
+		params[0].Identifier = "region_" + region;
+		CCharacter::sendDynamicMessageToChatGroup(c->getEntityRowId(), phrase, CChatGroup::universe, params);
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -835,6 +870,24 @@ NLMISC_COMMAND(spireHistory, "Classic+: show the last events of the spires (all,
 	log.displayNL("Faction points ever earned: %u rows", (unsigned)rows.size());
 	for (size_t i = 0; i < rows.size(); ++i)
 		log.displayNL("  %u. %s race %u cult %u: %u points", (unsigned)i + 1, rows[i].Name.c_str(), rows[i].Race, rows[i].Cult, rows[i].Value);
+	return true;
+}
+
+NLMISC_COMMAND(spireRaisedTest, "Classic+: send the 'spire raised' banner and the Universe line for a spire to everybody in the game, to test them (no spire changes)", "<name> <kami|karavan>")
+{
+	if (args.size() != 2)
+		return false;
+	const int i = spireArg(args[0], log);
+	if (i < 0)
+		return true;
+	const unsigned side = CSpireStore::sideFromName(args[1]);
+	if (side == SpireSideNone)
+	{
+		log.displayNL("Spires: the side is kami or karavan");
+		return true;
+	}
+	CSpireManager::getInstance().broadcastRaised(i, side);
+	log.displayNL("Spires: sent the raised banner of %s for %s", CSpireStore::def(i).Name, CSpireStore::sideName(side));
 	return true;
 }
 
