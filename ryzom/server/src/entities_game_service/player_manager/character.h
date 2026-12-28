@@ -163,9 +163,11 @@ struct CTradePhrase
 {
 	/// phrase sheet id
 	NLMISC::CSheetId	SheetId;
+	/// Classic+: false for an entry shown but not sold to this player (the apartment he owns), the client grays it
+	bool				Available;
 
-	CTradePhrase() {}
-	explicit CTradePhrase(NLMISC::CSheetId sheetId) : SheetId(sheetId) {}
+	CTradePhrase() : Available(true) {}
+	explicit CTradePhrase(NLMISC::CSheetId sheetId) : SheetId(sheetId), Available(true) {}
 
 	/// <operator used to sort vectors of CTradePhrase
 	bool operator<(const CTradePhrase &p) const

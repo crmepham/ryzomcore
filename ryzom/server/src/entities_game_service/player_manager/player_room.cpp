@@ -358,7 +358,10 @@ void CPlayerRoomInterface::setBuilding(CCharacter * owner, CBuildingPhysicalPlay
 	CPlayerRoomData * data = it->second;
 	if (data->Building != building)
 	{
-		// the other entrances of the continent stay open: only the building saved as home door changes
+		// Classic+: only the entrances of the town of the apartment open it: those of the old town close, unless it is
+		// the same town (another entrance of a capital)
+		if (!CBuildingManager::getInstance()->sameApartmentTown(data->Building, building))
+			CBuildingManager::getInstance()->unregisterApartmentDoors(owner, data->Building);
 		data->Building = building;
 		if (owner->getEnterFlag())
 			owner->sendBuildingMarks(); // Classic+: the map shows the entrance of the apartments

@@ -4498,8 +4498,10 @@ uint64 getGuildOptionMoneyCost(const CItemSheet *sheet)
 	if (sheet == NULL)
 		return 0;
 
+	// Classic+: the apartment of a town (apartment_<town>.sitem, a Player Room guild option like player_building.sitem). The
+	// sheet has no option type here: the name tells.
 	static const NLMISC::CSheetId playerBuildingSheet("player_building.sitem");
-	if (sheet->Id == playerBuildingSheet)
+	if (sheet->Id == playerBuildingSheet || sheet->Id.toString().compare(0, 10, "apartment_") == 0)
 	{
 		CCDBNodeLeaf *price = NLGUI::CDBManager::getInstance()->getDbProp("SERVER:INVENTORY:ROOM_VIEW:NEXT_PRICE", false);
 		if (price != NULL && price->getValue64() > 0)

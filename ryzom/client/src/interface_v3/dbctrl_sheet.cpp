@@ -1455,9 +1455,10 @@ void CDBCtrlSheet::setupItem ()
 		{
 			_ItemSheet = (CItemSheet*)pES;
 
-			// Display the item quality? (Classic+: a pigment or a dye has none, it is always 1)
+			// Display the item quality? (Classic+: a pigment or a dye has none, it is always 1; nor an apartment or a guild hall)
 			DYEING::CSheetInfo dyeInfo;
 			_DisplayItemQuality= _UseQuality && !DYEING::getSheetInfo(sheetId, dyeInfo) &&
+				_ItemSheet->Family != ITEMFAMILY::GUILD_OPTION &&
 				_ItemSheet->Family != ITEMFAMILY::COSMETIC &&
 				_ItemSheet->Family != ITEMFAMILY::TELEPORT &&
 				_ItemSheet->Family != ITEMFAMILY::SERVICE
@@ -2729,7 +2730,8 @@ void CDBCtrlSheet::drawSheet (sint32 x, sint32 y, bool draging, bool showSelecti
 			setupItem();
 			updateCompanionTicketIcon();
 
-			if(!_Useable)
+			// Classic+: an apartment the player owns looks like the others (the buy window refuses it)
+			if(!_Useable && !(_ItemSheet && _ItemSheet->Family == ITEMFAMILY::GUILD_OPTION))
 				curSheetColor.modulateFromColor(redifyColor, curSheetColor);
 			else if (_Grayed || _ItemWeared || _ItemBeastGrayed)
 				curSheetColor.modulateFromColor(grayColor, curSheetColor);

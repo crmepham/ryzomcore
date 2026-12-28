@@ -541,9 +541,12 @@ void CDBGroupListSheetTrade::CSheetChildTrade::updateViewText(CDBGroupListSheetT
 				const CItemSheet *pIS = Ctrl->asItemSheet();
 				if (pIS && pIS->Family == ITEMFAMILY::GUILD_OPTION)
 				{
-					text+= "\n" + CI18N::get("uiBotChatSkillPointCost") + toString(pIS->GuildOption.XPCost);
+					// Classic+: no skill point line when the option costs none (apartments)
+					if (pIS->GuildOption.XPCost > 0)
+						text+= "\n" + CI18N::get("uiBotChatSkillPointCost") + toString(pIS->GuildOption.XPCost);
 					text+= "\n" + CI18N::get("uiBotChatPrice") + NLMISC::formatThousands(toString(getGuildOptionMoneyCost(pIS)));
 					guildOption= true;
+
 				}
 			}
 

@@ -597,6 +597,16 @@ void CBotChatPageTrade::updateTradeModal()
 
 			CCtrlTextButton *cantTradeButton =  dynamic_cast<CCtrlTextButton*>(ig->getCtrl("cant_trade_button"));
 
+			// Classic+: the OK button says "Transfer" for the apartment of another town of the nation of the one the player
+			// owns (buying it moves the apartment and its storage there); OK otherwise
+			CCtrlTextButton *okButton = dynamic_cast<CCtrlTextButton*>(ig->getCtrl("confirm_trade:ok_cancel:ok"));
+			if (okButton)
+			{
+				const bool transfer = isApartmentTransfer();
+				okButton->setText(CI18N::get(transfer ? "uiApartmentTransfer" : "uittOK"));
+				okButton->setDefaultContextHelp(transfer ? CI18N::get("uittApartmentTransfer") : std::string());
+			}
+
 			// **** update destroy options
 			// if the item belongs to the user, can always destroy it from the resale
 			destroyTradeGroup->setActive(_UsePriceRetire);
@@ -628,6 +638,16 @@ void CBotChatPageTrade::updateTradeModal()
 				NLGUI::CDBManager::getInstance()->getDbProp("UI:TEMP:TRADE_ITEM:PRICE_WITH_FAME")->setValue64(totalPrice);
 				uint64 totalXP = (uint64) getCurrItemXP() * (uint64) quantity;
 				CGuildManager *pGM = CGuildManager::getInstance();
+
+				// Classic+: the apartment the player owns is listed but not sold again (the server sends it with PREREQUISIT_VALID off)
+				if (_BuyMean == MoneyGuildXP && _CurrItemSheet && !_CurrItemSheet->getItemPrerequisitValid())
+				{
+					if (confirmTradeGroup)	confirmTradeGroup->setActive(false);
+					if (cantTradeGroup)		cantTradeGroup->setActive(true);
+					if (cantTradeButton)	cantTradeButton->setText(CI18N::get("uiApartmentAlreadyOwned"));
+					if (cantTradeButton)	cantTradeButton->setDefaultContextHelp(CI18N::get("uittApartmentAlreadyOwned"));
+					return;
+				}
 
 				uint64 moneyOwned = (_BuyMean == MoneyGuildXP)?getInventory().getMoney():pGM->getMoney();
 				if (totalPrice > moneyOwned)
@@ -1113,6 +1133,26 @@ void CBotChatPageTrade::setFocusOnEditBox(CInterfaceGroup *ebi)
 		CWidgetManager::getInstance()->setCaptureKeyboard(eb);
 		eb->setSelectionAll();
 	}
+}
+
+// ***************************************************************************************
+bool CBotChatPageTrade::isApartmentTransfer() const
+{
+	if (_BuyMean != MoneyGuildXP || !_CurrItemSheet)
+		return false;
+	const CItemSheet *curr = _CurrItemSheet->asItemSheet();
+	if (!curr || curr->Id.toString().compare(0, 10, "apartment_") != 0 || !_CurrItemSheet->getItemPrerequisitValid())
+		return false;
+	// the caretaker lists the towns of one nation: one of them not for sale is the apartment the player owns
+	for (uint i = 0; i < TRADE_PAGE_NUM_ITEMS; ++i)
+	{
+		CCDBNodeLeaf *sheet = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:TRADING:%u:SHEET", i), false);
+		CCDBNodeLeaf *valid = NLGUI::CDBManager::getInstance()->getDbProp(toString("SERVER:TRADING:%u:PREREQUISIT_VALID", i), false);
+		if (sheet && valid && sheet->getValue32() != 0 && !valid->getValueBool()
+			&& CSheetId((uint32)sheet->getValue32()).toString().compare(0, 10, "apartment_") == 0)
+			return true;
+	}
+	return false;
 }
 
 // ***************************************************************************************
@@ -2369,6 +2409,13 @@ class CAHConfirmTrade : public IActionHandler
 			// Building:
 			if(NLGUI::CDBManager::getInstance()->getDbValue32("SERVER:TRADING:BUILDING_LOSS_WARNING") == 1)
 				mustConfirm= true;
+		}
+		// Classic+: an apartment transfer is asked first too
+		if(canTestConfirmation && BotChatPageAll->Trade->isApartmentTransfer())
+		{
+			pIM->validMessageBox(CInterfaceManager::QuestionIconMsg, CI18N::get("uiQApartmentTransfer"),
+			    "confirm_trade", toString("resale=%d|noconfirm=1", (uint)enableResale));
+			return;
 		}
 
 		// don't confirm?

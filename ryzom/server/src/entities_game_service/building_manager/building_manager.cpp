@@ -148,6 +148,53 @@ void CBuildingManager::init()
 	}
 	nlinfo("FINISHED PARSING TELEPORT INFOS");
 
+	// Classic+: the towns of the nations, one apartment sheet each. The first building of a town is its canonical one.
+	// A caretaker lists all the towns of its nation (same continent), the apartment of a nation is moved to the town bought.
+	{
+		struct CTownDef { const char * Sheet; const char * Buildings; };
+		static const CTownDef towns[] =
+		{
+			{ "apartment_pyr.sitem",		"building_instance_FY_player_318 building_instance_FY_player_319 building_instance_FY_player_320 building_instance_FY_player_323 building_instance_FY_player_326 building_instance_FY_player_328" },
+			{ "apartment_dyron.sitem",		"building_instance_FY_keeper_dyron" },
+			{ "apartment_thesos.sitem",		"building_instance_FY_keeper_thesos" },
+			{ "apartment_yrkanis.sitem",	"building_instance_MA_player_010 building_instance_MA_player_011 building_instance_MA_player_012 building_instance_MA_player_016 building_instance_MA_player_017 building_instance_MA_player_018" },
+			{ "apartment_davae.sitem",		"building_instance_MA_keeper_davae" },
+			{ "apartment_avalae.sitem",		"building_instance_MA_keeper_avalae" },
+			{ "apartment_fairhaven.sitem",	"building_instance_TR_player_205 building_instance_TR_player_217 building_instance_TR_player_223 building_instance_TR_player_229" },
+			{ "apartment_windermeer.sitem",	"building_instance_TR_keeper_windermeer" },
+			{ "apartment_crystabell.sitem",	"building_instance_TR_keeper_crystabell" },
+			{ "apartment_zora.sitem",		"building_instance_ZO_player_109 building_instance_ZO_player_110 building_instance_ZO_player_111 building_instance_ZO_player_112 building_instance_ZO_player_113 building_instance_ZO_player_114" },
+			{ "apartment_jen_lai.sitem",	"building_instance_ZO_keeper_jen_lai" },
+			{ "apartment_hoi_cho.sitem",	"building_instance_ZO_keeper_hoi_cho" },
+		};
+		for ( uint i = 0; i < sizeof(towns) / sizeof(towns[0]); ++i )
+		{
+			CApartmentTown town;
+			town.Sheet = CSheetId( towns[i].Sheet );
+			if ( town.Sheet == CSheetId::Unknown )
+			{
+				nlwarning("<BUILDING> apartment town sheet '%s' is unknown (sheet_id.bin not regenerated?), the town is not sold", towns[i].Sheet);
+				continue;
+			}
+			vector<string> names;
+			NLMISC::explode( string( towns[i].Buildings ), string(" "), names, true );
+			for ( uint j = 0; j < names.size(); ++j )
+			{
+				CBuildingPhysicalPlayer * building = dynamic_cast<CBuildingPhysicalPlayer*>( _Instance->getBuildingPhysicalsByName( names[j] ) );
+				if ( building == NULL )
+					nlwarning("<BUILDING> apartment town '%s': building '%s' not found", towns[i].Sheet, names[j].c_str());
+				else
+					town.Buildings.push_back( building );
+			}
+			if ( town.Buildings.empty() )
+			{
+				nlwarning("<BUILDING> apartment town '%s' has no building, the town is not sold", towns[i].Sheet);
+				continue;
+			}
+			_Instance->_ApartmentTowns.push_back( town );
+		}
+	}
+
 	// init the room container
 	_Instance->_FirstFreeRoomId = 0;
 #ifdef NL_DEBUG
@@ -653,6 +700,11 @@ void CBuildingManager::tickUpdate()
 				leaveTrigger( row, itIn->second );
 			_VirtualIn[row] = inZone;
 			addTriggerRequest( row, inZone );
+			// nothing to offer yet (no apartment): ask again next second, so a player who buys one while standing in
+			// the zone gets the window without stepping out first
+			TTriggerRequestCont::iterator itReq = _TriggerRequests.find( row );
+			if ( itReq == _TriggerRequests.end() || (*itReq).second.TriggerId != inZone )
+				_VirtualIn.erase( row );
 		}
 	}
 }
@@ -727,22 +779,32 @@ void CBuildingManager::registerApartmentDoors( CCharacter * user, const CBuildin
 	if ( home == NULL )
 		return;
 
-	// the apartment of a continent opens from every apartment entrance of the continent: the owner is registered
-	// (an empty room cell per room) in all of them, so the destination lists and the access checks need no change
-	const CONTINENT::TContinent continent = CPlayerRoomInterface::getBuildingContinent( home );
-	if ( continent == CONTINENT::UNKNOWN )
-	{
-		// continent not found: the home entrance only
-		const_cast<CBuildingPhysicalPlayer *>(home)->addPlayer( user->getId() );
+	// Classic+: the apartment opens from every apartment entrance of its town (the capitals have several): the owner is
+	// registered (an empty room cell per room) in all of them, so the destination lists and the access checks need no change
+	const_cast<CBuildingPhysicalPlayer *>(home)->addPlayer( user->getId() );
+	const CApartmentTown * town = getApartmentTownOfBuilding( home );
+	if ( town == NULL )
 		return;
-	}
-	for ( map<TAIAlias,IBuildingPhysical*>::iterator it = _BuildingPhysicals.begin(); it != _BuildingPhysicals.end(); ++it )
+	for ( uint i = 0; i < town->Buildings.size(); ++i )
+		town->Buildings[i]->addPlayer( user->getId() );
+}
+
+//----------------------------------------------------------------------------
+void CBuildingManager::unregisterApartmentDoors( CCharacter * user, const CBuildingPhysicalPlayer * home )
+{
+	nlassert(user);
+	if ( home == NULL )
+		return;
+
+	// the removal of a deleted character: its room cells go and the indices of the other owners stay right
+	const_cast<CBuildingPhysicalPlayer *>(home)->onPlayerDeletion( user->getId() );
+	const CApartmentTown * town = getApartmentTownOfBuilding( home );
+	if ( town == NULL )
+		return;
+	for ( uint i = 0; i < town->Buildings.size(); ++i )
 	{
-		CBuildingPhysicalPlayer * building = dynamic_cast<CBuildingPhysicalPlayer *>( it->second );
-		if ( building == NULL )
-			continue;
-		if ( building == home || CPlayerRoomInterface::getBuildingContinent( building ) == continent )
-			building->addPlayer( user->getId() );
+		if ( town->Buildings[i] != home )
+			town->Buildings[i]->onPlayerDeletion( user->getId() );
 	}
 }
 
@@ -1013,6 +1075,31 @@ uint16 CBuildingManager::getDefaultExitZone( sint32 cellId )
 }
 
 //----------------------------------------------------------------------------
+const CBuildingManager::CApartmentTown * CBuildingManager::getApartmentTown( const CSheetId & sheet ) const
+{
+	for ( uint i = 0; i < _ApartmentTowns.size(); ++i )
+	{
+		if ( _ApartmentTowns[i].Sheet == sheet )
+			return &_ApartmentTowns[i];
+	}
+	return NULL;
+}
+
+//----------------------------------------------------------------------------
+const CBuildingManager::CApartmentTown * CBuildingManager::getApartmentTownOfBuilding( const CBuildingPhysicalPlayer * building ) const
+{
+	if ( building == NULL )
+		return NULL;
+	for ( uint i = 0; i < _ApartmentTowns.size(); ++i )
+	{
+		const vector<CBuildingPhysicalPlayer *> & buildings = _ApartmentTowns[i].Buildings;
+		if ( find( buildings.begin(), buildings.end(), building ) != buildings.end() )
+			return &_ApartmentTowns[i];
+	}
+	return NULL;
+}
+
+//----------------------------------------------------------------------------
 CBuildingPhysicalGuild * CBuildingManager::parseGuildCaretaker( const std::string & script )
 {
 	CBuildingPhysicalGuild * dest = dynamic_cast<CBuildingPhysicalGuild*>( getBuildingPhysicalsByName( script ) );
@@ -1115,20 +1202,32 @@ void CBuildingManager::buildBuildingTradeList(const NLMISC::CEntityId & userId, 
 	// *** if the bot sells player building options
 	if ( bot->getPlayerBuilding() )
 	{
-		bool canBuyBuilding = true;
+		// one apartment per nation (continent)
+		const CBuildingPhysicalPlayer * home = bot->getPlayerBuilding();
+		const CONTINENT::TContinent continent = CPlayerRoomInterface::getBuildingContinent( home );
+		const CBuildingPhysicalPlayer * ownedBuilding = user->getRoomInterface().getBuilding( continent );
 
-		// one apartment per continent
-		const CBuildingPhysicalPlayer * ownedBuilding = user->getRoomInterface().getBuilding(CPlayerRoomInterface::getBuildingContinent(bot->getPlayerBuilding()));
-		// Classic+: every entrance of the nation leads to the apartment, so buying again would only wipe its storage: not offered
-		if (ownedBuilding != NULL)
-			canBuyBuilding = false;
-
-		// Classic+ tiered prices: the client shows this price instead of the one of the sheet
+		// Classic+ tiered prices: the client shows this price instead of the one of the sheet (a new apartment, or the
+		// move of the one of the nation, which costs the base price)
 		const CStaticItem * buildingForm = CSheets::getForm( _PlayerBuildingSheet );
 		if ( buildingForm != NULL && buildingForm->GuildOption != NULL )
-			user->setRoomNextPriceDb( user->getRoomInterface().getPurchasePrice( bot->getPlayerBuilding(), buildingForm->GuildOption->MoneyCost ) );
+			user->setRoomNextPriceDb( user->getRoomInterface().getPurchasePrice( home, buildingForm->GuildOption->MoneyCost ) );
 
-		if (canBuyBuilding)
+		// Classic+: every town of the nation, the one that holds the apartment too (buying it is refused)
+		bool townListed = false;
+		for ( uint i = 0; i < _ApartmentTowns.size(); ++i )
+		{
+			if ( CPlayerRoomInterface::getBuildingContinent( _ApartmentTowns[i].Buildings[0] ) != continent )
+				continue;
+			CTradePhrase tradePhrase;
+			tradePhrase.SheetId = _ApartmentTowns[i].Sheet;
+			tradePhrase.Available = ( ownedBuilding == NULL || getApartmentTownOfBuilding( ownedBuilding ) != &_ApartmentTowns[i] );
+			tradeList.push_back( tradePhrase );
+			townListed = true;
+		}
+
+		// a caretaker of no known town: the apartment of its building, unless the nation's one is already owned
+		if ( !townListed && ownedBuilding == NULL )
 		{
 			CTradePhrase tradePhrase;
 			tradePhrase.SheetId = _PlayerBuildingSheet;
@@ -1242,7 +1341,7 @@ void CBuildingManager::buyBuildingOption(const NLMISC::CEntityId & userId, uint8
 			nlwarning("<BUILDING> char %s, bot does not sell a player building",userId.toString().c_str());
 			return;
 		}
-		buyPlayerBuilding( user, bot, form );
+		buyPlayerBuilding( user, bot, form, phrases[idx].SheetId );
 	}
 	else
 	{
@@ -1253,21 +1352,38 @@ void CBuildingManager::buyBuildingOption(const NLMISC::CEntityId & userId, uint8
 }
 
 //----------------------------------------------------------------------------
-bool CBuildingManager::buyPlayerBuilding( CCharacter * user, CCreature * bot, const CStaticItem * form )
+bool CBuildingManager::buyPlayerBuilding( CCharacter * user, CCreature * bot, const CStaticItem * form, const CSheetId & sheet )
 {
 	nlassert( user && bot && form && form->GuildOption && bot->getPlayerBuilding() );
 	const NLMISC::CEntityId & userId = user->getId();
 
-	// Classic+: one apartment per nation, and all its entrances lead to it: buying again would only wipe its storage
-	const CONTINENT::TContinent continent = CPlayerRoomInterface::getBuildingContinent( bot->getPlayerBuilding() );
-	if ( user->getRoomInterface().getBuilding( continent ) != NULL )
+	// Classic+: the building of the apartment. A town of the nation of the bot: the building of the bot if it is one of the town's,
+	// else the canonical one. The sheet of the old data (no town) is the building of the bot.
+	CBuildingPhysicalPlayer * home = const_cast<CBuildingPhysicalPlayer*>( bot->getPlayerBuilding() );
+	CBuildingPhysicalPlayer * target = home;
+	const CApartmentTown * town = getApartmentTown( sheet );
+	if ( town != NULL )
+	{
+		if ( CPlayerRoomInterface::getBuildingContinent( town->Buildings[0] ) != CPlayerRoomInterface::getBuildingContinent( home ) )
+		{
+			nlwarning("<BUILDING> char %s asks for an apartment of another nation than the caretaker's", userId.toString().c_str());
+			return false;
+		}
+		target = ( find( town->Buildings.begin(), town->Buildings.end(), home ) != town->Buildings.end() ) ? home : town->Buildings[0];
+	}
+
+	// Classic+: one apartment per nation. The one of this town is not sold again (it would only wipe its storage), the one
+	// of another town is moved here, with its storage.
+	const CONTINENT::TContinent continent = CPlayerRoomInterface::getBuildingContinent( target );
+	const CBuildingPhysicalPlayer * owned = user->getRoomInterface().getBuilding( continent );
+	if ( owned != NULL && ( town == NULL || getApartmentTownOfBuilding( owned ) == town ) )
 	{
 		CCharacter::sendDynamicSystemMessage( userId, "PLAYER_BUILDING_ALREADY_OWNED" );
 		return false;
 	}
 
-	// Classic+ tiered prices, computed before init() changes the apartments
-	const uint64 price = user->getRoomInterface().getPurchasePrice( bot->getPlayerBuilding(), form->GuildOption->MoneyCost );
+	// Classic+ tiered prices (the base price for a move), computed before the apartments change
+	const uint64 price = user->getRoomInterface().getPurchasePrice( target, form->GuildOption->MoneyCost );
 	if ( user->getMoney() < price )
 	{
 		nlwarning("<BUILDING> char %s not enough money (price %" NL_I64 "u)",userId.toString().c_str(),price);
@@ -1285,172 +1401,14 @@ bool CBuildingManager::buyPlayerBuilding( CCharacter * user, CCreature * bot, co
 		CCharacter::sendDynamicSystemMessage( userId, "PLAYER_BUILDING_BAD_FAME", params);
 		return false;
 	}
-	user->getRoomInterface().init( user, const_cast<CBuildingPhysicalPlayer*>(bot->getPlayerBuilding()) );
+	if ( owned != NULL )
+		user->getRoomInterface().setBuilding( user, target ); // keeps the storage
+	else
+		user->getRoomInterface().init( user, target );
 	user->spendMoney( price );
 	// the price of the next purchase from this vendor
-	user->setRoomNextPriceDb( user->getRoomInterface().getPurchasePrice( bot->getPlayerBuilding(), form->GuildOption->MoneyCost ) );
+	user->setRoomNextPriceDb( user->getRoomInterface().getPurchasePrice( home, form->GuildOption->MoneyCost ) );
 	return true;
-}
-
-//----------------------------------------------------------------------------
-// the answers of an apartment keeper, in the order of the bubble
-enum TKeeperAnswer { KeeperEnter = 0, KeeperBuy, KeeperNotNow };
-/// seconds a question stays valid
-static const uint32 KeeperAskSeconds = 300;
-
-//----------------------------------------------------------------------------
-void CBuildingManager::apartmentKeeperOpen( CCharacter & c )
-{
-	const TDataSetRow userRow = c.getEntityRowId();
-	const uint32 now = CTime::getSecondsSince1970();
-	for ( map<TDataSetRow, CKeeperAsk>::iterator it = _KeeperAsks.begin(); it != _KeeperAsks.end(); )
-	{
-		if ( it->second.Until < now )
-			_KeeperAsks.erase( it++ );
-		else
-			++it;
-	}
-	_KeeperAsks.erase( userRow );
-
-	CCreature * bot = c.isDead() ? NULL : c.startBotChat( BOTCHATTYPE::ApartmentFlag );
-	if ( bot == NULL )
-		return;
-	const CBuildingPhysicalPlayer * building = bot->getPlayerBuilding();
-	if ( building == NULL || building->getKeeperRoom() == 0xFFFF || building->getKeeperSpawn() == InvalidSpawnZoneId )
-	{
-		nlwarning("<BUILDING> apartment keeper %s has no building with a keeper entrance", bot->getId().toString().c_str());
-		c.endBotChat();
-		return;
-	}
-
-	// the apartment of the nation of the keeper
-	const bool owned = c.getRoomInterface().getBuilding( CPlayerRoomInterface::getBuildingContinent( building ) ) != NULL;
-	uint64 price = 0;
-	if ( !owned )
-	{
-		const CStaticItem * form = CSheets::getForm( _PlayerBuildingSheet );
-		if ( form == NULL || form->GuildOption == NULL )
-		{
-			c.endBotChat();
-			return;
-		}
-		price = c.getRoomInterface().getPurchasePrice( building, form->GuildOption->MoneyCost );
-	}
-
-	CKeeperAsk ask;
-	ask.Bot = bot->getEntityRowId();
-	ask.Answers.push_back( owned ? (uint8)KeeperEnter : (uint8)KeeperBuy );
-	ask.Answers.push_back( (uint8)KeeperNotNow );
-	ask.Until = now + KeeperAskSeconds;
-
-	SM_STATIC_PARAMS_1(params, STRING_MANAGER::integer);
-	params[0].Int = (sint32)min( price, (uint64)0x7FFFFFFF );
-	vector<uint32> dynStrings;
-	dynStrings.push_back( STRING_MANAGER::sendStringToClient( userRow, owned ? "APARTMENT_KEEPER_SAY_OWNED" : "APARTMENT_KEEPER_SAY_NEW", params ) );
-	for ( uint i = 0; i < ask.Answers.size(); ++i )
-	{
-		if ( ask.Answers[i] == KeeperEnter )
-			dynStrings.push_back( STRING_MANAGER::sendStringToClient( userRow, "APARTMENT_KEEPER_ANSWER_ENTER", TVectorParamCheck() ) );
-		else if ( ask.Answers[i] == KeeperBuy )
-			dynStrings.push_back( STRING_MANAGER::sendStringToClient( userRow, "APARTMENT_KEEPER_ANSWER_BUY", params ) );
-		else
-			dynStrings.push_back( STRING_MANAGER::sendStringToClient( userRow, "APARTMENT_KEEPER_ANSWER_NOT_NOW", TVectorParamCheck() ) );
-	}
-
-	CMirrorPropValue<TYPE_NAME_STRING_ID> nameId( TheDataset, bot->getEntityRowId(), DSPropertyNAME_STRING_ID );
-	uint32 name = nameId;
-	TDataSetIndex index = bot->getEntityRowId().getCompressedIndex();
-
-	NLNET::CMessage msgout( "IMPULSION_ID" );
-	CEntityId id = c.getId();
-	msgout.serial( id );
-	CBitMemStream bms;
-	if ( !GenericMsgManager.pushNameToStream( "BOTCHAT:DYNCHAT_OPEN", bms ) )
-	{
-		nlwarning("<BUILDING> Msg name BOTCHAT:DYNCHAT_OPEN not found");
-		c.endBotChat();
-		return;
-	}
-	bms.serial( index );
-	bms.serial( name );
-	bms.serialCont( dynStrings );
-	msgout.serialBufferWithSize( (uint8*)bms.buffer(), bms.length() );
-	NLNET::CUnifiedNetwork::getInstance()->send( NLNET::TServiceId(id.getDynamicId()), msgout );
-
-	_KeeperAsks[userRow] = ask;
-}
-
-//----------------------------------------------------------------------------
-bool CBuildingManager::apartmentKeeperAnswer( CCharacter & c, const TDataSetRow & botRow, uint8 choice )
-{
-	map<TDataSetRow, CKeeperAsk>::iterator it = _KeeperAsks.find( c.getEntityRowId() );
-	if ( it == _KeeperAsks.end() || it->second.Bot != botRow )
-		return false;
-	const CKeeperAsk asked = it->second;
-	_KeeperAsks.erase( it );
-
-	if ( choice >= asked.Answers.size() || CTime::getSecondsSince1970() > asked.Until || asked.Answers[choice] == KeeperNotNow )
-	{
-		c.endBotChat();
-		return true;
-	}
-
-	// near the keeper, and still the target
-	CCreature * bot = c.isDead() ? NULL : c.startBotChat( BOTCHATTYPE::ApartmentFlag );
-	if ( bot == NULL )
-		return true;
-	if ( bot->getEntityRowId() != botRow || bot->getPlayerBuilding() == NULL )
-	{
-		c.endBotChat();
-		return true;
-	}
-
-	if ( asked.Answers[choice] == KeeperEnter )
-		enterApartment( c, bot->getPlayerBuilding() );
-	else if ( asked.Answers[choice] == KeeperBuy )
-	{
-		const CStaticItem * form = CSheets::getForm( _PlayerBuildingSheet );
-		if ( form != NULL && form->GuildOption != NULL )
-			buyPlayerBuilding( &c, bot, form );
-	}
-	c.endBotChat();
-	return true;
-}
-
-//----------------------------------------------------------------------------
-void CBuildingManager::enterApartment( CCharacter & user, const CBuildingPhysicalPlayer * building )
-{
-	if ( building == NULL || building->getKeeperRoom() == 0xFFFF || user.isDead() || !user.getRoomInterface().hasBuilding( building ) )
-		return;
-
-	// the same rules as a teleport through a door: no mount, no animals
-	user.forbidNearPetTp();
-	if ( !user.getEntityMounted().isNull() )
-	{
-		CCharacter::sendDynamicSystemMessage( user.getId(), "TELEPORT_NO_PET" );
-		return;
-	}
-
-	const CTpSpawnZone * zone = CZoneManager::getInstance().getTpSpawnZone( building->getKeeperSpawn() );
-	if ( zone == NULL )
-	{
-		nlwarning("<BUILDING> invalid keeper spawn zone in building '%s'", building->getName().c_str());
-		return;
-	}
-	sint32 x, y, z;
-	float heading;
-	zone->getRandomPoint( x, y, z, heading );
-
-	CBuildingPhysicalPlayer * entrance = const_cast<CBuildingPhysicalPlayer *>( building );
-	const uint16 ownerIdx = entrance->getOwnerIdx( user.getId() );
-	sint32 cellId = 0;
-	if ( entrance->addUser( &user, building->getKeeperRoom(), ownerIdx, cellId ) && cellId != 0 )
-		user.tpWanted( x, y, z, true, heading, 0xFF, cellId );
-	else
-	{
-		nlwarning("<BUILDING>%s error while entering the apartment of building '%s'", user.getId().toString().c_str(), building->getName().c_str());
-		removePlayerFromRoom( &user );
-	}
 }
 
 //----------------------------------------------------------------------------

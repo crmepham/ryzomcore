@@ -90,8 +90,16 @@ public:
 	void registerGuild( EGSPD::TGuildId guildId, TAIAlias building );
 	/// register a player in the system
 	void registerPlayer( CCharacter * user );
-	/// Classic+: allow the owner of an apartment at every player building (apartment entrance) of the continent of 'home'
+	/// Classic+: allow the owner of an apartment at every player building (apartment entrance) of the town of 'home'
 	void registerApartmentDoors( CCharacter * user, const CBuildingPhysicalPlayer * home );
+	/// Classic+: true if both buildings are entrances of the same town (false if one of them belongs to no town)
+	bool sameApartmentTown( const CBuildingPhysicalPlayer * a, const CBuildingPhysicalPlayer * b ) const
+	{
+		const CApartmentTown * town = getApartmentTownOfBuilding( a );
+		return town != NULL && town == getApartmentTownOfBuilding( b );
+	}
+	/// Classic+: the entrances of the town of home stop opening the apartment of user (it moves to another town)
+	void unregisterApartmentDoors( CCharacter * user, const CBuildingPhysicalPlayer * home );
 	/// get a building destination from its alias.
 	IBuildingPhysical* getBuildingPhysicalsByAlias( TAIAlias Alias );
 	/// get a building destination from its name.
@@ -131,15 +139,6 @@ public:
 	/// buy a player flat option
 	void buyBuildingOption(const NLMISC::CEntityId & userId, uint8 idx);
 	void buyBuilding(const NLMISC::CEntityId & userId, TAIAlias alias);
-	//@}
-
-	///\name Classic+: apartment keepers (bot option "apartment_keeper", outside the capitals)
-	//@{
-	/// the player clicked an apartment keeper: ask him in the dynamic chat bubble to enter his apartment of the nation of the
-	/// keeper (every apartment entrance of the nation leads to it) or to buy it, when he has none
-	void apartmentKeeperOpen( CCharacter & user );
-	/// the player answered the bubble of a keeper. Return false if the answer is not for a keeper.
-	bool apartmentKeeperAnswer( CCharacter & user, const TDataSetRow & botRow, uint8 choice );
 	//@}
 
 private:
@@ -220,19 +219,22 @@ private:
 	IDestination * parseTeleportDestination( const NLLIGO::IPrimitive* prim );
 	//@}
 
-	/// buy the apartment sold by this bot (steward or keeper): all the checks, the money, the apartment. Return true if bought.
-	bool buyPlayerBuilding( CCharacter * user, CCreature * bot, const CStaticItem * form );
-	/// send the owner of an apartment into it through the entrance of this building (a keeper)
-	void enterApartment( CCharacter & user, const CBuildingPhysicalPlayer * building );
-
-	/// the question asked by a keeper to a player
-	struct CKeeperAsk
+	/// Classic+: a town of a nation, sold as one apartment sheet in the BUILDING TRADE window of the caretakers of the nation
+	struct CApartmentTown
 	{
-		TDataSetRow			Bot;
-		std::vector<uint8>	Answers;
-		uint32				Until;
+		NLMISC::CSheetId								Sheet;
+		/// the caretaker buildings of the town, the first is the canonical one (where the apartment goes when the bot is elsewhere)
+		std::vector<CBuildingPhysicalPlayer *>			Buildings;
 	};
-	std::map<TDataSetRow, CKeeperAsk>	_KeeperAsks;
+	std::vector<CApartmentTown>		_ApartmentTowns;
+	/// the town of an apartment sheet (NULL if the sheet is not a town)
+	const CApartmentTown * getApartmentTown( const NLMISC::CSheetId & sheet ) const;
+	/// the town that has this building among its caretaker buildings (NULL if none)
+	const CApartmentTown * getApartmentTownOfBuilding( const CBuildingPhysicalPlayer * building ) const;
+
+	/// buy the apartment sold by this bot (a caretaker, 'sheet' is the entry of the trade list): all the checks, the money,
+	/// a new apartment, or the move of the apartment of the nation to another town. Return true if bought.
+	bool buyPlayerBuilding( CCharacter * user, CCreature * bot, const CStaticItem * form, const NLMISC::CSheetId & sheet );
 
 	/// reallocate the room container
 	void reallocRooms();
