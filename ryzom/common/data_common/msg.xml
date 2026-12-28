@@ -611,6 +611,7 @@
     <leaf name="WORLD" format="" description="server sends what stands in the world at each spire (CSpireWorldMsg), when a character enters the game and when it changes" />
     <leaf name="REQUEST" sendto="EGS" format="u32" description="client says that the Spires window is open and which version of the list it holds (0: none); it repeats it every 30 seconds, the server watches for 75" />
     <leaf name="CLOSE" sendto="EGS" format="" description="client says that the Spires window is closed" />
+    <leaf name="RAISED" format="" description="server sends to everybody in the game that a spire was raised, for the banner on the screen (CSpireRaisedMsg)" />
   </branch>
   <!-- Classic+ armour dyeing (EGS character_dyeing.cpp). Requests are only accepted in a bot chat with a Dye Master (NPC
      program dye_master) and near it. The formats are fixed: 65535 marks an unused bag slot. -->

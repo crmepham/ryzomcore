@@ -1145,7 +1145,7 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 		}
 		else if( CShopTypeManager::getCategoryName()[*it] == string("spire_collector_kami") || CShopTypeManager::getCategoryName()[*it] == string("spire_collector_karavan") )
 		{
-			// Classic+ spires: a collector of materials (the side is the category, see spire_collector.cpp)
+			// Classic+ spires: a collector of materials (the sides it serves are its categories, see spire_collector.cpp)
 			_BotChatProgram |= 1 << BOTCHATTYPE::SpireFlag;
 		}
 		else if( CShopTypeManager::getCategoryName()[*it] == string("guild_creator") )

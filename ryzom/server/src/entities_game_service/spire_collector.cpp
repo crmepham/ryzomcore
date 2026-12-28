@@ -40,7 +40,13 @@ CVariable<sint32> SpireBatchSize("egs", "SpireBatchSize", "Classic+: units of ma
 static const uint32 AskSeconds = 300;
 
 /// what an answer of the bubble does
-enum TAnswer { AnswerOne = 0, AnswerMany, AnswerNotNow };
+enum TAnswer { AnswerOne = 0, AnswerMany, AnswerNotNow, AnswerForKami, AnswerForKaravan };
+
+/// The bit of a side in the sides of a collector
+static unsigned sideBit(unsigned side)
+{
+	return 1u << side;
+}
 
 /// What a collector asks of a player now, from the server's own state
 struct STerms
@@ -65,9 +71,10 @@ CSpireCollector &CSpireCollector::getInstance()
 }
 
 //-----------------------------------------------------------------------------
-/// The side of a collector: the one of its shop category
-static unsigned collectorSide(const CCreature &bot)
+/// The sides that a collector serves (sideBit of each): the ones of its shop categories, both for the collector of a spire
+static unsigned collectorSides(const CCreature &bot)
 {
+	unsigned sides = 0;
 	const vector<uint32> &categories = bot.getBotChatCategory();
 	for (uint i = 0; i < categories.size(); ++i)
 	{
@@ -75,17 +82,29 @@ static unsigned collectorSide(const CCreature &bot)
 			continue;
 		const string &name = CShopTypeManager::getCategoryName()[categories[i]];
 		if (name == "spire_collector_kami")
-			return SpireSideKami;
-		if (name == "spire_collector_karavan")
-			return SpireSideKaravan;
+			sides |= sideBit(SpireSideKami);
+		else if (name == "spire_collector_karavan")
+			sides |= sideBit(SpireSideKaravan);
 	}
-	return SpireSideNone;
+	return sides;
 }
 
 //-----------------------------------------------------------------------------
 bool CSpireCollector::isCollector(const CCreature &bot)
 {
-	return (bot.getBotChatProgram() & (1 << BOTCHATTYPE::SpireFlag)) != 0 && collectorSide(bot) != SpireSideNone;
+	return (bot.getBotChatProgram() & (1 << BOTCHATTYPE::SpireFlag)) != 0 && collectorSides(bot) != 0;
+}
+
+//-----------------------------------------------------------------------------
+/// The side that a player serves at a collector: the one of his allegiance, none for a neutral player (who chooses)
+static unsigned sideOfPlayer(CCharacter &c)
+{
+	const PVP_CLAN::TPVPClan cult = c.getAllegiance().first;
+	if (cult == PVP_CLAN::Kami)
+		return SpireSideKami;
+	if (cult == PVP_CLAN::Karavan)
+		return SpireSideKaravan;
+	return SpireSideNone;
 }
 
 //-----------------------------------------------------------------------------
@@ -175,18 +194,17 @@ static sint32 asInt(uint64 n)
 }
 
 //-----------------------------------------------------------------------------
-/// What the collector asks of this player now. Tells the player why when it asks nothing (spires off, spire not open, other side,
-/// limit reached).
-static bool spireTerms(CCharacter &c, const CCreature &bot, STerms &t)
+/// The spire of the collector, when the spires are on and it can be raised or stands. Tells the player why when not (spires off, spire
+/// not open); sets t.Spire.
+static bool spireOpen(CCharacter &c, const CCreature &bot, STerms &t)
 {
 	if (!SpireActive.get() || !CSpireManager::getInstance().loaded())
 	{
 		sendMessage(c, "SPIRE_COLLECTOR_NOT_ACTIVE");
 		return false;
 	}
-	t.Side = collectorSide(bot);
 	t.Spire = collectorSpire(bot);
-	if (t.Side == SpireSideNone || t.Spire < 0)
+	if (collectorSides(bot) == 0 || t.Spire < 0)
 	{
 		nlwarning("<CSpireCollector> the collector %s is not in the region of a spire", bot.getId().toString().c_str());
 		sendMessage(c, "SPIRE_COLLECTOR_NO_SPIRE");
@@ -198,14 +216,24 @@ static bool spireTerms(CCharacter &c, const CCreature &bot, STerms &t)
 		sendMessage(c, "SPIRE_COLLECTOR_NOT_OPEN");
 		return false;
 	}
+	return true;
+}
 
-	// a member of the other side is refused; a neutral player may serve either
-	const PVP_CLAN::TPVPClan cult = c.getAllegiance().first;
-	if (cult == (t.Side == SpireSideKami ? PVP_CLAN::Karavan : PVP_CLAN::Kami))
+//-----------------------------------------------------------------------------
+/// What the collector asks of this player for this side now. Tells the player why when it asks nothing (spires off, spire not open, other
+/// side, limit reached). The side is the one he chose or his own: a member of a side never serves the other, a neutral player either.
+static bool spireTerms(CCharacter &c, const CCreature &bot, unsigned side, STerms &t)
+{
+	if (!spireOpen(c, bot, t))
+		return false;
+	const unsigned own = sideOfPlayer(c);
+	if (side == SpireSideNone || (collectorSides(bot) & sideBit(side)) == 0 || (own != SpireSideNone && own != side))
 	{
 		sendMessage(c, "SPIRE_COLLECTOR_OTHER_SIDE");
 		return false;
 	}
+	t.Side = side;
+	const CSpireStore &store = CSpireManager::getInstance().store();
 
 	t.Day = SPIRE_HANDIN::dayOf((unsigned)CTime::getSecondsSince1970());
 	t.Allowed = CSpireManager::getInstance().batchesLeft(c, t.Side, t.Day);
@@ -233,6 +261,31 @@ static bool spireTerms(CCharacter &c, const CCreature &bot, STerms &t)
 }
 
 //-----------------------------------------------------------------------------
+/// Shows the bubble of a collector to a player: the text and the answers (dynamic strings), through BOTCHAT:DYNCHAT_OPEN
+static bool sendBubble(CCharacter &c, CCreature &bot, vector<uint32> dynStrings)
+{
+	CMirrorPropValue<TYPE_NAME_STRING_ID> nameId(TheDataset, bot.getEntityRowId(), DSPropertyNAME_STRING_ID);
+	uint32 name = nameId;
+	TDataSetIndex index = bot.getEntityRowId().getCompressedIndex();
+
+	NLNET::CMessage msgout("IMPULSION_ID");
+	CEntityId id = c.getId();
+	msgout.serial(id);
+	CBitMemStream bms;
+	if (!GenericMsgManager.pushNameToStream("BOTCHAT:DYNCHAT_OPEN", bms))
+	{
+		nlwarning("<CSpireCollector::open> Msg name BOTCHAT:DYNCHAT_OPEN not found");
+		return false;
+	}
+	bms.serial(index);
+	bms.serial(name);
+	bms.serialCont(dynStrings);
+	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
+	NLNET::CUnifiedNetwork::getInstance()->send(NLNET::TServiceId(id.getDynamicId()), msgout);
+	return true;
+}
+
+//-----------------------------------------------------------------------------
 void CSpireCollector::open(CCharacter &c)
 {
 	// old questions go when a new one is asked
@@ -249,8 +302,56 @@ void CSpireCollector::open(CCharacter &c)
 	CCreature *bot = c.isDead() ? NULL : c.startBotChat(BOTCHATTYPE::SpireFlag);
 	if (bot == NULL)
 		return;
+	// a member of a side serves it; a neutral player chooses when the collector serves both
+	unsigned side = sideOfPlayer(c);
+	if (side == SpireSideNone)
+	{
+		const unsigned sides = collectorSides(*bot);
+		if (sides == sideBit(SpireSideKami))
+			side = SpireSideKami;
+		else if (sides == sideBit(SpireSideKaravan))
+			side = SpireSideKaravan;
+	}
+	show(c, *bot, side);
+}
+
+//-----------------------------------------------------------------------------
+void CSpireCollector::show(CCharacter &c, CCreature &bot, unsigned side)
+{
+	const uint32 now = CTime::getSecondsSince1970();
+	const TDataSetRow userRow = c.getEntityRowId();
 	STerms t;
-	if (!spireTerms(c, *bot, t))
+	CAsk ask;
+	ask.Bot = bot.getEntityRowId();
+	ask.Until = now + AskSeconds;
+	vector<uint32> dynStrings;
+
+	if (side == SpireSideNone)
+	{
+		// for whom? (the collector serves both sides, the spire must be there for either)
+		if (collectorSides(bot) != (sideBit(SpireSideKami) | sideBit(SpireSideKaravan)) || !spireOpen(c, bot, t))
+		{
+			c.endBotChat();
+			return;
+		}
+		ask.Spire = t.Spire;
+		ask.Answers.push_back(AnswerForKami);
+		ask.Answers.push_back(AnswerForKaravan);
+		ask.Answers.push_back(AnswerNotNow);
+		dynStrings.push_back(STRING_MANAGER::sendStringToClient(userRow, "SPIRE_COLLECTOR_CHOOSE", TVectorParamCheck()));
+		dynStrings.push_back(STRING_MANAGER::sendStringToClient(userRow, "SPIRE_COLLECTOR_FOR_KAMI", TVectorParamCheck()));
+		dynStrings.push_back(STRING_MANAGER::sendStringToClient(userRow, "SPIRE_COLLECTOR_FOR_KARAVAN", TVectorParamCheck()));
+		dynStrings.push_back(STRING_MANAGER::sendStringToClient(userRow, "SPIRE_COLLECTOR_ANSWER_NOT_NOW", TVectorParamCheck()));
+		if (!sendBubble(c, bot, dynStrings))
+		{
+			c.endBotChat();
+			return;
+		}
+		_Asks[userRow] = ask;
+		return;
+	}
+
+	if (!spireTerms(c, bot, side, t))
 	{
 		c.endBotChat();
 		return;
@@ -258,8 +359,6 @@ void CSpireCollector::open(CCharacter &c)
 
 	const CSpireStore &store = CSpireManager::getInstance().store();
 	const unsigned most = min(t.Have, t.Allowed);
-	CAsk ask;
-	ask.Bot = bot->getEntityRowId();
 	ask.Spire = t.Spire;
 	ask.Side = t.Side;
 	ask.Day = t.Day;
@@ -272,13 +371,12 @@ void CSpireCollector::open(CCharacter &c)
 	if (most > 1)
 		ask.Answers.push_back(AnswerMany);
 	ask.Answers.push_back(AnswerNotNow);
-	ask.Until = now + AskSeconds;
 
 	// what the collector says: the component, the minimum quality, the batch, both totals and the goal or the owner, what the player can
 	// still hand in today and what the bag holds (or lacks of one batch)
 	const unsigned owner = store.isOnline(t.Spire) ? store.owner(t.Spire) : (unsigned)SpireSideNone;
 	TVectorParamCheck say(12);
-	setComponent(say[0], c.getEntityRowId(), t.Ask.Component);
+	setComponent(say[0], userRow, t.Ask.Component);
 	setInt(say[1], asInt(t.Ask.MinQuality));
 	setInt(say[2], asInt(t.BatchSize));
 	setInt(say[3], asInt(store.kami(t.Spire)));
@@ -295,8 +393,6 @@ void CSpireCollector::open(CCharacter &c)
 	const uint64 brought = t.Side == SpireSideKami ? store.kami(t.Spire) : store.karavan(t.Spire);
 	setInt(say[11], asInt(goal - min(goal, brought)));
 
-	const TDataSetRow userRow = c.getEntityRowId();
-	vector<uint32> dynStrings;
 	dynStrings.push_back(STRING_MANAGER::sendStringToClient(userRow, t.Side == SpireSideKami ? "SPIRE_COLLECTOR_SAY_KAMI" : "SPIRE_COLLECTOR_SAY_KARAVAN", say));
 	for (uint i = 0; i < ask.Answers.size(); ++i)
 	{
@@ -312,27 +408,11 @@ void CSpireCollector::open(CCharacter &c)
 		else
 			dynStrings.push_back(STRING_MANAGER::sendStringToClient(userRow, "SPIRE_COLLECTOR_ANSWER_NOT_NOW", TVectorParamCheck()));
 	}
-
-	CMirrorPropValue<TYPE_NAME_STRING_ID> nameId(TheDataset, bot->getEntityRowId(), DSPropertyNAME_STRING_ID);
-	uint32 name = nameId;
-	TDataSetIndex index = bot->getEntityRowId().getCompressedIndex();
-
-	NLNET::CMessage msgout("IMPULSION_ID");
-	CEntityId id = c.getId();
-	msgout.serial(id);
-	CBitMemStream bms;
-	if (!GenericMsgManager.pushNameToStream("BOTCHAT:DYNCHAT_OPEN", bms))
+	if (!sendBubble(c, bot, dynStrings))
 	{
-		nlwarning("<CSpireCollector::open> Msg name BOTCHAT:DYNCHAT_OPEN not found");
 		c.endBotChat();
 		return;
 	}
-	bms.serial(index);
-	bms.serial(name);
-	bms.serialCont(dynStrings);
-	msgout.serialBufferWithSize((uint8*)bms.buffer(), bms.length());
-	NLNET::CUnifiedNetwork::getInstance()->send(NLNET::TServiceId(id.getDynamicId()), msgout);
-
 	_Asks[userRow] = ask;
 }
 
@@ -351,7 +431,22 @@ bool CSpireCollector::answer(CCharacter &c, const TDataSetRow &botRow, uint8 cho
 		c.endBotChat();
 		return true;
 	}
-	handIn(c, asked, asked.Answers[choice] == AnswerOne ? 1 : asked.Many);
+	const uint8 what = asked.Answers[choice];
+	if (what == AnswerForKami || what == AnswerForKaravan)
+	{
+		// the choice of a side: near the collector, and one that is still the target; the terms of the side are checked in show()
+		CCreature *bot = c.isDead() ? NULL : c.startBotChat(BOTCHATTYPE::SpireFlag);
+		if (bot == NULL)
+			return true;
+		if (bot->getEntityRowId() != asked.Bot)
+		{
+			c.endBotChat();
+			return true;
+		}
+		show(c, *bot, what == AnswerForKami ? SpireSideKami : SpireSideKaravan);
+		return true;
+	}
+	handIn(c, asked, what == AnswerOne ? 1 : asked.Many);
 	return true;
 }
 
@@ -363,16 +458,16 @@ void CSpireCollector::handIn(CCharacter &c, const CAsk &asked, unsigned batches)
 	if (bot == NULL)
 		return;
 	STerms t;
-	if (bot->getEntityRowId() != asked.Bot || !spireTerms(c, *bot, t))
+	if (bot->getEntityRowId() != asked.Bot || !spireTerms(c, *bot, asked.Side, t))
 	{
 		c.endBotChat();
 		return;
 	}
 	// the day, the component or the rules changed while the player thought: ask again
-	if (t.Spire != asked.Spire || t.Side != asked.Side || t.Day != asked.Day || t.Ask.Component != asked.Component
+	if (t.Spire != asked.Spire || t.Day != asked.Day || t.Ask.Component != asked.Component
 		|| t.Ask.MinQuality != asked.MinQuality || t.BatchSize != asked.BatchSize || batches == 0 || batches > t.Allowed)
 	{
-		open(c);
+		show(c, *bot, asked.Side);
 		return;
 	}
 

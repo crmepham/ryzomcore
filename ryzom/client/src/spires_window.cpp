@@ -17,6 +17,7 @@
 
 #include "stdpch.h"
 #include "spires_window.h"
+#include "spire_banner.h"
 
 #include "game_share/generic_xml_msg_mngr.h"
 #include "game_share/spire_defs.h"
@@ -24,11 +25,22 @@
 #include "interface_v3/group_compas.h"
 #include "net_manager.h"
 #include "string_manager_client.h"
+#include "global.h"
+#include "user_entity.h"
+#include "sound_manager.h"
 
 #include "nel/gui/lua_manager.h"
 #include "nel/gui/widget_manager.h"
 #include "nel/gui/interface_group.h"
+#include "nel/misc/i18n.h"
+#include "nel/sound/u_audio_mixer.h"
+#include "nel/sound/u_source.h"
 #include "nel/misc/time_nl.h"
+#include "nel/misc/string_mapper.h"
+
+#include <algorithm>
+#include <deque>
+#include <vector>
 
 using namespace NLMISC;
 
@@ -189,5 +201,229 @@ namespace CSpires
 		compass->setTarget(target);
 		compass->blink();
 		CWidgetManager::getInstance()->setTopWindow(compass);
+	}
+}
+
+//=============================================================================================================
+// The banner "a spire was raised" (spire_banner.h)
+//=============================================================================================================
+namespace CSpireBanner
+{
+	static const char *WindowId = "ui:interface:spire_banner";
+
+	static bool Active = false;
+	static SShow Current;
+	static double Clock = 0.0;
+	static uint Serial = 0;
+	static TTime LastTick = 0;
+	static std::deque<SShow> Queue;
+	static bool Fired[Banner::MaxSounds];
+	static std::vector<NLSOUND::USource *> Sources;
+
+	static CInterfaceGroup *window()
+	{
+		return dynamic_cast<CInterfaceGroup *>(CWidgetManager::getInstance()->getElementFromId(WindowId));
+	}
+
+	// the user is fully in the game: its entity is there and the server has given its position
+	static bool inGame()
+	{
+		return !PermanentlyBanned && UserEntity != NULL && (UserCharPosReceived || ClientCfg.Local) && ConnectionReadySent;
+	}
+
+	static void stopSounds()
+	{
+		for (size_t i = 0; i < Sources.size(); ++i)
+		{
+			Sources[i]->stop();
+			delete Sources[i];
+		}
+		Sources.clear();
+	}
+
+	static const Banner::SSound *soundsOf(const SShow &s)
+	{
+		return s.Side == SpireSideKaravan ? Banner::KaravanSounds : Banner::KamiSounds;
+	}
+
+	// a sheet of the game, played at the listener: no distance, no direction, once
+	static void playSheet(const Banner::SSound &sound)
+	{
+		if (SoundMngr == NULL || SoundMngr->getMixer() == NULL)
+			return;
+		NLSOUND::USource *source = SoundMngr->getMixer()->createSource(CStringMapper::map(sound.Sheet));
+		if (source == NULL)
+		{
+			nlwarning("SPIRE BANNER: sound sheet '%s' not found", sound.Sheet);
+			return;
+		}
+		source->setSourceRelativeMode(true);
+		source->setPos(CVector::Null);
+		source->setLooping(false);
+		source->setGain(sound.Gain);
+		source->setPitch(sound.Pitch);
+		source->play();
+		Sources.push_back(source);
+	}
+
+	static void begin(const SShow &show, double gap)
+	{
+		Current = show;
+		++Serial;
+		// in a fight: no spire, the texts higher
+		Current.Fight = UserEntity != NULL && UserEntity->isFighting();
+		Clock = -gap;
+		LastTick = CTime::getLocalTime();
+		for (uint i = 0; i < Banner::MaxSounds; ++i)
+			Fired[i] = false;
+		stopSounds();
+		// the samples are in the bank "_ps": make sure it is loaded before the first of them plays (the mixer loads a missing one at the
+		// first source too, but with a hitch); no effect when it is there
+		if (SoundMngr != NULL && SoundMngr->getMixer() != NULL)
+			SoundMngr->getMixer()->loadSampleBank(true, Banner::SampleBank);
+		if (!Active)
+		{
+			Active = true;
+			CInterfaceGroup *win = window();
+			if (win != NULL)
+				win->setActive(true);
+		}
+	}
+
+	static void finish()
+	{
+		stopSounds();
+		if (!Queue.empty())
+		{
+			const SShow next = Queue.front();
+			Queue.pop_front();
+			begin(next, Banner::GapBetween);
+			return;
+		}
+		Active = false;
+		CInterfaceGroup *win = window();
+		if (win != NULL)
+			win->setActive(false);
+	}
+
+	static void enqueue(const SShow &show)
+	{
+		if (!Active)
+			begin(show, 0.0);
+		else if (Queue.size() < Banner::MaxQueue)
+			Queue.push_back(show);
+		// else dropped
+	}
+
+	void raised(const CSpireRaisedMsg &msg)
+	{
+		// not fully in the game (loading, teleporting, not entered yet): dropped, the line in the Universe chat tells it anyway
+		if (!inGame())
+			return;
+		SShow show;
+		show.Spire = msg.Spire;
+		show.Side = msg.Side;
+		show.Percent = msg.Percent;
+		enqueue(show);
+	}
+
+	void play(uint spire, uint side)
+	{
+		if (spire >= NbSpireDefs || (side != SpireSideKami && side != SpireSideKaravan))
+			return;
+		SShow show;
+		show.Spire = spire;
+		show.Side = side;
+		const CSpireListMsg *list = CSpires::get();
+		show.Percent = list != NULL ? list->BonusPercent : 2;
+		enqueue(show);
+	}
+
+	void clear()
+	{
+		stopSounds();
+		Queue.clear();
+		const bool was = Active;
+		Active = false;
+		Clock = 0.0;
+		if (was)
+		{
+			CInterfaceGroup *win = window();
+			if (win != NULL)
+				win->setActive(false);
+		}
+	}
+
+	bool active()
+	{
+		return Active;
+	}
+
+	const SShow &show()
+	{
+		return Current;
+	}
+
+	double time()
+	{
+		return Clock;
+	}
+
+	uint serial()
+	{
+		return Serial;
+	}
+
+	void tick()
+	{
+		if (!Active)
+			return;
+		// leaving the game or a teleport that removed the entity: everything stops
+		if (!inGame())
+		{
+			clear();
+			return;
+		}
+		const TTime now = CTime::getLocalTime();
+		const double dt = std::max(0.0, (double)(now - LastTick) * 0.001);
+		LastTick = now;
+		Clock += std::min(dt, Banner::MaxStep);
+
+		// the sounds: in a fight all come earlier by the difference of the Hits
+		const double shift = Current.Fight ? Banner::Hit - Banner::FightHit : 0.0;
+		const Banner::SSound *sounds = soundsOf(Current);
+		for (uint i = 0; i < Banner::MaxSounds; ++i)
+			if (sounds[i].Sheet != NULL && !Fired[i] && Clock >= std::max(0.0, sounds[i].Time - shift))
+			{
+				Fired[i] = true;
+				playSheet(sounds[i]);
+			}
+
+		if (Clock >= Banner::End)
+			finish();
+	}
+
+	std::string line(uint index)
+	{
+		const SShow &s = Current;
+		const bool kami = s.Side == SpireSideKami;
+		switch (index)
+		{
+		case 0:
+			return CI18N::get(kami ? "uiSpireRaisedKami" : "uiSpireRaisedKaravan");
+		case 1:
+			return CSpires::title(s.Spire);
+		case 2:
+		{
+			if (s.Spire >= NbSpireDefs)
+				return std::string();
+			// "+2% Harvest quantity for the Kami": the names of the bonuses are those of the Spires window
+			std::string text = CI18N::get(kami ? "uiSpireRaisedBonusKami" : "uiSpireRaisedBonusKaravan");
+			strFindReplace(text, "%1", toString("%u", s.Percent));
+			strFindReplace(text, "%2", CI18N::get(std::string("uiSpiresBonus_") + spireDefs()[s.Spire].Bonus));
+			return text;
+		}
+		}
+		return std::string();
 	}
 }

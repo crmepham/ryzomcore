@@ -1,6 +1,7 @@
-// Classic+: the collectors of the faction spires. At each spire stand a Kami and a Karavan collector (bot chat flag SpireFlag, shop
-// categories spire_collector_kami and spire_collector_karavan). A player talks to one and hands in batches of materials for the component of the day;
-// the spire gets the batches (CSpireManager::addBatches) and the player gets faction points of that side.
+// Classic+: the collectors of the faction spires. At each spire stands one collector, a homin of the land (bot chat flag SpireFlag, shop
+// categories spire_collector_kami and spire_collector_karavan: a collector with both takes materials for either side). A player talks to it and
+// hands in batches of materials for the component of the day; the spire gets the batches (CSpireManager::addBatches) and the player gets faction
+// points of that side. A player of the Kami or the Karavan serves his own side; a neutral player is first asked for whom he hands in.
 // The collector speaks in the in-scene bubble of the dynamic chat (BOTCHAT:DYNCHAT_OPEN, answered by BOTCHAT:DYNCHAT_SEND) like the Keeper
 // of Offerings (caravan_manager.cpp). The answer is checked again completely before anything is taken. The rules are in spire_handin.h.
 
@@ -21,10 +22,11 @@ class CSpireCollector
 public:
 	static CSpireCollector &getInstance();
 
-	/// True when the creature is a spire collector (its side is the one of its shop category)
+	/// True when the creature is a spire collector (the sides it serves are the ones of its shop categories)
 	static bool isCollector(const CCreature &bot);
 
-	/// A player talks to a collector (BOTCHAT:OFFERING_OPEN): refuses with a system message or opens the bubble
+	/// A player talks to a collector (BOTCHAT:OFFERING_OPEN): refuses with a system message or opens the bubble (the question "For whom?"
+	/// for a neutral player, else the terms of the player's side)
 	void open(CCharacter &c);
 
 	/// The player answered a bubble (BOTCHAT:DYNCHAT_SEND). True when it was the question of a collector (handled), false when it
@@ -41,7 +43,7 @@ private:
 
 		TDataSetRow			Bot;
 		int					Spire;
-		unsigned			Side;
+		unsigned			Side;		// SpireSideNone while the question is "For whom?"
 		unsigned			Day;
 		int					Component;
 		unsigned			MinQuality;
@@ -52,6 +54,9 @@ private:
 	};
 
 	std::map<TDataSetRow, CAsk>	_Asks;	// per player
+
+	/// The bubble of a collector for a side (SpireSideNone: the question "For whom?"); refuses with a system message when it asks nothing
+	void show(CCharacter &c, CCreature &bot, unsigned side);
 
 	void handIn(CCharacter &c, const CAsk &asked, unsigned batches);
 };

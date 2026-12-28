@@ -77,6 +77,9 @@ public:
 	/// Broadcast to everybody that the spires are open (command spireNewsOpen, once at the launch)
 	void announceOpen() const;
 
+	/// A spire was raised: sends the banner (SPIRES:RAISED) and the Universe chat line to every character in the game
+	void broadcastRaised(int spire, unsigned side) const;
+
 	/// the spires file / the history file has been read
 	bool loaded() const { return _Loaded; }
 	bool historyLoaded() const { return _HistoryLoaded; }

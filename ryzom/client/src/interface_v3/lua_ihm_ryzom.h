@@ -269,6 +269,7 @@ private:
 	static void	spiresRequest();
 	static void	spiresClose();
 	static void	spireSetCompass(sint32 index);
+	static void	spireBanner(sint32 index, sint32 side);
 	static void	sendMsgToServerUseItem(sint32 slot);
 	static bool	isGuildQuitAvailable();
 	static void	sortGuildMembers();

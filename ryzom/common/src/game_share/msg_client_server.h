@@ -1137,6 +1137,27 @@ public:
 	}
 };
 
+/// SPIRES:RAISED: a spire was raised; every character in the game gets it once, for the banner on the screen (spire_banner.h). The
+/// client cannot know the size of the bonus without the list (it holds one only after the Spires window was open), so it is here.
+class CSpireRaisedMsg
+{
+public:
+	uint8 Spire;	///< index in spireDefs()
+	uint8 Side;		///< TSpireSide that raised it (1 Kami, 2 Karavan)
+	uint8 Percent;	///< the bonus of the spire, in percent
+
+	CSpireRaisedMsg() : Spire(0), Side(0), Percent(0) {}
+
+	void serial(NLMISC::CBitMemStream &f)
+	{
+		f.serial(Spire);
+		f.serial(Side);
+		f.serial(Percent);
+		if (f.isReading() && (Spire >= NbSpireDefs || Side < SpireSideKami || Side > SpireSideKaravan))
+			throw NLMISC::EInvalidDataStream(f);
+	}
+};
+
 /**
  * Classic+ Hall of Fame (HALL_OF_FAME:REQUEST and HALL_OF_FAME:LIST).
  * The window asks for a list with HALL_OF_FAME:REQUEST (skill name, race, cult, level, kind: the fields of the message
