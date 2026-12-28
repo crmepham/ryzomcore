@@ -132,10 +132,10 @@ void cbClientBotChatPickStaticMission( NLNET::CMessage& msgin, const std::string
 		MISLOG("%s invalid interlocutor", sDebugPrefix.c_str());
 		return;
 	}
+
 	// endBotChat() clears the mission list
 	const TAIAlias mission = user->getCurrentMissionList()[index].Mission;
 	const CEntityId botId = bot->getId();
-
 
 	// End the user bot chat (must be done before instanciateMission() because it would clear any dynchat's interlocutor open by the mission
 	// Classic+: the client is not told: its mission list stays open, see resumeMissionList()
@@ -144,9 +144,9 @@ void cbClientBotChatPickStaticMission( NLNET::CMessage& msgin, const std::string
 
 	std::list< CMissionEvent* > eventList;
 	CMissionManager::getInstance()->instanciateMission(user, mission, bot->getAlias(), eventList);
+	user->processMissionEventList( eventList,true, CAIAliasTranslator::Invalid );
 
 	user->resumeMissionList( botId );
-	user->processMissionEventList( eventList,true, CAIAliasTranslator::Invalid );
 }
 
 //----------------------------------------------------------------------------
