@@ -1054,6 +1054,27 @@ bool CAIInstance::spawnMountEscort(NLMISC::CSheetId const &sheetId, RYAI_MAP_CRU
 	return true;
 }
 
+// the Kami stops where it is and fades out, with no blessing; the mount no longer belongs to the escort
+void CAIInstance::endMountEscort(CMountEscort &escort)
+{
+	if (escort.Step >= 3)
+		return; // the blessing is over, the Kami leaves already
+	setEscortMountSpeed(escort.MountRow, 1.f);
+	CGroupNpc *grp = escort.Group;
+	CSpawnGroupNpc *spawnGroup = grp != NULL ? grp->getSpawnObj() : NULL;
+	if (spawnGroup != NULL)
+		spawnGroup->movingProfile().setAIProfile(new CGrpProfileIdle(spawnGroup));
+	escort.Step = 3;
+	escort.NextTick = CTimeInterface::gameCycle();
+}
+
+void CAIInstance::stopMountEscort(TDataSetRow const &mountRow)
+{
+	for (size_t i = 0; i < _MountEscorts.size(); ++i)
+		if (_MountEscorts[i].MountRow == mountRow)
+			endMountEscort(_MountEscorts[i]);
+}
+
 void CAIInstance::updateMountEscorts()
 {
 	const uint32 now = CTimeInterface::gameCycle();
@@ -1072,6 +1093,17 @@ void CAIInstance::updateMountEscorts()
 			setEscortMountSpeed(escort.MountRow, 1.f);
 			_MountEscorts.erase(_MountEscorts.begin() + i);
 			continue;
+		}
+
+		// its owner got on it: the escort is over, and the mount must not go on to the altar when the owner gets off
+		if (escort.Step < 3)
+		{
+			CSpawnBotPet *ridden = dynamic_cast<CSpawnBotPet*>(CAIS::instance().getEntityPhysical(escort.MountRow));
+			if (ridden != NULL && ridden->isMounted())
+			{
+				ridden->setAIProfile(new CAIPetProfileStand(ridden));
+				endMountEscort(escort);
+			}
 		}
 
 		if (escort.Step == 0)

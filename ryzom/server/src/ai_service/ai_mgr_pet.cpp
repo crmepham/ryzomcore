@@ -499,6 +499,9 @@ void CPetCommandMsgImp::callback(std::string const& name, NLNET::TServiceId id)
 
 	CAIPos const position(Coordinate_X*0.001f, Coordinate_Y*0.001f, Coordinate_H, 0);
 	
+	// Classic+: an order takes a mount over from the Kami that walks it to a teleporter altar
+	petSpawnPtr->getPersistent().getAIInstance()->stopMountEscort(PetMirrorRow);
+	
 	switch (Command)
 	{
 	case STAND:

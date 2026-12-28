@@ -5906,8 +5906,9 @@ void CCharacter::teleportCharacter( sint32 x, sint32 y, sint32 z, bool teleportW
 					}
 					else
 					{
-						// stop it
-						sendPetCommand( CPetCommandMsg::STAND, i, true );
+						// stop it (Classic+: but a mount on its way to a teleporter altar goes on, its owner gave it no order)
+						if( _PlayerPets[ i ].EscortUntil == 0 )
+							sendPetCommand( CPetCommandMsg::STAND, i, true );
 					}
 				}
 			}
@@ -11824,6 +11825,13 @@ void CCharacter::sendAnimalCommand( uint8 petIndexCode, uint8 command )
 				}
 				else
 				{
+					// Classic+: a mount on its way to a teleporter altar stops for its owner, who takes it over
+					if( _PlayerPets[ firstPetIndex ].EscortUntil != 0 )
+					{
+						_PlayerPets[ firstPetIndex ].EscortUntil = 0;
+						sendPetCommand( CPetCommandMsg::STAND, firstPetIndex, true );
+					}
+
 					// add mount phrase in manager
 					static CSheetId mountBrick("bapa03.sbrick");
 					vector<CSheetId> bricks;
@@ -11903,6 +11911,9 @@ void CCharacter::sendAnimalCommand( uint8 petIndexCode, uint8 command )
 			default:
 				BOMB( NLMISC::toString("<CCharacter::sendPackAnimalCommand> Command %u unknown", command), return);
 		}
+
+		// Classic+: an order of its owner ends the walk of a mount to a teleporter altar (the AIS stops the escort)
+		_PlayerPets[ petIndex ].EscortUntil = 0;
 
 		switch( petCommand )
 		{
@@ -14988,7 +14999,7 @@ void CCharacter::fillTradePage(uint16 session, bool enableBuildingLossWarning)
 //			_PropertyDatabase.setProp( NLMISC::toString("TRADING:%u:RM_FABER_STAT_TYPE",index) , 0 );
 			itemElem.setRM_FABER_STAT_TYPE(_PropertyDatabase, 0);
 //			_PropertyDatabase.setProp( NLMISC::toString("TRADING:%u:PREREQUISIT_VALID",index) , trade.SheetId == CSheetId::Unknown ? 0 : true );
-			itemElem.setPREREQUISIT_VALID(_PropertyDatabase, trade.SheetId != CSheetId::Unknown);
+			itemElem.setPREREQUISIT_VALID(_PropertyDatabase, trade.SheetId != CSheetId::Unknown && trade.Available);
 			++index;
 		}
 	}
