@@ -1551,11 +1551,9 @@
 			<!-- CURRENT SKILL POINTS -->
 			<instance template="skill_points_widget2" id="sp" posref="BL TL" y="-4" posparent="money" value="UI:TEMP:SP" />
 			<instance template="skill_points_copy" id="pipo" />
-			<!-- CURRENT PLAYER MONEY AND GUILD XP -->
+			<!-- CURRENT PLAYER MONEY (Classic+: no guild option costs guild XP, so it is not shown) -->
 			<group id="money_guild_xp" posref="BL TL" posparent="buy_back" x="0" y="-8" w="250" h="16">
 				<instance template="argent" id="money" posref="TL TL" w="120" h="16" value="%money" />
-				<view type="text" id="xp_text" posref="TR TL" x="4" y="-3" posparent="money" color="255 255 255 255" shadow="true" fontsize="12" hardtext="uiGuildXP" global_color="false" />
-				<view type="text_number" id="xp_value" posref="TR TL" posparent="xp_text" x="4" y="0" color="255 255 255 255" shadow="true" fontsize="12" value="%guild_xp" global_color="false" />
 			</group>
 			<!-- CURRENT GUILD MONEY AND GUILD XP -->
 			<group id="guild_money_guild_xp" posref="BL TL" posparent="buy_back" x="0" y="-8" w="250" h="16">

@@ -724,7 +724,8 @@ void CNpcIndex::shops(const std::string &continent, float minX, float minY, floa
 		{ "fct_royal_magistrate", "civic" }, { "fct_royal_magistrate_guild", "civic" },
 		{ "fct_federal_magistrate", "civic" }, { "fct_federal_magistrate_guild", "civic" },
 		{ "fct_dynastic_magistrate", "civic" }, { "fct_dynastic_magistrate_guild", "civic" },
-		{ "fct_registar", "clerk" } // Guild Clerk
+		{ "fct_registar", "clerk" }, // Guild Clerk
+		{ "fct_p_caretaker", "home" } // Homin Apartment Caretaker
 	};
 	if (!_Loaded) load();
 	std::vector<const char *> titleKinds(_Titles.size(), (const char *) nullptr);

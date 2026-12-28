@@ -64,6 +64,9 @@ public:
 	bool		 isTradeValid( bool enableResale ) const;
 	// the question before buying a building that replaces the one owned: a guild hall or an apartment
 	const char	*getBuildingLossWarning() const;
+	/// Classic+: true if the item in the buy window is the apartment of another town of the nation of the one the
+	/// player owns: buying it transfers the apartment (and its storage) there
+	bool		isApartmentTransfer() const;
 	// set the page to diplay buy interface (no sell of player item is done)
 	void		 setBuyOnly(bool buyOnly) { _BuyOnly = buyOnly; }
 	bool		 getBuyOnly() const { return _BuyOnly; }

@@ -52,7 +52,6 @@ namespace BOTCHATTYPE
 		DyeFlag,				//1048576 20 // Classic+: Dye Master
 		OfferingFlag,			//2097152 21 // Classic+: Keeper of Offerings (Atys Blessing)
 		SpireFlag,				//4194304 22 // Classic+: spire collector (Kami or Karavan)
-		ApartmentFlag,			//8388608 23 // Classic+: apartment keeper (enter or buy the apartment of the nation)
 		UnknownFlag,
 	};
 

@@ -1448,29 +1448,6 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 			}
 			_BotChatProgram |= ( 1 << BOTCHATTYPE::TradeBuildingOptions );
 		}
-		else if ( result[0] == "apartment_keeper" )
-		{
-			// Classic+: an apartment keeper outside the capitals: "op : apartment_keeper : <building instance>". The player enters the
-			// apartment of the nation of this building (from this door), or buys it (see CBuildingManager::apartmentKeeperOpen)
-			if ( result.size() != 2 )
-			{
-				nlwarning("parseBotOption -> invalid number of params in command '%s' for bot %u", result[0].c_str(), _AIAlias );
-				continue;
-			}
-			if ( _PlayerBuilding != NULL )
-			{
-				nlwarning( "parseBotOption -> in bot %u : building '%s' : more than one player building!",_AIAlias, result[1].c_str() );
-				continue;
-			}
-			CMissionParser::removeBlanks( result[1] );
-			_PlayerBuilding = CBuildingManager::getInstance()->parsePlayerCaretaker( result[1] );
-			if ( _PlayerBuilding == NULL )
-			{
-				nlwarning( "parseBotOption -> in bot %u : apartment keeper building '%s' error in parsing",_AIAlias, result[1].c_str() );
-				continue;
-			}
-			_BotChatProgram |= ( 1 << BOTCHATTYPE::ApartmentFlag );
-		}
 		else if ( result[0] == "guild_rolemaster" )
 		{
 			if ( result.size() != 2 )

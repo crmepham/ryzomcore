@@ -42,7 +42,7 @@ class IItermInfoWaiter;
 class CItemSheet;
 
 /// Classic+ tiered apartment prices: the price in dappers of a guild option item of a building vendor. The apartment
-/// ("player_building.sitem") costs what the server sent in SERVER:INVENTORY:ROOM_VIEW:NEXT_PRICE (it depends on the
+/// ("player_building.sitem", or the apartment of a town) costs what the server sent in SERVER:INVENTORY:ROOM_VIEW:NEXT_PRICE (it depends on the
 /// apartments the player owns), any other option the price of its sheet.
 uint64 getGuildOptionMoneyCost(const CItemSheet *sheet);
 
