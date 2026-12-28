@@ -25,6 +25,7 @@
 #include "nel/ligo/primitive_utils.h"
 
 #include "game_share/time_weather_season/time_and_season.h"
+#include "game_share/region_levels.h"
 
 #include "zone_manager.h"
 #include "mission_manager/mission_manager.h"
@@ -1844,27 +1845,32 @@ void CZoneManager::updateCharacterPosition( CCharacter * user )
 		
 		if ( region != 0 && (user->getCurrentRegion() != region->getId()) )
 		{
+			// Classic+: the message tells the levels of the region, when it has a range
+			const CRegionLevels *levels = getRegionLevels( region->getName().c_str() );
 			const CTotemBase* pTotem = CPVPFactionRewardManager::getInstance().getTotemBaseFromId( region->getId() );
-			if( pTotem )
+			const PVP_CLAN::TPVPClan regionFaction = pTotem ? pTotem->getOwnerFaction() : PVP_CLAN::Neutral;
+			TVectorParamCheck enterParams(1);
+			enterParams[0].Type = STRING_MANAGER::place;
+			enterParams[0].Identifier = region->getName();
+			std::string phrase = "EGS_ENTER_NEUTRAL_REGION";
+			if( regionFaction != PVP_CLAN::Neutral )
 			{
-				PVP_CLAN::TPVPClan regionFaction = pTotem->getOwnerFaction();
-				if( regionFaction == PVP_CLAN::Neutral )
-				{
-					params[0].Identifier = region->getName();
-					PHRASE_UTILITIES::sendDynamicSystemMessage(user->getEntityRowId(),"EGS_ENTER_NEUTRAL_REGION",params);
-				}
-				else
-				{
-					params2[0].Identifier = region->getName();
-					params2[1].Enum = PVP_CLAN::getFactionIndex(regionFaction);
-					PHRASE_UTILITIES::sendDynamicSystemMessage(user->getEntityRowId(),"EGS_ENTER_FACTION_REGION",params2);
-				}
+				phrase = "EGS_ENTER_FACTION_REGION";
+				enterParams.resize( 2 );
+				enterParams[1].Type = STRING_MANAGER::faction;
+				enterParams[1].Enum = PVP_CLAN::getFactionIndex(regionFaction);
 			}
-			else
+			if( levels != NULL )
 			{
-				params[0].Identifier = region->getName();
-				PHRASE_UTILITIES::sendDynamicSystemMessage(user->getEntityRowId(),"EGS_ENTER_NEUTRAL_REGION",params);
+				phrase += "_LEVELS";
+				const uint first = (uint)enterParams.size();
+				enterParams.resize( first + 2 );
+				enterParams[first].Type = STRING_MANAGER::integer;
+				enterParams[first].Int = (sint32)levels->Min;
+				enterParams[first + 1].Type = STRING_MANAGER::integer;
+				enterParams[first + 1].Int = (sint32)levels->Max;
 			}
+			PHRASE_UTILITIES::sendDynamicSystemMessage( user->getEntityRowId(), phrase, enterParams );
 
 			user->setCurrentRegion( region->getId() );
 			((CRegion*)region)->addPlayer( user->getId() );

@@ -512,6 +512,7 @@ private:
 				CContLandMark::TContLMType Type;
 				bool SearchMatch;
 				bool Fogged;		// Classic+: under the map fog, hidden
+				sint32 OffsetY;		// Classic+: not 0 for the line under a region name (its levels)
 
 				CLandMarkText(const TCtorParam &param)
 					: CViewText(param)
@@ -520,6 +521,7 @@ private:
 					Pos.set(0.f, 0.f);
 					SearchMatch = false;
 					Fogged = false;
+					OffsetY = 0;
 				}
 		};
 		typedef std::vector<CLandMarkText*> TLandMarkTextVect;
