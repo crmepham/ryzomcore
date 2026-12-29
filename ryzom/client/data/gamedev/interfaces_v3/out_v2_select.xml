@@ -714,7 +714,7 @@
 	<!-- SKIN BANNER -->
 	<!--*************-->
 	
-	<view type="bitmap" id="skin_banner" posref="BL BL" x="0" y="0" render_layer="-1" texture="outgame_skin_banner.tga"
+	<view type="bitmap" id="skin_banner" posref="BL BL" x="0" y="0" render_layer="-1" texture="outgame_skin_banner.tga" scale="true" w="1024" h="128"
 		color="255 255 255 255" global_color="false" />
 
 
@@ -726,7 +726,7 @@
 
 	<!-- SKIN -->
 	
-	<view type="bitmap" id="skin" posref="TL TL" x="0" y="0" render_layer="2" texture="outgame_skin.tga"
+	<view type="bitmap" id="skin" posref="TL TL" x="0" y="0" render_layer="2" texture="outgame_skin.tga" scale="true" w="1024" h="1024"
 		color="255 255 255 255" global_color="false" />
 	
 	<!-- TITLE -->
