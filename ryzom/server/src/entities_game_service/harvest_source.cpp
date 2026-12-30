@@ -85,9 +85,12 @@ const float MaxDeltaQ = 26.0f;
 uint ImpactSchemes [6][3] = { { 0, 1, 2 }, { 0, 2, 1 }, { 1, 0, 2 }, { 1, 2, 0 }, { 2, 0, 1 }, { 2, 1, 0 } };
 // Observed impact on D (/10):     1            3            6           10            3            1
 // Observed impact on E (/10):     6            3            1            1            3           10
-// Note: if modifying this schemes, please change FORAGE_SOURCE_IMPACT_MODE in phrase_en.txt.
+// Note: if modifying this schemes, please change FORAGE_SOURCE_IMPACT_MODE in phrase_en.txt (it says in words how fast D and E move).
 uint SpecialNewbieImpactSchemeD = 10;
 uint16 LowDangerMappings [2] = {(uint16)(SpecialNewbieImpactSchemeD+1), (uint16)(SpecialNewbieImpactSchemeD+4)};
+
+// Added to the scheme in FORAGE_SOURCE_IMPACT_MODE when the source has no extraction risk
+static const sint32 SafeSourceImpactMessageOffset = 20;
 
 sint8 ExplosionResetPeriod = 50; // 5 s
 
@@ -668,7 +671,7 @@ bool CHarvestSource::beginExtraction( const TDataSetRow& forager, bool isNewbie 
 
 		// Tell him the impact mode
 		SM_STATIC_PARAMS_1(params, STRING_MANAGER::integer);
-		params[0].Int = (sint32)_IImpactMappingScheme;
+		params[0].Int = (sint32)_IImpactMappingScheme + (_SafeSource ? SafeSourceImpactMessageOffset : 0);
 		PHRASE_UTILITIES::sendDynamicSystemMessage( forager, "FORAGE_SOURCE_IMPACT_MODE", params );
 	}
 	else if ( it == _Foragers.begin() )
@@ -702,7 +705,7 @@ void CHarvestSource::setNewImpactScheme()
 			_IImpactMappingScheme = (uint16)ForageForceImpactScheme.get();
 	}
 
-	sendMessageToExtractors( "FORAGE_SOURCE_IMPACT_MODE", (sint32)_IImpactMappingScheme );
+	sendMessageToExtractors( "FORAGE_SOURCE_IMPACT_MODE", (sint32)_IImpactMappingScheme + (_SafeSource ? SafeSourceImpactMessageOffset : 0) );
 
 #ifdef NL_DEBUG
 	nldebug( "FG: map scheme: %u", _IImpactMappingScheme );
