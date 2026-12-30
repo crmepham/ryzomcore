@@ -4222,6 +4222,18 @@ void	CDBCtrlSheet::getContextHelpToolTip(std::string &help) const
 		}
 	}
 
+	// Classic+: a raw material says which item parts it can make ("Can craft: Blade, Shaft"), as its info window does
+	if (getType() == CCtrlSheetInfo::SheetType_Item)
+	{
+		const CItemSheet *item = asItemSheet();
+		if (item && item->Family == ITEMFAMILY::RAW_MATERIAL && item->canBuildSomeItemPart())
+		{
+			std::string itemParts;
+			item->getItemPartListAsText(itemParts);
+			help += "\n@{FFF9}" + CI18N::get("uiItemMpCanCraft") + "@{FFFF}" + itemParts;
+		}
+	}
+
 	// Classic+: extra line set by the interface (the quality the mission journal needs)
 	if (!_ExtraTooltip.empty())
 		help += "\n" + _ExtraTooltip;
