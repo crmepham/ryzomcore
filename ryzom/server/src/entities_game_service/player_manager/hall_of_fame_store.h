@@ -19,6 +19,8 @@
 #include <utility>
 #include <vector>
 
+#include "../character_key.h"
+
 /// One milestone: a character whose skill reached a level (for the first time)
 struct SHofRecord
 {
@@ -155,7 +157,7 @@ public:
 	}
 
 	/// Adds a record. False when it is refused (not a recorded level, no skill, bad race or cult), already known
-	/// (same character, skill and level) or too slow and too late to be kept.
+	/// (same character, skill and level, unless the new one is of an earlier date) or too slow and too late to be kept.
 	bool add(SHofRecord r)
 	{
 		const bool points = r.Skill == pointsKey();
@@ -164,12 +166,19 @@ public:
 		if (!(points ? isPointsLevel(r.Level) : isLevel(r.Level)) || r.Skill.empty() || r.Eid.empty() || !validIdentity(r.Race, r.Cult))
 			return false;
 		clean(r.Eid);
+		r.Eid = characterKey(r.Eid);
 		clean(r.Name);
 		clean(r.Skill);
 		std::vector<SHofRecord> &v = _Records[std::make_pair(r.Skill, r.Level)];
 		for (size_t i = 0; i < v.size(); ++i)
 			if (v[i].Eid == r.Eid)
-				return false;
+			{
+				if (r.Date >= v[i].Date)
+					return false;
+				v[i] = r;
+				_Dirty = true;
+				return true;
+			}
 		v.push_back(r);
 		const size_t before = v.size();
 		prune(v);
@@ -351,6 +360,7 @@ public:
 			return false;
 		SHofMonthly m = who;
 		clean(m.Eid);
+		m.Eid = characterKey(m.Eid);
 		clean(m.Name);
 		TMonthly::iterator it = _Monthly.find(m.Eid);
 		if (it == _Monthly.end())
@@ -363,7 +373,7 @@ public:
 		e.Name = m.Name;
 		e.Race = m.Race;
 		e.Cult = m.Cult;
-		e.Value[list] = (0xffffffffu - e.Value[list] < amount) ? 0xffffffffu : e.Value[list] + amount;
+		e.Value[list] = saturate(e.Value[list], amount);
 		_Dirty = true;
 		return true;
 	}
@@ -384,9 +394,10 @@ public:
 			rows.push_back(it->second);
 		}
 		std::sort(rows.begin(), rows.end(), LessMonthly(list));
+		const std::string key = characterKey(eid);
 		for (size_t i = 0; i < rows.size(); ++i)
 		{
-			if (rows[i].Eid == eid)
+			if (rows[i].Eid == key)
 			{
 				ownRank = (unsigned)i + 1;
 				ownValue = rows[i].Value[list];
@@ -430,12 +441,13 @@ public:
 	unsigned remove(const std::string &who)
 	{
 		unsigned n = 0;
+		const std::string key = characterKey(who);
 		for (TRecords::iterator it = _Records.begin(); it != _Records.end();)
 		{
 			std::vector<SHofRecord> &v = it->second;
 			for (size_t i = 0; i < v.size();)
 			{
-				if (v[i].Eid == who || lower(v[i].Name) == lower(who))
+				if (v[i].Eid == key || lower(v[i].Name) == lower(who))
 				{
 					v.erase(v.begin() + i);
 					++n;
@@ -460,7 +472,7 @@ public:
 		}
 		for (TMonthly::iterator it = _Monthly.begin(); it != _Monthly.end();)
 		{
-			if (it->second.Eid == who || lower(it->second.Name) == lower(who))
+			if (it->second.Eid == key || lower(it->second.Name) == lower(who))
 			{
 				_Monthly.erase(it++);
 				++n;
@@ -529,6 +541,7 @@ public:
 
 	/// Merges the records of a file into the store (what was recorded meanwhile stays: the points of a character and the
 	/// monthly totals counted before the file arrived are kept, the totals of the file of the same month are added to them).
+	/// Older files have one entry of a character per front end that it logged in through: they become one (see character_key.h).
 	/// Lines that cannot be read are skipped. The number of items read; the dirty flag is left as it was.
 	unsigned load(const std::string &text)
 	{
@@ -599,10 +612,13 @@ public:
 				for (unsigned i = 0; i < HofNbMonthLists; ++i)
 					m.Value[i] = num(f[5 + i]);
 				clean(m.Eid);
+				m.Eid = characterKey(m.Eid);
 				clean(m.Name);
 				if (!m.Eid.empty() && validIdentity(m.Race, m.Cult))
 				{
-					fileMonthly[m.Eid] = m;
+					const std::pair<TMonthly::iterator, bool> added = fileMonthly.insert(std::make_pair(m.Eid, m));
+					if (!added.second)
+						addValues(added.first->second, m);
 					++n;
 				}
 			}
@@ -654,8 +670,7 @@ public:
 						_Monthly[it->first] = it->second;
 						continue;
 					}
-					for (unsigned i = 0; i < HofNbMonthLists; ++i)
-						mine->second.Value[i] += it->second.Value[i];
+					addValues(mine->second, it->second);
 				}
 			}
 			else
@@ -688,6 +703,17 @@ private:
 	static bool validIdentity(unsigned race, unsigned cult)
 	{
 		return race >= Fyros && race <= Zorai && cult >= Kami && cult <= Neutral;
+	}
+
+	static unsigned saturate(unsigned a, unsigned b)
+	{
+		return b > 0xffffffffu - a ? 0xffffffffu : a + b;
+	}
+
+	static void addValues(SHofMonthly &to, const SHofMonthly &from)
+	{
+		for (unsigned i = 0; i < HofNbMonthLists; ++i)
+			to.Value[i] = saturate(to.Value[i], from.Value[i]);
 	}
 
 	static unsigned num(const std::string &s)

@@ -389,6 +389,67 @@ TEST(SpireHistory, BadLinesAreSkipped)
 	EXPECT_EQ(0u, h.load("not a history\n\t\t\n"));
 }
 
+// the last part of an entity id is the front end of the login: a character is one entry whatever it is
+TEST(SpireHistory, AnotherFrontEndIsTheSameCharacter)
+{
+	const int a = idx("spire_imperialdunes");
+	CSpireHistory h;
+	h.addBatches("(0x00000000e0:00:00:8f)", "Ann", 1, 1, a, SpireSideKami, 11, May);
+	h.addBatches("(0x00000000e0:00:00:90)", "Ann", 1, 1, a, SpireSideKami, 11, May);
+	h.addBatches("(0x00000000e1:00:00:90)", "Bob", 1, 1, a, SpireSideKami, 7, May);
+	h.setPoints("(0x00000000e0:00:00:8f)", "Ann", 1, 1, 55, 0);
+	h.setPoints("(0x00000000e0:00:00:91)", "Ann", 1, 1, 110, 0);
+	EXPECT_EQ(2u, h.personCount());
+	unsigned rank, value;
+	const std::vector<SSpireHistoryRow> rows = h.contributors(CSpireHistory::ListAllTime, 0, -1, May, "(0x00000000e0:00:00:91)", rank, value);
+	ASSERT_EQ(2u, rows.size());
+	EXPECT_EQ("Ann", rows[0].Name);
+	EXPECT_EQ(22u, rows[0].Value);
+	EXPECT_EQ(1u, rank);
+	EXPECT_EQ(22u, value);
+	h.points(0, "(0x00000000e0:00:00:8f)", rank, value);
+	EXPECT_EQ(110u, value);
+}
+
+// the files of before kept an entry per front end
+TEST(SpireHistory, EntriesPerFrontEndOfOldFilesBecomeOne)
+{
+	const std::string text =
+		"SPIRE_HISTORY 1\n"
+		"P\t(0x00000000e0:00:00:8f)\tAnn\t4\t1\t202606\t110\t0\n"
+		"B\tspire_imperialdunes\t1\t11\t2\n"
+		"P\t(0x00000000e0:00:00:90)\tAnn\t4\t1\t202605\t55\t3\n"		// its month is over: only its total of all time counts
+		"B\tspire_imperialdunes\t1\t11\t9\n"
+		"P\t(0x00000000e0:00:00:91)\tAnn\t4\t1\t0\t110\t0\n"
+		"P\t(0x00000000e1:00:00:8f)\tBob\t1\t3\t202605\t5\t0\n"
+		"B\tspire_imperialdunes\t1\t3\t3\n"
+		"P\t(0x00000000e1:00:00:90)\tBob\t1\t3\t202606\t5\t0\n"		// the later month comes second
+		"B\tspire_imperialdunes\t1\t4\t4\n";
+	CSpireHistory h;
+	EXPECT_EQ(2u, h.load(text));
+	for (int pass = 0; pass < 2; ++pass)
+	{
+		const std::vector<SSpireHistoryRow> all = contributors(h, CSpireHistory::ListAllTime, 0, -1, June);
+		ASSERT_EQ(2u, all.size());
+		EXPECT_EQ(22u, all[0].Value);
+		EXPECT_EQ(7u, all[1].Value);
+		const std::vector<SSpireHistoryRow> month = contributors(h, CSpireHistory::ListMonth, 0, -1, June);
+		ASSERT_EQ(2u, month.size());
+		EXPECT_EQ("Bob", month[0].Name);
+		EXPECT_EQ(4u, month[0].Value);
+		EXPECT_EQ(2u, month[1].Value);
+		unsigned rank, value;
+		h.points(SpireSideKami, "(0x00000000e0:00:00:8f)", rank, value);
+		EXPECT_EQ(110u, value);
+		h.points(SpireSideKaravan, "(0x00000000e0:00:00:8f)", rank, value);
+		EXPECT_EQ(3u, value);
+		// saved and read again, nothing is added twice
+		const std::string saved = h.serialize();
+		EXPECT_EQ(2u, h.load(saved));
+		EXPECT_EQ(saved, h.serialize());
+	}
+}
+
 TEST(SpireHistory, TabsAndNewlinesInNamesAreStripped)
 {
 	CSpireHistory h;
