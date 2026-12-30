@@ -72,6 +72,15 @@ public:
 	void setSelected(sint32 index);
 	int luaBack(CLuaState &ls);
 
+	/// The overlay of the map window (CGroupMap): one element without parent or parse, which draws the links, the spires and their
+	/// names over a map that is already on the screen. setOverlay chooses the map (false: no spires on it), drawOverlay draws,
+	/// left/top/right are the edges of the picture of overlayBounds() on the screen (interface units, y up).
+	bool setOverlay(const SMap *map);
+	void overlayBounds(NLMISC::CVector2f &northWest, NLMISC::CVector2f &southEast) const;
+	bool overlaySpire(uint i, NLMISC::CVector2f &pos) const;	// where the spire is drawn (meters of that map), false when it is not
+	struct SRect { float X, Y, W, H; };							// the lower left corner and the size
+	void drawOverlay(const SRect &element, const SRect &clip, float left, float top, float right, bool pointerIn, const std::vector<SRect> &labels);
+
 protected:		// CGroupSpireMark draws one symbol with the same code
 	// a point of a curve: where it is, the direction across it and how far along it is (0 to 1)
 	struct SPt
@@ -190,6 +199,7 @@ protected:		// CGroupSpireMark draws one symbol with the same code
 	void drawMark(uint i, float x, float y, float r, double t, float seed);
 	float						nameSize() const;
 	void drawNames(float R);
+	void drawSpires(double t, float R);
 
 	// the map
 	CWorldSheet					*_WorldSheet;
@@ -210,6 +220,10 @@ protected:		// CGroupSpireMark draws one symbol with the same code
 	bool						_MapFailed;
 	float						_URatio, _VRatio;
 	float						_FitBox[4];
+	bool						_Overlay;			// drawn over the map window: no picture of its own
+	float						_VisL, _VisT, _VisR, _VisB;	// the part of the picture that is visible: the names stay in it
+	float						_NamesZoom;			// from this zoom on the world map shows the names of the closed spires too
+	std::vector<SRect>			_Labels;			// what the names keep clear of besides the spires (units of the picture, y down)
 
 	// layout in the element
 	float						_Sc;				// interface units per unit of the picture

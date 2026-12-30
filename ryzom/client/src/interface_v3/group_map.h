@@ -254,6 +254,8 @@ private:
 	std::vector<CEntry>			_Npcs;
 };
 
+class CGroupSpireMap;
+
 /**
  * Display of map and landmarks.
  *
@@ -685,6 +687,16 @@ private:
 		NLMISC::CVector2f	_GiverMapMin, _GiverMapMax; // corners of the map they were placed on
 		NLMISC::CCDBNodeLeaf *_GiverToggleDB;		// UI:SAVE:MAP_GIVERS (the toggle button of the toolbar)
 		bool				_GiverToggleShown;		// the mission givers were shown when the marks were last placed (rites always are)
+		// Classic+: the faction spires (one for each spireDefs() entry, made when they are first shown), what stood there when each was
+		// last placed (TSpireWorld) and the corners of the map they were placed on
+		TLandMarkButtonVect	_SpireLM;
+		std::vector<uint8>	_SpireWhat;
+		NLMISC::CVector2f	_SpireMapMin, _SpireMapMax;
+		NLMISC::CCDBNodeLeaf *_SpireToggleDB;		// UI:SAVE:MAP_SPIRES (the toggle button of the toolbar)
+		bool				_SpiresShown;
+		CGroupSpireMap		*_SpireOverlay;		// draws the links and the spires over the map; the buttons of _SpireLM are not visible
+		NLMISC::TTime		_SpireAskTime;
+		void drawSpireOverlay(sint32 clipX, sint32 clipY, sint32 clipW, sint32 clipH);
 		// Classic+: the merchants and trainers, on the maps of the cities only (createCityMarks)
 		TLandMarkButtonVect	_CityLM;
 		std::vector<NLMISC::CVector2f> _CityShift;	// pixels each icon is moved by, so that they do not cover each other
@@ -868,6 +880,8 @@ private:
 	// Classic+: ask the server for the bots that have a mission for the player (when the map opens, then every 30 s) and
 	// create / move / name their landmarks (MapGiverMarks)
 	void updateGiverMarks();
+	// Classic+: create / move the landmarks of the faction spires while their toggle button is on
+	void updateSpireMarks();
 	// the merchants and trainers of the map of a city: create their icons / place them
 	void createCityMarks();
 	void updateCityMarks();

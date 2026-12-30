@@ -29,6 +29,8 @@ namespace CSpiresWorld
 {
 	/// SPIRES:WORLD
 	void set(const CSpireWorldMsg &msg);
+	/// what stands at a spire (index in spireDefs()), a TSpireWorld
+	uint8 what(uint index);
 	/// the spire under the mouse (x and y from 0 to 1 on the screen), its index in the table, -1 if none
 	int underPos(float x, float y);
 	/// the player walks up to a spire, then its window opens

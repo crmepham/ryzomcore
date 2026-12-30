@@ -227,7 +227,7 @@ local function bind()
 	b.mats = {}
 	for i = 1, 4 do
 		local p = FOOT .. ":m" .. i
-		b.mats[i] = { icon = g(p .. ":icon"), land = g(p .. ":tx:land"), name = g(p .. ":tx:name") }
+		b.mats[i] = { icon = g(p .. ":icon"), land = g(p .. ":tx:land"), name = g(p .. ":tx:name"), next = g(p .. ":tx:next") }
 	end
 	b.info1 = g(FOOT .. ":g1:t")
 	b.info2 = g(FOOT .. ":g2:t")
@@ -609,6 +609,9 @@ local function footUpdate(d)
 		setText(m.land, "matLand" .. i, i18n.get("uiSpiresLand_" .. LANDS[i]))
 		local comp = d ~= nil and COMPONENTS[d.components[i]] or nil
 		setText(m.name, "matName" .. i, comp ~= nil and capital(i18n.get("mpft" .. comp[1])) or "")
+		-- the one of tomorrow, so that it can be dug the evening before
+		local nextComp = d ~= nil and COMPONENTS[d.nextComponents[i]] or nil
+		setText(m.next, "matNext" .. i, nextComp ~= nil and fmt("uiSpiresTomorrow", capital(i18n.get("mpft" .. nextComp[1]))) or "")
 		setProp(m.icon, "matIcon" .. i, "texture", comp ~= nil and ("ico_" .. comp[2] .. ".tga") or "blank.tga")
 		setActive(m.icon, "matIconOn" .. i, comp ~= nil)
 	end

@@ -40,6 +40,10 @@
 #include "../dummy_progress.h"
 #include "group_compas.h"
 #include "event_notice.h"
+#include "group_spire_map.h"
+#include "../spires_window.h"
+#include "../spires_world.h"
+#include "game_share/spire_defs.h"
 #include "group_html_cs.h"
 #include "../connection.h"
 #include "../net_manager.h"
@@ -1300,6 +1304,12 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 	_GiverMapMax.set(0.f, 0.f);
 	_GiverToggleDB = NULL;
 	_GiverToggleShown = true;
+	_SpireMapMin.set(0.f, 0.f);
+	_SpireMapMax.set(0.f, 0.f);
+	_SpireToggleDB = NULL;
+	_SpiresShown = false;
+	_SpireOverlay = NULL;
+	_SpireAskTime = 0;
 	_CityPlacedW = _CityPlacedH = 0.f;
 	_LandmarkFilter.clear();
 	_MatchedLandmarks.clear();
@@ -1354,6 +1364,7 @@ CGroupMap::CGroupMap(const TCtorParam &param)
 //============================================================================================================
 CGroupMap::~CGroupMap()
 {
+	delete _SpireOverlay;
 	if (Driver)
 	{
 		if (!_MapMaterial.empty())
@@ -1911,6 +1922,7 @@ void CGroupMap::updateCoords()
 		// apartments and guild hall (never fogged)
 		updateLandMarkList(_BuildingLM);
 		updateLandMarkList(_GiverLM);
+		updateLandMarkList(_SpireLM);
 		updateCityMarks();
 
 		for (uint32 i = 0; i < _PolyButtons.size(); ++i)
@@ -2381,6 +2393,95 @@ void CGroupMap::updateGiverMarks()
 }
 
 //============================================================================================================
+void CGroupMap::updateSpireMarks()
+{
+	if (_MapMode != MapMode_Normal)
+		return;
+
+	if (_SpireToggleDB == NULL)
+		_SpireToggleDB = NLGUI::CDBManager::getInstance()->getDbProp("UI:SAVE:MAP_SPIRES", false);
+	bool on = _SpireToggleDB != NULL && _SpireToggleDB->getValue32() != 0 && _CurMap != nullptr && !_IsIsland;
+	if (on)
+	{
+		if (_SpireOverlay == NULL)
+			_SpireOverlay = new CGroupSpireMap(CViewBase::TCtorParam());
+		on = _SpireOverlay->setOverlay(_CurMap);
+	}
+	if (!on)
+	{
+		if (_SpiresShown)
+			for (uint i = 0; i < _SpireLM.size(); ++i)
+				_SpireLM[i]->setActive(false);
+		_SpiresShown = false;
+		return;
+	}
+
+	// the batches come from the list of the spires window: ask for it, and again every 30 s, as that window does (sooner while
+	// there is none: the server does not answer while the character is still entering)
+	const NLMISC::TTime now = NLMISC::CTime::getLocalTime();
+	if (!ClientCfg.Local && (_SpireAskTime == 0 || now - _SpireAskTime >= (CSpires::get() != NULL ? 30000 : 3000)))
+	{
+		_SpireAskTime = now;
+		CSpires::request();
+	}
+
+	if (_SpireLM.empty())
+	{
+		CLandMarkOptions options;
+		_SpireWhat.assign(NbSpireDefs, (uint8)SpireWorldNothing);
+		for (uint i = 0; i < NbSpireDefs; ++i)
+		{
+			CLandMarkButton *lmb = createLandMarkButton(options);
+			lmb->setScale(true);
+			lmb->setW(22);
+			lmb->setH(22);
+			// only the tooltip and the click: the overlay draws the spire
+			lmb->setTexture("event_spire_ready.tga");
+			lmb->setTextureOver("event_spire_ready.tga");
+			lmb->setTexturePushed("event_spire_ready.tga");
+			lmb->setColor(CRGBA(255, 255, 255, 0));
+			lmb->setColorOver(CRGBA(255, 255, 255, 0));
+			lmb->setColorPushed(CRGBA(255, 255, 255, 0));
+			lmb->setActive(false);
+			lmb->setParent(this);
+			addCtrl(lmb);
+			_SpireLM.push_back(lmb);
+		}
+	}
+
+	// a mark only changes when the map shown or what stands there does (pan and zoom move the buttons in updateCoords through
+	// updateLandMarkList)
+	const bool all = !_SpiresShown || _SpireMapMin != _MapMinCorner || _SpireMapMax != _MapMaxCorner;
+	_SpiresShown = true;
+	_SpireMapMin = _MapMinCorner;
+	_SpireMapMax = _MapMaxCorner;
+	for (uint i = 0; i < _SpireLM.size(); ++i)
+	{
+		const uint8 what = CSpiresWorld::what(i);
+		if (!all && what == _SpireWhat[i])
+			continue;
+		_SpireWhat[i] = what;
+		NLMISC::CVector2f pos;
+		bool shown = what != SpireWorldNothing && _SpireOverlay->overlaySpire(i, pos);
+		if (shown)
+		{
+			NLMISC::CVector2f mapPos;
+			worldToMap(mapPos, pos);
+			shown = mapPos.x >= 0.f && mapPos.x <= 1.f && mapPos.y >= 0.f && mapPos.y <= 1.f;
+		}
+		if (!shown)
+		{
+			_SpireLM[i]->setActive(false);
+			continue;
+		}
+		const char *state = what == SpireWorldKami ? "uiSpiresStateKami" : what == SpireWorldKaravan ? "uiSpiresStateKaravan" :
+			what == SpireWorldReady ? "uiSpiresStateOpen" : "uiSpiresStateLater";
+		_SpireLM[i]->setDefaultContextHelp(CSpires::title(i) + "\n" + CI18N::get(state));
+		updateLMPosFromDBPos(_SpireLM[i], (sint32)(pos.x * 1000.f), (sint32)(pos.y * 1000.f));
+	}
+}
+
+//============================================================================================================
 void CGroupMap::updateLMPosFromDBPos(CLandMarkButton *dest ,sint32 px, sint32 py)
 {
 	nlassert(dest);
@@ -2801,6 +2902,7 @@ void CGroupMap::checkCoords()
 	// Classic+: apartments and guild hall
 	updateBuildingMarks();
 	updateGiverMarks();
+	updateSpireMarks();
 
 	// update position for mission landmarks
 	// TODO : try to factor behaviour between anim / treamate / missions (they are all dynamic)
@@ -3164,6 +3266,37 @@ void CGroupMap::computeFrustumQuad(CQuad &fruQuad) const
 }
 
 //============================================================================================================
+void CGroupMap::drawSpireOverlay(sint32 clipX, sint32 clipY, sint32 clipW, sint32 clipH)
+{
+	if (!_SpiresShown || _SpireOverlay == NULL)
+		return;
+	NLMISC::CVector2f nw(0.f, 0.f), se(0.f, 0.f);
+	_SpireOverlay->overlayBounds(nw, se);
+	worldToWindow(nw, nw);
+	worldToWindow(se, se);
+	// the names of the spires keep clear of the names on the map
+	std::vector<CGroupSpireMap::SRect> labels;
+	for (uint i = 0; i < _ContinentText.size(); ++i)
+		if (_ContinentText[i] != nullptr && _ContinentText[i]->getActive())
+		{
+			const CViewText &v = *_ContinentText[i];
+			const CGroupSpireMap::SRect r = { (float)v.getXReal(), (float)v.getYReal(), (float)v.getWReal(), (float)v.getHReal() };
+			labels.push_back(r);
+		}
+	const CGroupSpireMap::SRect element = { (float)_XReal, (float)_YReal, (float)_WReal, (float)_HReal };
+	const CGroupSpireMap::SRect clip = { (float)clipX, (float)clipY, (float)clipW, (float)clipH };
+	CWidgetManager *wm = CWidgetManager::getInstance();
+	bool over = false;
+	if (wm->getPointer() != NULL && !_Panning)
+	{
+		sint32 x = 0, y = 0;
+		wm->getPointer()->getPointerPos(x, y);
+		over = isIn(x, y) && wm->getCurrentWindowUnder() == wm->getWindow(this);
+	}
+	_SpireOverlay->drawOverlay(element, clip, (float)_XReal + nw.x, (float)_YReal + nw.y, (float)_XReal + se.x, over, labels);
+}
+
+//============================================================================================================
 void CGroupMap::draw()
 {
 	// user decorations
@@ -3273,6 +3406,9 @@ void CGroupMap::draw()
 
 			// Classic+: the world map has no fog of its own: draw each continent's fog over its zone
 			drawWorldMapFog(alpha);
+
+			// Classic+: the spires and their links, under the icons and the names of the map
+			drawSpireOverlay(sciX, sciY, sciW, sciH);
 
 			// Look if we want to display some details info
 			// Show / Hide details with the ratio indicating the meter per pixel of screen
@@ -5524,6 +5660,16 @@ void CGroupMap::targetLandmark(CCtrlButton *lm)
 				found = true;
 				break;
 			}
+		}
+	}
+	// faction spires
+	if (!found)
+	{
+		it = std::find(_SpireLM.begin(), _SpireLM.end(), lm);
+		if (it != _SpireLM.end())
+		{
+			CSpires::setCompass((uint)(it - _SpireLM.begin()));
+			return;
 		}
 	}
 	// merchants and trainers of a city: the compass goes to them

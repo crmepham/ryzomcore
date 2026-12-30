@@ -70,4 +70,9 @@ function game:toggleMissionGivers()
 	setDbProp("UI:SAVE:MAP_GIVERS", 1 - getDbProp("UI:SAVE:MAP_GIVERS"))
 end
 
+-- the spires button of the map window (the map shows or hides the markers by itself)
+function game:toggleMapSpires()
+	setDbProp("UI:SAVE:MAP_SPIRES", 1 - getDbProp("UI:SAVE:MAP_SPIRES"))
+end
+
 

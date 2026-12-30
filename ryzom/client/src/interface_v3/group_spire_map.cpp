@@ -244,6 +244,10 @@ CGroupSpireMap::CGroupSpireMap(const TCtorParam &param)
 	}
 	_FitBox[0] = _FitBox[1] = 0.f;
 	_FitBox[2] = _FitBox[3] = Pic;
+	_Overlay = false;
+	_VisL = _VisT = 0.f;
+	_VisR = _VisB = Pic;
+	_NamesZoom = 1.5f;
 	_HasLogos = false;
 }
 
@@ -689,6 +693,8 @@ void CGroupSpireMap::buildView()
 	}
 
 	// the map picture
+	if (_Overlay)
+		return;
 	const SMap *map = _View < 0 ? _WorldMap : _Lands[_View].Map;
 	_MapFailed = !loadMapTexture(map);
 }
@@ -1571,16 +1577,15 @@ float CGroupSpireMap::nameSize() const
 // names, where they don't cover a spire or another name
 void CGroupSpireMap::drawNames(float R)
 {
-	struct SRect { float X, Y, W, H; };
 	static std::vector<SRect> used;
-	used.clear();
-	const float f = nameSize(), g = f * 1.2f, top = 36.f / _Sc;	// top: under the box with the name of the map
+	used = _Labels;
+	const float f = nameSize(), g = f * 1.2f, top = _Overlay ? _VisT + 2.f : 36.f / _Sc;	// top: under the box with the name of the map
 	for (uint i = 0; i < NbSpireDefs; ++i)
 		if (shown(i))
 			used.push_back({ zoomX(_BaseX[i]) - R * 1.3f, zoomY(_BaseY[i]) - R * 1.3f, R * 2.6f, R * 2.6f });
 	_Order.clear();
 	for (uint i = 0; i < NbSpireDefs; ++i)
-		if (shown(i) && (_View >= 0 || _Zoom > 1.5f || (sint)i == _Selected || (sint)i == _Hover || _State[i].S == SState::On || _State[i].S == SState::Build || _State[i].S == SState::Open))
+		if (shown(i) && (_View >= 0 || _Zoom > _NamesZoom || (sint)i == _Selected || (sint)i == _Hover || _State[i].S == SState::On || _State[i].S == SState::Build || _State[i].S == SState::Open))
 			_Order.push_back(i);
 	const SSpireDef *defs = spireDefs();
 	const sint hov = _Hover, sel = _Selected;
@@ -1600,16 +1605,19 @@ void CGroupSpireMap::drawNames(float R)
 	{
 		const uint i = _Order[n];
 		const float w = _NameW[i] + 4.f, x = zoomX(_BaseX[i]), y = zoomY(_BaseY[i]), d = R * 1.45f + 2.f;
+		// (zoomed in on the map window: the name of a spire outside of what is visible would stay at the edge)
+		if (_Overlay && (x < _VisL || x > _VisR || y < _VisT || y > _VisB))
+			continue;
 		const float cand[8][2] = { { x - w / 2, y + d }, { x - w / 2, y - d - g }, { x + d, y - f * 0.6f }, { x - d - w, y - f * 0.6f },
 			{ x - w + R, y + d }, { x - R, y + d }, { x - w + R, y - d - g }, { x - R, y - d - g } };
 		// the last try is for the selected spire: when nothing is free its name is over it all the same
 		for (uint c = 0; c < ((sint)i == sel ? 9u : 8u); ++c)
 		{
-			const float a = std::min(Pic - 2.f - w, std::max(2.f, c < 8 ? cand[c][0] : cand[1][0])), b = c < 8 ? cand[c][1] : std::max(top, cand[1][1]);
+			const float a = std::min(_VisR - 2.f - w, std::max(_VisL + 2.f, c < 8 ? cand[c][0] : cand[1][0])), b = c < 8 ? cand[c][1] : std::max(top, cand[1][1]);
 			bool bad = false;
 			if ((sint)i != hov && c < 8)
 			{
-				bad = a < 2.f || a + w > Pic - 2.f || b < top || b + g > Pic - 2.f;
+				bad = a < _VisL + 2.f || a + w > _VisR - 2.f || b < top || b + g > _VisB - 2.f;
 				for (uint u = 0; u < used.size() && !bad; ++u)
 					bad = a < used[u].X + used[u].W && a + w > used[u].X && b < used[u].Y + used[u].H && b + g > used[u].Y;
 			}
@@ -1620,6 +1628,194 @@ void CGroupSpireMap::drawNames(float R)
 			break;
 		}
 	}
+}
+
+//============================================================================================================
+// the links, the symbols and the names
+void CGroupSpireMap::drawSpires(double t, float R)
+{
+	// the links, the dark bed of all of them, then the lights
+	for (uint k = 0; k < _Links.size(); ++k)
+	{
+		const SLink &link = _Links[k];
+		const bool act = (sint)link.A == _Selected || (sint)link.A == _Hover || (!link.Stub && ((sint)link.B == _Selected || (sint)link.B == _Hover));
+		drawLink(link, t, act);
+	}
+	flushBatch(Nor, _MatNor);
+	flushBatch(Add, _MatAdd);
+
+	// the symbols: bases, lights, logos, rings
+	for (uint i = 0; i < NbSpireDefs; ++i)
+		if (shown(i))
+			drawMark(i, zoomX(_BaseX[i]), zoomY(_BaseY[i]), R, t, (float)i * 0.37f);
+	flushBatch(Nor, _MatNor);
+	flushBatch(Add, _MatAdd);
+	drawLogos();
+	// the selection, in four corners that blink once a second
+	if (_Selected >= 0 && shown(_Selected))
+	{
+		const float x = zoomX(_BaseX[_Selected]), y = zoomY(_BaseY[_Selected]), r = R * 1.9f, l = R * 0.7f;
+		const float blink = 0.5f + 0.5f * (float)cos(t * Tau);
+		const float sgn[4][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
+		for (uint k = 0; k < 4; ++k)
+		{
+			const float a = sgn[k][0], b = sgn[k][1];
+			_Pts.resize(3);
+			_Pts[0].X = x + a * r;
+			_Pts[0].Y = y + b * (r - l);
+			_Pts[1].X = x + a * r;
+			_Pts[1].Y = y + b * r;
+			_Pts[2].X = x + a * (r - l);
+			_Pts[2].Y = y + b * r;
+			_Pts[0].U = _Pts[1].U = _Pts[2].U = 0.f;
+			ribbon(Top, _Pts, 2.f, CRGBA(255, 255, 255), blink, false);
+		}
+	}
+	flushBatch(Top, _MatNor);
+
+	// the names
+	refreshStrings((uint32)std::max(6.f, floor(nameSize() * _Sc * _ScaleUI + 0.5f)));
+	drawNames(R);
+}
+
+//============================================================================================================
+// the overlay of the map window
+//============================================================================================================
+bool CGroupSpireMap::setOverlay(const SMap *map)
+{
+	if (map == NULL)
+		return false;
+	_Overlay = true;
+	_NamesZoom = 3.f;
+	// as large as in the spires window (420 for the picture): the zoom does the rest, so the lines keep their widths
+	_Sc = 0.7f;
+	if (!_Built)
+		buildLands();
+	if (!_Built)
+		return false;
+	if (map->Name == "world")
+	{
+		setView(-1, false);
+		return true;
+	}
+	// the map of a town is a part of the map of its land
+	for (uint l = 0; l < _Lands.size(); ++l)
+		if (_Lands[l].Key == map->ContinentName)
+		{
+			setView((sint)l, false);
+			if (_Lands[l].Map == map)
+				return true;
+			// a town without a spire stays as it is
+			for (uint i = 0; i < NbSpireDefs; ++i)
+			{
+				CVector2f pos(0.f, 0.f);
+				if (overlaySpire(i, pos) && pos.x >= std::min(map->MinX, map->MaxX) && pos.x <= std::max(map->MinX, map->MaxX)
+					&& pos.y >= std::min(map->MinY, map->MaxY) && pos.y <= std::max(map->MinY, map->MaxY))
+					return true;
+			}
+			return false;
+		}
+	return false;
+}
+
+//============================================================================================================
+void CGroupSpireMap::overlayBounds(CVector2f &northWest, CVector2f &southEast) const
+{
+	if (_View >= 0)
+	{
+		const SLand &l = _Lands[_View];
+		northWest.set(l.X0, l.Y1);
+		southEast.set(l.X1, l.Y0);
+	}
+	else if (_WorldMap != NULL)
+	{
+		northWest.set(std::min(_WorldMap->MinX, _WorldMap->MaxX), std::max(_WorldMap->MinY, _WorldMap->MaxY));
+		southEast.set(std::max(_WorldMap->MinX, _WorldMap->MaxX), std::min(_WorldMap->MinY, _WorldMap->MaxY));
+	}
+}
+
+//============================================================================================================
+bool CGroupSpireMap::overlaySpire(uint i, CVector2f &pos) const
+{
+	if (!_Built || !shown(i))
+		return false;
+	CVector2f nw(0.f, 0.f), se(0.f, 0.f);
+	overlayBounds(nw, se);
+	pos.x = nw.x + (se.x - nw.x) * (_BaseX[i] - _FitBox[0]) / _FitBox[2];
+	pos.y = nw.y + (se.y - nw.y) * (_BaseY[i] - _FitBox[1]) / _FitBox[3];
+	return true;
+}
+
+//============================================================================================================
+void CGroupSpireMap::drawOverlay(const SRect &element, const SRect &clip, float left, float top, float right, bool pointerIn, const std::vector<SRect> &labels)
+{
+	if (Driver == NULL || !_Built || right <= left || !readStates())
+		return;
+	createAssets();
+	if (_MatNor.empty() || _MatAdd.empty())
+		return;
+	CViewRenderer &vr = *CViewRenderer::getInstance();
+	vr.getScreenSize(_ScreenW, _ScreenH);
+	_ScaleUI = vr.getInterfaceScale();
+	_Alpha = (float)CWidgetManager::getInstance()->getGlobalColorForContent().A / 255.f;
+
+	// the picture lies on the map that is shown
+	_OriginX = element.X;
+	_OriginY = element.Y + element.H;
+	_Zoom = (right - left) / (_FitBox[2] * _Sc);
+	_PanX = (left - _OriginX) / _Sc - _FitBox[0] * _Zoom;
+	_PanY = (_OriginY - top) / _Sc - _FitBox[1] * _Zoom;
+
+	// clipped to what is visible of the map
+	const float bottom = top - _FitBox[3] * _Zoom * _Sc;
+	const float x0 = std::max(clip.X, left), x1 = std::min(clip.X + clip.W, right);
+	const float y0 = std::max(clip.Y, bottom), y1 = std::min(clip.Y + clip.H, top);
+	if (x1 <= x0 || y1 <= y0)
+		return;
+	_VisL = (x0 - _OriginX) / _Sc;
+	_VisR = (x1 - _OriginX) / _Sc;
+	_VisT = (_OriginY - y1) / _Sc;
+	_VisB = (_OriginY - y0) / _Sc;
+	vr.flush();
+	const CScissor oldScissor = Driver->getScissor();
+	CScissor sc;
+	sc.X = x0 / (float)_ScreenW;
+	sc.Y = y0 / (float)_ScreenH;
+	sc.Width = (x1 - x0) / (float)_ScreenW;
+	sc.Height = (y1 - y0) / (float)_ScreenH;
+	Driver->setScissor(sc);
+
+	_Hover = -1;
+	CViewPointerBase *pointer = CWidgetManager::getInstance()->getPointer();
+	if (pointerIn && pointer != NULL)
+	{
+		sint32 px = 0, py = 0;
+		pointer->getPointerPos(px, py);
+		_Hover = hitSpire(((float)px - _OriginX) / _Sc, (_OriginY - (float)py) / _Sc);
+	}
+
+	_Texts.clear();
+	_Logos.clear();
+	for (uint b = 0; b < NbBatches; ++b)
+		_Quads[b].clear();
+	_Labels.clear();
+	for (uint i = 0; i < labels.size(); ++i)
+	{
+		const SRect r = { (labels[i].X - _OriginX) / _Sc, (_OriginY - labels[i].Y - labels[i].H) / _Sc, labels[i].W / _Sc, labels[i].H / _Sc };
+		_Labels.push_back(r);
+	}
+
+	// the shade that makes the lights stand out, as in the spires window
+	{
+		const float xs[4] = { _VisL, _VisR, _VisR, _VisL }, ys[4] = { _VisB, _VisB, _VisT, _VisT };
+		const CRGBA c(14, 10, 24, (uint8)(255.f * (_View < 0 ? 0.42f : 0.3f) * _Alpha));
+		quad(Nor, xs, ys, WhiteU, WhiteV, WhiteU, WhiteV, c, c, c, c);
+		flushBatch(Nor, _MatNor);
+	}
+	const double t = (double)(CTime::getLocalTime() % 100000000) * 0.001;
+	drawSpires(t, 8.f / _Sc * std::min(1.7f, (float)pow(std::max(1.f, _Zoom), 0.6f)));
+	drawTexts();
+	Driver->setScissor(oldScissor);
 }
 
 //============================================================================================================
@@ -1800,50 +1996,7 @@ void CGroupSpireMap::draw()
 			_MatFog.setTexture(0, NULL);
 
 		if (haveList && _Built)
-		{
-			// the links, the dark bed of all of them, then the lights
-			for (uint k = 0; k < _Links.size(); ++k)
-			{
-				const SLink &link = _Links[k];
-				const bool act = (sint)link.A == _Selected || (sint)link.A == _Hover || (!link.Stub && ((sint)link.B == _Selected || (sint)link.B == _Hover));
-				drawLink(link, t, act);
-			}
-			flushBatch(Nor, _MatNor);
-			flushBatch(Add, _MatAdd);
-
-			// the symbols: bases, lights, logos, rings
-			for (uint i = 0; i < NbSpireDefs; ++i)
-				if (shown(i))
-					drawMark(i, zoomX(_BaseX[i]), zoomY(_BaseY[i]), R, t, (float)i * 0.37f);
-			flushBatch(Nor, _MatNor);
-			flushBatch(Add, _MatAdd);
-			drawLogos();
-			// the selection, in four corners that blink once a second
-			if (_Selected >= 0 && shown(_Selected))
-			{
-				const float x = zoomX(_BaseX[_Selected]), y = zoomY(_BaseY[_Selected]), r = R * 1.9f, l = R * 0.7f;
-				const float blink = 0.5f + 0.5f * (float)cos(t * Tau);
-				const float sgn[4][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
-				for (uint k = 0; k < 4; ++k)
-				{
-					const float a = sgn[k][0], b = sgn[k][1];
-					_Pts.resize(3);
-					_Pts[0].X = x + a * r;
-					_Pts[0].Y = y + b * (r - l);
-					_Pts[1].X = x + a * r;
-					_Pts[1].Y = y + b * r;
-					_Pts[2].X = x + a * (r - l);
-					_Pts[2].Y = y + b * r;
-					_Pts[0].U = _Pts[1].U = _Pts[2].U = 0.f;
-					ribbon(Top, _Pts, 2.f, CRGBA(255, 255, 255), blink, false);
-				}
-			}
-			flushBatch(Top, _MatNor);
-
-			// the names
-			refreshStrings((uint32)std::max(6.f, floor(nameSize() * _Sc * _ScaleUI + 0.5f)));
-			drawNames(R);
-		}
+			drawSpires(t, R);
 		if (_HoverLand >= 0)
 		{
 			const SLand &land = _Lands[_HoverLand];
