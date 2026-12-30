@@ -3673,16 +3673,18 @@ bool CDBCtrlSheet::handleEvent (const NLGUI::CEventDescriptor &event)
 			return handled;
 		}
 
-		// Middle click on an item of the bag: moves the whole stack to the apartment or the guild hall
+		// Middle click on an item of an inventory list: moves the whole stack to another inventory
 		if (eventDesc.getEventTypeExtended() == NLGUI::CEventDescriptorMouse::mousemiddleup ||
 			eventDesc.getEventTypeExtended() == NLGUI::CEventDescriptorMouse::mousemiddledown)
 		{
 			if (_Type != SheetType_Item || getSheetId() == 0 || CCtrlDraggable::getDraggedSheet() != nullptr)
 				return false;
-			if (strnicmp(getSheet().c_str(), "LOCAL:INVENTORY:BAG", 19) != 0)
+			// the bag, pack animal, apartment and guild hall lists only: not the equipment slots, the trade lists...
+			IListSheetBase *list = IListSheetBase::getListContaining(this);
+			if (dynamic_cast<CDBGroupIconListBag*>(list) == nullptr && dynamic_cast<CDBGroupListSheetBag*>(list) == nullptr)
 				return false;
 			if (eventDesc.getEventTypeExtended() == NLGUI::CEventDescriptorMouse::mousemiddleup)
-				CAHManager::getInstance()->runActionHandler("move_bag_item_to_storage", this, "");
+				CAHManager::getInstance()->runActionHandler("quick_move_item", this, "");
 			return true;
 		}
 

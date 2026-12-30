@@ -1738,42 +1738,95 @@ class CHandlerMoveItem : public IActionHandler
 };
 REGISTER_ACTION_HANDLER( CHandlerMoveItem, "move_item" );
 
-// MIDDLE CLICK ON A BAG ITEM: move the whole stack to the apartment or the guild hall, whichever is available
+// MIDDLE CLICK ON AN ITEM OF AN INVENTORY LIST: move the whole stack to another inventory
+// - from the bag: to the apartment or the guild hall the player is in, whatever else is shown; elsewhere to the pack
+//   animals which window is shown, else to the ones in range
+// - from the apartment or the guild hall: to the bag
+// - from a pack animal: to the apartment when it is shown, else to the bag (the guild hall only takes items of the bag)
+// The limits are the ones of the "Move" entry of the item menu (CHandlerItemMenuCheck).
 // **********************************************************************************************************
-class CHandlerMoveBagItemToStorage : public IActionHandler
+class CHandlerQuickMoveItem : public IActionHandler
 {
+	// true if one of the windows that show this inventory (tab of the inventory window, or window on its own) is visible
+	static bool isInventoryShown(const std::string &name)
+	{
+		CInterfaceGroup *tab = dynamic_cast<CInterfaceGroup*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:inventory:content:" + name));
+		CGroupContainer *window = dynamic_cast<CGroupContainer*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:inv_" + name));
+		return (tab != nullptr && tab->isActiveThroughParents())
+			|| (window != nullptr && window->isActiveThroughParents() && window->isOpen());
+	}
+
 	void execute (CCtrlBase *pCaller, const std::string &/* sParams */) NL_OVERRIDE
 	{
 		CDBCtrlSheet *item = dynamic_cast<CDBCtrlSheet*>(pCaller);
 		if (item == nullptr || item->getType() != CCtrlSheetInfo::SheetType_Item || item->getSheetId() == 0)
 			return;
-		if (strnicmp(item->getSheet().c_str(), "LOCAL:INVENTORY:BAG", 19) != 0)
+		const CItemSheet *sheet = item->asItemSheet();
+		if (sheet == nullptr || item->getGrayed() || item->getItemWeared())
 			return;
 
 		CInventoryManager &invMngr = getInventory();
-		const bool roomOk = invMngr.isInventoryAvailable(INVENTORIES::player_room);
-		const bool guildOk = invMngr.isInventoryAvailable(INVENTORIES::guild);
-		if (!roomOk && !guildOk)
+		const INVENTORIES::TInventory from = (INVENTORIES::TInventory)item->getInventoryIndex();
+		if (!invMngr.isInventoryAvailable(from))
 			return;
 
-		// both available: the one which window is shown, else the apartment
-		bool toGuild = !roomOk;
-		if (roomOk && guildOk)
-		{
-			CInterfaceGroup *room = dynamic_cast<CInterfaceGroup*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:inventory:content:room"));
-			CInterfaceGroup *guild = dynamic_cast<CInterfaceGroup*>(CWidgetManager::getInstance()->getElementFromId("ui:interface:inventory:content:guild"));
-			const bool roomShown = room != nullptr && room->isActiveThroughParents();
-			const bool guildShown = guild != nullptr && guild->isActiveThroughParents();
-			toGuild = guildShown && !roomShown;
-		}
+		// the ticket of a pack animal and the job items stay where they are
+		const bool isCompanionItem = sheet->ItemType == ITEM_TYPE::COMPANION_TICKET;
+		if (!isCompanionItem && (sheet->Family == ITEMFAMILY::PET_ANIMAL_TICKET || sheet->Id.toString().substr(0, 6) == "rpjob_"))
+			return;
 
-		const char *list = toGuild ? "ui:interface:inventory:content:guild:iil:bag_icons"
-		                           : "ui:interface:inventory:content:room:iil:bag_icons";
-		CAHManager::getInstance()->runActionHandler("move_item", item,
-			std::string("to=lists|nblist=1|all=1|listsheet0=") + list);
+		// the names of the inventories to try, in this order
+		std::vector<std::string> dests;
+		const bool roomOk = invMngr.isInventoryAvailable(INVENTORIES::player_room);
+		if (from != INVENTORIES::bag)
+		{
+			const bool fromAnimal = from >= INVENTORIES::pet_animal && from < INVENTORIES::pet_animal + MAX_INVENTORY_ANIMAL;
+			// the server lets a teleport ticket go back to the bag only
+			if (fromAnimal && roomOk && isInventoryShown("room") && sheet->Family != ITEMFAMILY::TELEPORT)
+				dests.push_back("room");
+			else
+				dests.push_back("bag");
+		}
+		else
+		{
+			// a companion is bound: never to the guild hall
+			const bool guildOk = invMngr.isInventoryAvailable(INVENTORIES::guild) && !isCompanionItem;
+
+			std::vector<std::string> animals, animalsShown;
+			for (uint i = 0; i < MAX_INVENTORY_ANIMAL; ++i)
+			{
+				if (!invMngr.isInventoryAvailable((INVENTORIES::TInventory)(INVENTORIES::pet_animal + i)))
+					continue;
+				// the last one is the bag of the companion: no companion in it, and used only when it is shown
+				const bool isCompanionBag = i == MAX_INVENTORY_ANIMAL - 1;
+				if (isCompanionBag && isCompanionItem)
+					continue;
+				const std::string name = toString("pa%u", i);
+				if (isInventoryShown(name))
+					animalsShown.push_back(name);
+				if (!isCompanionBag)
+					animals.push_back(name);
+			}
+
+			if (roomOk)
+				dests.push_back("room");
+			else if (guildOk)
+				dests.push_back("guild");
+			else if (!animalsShown.empty())
+				dests = animalsShown;
+			else
+				dests = animals;
+		}
+		if (dests.empty())
+			return;
+
+		std::string params = toString("to=lists|nblist=%u|all=1", (uint)dests.size());
+		for (uint i = 0; i < dests.size(); ++i)
+			params += toString("|listsheet%u=", i) + "ui:interface:inventory:content:" + dests[i] + ":iil:bag_icons";
+		CAHManager::getInstance()->runActionHandler("move_item", item, params);
 	}
 };
-REGISTER_ACTION_HANDLER( CHandlerMoveBagItemToStorage, "move_bag_item_to_storage" );
+REGISTER_ACTION_HANDLER( CHandlerQuickMoveItem, "quick_move_item" );
 
 
 // DragNDrop AN ITEM
