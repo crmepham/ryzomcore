@@ -124,8 +124,8 @@ void CSpawnBotNpc::processEvent(CCombatInterface::CEvent const& event)
 			}
 		}
 		addAggroFor(event._originatorRow, aggro, true);
-		// Classic+: in bandit and tribe camps only the NPC that is hit takes the aggro, unless CampNpcShareAggro
-		// or the camp is on one of the CampNpcShareAggroContinents (the Wastelands)
+		// Classic+: with CampNpcShareAggro at 0, in bandit and tribe camps only the NPC that is hit takes the aggro, unless
+		// the camp is on one of the CampNpcShareAggroContinents (the Wastelands)
 		AITYPES::TProfiles const activity = spawnGrp().activityProfile().getAIProfileType();
 		bool shareAggro = CampNpcShareAggro || (activity!=AITYPES::ACTIVITY_BANDIT && activity!=AITYPES::ACTIVITY_TRIBU) || campSharesAggroHere();
 		if (shareAggro)
@@ -712,7 +712,7 @@ void CSpawnBotNpc::propagateAggro() const
 {
 	if (getAggroPropagationRadius()<0.f)
 		return;
-	// Classic+: the groups of a tribe no longer come to help each other, except where camps fight as one
+	// Classic+: with CampNpcShareAggro at 0, the groups of a tribe do not come to help each other, except where camps fight as one
 	if (!CampNpcShareAggro && !campSharesAggroHere())
 		return;
 	CGroup* pGroup = getPersistent().getOwner();
