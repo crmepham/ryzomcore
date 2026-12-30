@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "character_key.h"
 #include "spire_store.h"
 
 /// What happened to a spire (the numbers are those of the protocol: CHallOfFameSpireListMsg)
@@ -61,7 +62,7 @@ public:
 	{
 		if (eid.empty() || !CSpireStore::valid(spire) || (side != SpireSideKami && side != SpireSideKaravan) || batches == 0)
 			return false;
-		SPerson &p = _People[clean(eid)];
+		SPerson &p = _People[characterKey(clean(eid))];
 		identify(p, name, race, cult);
 		if (p.Month != month)
 		{
@@ -80,7 +81,7 @@ public:
 	{
 		if (eid.empty())
 			return;
-		const std::string key = clean(eid);
+		const std::string key = characterKey(clean(eid));
 		std::map<std::string, SPerson>::iterator it = _People.find(key);
 		if (it == _People.end())
 		{
@@ -213,6 +214,7 @@ public:
 	}
 
 	/// Replaces everything with what a file holds. Lines that cannot be read and unknown spires are skipped (the others are kept).
+	/// Older files have one entry of a character per front end that it logged in through: they become one (see character_key.h).
 	/// The number of characters read; the dirty flag is left as it was.
 	unsigned load(const std::string &text)
 	{
@@ -220,6 +222,7 @@ public:
 		_People.clear();
 		_Events.clear();
 		SPerson *current = NULL;
+		bool currentMonth = false;	// the entry read is of the month that the character has now
 		std::istringstream in(text);
 		std::string line;
 		while (std::getline(in, line))
@@ -238,14 +241,21 @@ public:
 				unsigned karavan;
 				if (!number(f[7], karavan))
 					continue;
-				SPerson &p = _People[f[1]];
-				p = SPerson();
+				// a new character has the values of SPerson(); of an entry already read, the batches are added up, the points are
+				// the highest (each entry has all that was earned when it was written) and the totals of the last month count
+				SPerson &p = _People[characterKey(f[1])];
 				p.Name = f[2];
 				p.Race = v[0];
 				p.Cult = v[1];
-				p.Month = v[2];
-				p.Points[0] = v[3];
-				p.Points[1] = karavan;
+				if (v[2] > p.Month)
+				{
+					for (int i = 0; i < (int)NbSpires; ++i)
+						p.Month_[i][0] = p.Month_[i][1] = 0;
+					p.Month = v[2];
+				}
+				currentMonth = v[2] == p.Month;
+				p.Points[0] = std::max(p.Points[0], v[3]);
+				p.Points[1] = std::max(p.Points[1], karavan);
 				current = &p;
 			}
 			else if (f[0] == "B")
@@ -255,7 +265,8 @@ public:
 				if (current == NULL || !CSpireStore::valid(spire) || !number(f[2], side) || (side != SpireSideKami && side != SpireSideKaravan) || !number(f[3], all) || !number(f[4], month))
 					continue;
 				current->All[spire][side - 1] = saturate(current->All[spire][side - 1], all);
-				current->Month_[spire][side - 1] = saturate(current->Month_[spire][side - 1], month);
+				if (currentMonth)
+					current->Month_[spire][side - 1] = saturate(current->Month_[spire][side - 1], month);
 			}
 			else if (f[0] == "E")
 			{
@@ -312,7 +323,7 @@ private:
 		std::sort(all.begin(), all.end(), before);
 		ownRank = 0;
 		ownValue = 0;
-		const std::string key = clean(eid);
+		const std::string key = characterKey(clean(eid));
 		for (size_t i = 0; i < all.size(); ++i)
 			if (*all[i].Eid == key)
 			{
