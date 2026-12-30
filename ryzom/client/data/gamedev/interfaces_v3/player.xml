@@ -437,10 +437,12 @@
 		<!-- Hide The window if the STATUS become "Not Present" -->
 		<link expr="@#info_entry:STATUS" action="hide" cond="not(isAnimalStatusPresent(@#info_entry:STATUS))" params="#id" />
 	</group>
-	<!-- Title name depends on the type of the animal -->
-	<link expr="switch(@#info_entry:TYPE, 'uiPABagTitleMount#title', 'uiPABagTitleMount#title', 'uiPABagTitlePacker#title', 'uiPABagTitleDemon#title')" target="#id:title" />
 	<!-- Create the node here -->
 	<tree node="#id" />
+</template>
+<!-- Title name depends on the type of the animal (not for the companion bag: its title is the companion's name) -->
+<template name="animal_inventory_title" id="" title="" info_entry="">
+	<link expr="switch(@#info_entry:TYPE, 'uiPABagTitleMount#title', 'uiPABagTitleMount#title', 'uiPABagTitlePacker#title', 'uiPABagTitleDemon#title')" target="#id:title" />
 </template>
 <!-- Pack Animals (packer, mount, demon) Instanciation -->
 <!-- MAX_INVENTORY_ANIMAL -->
@@ -448,8 +450,14 @@
 <instance template="animal_inventory_template" id="inv_pa1" title="1" info_entry="%pa_beast1" bag_entry="%pa_bag1" icon_db="INV_PA1" />
 <instance template="animal_inventory_template" id="inv_pa2" title="2" info_entry="%pa_beast2" bag_entry="%pa_bag2" icon_db="INV_PA2" />
 <instance template="animal_inventory_template" id="inv_pa3" title="3" info_entry="%pa_beast3" bag_entry="%pa_bag3" icon_db="INV_PA3" />
+<instance template="animal_inventory_title" id="inv_pa0" title="0" info_entry="%pa_beast0" />
+<instance template="animal_inventory_title" id="inv_pa1" title="1" info_entry="%pa_beast1" />
+<instance template="animal_inventory_title" id="inv_pa2" title="2" info_entry="%pa_beast2" />
+<instance template="animal_inventory_title" id="inv_pa3" title="3" info_entry="%pa_beast3" />
 <!-- the companion bag (title index 9: uiPABagTitle*9 = "Companion bag" (4 to 6 are taken by the zigs)) -->
 <instance template="animal_inventory_template" id="inv_pa4" title="9" info_entry="%pa_beast4" bag_entry="%pa_bag4" icon_db="INV_PA4" inv_slot_max="@%pa_beast4:BULK_MAX" />
+<!-- its title is the companion's name (interaction.lua) -->
+<link expr="@%pa_beast4:NAME" action="lua" params="game:companionBagTabRefresh()" />
 <tree node="animal_global">
 	<!-- MAX_INVENTORY_ANIMAL -->
 	<tree node="userpa1" />

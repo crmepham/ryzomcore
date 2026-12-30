@@ -721,7 +721,11 @@ local function cutName(name, chars)
 	return string.sub(name, 1, cut)
 end
 
--- the companion bag tabs of the inventory and of the merchant window show the companion's name, once it has one
+-- the bag's own window: the slot count stands right of its title
+local COMPANION_BAG_TITLE_CHARS = 16
+
+-- the companion bag tabs of the inventory and of the merchant window, and the title of the bag's own window (inv_pa4, player.xml), show
+-- the companion's name, once it has one
 function game:companionBagTabRefresh()
 	local tabs = getUI("ui:interface:inventory:header_opened:inv_select", false)
 	local name, pending = companionName()
@@ -734,8 +738,12 @@ function game:companionBagTabRefresh()
 			t[1].text = name ~= nil and cutName(name, t[2]) or i18n.get("uitabInvPADemon4")
 		end
 	end
-	if tabs ~= nil then
-		setOnDraw(tabs, pending and "game:companionBagTabRefresh()" or "")
+	local again = pending and "game:companionBagTabRefresh()" or ""
+	if tabs ~= nil then setOnDraw(tabs, again) end
+	local bag = getUI("ui:interface:inv_pa4", false)
+	if bag ~= nil then
+		bag.title = name ~= nil and cutName(name, COMPANION_BAG_TITLE_CHARS) or "uiPABagTitlePacker9"
+		setOnDraw(bag:find("header_opened"), again)
 	end
 end
 
