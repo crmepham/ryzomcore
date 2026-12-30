@@ -241,6 +241,11 @@ namespace CSpiresWorld
 		}
 	}
 
+	uint8 what(uint index)
+	{
+		return index < NbSpireDefs ? Spires[index].What : (uint8)SpireWorldNothing;
+	}
+
 	void update()
 	{
 		if (!Scene || !UserEntity)

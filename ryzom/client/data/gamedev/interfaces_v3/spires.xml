@@ -84,8 +84,9 @@
 		<view type="bitmap" id="icon_bg" posref="TL TL" x="8" y="0" w="36" h="36" scale="true" texture="blank.tga" color="0 0 0 110" />
 		<view type="bitmap" id="icon" posref="TL TL" x="10" y="-2" w="32" h="32" scale="true" texture="blank.tga" color="255 255 255 255" global_color="false" />
 		<group id="tx" posref="TL TL" x="52" y="0" w="148" h="36">
-			<view type="text" id="land" posref="TL TL" x="0" y="-4" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
-			<view type="text" id="name" posref="TL TL" x="0" y="-17" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+			<view type="text" id="land" posref="TL TL" x="0" y="0" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+			<view type="text" id="name" posref="TL TL" x="0" y="-12" fontsize="10" shadow="true" color="255 255 255 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
+			<view type="text" id="next" posref="TL TL" x="0" y="-25" fontsize="9" shadow="true" color="190 190 190 255" global_color="false" hardtext="" auto_clamp="true" auto_clamp_offset="0" />
 		</group>
 	</group>
 </template>
