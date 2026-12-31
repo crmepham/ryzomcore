@@ -15721,8 +15721,10 @@ void CCharacter::sellItem( INVENTORIES::TInventory inv, uint32 slot, uint32 quan
 			if( sellPrice == 0 || _ItemsInShopStore->addItemForSale( sellPrice, basePrice, item, quantity ) )
 			{
 				// Classic+: the Caravan Blessing gives better prices (what the merchant pays now; the resale margin is unchanged)
+				// Not for tools: merchants sell them at their base price, so with a high fame one could be bought and sold back at a profit
 				const uint32 resaleBase = basePrice;
-				if( hasCaravanBlessing() )
+				const bool isTool = itemForm->Family == ITEMFAMILY::HARVEST_TOOL || itemForm->Family == ITEMFAMILY::CRAFTING_TOOL || itemForm->Family == ITEMFAMILY::TAMING_TOOL;
+				if( hasCaravanBlessing() && !isTool )
 					basePrice = uint32( basePrice * ( 1.0f + CaravanBlessingMerchantBonus.get() ) );
 				giveMoney( basePrice * quantity );
 
