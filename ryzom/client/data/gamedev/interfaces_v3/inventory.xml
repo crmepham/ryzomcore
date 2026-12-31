@@ -436,7 +436,8 @@
 
 		<group id="list_of_items" posref="TL TL" x="0" y="-6" sizeref="wh" w="0" h="-32">
 			<!-- The H should be "42+hspace" * Number of rows. Setup list.max_h too below -->
-			<group type="list_sheet_text" sizeref="wh" w="-10" h="0" id="lootcontent" child_resize_h="false"
+			<group type="list_sheet_text" sizeref="wh" w="0" h="0" id="lootcontent" child_resize_h="false"
+				expand_no_scroll="true"
 				posref="TL TL"
 				x="0" y="0"
 				xitem="2" yitem="-2"
@@ -462,7 +463,7 @@
 
 				<ctrl style="skin_scroll" id="scroll_row" posref="TL TL" target_stepy="44" />
 
-				<group id="list" max_sizeref="h" max_sizeparent="parent" max_h="0" sizeref="w" posref="TL TL" x="8" y="0" w="-16" />
+				<group id="list" max_sizeref="h" max_sizeparent="parent" max_h="0" sizeref="w" posref="TL TL" x="8" y="0" w="-8" />
 			</group>
 		</group>
 

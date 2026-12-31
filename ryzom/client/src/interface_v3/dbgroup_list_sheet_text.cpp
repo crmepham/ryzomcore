@@ -76,6 +76,9 @@ CDBGroupListSheetText::CDBGroupListSheetText(const TCtorParam &param)
 	_CacheUsableStatus= -1;
 	_CanDrop= false;
 	_Draggable= false;
+	_ExpandNoScroll= false;
+	_ListX= 0;
+	_ListW= 0;
 
 	for(uint i=0;i<CHARACTERISTICS::NUM_CHARACTERISTICS;i++)
 		_LastPlayerCharac[i]= 0;
@@ -162,6 +165,10 @@ bool CDBGroupListSheetText::parse (xmlNodePtr cur, CInterfaceGroup *parentGroup)
 		fromString((const char*)prop, _HSpace);
 		_HSlot+= _HSpace;
 	}
+
+	// Classic+: no room is kept for the scroll bar while it is not displayed
+	prop = (char*) xmlGetProp( cur, (xmlChar*)"expand_no_scroll" );
+	if (prop)	_ExpandNoScroll= convertBool(prop);
 
 	// read array. if true, empty slots are displayed, else only correct sheet id are displayed
 	prop = (char*) xmlGetProp( cur, (xmlChar*)"array" );
@@ -397,6 +404,21 @@ void CDBGroupListSheetText::updateCoords ()
 
 	// release any unused group
 	releaseSectionGroups(groupSectionIndex);
+
+	// Classic+: when all the rows are visible (no scroll bar), the list starts at the left border
+	if(_ExpandNoScroll)
+	{
+		_List->setH(yItemMax*_HSlot);
+		_List->updateCoords();
+		const bool	scroll= _List->getHReal() > _List->getMaxHReal();
+		const sint32	listX= scroll ? _ListX : 0;
+		if(_List->getX() != listX)
+		{
+			_List->setX(listX);
+			_List->setW(_ListW + _ListX - listX);
+			_List->updateCoords();
+		}
+	}
 
 	// **** replace all controls
 	for(i=0;i<_SheetChildren.size();i++)
@@ -828,6 +850,11 @@ void CDBGroupListSheetText::setup()
 	_ScrollBar = dynamic_cast<CCtrlScroll*>(CInterfaceGroup::getCtrl("scroll_row"));
 	_List = dynamic_cast<CInterfaceGroup*>(CInterfaceGroup::getGroup("list"));
 	_EmptyListNotifier = findFromShortId("empty_list_notify");
+	if(_List)
+	{
+		_ListX= _List->getX();
+		_ListW= _List->getW();
+	}
 
 	// Set ScrollMode if button setuped
 	if(_ScrollBar)

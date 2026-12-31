@@ -256,6 +256,10 @@ protected:
 	bool						_Setuped;
 	CCtrlScroll					*_ScrollBar;
 	CInterfaceGroup				*_List;
+	// Classic+: the rows take the room of the scroll bar (at the left of the list) while it is not displayed
+	bool						_ExpandNoScroll;
+	sint32						_ListX;
+	sint32						_ListW;
 	NLMISC::CRefPtr<CInterfaceElement> _EmptyListNotifier;
 	bool						_DownloadComplete;
 
