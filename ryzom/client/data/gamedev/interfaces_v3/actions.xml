@@ -101,7 +101,7 @@
 </action_category>
 
 <!-- Classic+: Actions and Chat are temporarily not offered as macro commands (macroisable="false" on the two categories).
-     Keys can still be set for them, and the macros that have them still run. Remove the two attributes to bring them back. -->
+     Keys can still be set for them. The client takes these commands out of existing macros when it loads them. Remove the two attributes to bring them back. -->
 <action_category name="actions" hardtext="uiActions" macroisable="false" contexts="game, r2ed_anim_test">
 	<action name="command" hardtext="uiDebugCommand" macroisable="false" >
 		<parameter hardtext="uiShortcutNumber">

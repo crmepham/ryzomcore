@@ -1499,6 +1499,7 @@ void CInterfaceManager::loadKeys()
 		return;
 
 	CMacroCmdManager::getInstance()->removeAllMacros();
+	CMacroCmdManager::getInstance()->NbRemovedCommands = 0;
 
 	vector<string> xmlFilesToParse;
 
@@ -1516,6 +1517,11 @@ void CInterfaceManager::loadKeys()
 	if (!parseInterface (xmlFilesToParse, true))
 	{
 		createFileBackup("Error loading keys", userKeyFileName);
+	}
+	else if (CMacroCmdManager::getInstance()->NbRemovedCommands > 0 && CFile::fileExists(userKeyFileName))
+	{
+		// Classic+: the next save writes the macros without these commands: keep a copy of the file (once, the saved file has none)
+		createFileBackup("Actions and Chat commands taken out of the macros", userKeyFileName, true);
 	}
 
 	// Classic+: the jump and target key scheme of the character (save/jumpkeys_<file>.txt), applied once: the keys

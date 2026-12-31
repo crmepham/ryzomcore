@@ -535,7 +535,11 @@ bool CMacroParser::parse( xmlNodePtr cur, NLGUI::CInterfaceGroup *parentGroup )
 
 	CMacroCmd cmd;
 	if (cmd.readFrom(cur))
-		CMacroCmdManager::getInstance()->addMacro(cmd);
+	{
+		CMacroCmdManager *pMCM = CMacroCmdManager::getInstance();
+		pMCM->NbRemovedCommands += pMCM->removeDisabledCommands(cmd); // Classic+
+		pMCM->addMacro(cmd);
+	}
 	else
 		return false;
 	return true;

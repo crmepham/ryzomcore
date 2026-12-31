@@ -106,6 +106,13 @@ public:
 	void delMacro(sint32 nMacNb);
 	void removeAllMacros();
 
+	/** Classic+: takes the commands of the Actions and Chat categories out of a macro while these categories are not
+	  * macroisable (see actions.xml). The macro stays, even without commands: its place gives its key.
+	  * Returns the number of commands taken out.
+	  */
+	uint removeDisabledCommands(CMacroCmd &m) const;
+	uint NbRemovedCommands; // taken out of the macros of the keys file (see CInterfaceManager::loadKeys)
+
 	void refreshMacroCombo();
 
 	sint32 getTexIdBack(uint8 nb) { return (nb>=_OptBackId.size()) ? _OptBackId[_OptBackId.size()-1] : _OptBackId[nb]; }

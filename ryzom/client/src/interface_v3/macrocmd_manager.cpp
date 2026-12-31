@@ -182,6 +182,7 @@ CMacroCmdManager::CMacroCmdManager()
 	EditCmd = nullptr;
 	NewKey = nullptr;
 	_MacroIDGenerator = 0;
+	NbRemovedCommands = 0;
 }
 
 CMacroCmdManager::~CMacroCmdManager()
@@ -270,6 +271,31 @@ void CMacroCmdManager::uninitInGame()
 void CMacroCmdManager::removeAllMacros()
 {
 	_Macros.clear();
+}
+
+// ------------------------------------------------------------------------------------------------
+uint CMacroCmdManager::removeDisabledCommands(CMacroCmd &m) const
+{
+	const uint before = (uint)m.Commands.size();
+	for (uint am = 0; am < ActionManagers.size(); ++am)
+	{
+		const vector<CCategory> &cats = ActionManagers[am]->getCategories();
+		for (uint c = 0; c < cats.size(); ++c)
+		{
+			if (cats[c].Macroisable || (cats[c].Name != "actions" && cats[c].Name != "chat"))
+				continue;
+			// by name only: the parameters may be anything the player typed
+			for (uint a = 0; a < cats[c].BaseActions.size(); ++a)
+			{
+				for (uint i = (uint)m.Commands.size(); i > 0; --i)
+				{
+					if (m.Commands[i - 1].Name == cats[c].BaseActions[a].Name)
+						m.delCommand(i - 1);
+				}
+			}
+		}
+	}
+	return before - (uint)m.Commands.size();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -395,6 +421,7 @@ void CMacroCmdManager::addActionManagerEntries()
 void CMacroCmdManager::execute(uint nMacronb)
 {
 	if (_CurExecMac != -1) return; // Cannot execute a macro while last macro is not finished
+	if (nMacronb >= _Macros.size() || _Macros[nMacronb].Commands.empty()) return; // Classic+: nothing to run
 	_CurExecMac = nMacronb;
 	_CurExecCmd = 0;
 	_CurExecCmdWait = -1;
