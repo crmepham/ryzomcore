@@ -588,13 +588,15 @@ void CDBGroupListSheetTrade::CSheetChildTrade::updateViewText(CDBGroupListSheetT
 
 					if ((LastFactionPointPrice != 0) && (LastFactionType >= PVP_CLAN::BeginClans) && (LastFactionType <= PVP_CLAN::EndClans))
 					{
-						if (LastPrice > 0)
-							text += ". ";
-						else
-							text+= "\n";
-
-						text += CI18N::get("uiBotChatFactionType") + CI18N::get("uiFactionPoint_" + PVP_CLAN::toString((PVP_CLAN::TPVPClan)LastFactionType))
-						    + CI18N::get("uiBotChatFactionPointPrice") + NLMISC::formatThousands(toString(LastFactionPointPrice));
+						// Classic+: the faction is not named, a merchant only sells for its own. The text of the points starts
+						// with the full stop that ends the price
+						std::string pointsText = CI18N::get("uiBotChatFactionPointPrice");
+						if (LastPrice <= 0)
+						{
+							text += "\n";
+							pointsText.erase(0, std::min(pointsText.find_first_not_of(". "), pointsText.size()));
+						}
+						text += pointsText + NLMISC::formatThousands(toString(LastFactionPointPrice));
 					}
 
 					// some additional info for resale

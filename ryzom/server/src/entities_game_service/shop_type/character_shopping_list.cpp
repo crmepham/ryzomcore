@@ -260,9 +260,13 @@ bool CCharacterShoppingList::passThruFilter(TItemTradePtr itemTrade, bool dynnam
 	if (!_Character)
 		return false;
 
-	// No filter on Faction trade
+	// Classic+: Faction trade only has the quality filter. Items without a quality (level 0 or 1) are always listed
 	if(_Character->getBotChatType() == BOTCHATTYPE::TradeFactionFlag)
-		return true;
+	{
+		if( itemTrade->getLevel() <= 1 )
+			return true;
+		return itemTrade->getLevel() >= _Character->getMinQualityFilter() && itemTrade->getLevel() <= _Character->getMaxQualityFilter();
+	}
 
 	if( form != 0 )
 	{

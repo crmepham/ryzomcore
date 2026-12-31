@@ -206,7 +206,7 @@ void CBotChatPageTrade::begin()
 
 	// reset also the filters at each open if user wants to
 	CCDBNodeLeaf	*dbResetFilterOnOpen= NLGUI::CDBManager::getInstance()->getDbProp(DB_BOT_CHAT_BASE_BUY_FILTER":RESET_ON_OPEN" , false);
-	if(dbResetFilterOnOpen && dbResetFilterOnOpen->getValueBool() && (_BuyMean == Money) )
+	if(dbResetFilterOnOpen && dbResetFilterOnOpen->getValueBool() && ((_BuyMean == Money) || (_BuyMean == MoneyFactionPoints)) )
 	{
 		// temporary value for conversions
 		sint32 value;
@@ -260,6 +260,9 @@ void CBotChatPageTrade::begin()
 		if (money) money->setActive((_BuyMean == Money) || (_BuyMean == MoneyFactionPoints));
 		CInterfaceGroup *factionPoints = dynamic_cast<CInterfaceGroup *>(gc->getGroup("fp"));
 		if (factionPoints) factionPoints->setActive(_BuyMean == MoneyFactionPoints);
+		// Classic+: quality filter of the faction items
+		CInterfaceGroup *factionFilters = dynamic_cast<CInterfaceGroup *>(gc->getGroup("faction_filters"));
+		if (factionFilters) factionFilters->setActive(_BuyMean == MoneyFactionPoints);
 		CInterfaceGroup *skillPoints = dynamic_cast<CInterfaceGroup *>(gc->getGroup("sp"));
 		if (skillPoints) skillPoints->setActive(_BuyMean == SkillPoints);
 		CInterfaceGroup *pMoneyGuildXP = dynamic_cast<CInterfaceGroup *>(gc->getGroup("money_guild_xp"));
