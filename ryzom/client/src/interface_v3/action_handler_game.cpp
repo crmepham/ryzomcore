@@ -4839,9 +4839,8 @@ void getMissionRewardDisplay(const string &rewardsPath, CMissionRewardDisplay &o
 		const string fp = rw + "FAME:" + toString(j) + ":";
 		sint32 value = getMissionDbValue(fp + "VALUE");
 		if (value == 0) continue;
-		// 6000 raw = 1 displayed fame point
-		double points = (double) value / 6000.0;
-		string amount = (fabs(points) >= 1.0) ? toString("%+d", (int) floor(points + (points >= 0 ? 0.5 : -0.5))) : toString("%+.1f", points);
+		// what the player gains at his current fame, worked out by the server
+		string amount = (value > 0 ? "+" : "-") + CStaticFames::getDisplayPoints(value > 0 ? value : -value);
 		const string &factionName = CStaticFames::getInstance().getFactionName((uint32) getMissionDbValue(fp + "FACTION"));
 		string label = "uiFame_" + factionName;
 		if (!CI18N::hasTranslation(label))
