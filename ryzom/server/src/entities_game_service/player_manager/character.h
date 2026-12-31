@@ -1043,6 +1043,8 @@ public:
 	void setSkillValue(SKILLS::ESkills skill, sint32 value);
 	/// Classic+: rewrite the journal entries of the missions (the XP estimate of a task follows the skills)
 	void refreshMissionJournalRewards();
+	/// Classic+: raw fame a mission reward gives at the current fame of the character (never 0 for a reward)
+	sint32 getMissionFameReward( uint32 faction, sint32 value ) const;
 
 	// for respawn management, need to modify _TimeDeath in cbTpAcknownledge callback
 	NLMISC::TGameTime& getTimeOfDeath();

@@ -801,18 +801,59 @@ void CFameManager::cbFameDelta( NLNET::CMessage& msgin, const std::string &servi
 	//character->sendEventForMissionAvailabilityCheck();
 }
 
+// Classic+: Caravan Blessing, the positive fame gains of a player are multiplied
+static sint32 applyFameBlessing(const CCharacter &character, sint32 deltaFame)
+{
+	if (deltaFame <= 0 || !character.hasCaravanBlessing())
+		return deltaFame;
+	return std::max(deltaFame, sint32(float(deltaFame) * character.caravanBlessingFactor(CCharacter::CaravanFame) + 0.5f));
+}
+
+// Non linear fame gain: the higher the fame, the smaller the gain
+static double getRealFameDelta(double fame, sint32 deltaFame)
+{
+	const double FAME_GAIN_FACTOR = (FameAbsoluteMax/25.0)+FameAbsoluteMax;
+	const bool positive = deltaFame > 1 ? fame > 0 : fame >= 0;
+	if (positive)
+		return ((FAME_GAIN_FACTOR - fame) / FameAbsoluteMax) * deltaFame;
+	else
+		return ((-FAME_GAIN_FACTOR - fame) / -FameAbsoluteMax) * deltaFame;
+}
+
+sint32 CFameManager::previewFameChange(const CCharacter &character, uint32 faction, sint32 deltaFame)
+{
+	if (deltaFame == 0 || faction >= MAX_FACTION)
+		return 0;
+	TFameContainer::iterator it(_FamesOwners.find(TheFameDataset.getDataSetRow(character.getId())));
+	if (it == _FamesOwners.end())
+		return deltaFame;
+
+	double fame = it->second->Fames[faction];
+	if (fame == NO_FAME)
+		fame = CStaticFames::getInstance().getStaticFameIndexed(PVP_CLAN::getFactionIndex(PVP_CLAN::getClanFromPeople(character.getRace())), faction);
+	const sint32 before = sint32(fame);
+
+	const sint32 delta = applyFameBlessing(character, deltaFame);
+	fame += getRealFameDelta(fame, delta);
+	clamp(fame, FameAbsoluteMin, getMaxFameByFactionIndex(character.getAllegiance(), faction));
+
+	// over the cap already: the clamp is not a change of this gain
+	const sint32 change = sint32(fame) - before;
+	return deltaFame > 0 ? std::max(change, sint32(0)) : std::min(change, sint32(0));
+}
+
 void CFameManager::addFameIndexed(const CEntityId &entityId, uint32 faction, sint32 deltaFame, const std::string &serviceName, bool propagate, TFamePropagation propagationType)
 {
 	// static string manager param table
-	SM_STATIC_PARAMS_2(fameMsgParams, STRING_MANAGER::faction, STRING_MANAGER::integer);
+	SM_STATIC_PARAMS_3(fameMsgParams, STRING_MANAGER::faction, STRING_MANAGER::integer, STRING_MANAGER::literal);
 
 	// Classic+: Caravan Blessing, the positive fame gains of a player are multiplied (the guild share is of the unmultiplied gain)
 	const sint32 guildDeltaFame = deltaFame;
-	if (deltaFame > 0 && entityId.getType() == RYZOMID::player)
+	if (entityId.getType() == RYZOMID::player)
 	{
 		const CCharacter *blessed = PlayerManager.getChar(entityId);
-		if (blessed && blessed->hasCaravanBlessing())
-			deltaFame = std::max(deltaFame, sint32(float(deltaFame) * blessed->caravanBlessingFactor(CCharacter::CaravanFame) + 0.5f));
+		if (blessed)
+			deltaFame = applyFameBlessing(*blessed, deltaFame);
 	}
 
 	const TDataSetRow entityIndex = TheFameDataset.getDataSetRow(entityId);
@@ -857,24 +898,7 @@ void CFameManager::addFameIndexed(const CEntityId &entityId, uint32 faction, sin
 			fame = 0;
 	}
 
-	const double FAME_GAIN_FACTOR = (FameAbsoluteMax/25.0)+FameAbsoluteMax;
-	double realDeltaFame = 0.;
-	// Non linear fame gain
-    if (deltaFame > 1)
-	{
-        // gain de fame : toujours log
-        if (fame > 0)
-            realDeltaFame = ((FAME_GAIN_FACTOR - fame) / FameAbsoluteMax) * deltaFame;
-        else
-            realDeltaFame = ((-FAME_GAIN_FACTOR - fame) / - FameAbsoluteMax) * deltaFame;
-	}
-    else
-	{
-		if (fame < 0)
-			realDeltaFame = ((-FAME_GAIN_FACTOR - fame) / -FameAbsoluteMax) * deltaFame;
-		else
-			realDeltaFame = ((FAME_GAIN_FACTOR - fame) / FameAbsoluteMax) * deltaFame;
-	}
+	const double realDeltaFame = getRealFameDelta(fame, deltaFame);
 
 	const double fameBefore = fame;
 	fame += realDeltaFame;
@@ -909,9 +933,12 @@ void CFameManager::addFameIndexed(const CEntityId &entityId, uint32 faction, sin
 			// Check to make sure player still qualifies to be in declared allegiances.
 			c->verifyClanAllegiance(PVP_CLAN::getClanFromIndex(faction), sint32(fame));
 			c->setFameValuePlayer(faction, sint32(fame), maxFame, fow.LastFameChangeTrends[faction]);
+			// Classic+: the points really gained or lost
+			const sint32 change = sint32(fame) - sint32(fameBefore);
+			fameMsgParams[2].Literal = ucstring(CStaticFames::getDisplayPoints(deltaFame > 0 ? std::max(change, sint32(0)) : std::max(-change, sint32(0))));
 			if (deltaFame > 0)
 				CCharacter::sendDynamicSystemMessage( c->getEntityRowId(), "FAME_GAIN_CHAR", fameMsgParams );
-			else
+			else if (deltaFame < 0)
 				CCharacter::sendDynamicSystemMessage( c->getEntityRowId(), "FAME_LOST_CHAR", fameMsgParams );
 
 			// if character is in guild, guild win fame too
@@ -1000,6 +1027,14 @@ void CFameManager::addFameIndexed(const CEntityId &entityId, uint32 faction, sin
 				}
 			}
 		}
+	}
+
+	// Classic+: the fame rewards shown in the journal depend on the fame (once, not for each propagated change)
+	if (propagate && entityId.getType() == RYZOMID::player)
+	{
+		CCharacter *character = PlayerManager.getChar(entityId);
+		if (character)
+			character->refreshMissionJournalRewards();
 	}
 }
 
@@ -1244,13 +1279,17 @@ void CFameManager::setEntityFame(const NLMISC::CEntityId & entityId, uint32 fact
 		sint32 maxFame = getMaxFameByFactionIndex(ch->getAllegiance(), faction);
 		ch->setFameValuePlayer(faction, fame, maxFame, fow.LastFameChangeTrends[faction]);
 
-		SM_STATIC_PARAMS_1(params, STRING_MANAGER::faction);
+		SM_STATIC_PARAMS_3(params, STRING_MANAGER::faction, STRING_MANAGER::integer, STRING_MANAGER::literal);
 		params[0].Enum = faction;
+		params[1].Int = no_propagation;
+		params[2].Literal = ucstring(CStaticFames::getDisplayPoints(deltaFame > 0 ? deltaFame : -deltaFame));
 
 		if (deltaFame > 0)
 			CCharacter::sendDynamicSystemMessage( ch->getEntityRowId(), "FAME_GAIN_CHAR", params );
-		else
+		else if (deltaFame < 0)
 			CCharacter::sendDynamicSystemMessage( ch->getEntityRowId(), "FAME_LOST_CHAR", params );
+		// Classic+: the fame rewards shown in the journal depend on the fame
+		ch->refreshMissionJournalRewards();
 	} 
 	else if(gu)
 	{

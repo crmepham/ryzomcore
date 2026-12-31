@@ -1709,7 +1709,7 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 		for ( uint i = 0; i < NB_MISSION_REWARD_FAME; i++ )
 		{
 			missionEntry.getREWARDS().getFAME().getArray(i).setFACTION(user._PropertyDatabase, i < rewards.Fame.size() ? (uint8)rewards.Fame[i].Faction : 0);
-			missionEntry.getREWARDS().getFAME().getArray(i).setVALUE(user._PropertyDatabase, i < rewards.Fame.size() ? rewards.Fame[i].Value : 0);
+			missionEntry.getREWARDS().getFAME().getArray(i).setVALUE(user._PropertyDatabase, i < rewards.Fame.size() ? user.getMissionFameReward(rewards.Fame[i].Faction, rewards.Fame[i].Value) : 0);
 		}
 		for ( uint i = 0; i < NB_MISSION_REWARD_ITEMS; i++ )
 		{

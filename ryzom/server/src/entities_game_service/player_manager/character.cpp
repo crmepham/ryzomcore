@@ -12891,7 +12891,19 @@ void CCharacter::setSkillValue(SKILLS::ESkills skill, sint32 value)
 }
 
 //-----------------------------------------------
-// Classic+: rewrite the journal entries of the missions of the character (the XP estimate of a task follows his skills)
+// Classic+: fame a mission reward gives at the current fame of the character, for the REWARDS:FAME values
+//-----------------------------------------------
+sint32 CCharacter::getMissionFameReward( uint32 faction, sint32 value ) const
+{
+	const sint32 change = CFameManager::getInstance().previewFameChange( *this, faction, value );
+	// 0 means "no reward" for the client: 1 raw point (shown as +0) when the fame cannot rise any more
+	if ( change == 0 && value != 0 )
+		return value > 0 ? 1 : -1;
+	return change;
+}
+
+//-----------------------------------------------
+// Classic+: rewrite the journal entries of the missions of the character (the XP and fame of a reward follow his skills and fame)
 //-----------------------------------------------
 void CCharacter::refreshMissionJournalRewards()
 {
@@ -17957,7 +17969,7 @@ void CCharacter::fillMissionPage(uint16 sessionId)
 				for ( uint f = 0; f < NB_MISSION_REWARD_FAME; f++ )
 				{
 					slot.getREWARDS().getFAME().getArray(f).setFACTION(_PropertyDatabase, f < rewards.Fame.size() ? (uint8)rewards.Fame[f].Faction : 0);
-					slot.getREWARDS().getFAME().getArray(f).setVALUE(_PropertyDatabase, f < rewards.Fame.size() ? rewards.Fame[f].Value : 0);
+					slot.getREWARDS().getFAME().getArray(f).setVALUE(_PropertyDatabase, f < rewards.Fame.size() ? getMissionFameReward(rewards.Fame[f].Faction, rewards.Fame[f].Value) : 0);
 				}
 				for ( uint it = 0; it < NB_MISSION_REWARD_ITEMS; it++ )
 				{

@@ -123,6 +123,19 @@ public:
 	// release singleton
 	static void releaseInstance();
 
+	/// Classic+: raw fame (0 or more, 6000 = 1 point) as text for the players: "2", "1.3", "0.04"
+	static std::string getDisplayPoints(sint32 rawFame)
+	{
+		const double points = double(rawFame) / 6000.0;
+		std::string text = NLMISC::toString(points < 0.095 ? "%.2f" : "%.1f", points);
+		// no useless zeros: "2.0" -> "2"
+		while (text[text.size() - 1] == '0')
+			text.resize(text.size() - 1);
+		if (text[text.size() - 1] == '.')
+			text.resize(text.size() - 1);
+		return text;
+	}
+
 	// destructor
 	~CStaticFames();
 

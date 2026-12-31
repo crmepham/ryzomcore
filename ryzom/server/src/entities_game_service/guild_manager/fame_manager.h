@@ -156,6 +156,10 @@ public:
 	// Set tribe fame cap and ensures fame values are properly capped, based on allegiance
 	void setAndEnforceTribeFameCap(const NLMISC::CEntityId &entityId, std::pair<PVP_CLAN::TPVPClan, PVP_CLAN::TPVPClan> allegiance);
 
+	/// Classic+: the raw fame a character would really gain (or lose) if deltaFame was added now: the gains get smaller as
+	/// the fame rises, the Caravan Blessing and the cap of the allegiance count. Same rules as addFameIndexed.
+	sint32 previewFameChange(const CCharacter &character, uint32 faction, sint32 deltaFame);
+
 	// Callback function for when one of the threshold CVariables are changed.
 	static void thresholdChanged(NLMISC::IVariable &var);
 
