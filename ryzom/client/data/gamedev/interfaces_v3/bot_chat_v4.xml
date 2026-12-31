@@ -1546,6 +1546,12 @@
 
 			<!-- CURRENT MONEY OF PLAYER -->
 			<instance template="argent" id="money" posref="BL TL" x="0" y="-8" w="150" h="16" posparent="buy_back" value="%money" />
+			<!-- Classic+: quality filter of the faction items, the same one as at the merchants -->
+			<group id="faction_filters" posref="BR TR" posparent="buy_back" x="0" y="-8" h="16" child_resize_w="true">
+				<instance template="botchat_buy_filter" id="botchat_buy_filter_quality"
+					posparent="parent" posref="TR TR" x="0" y="0" h="16"
+					text="uiBCFilterQuality" dialog_title="uiBCTitleFilterQuality" dbext="QUALITY" maxvalue="%bot_chat_filter_max_quality" />
+			</group>
 			<!-- CURRENT FACTION POINTS OF PLAYER -->
 			<instance template="faction_points_widget" id="fp" posref="BL TL" x="0" y="-8" posparent="money" />
 			<!-- CURRENT SKILL POINTS -->
