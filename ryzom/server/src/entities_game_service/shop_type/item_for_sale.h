@@ -254,7 +254,7 @@ class CTradeBase : public IItemTrade
 	NL_INSTANCE_COUNTER_DECL(CTradeBase);
 public:
 
-	CTradeBase() { _ItemPtr = 0; /*_FactionType = PVP_CLAN::None; _FactionPointPrice = 0;*/ _AllowSameItemInShopList= false;}
+	CTradeBase() { _ItemPtr = 0; /*_FactionType = PVP_CLAN::None; _FactionPointPrice = 0;*/ _AllowSameItemInShopList= false; _Quality = 0; _Level = 0; }
 
 	// virtual destructor
 	virtual ~CTradeBase() NL_OVERRIDE;

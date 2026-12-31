@@ -1021,6 +1021,8 @@ void CCreature::setBotDescription( const CGenNpcDescMsgImp& description )
 	_SpecialTradeList.removeAllContent();
 
 	_BotChatProgram = 0;
+	// the AIS can send the description of a bot more than once: without this its own items (teleporter pacts, named items...) were listed again each time
+	getMerchantPtr()->clearExplicitTradeList();
 
 	_FightAction = false;
 	_MagicAction = false;
