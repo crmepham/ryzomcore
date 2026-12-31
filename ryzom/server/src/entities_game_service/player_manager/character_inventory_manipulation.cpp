@@ -973,7 +973,7 @@ void CCharacter::moveItem(INVENTORIES::TInventory srcInvId, uint32 srcSlot, INVE
 			else if (dstInvId == INVENTORIES::player_room)
 				sendDynamicSystemMessage(_EntityRowId, "ROOM_TOO_ENCUMBERED");
 			else if (dstInvId >= INVENTORIES::pet_animal && dstInvId < INVENTORIES::max_pet_animal)
-				sendDynamicSystemMessage(_EntityRowId, "ANIMAL_PACKER_TOO_ENCUMBERED");
+				sendDynamicSystemMessage(_EntityRowId, dstInvId == INVENTORIES::pet_animal + CompanionPetIndex ? "EGS_COMPANION_TOO_ENCUMBERED" : "ANIMAL_PACKER_TOO_ENCUMBERED");
 			return;
 		}
 
@@ -1985,7 +1985,7 @@ bool CCharacter::addItemToInventory(INVENTORIES::TInventory invId, CGameItemPtr 
 			else if (invId == INVENTORIES::player_room)
 				sendDynamicSystemMessage(_Id,"ROOM_TOO_ENCUMBERED");
 			else if (invId >= INVENTORIES::pet_animal && invId < INVENTORIES::max_pet_animal)
-				sendDynamicSystemMessage(_Id, "ANIMAL_PACKER_TOO_ENCUMBERED");
+				sendDynamicSystemMessage(_Id, invId == INVENTORIES::pet_animal + CompanionPetIndex ? "EGS_COMPANION_TOO_ENCUMBERED" : "ANIMAL_PACKER_TOO_ENCUMBERED");
 		}
 		break;
 	}
