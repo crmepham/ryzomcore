@@ -299,6 +299,11 @@ private:
 	void buildBotOutdoorPositions();
 	/// Classic+: indoor room bot alias -> outdoor exit door position (x, y in mm)
 	std::map<TAIAlias, std::pair<sint32, sint32> > _BotOutdoorPos;
+
+	/// Classic+: load the outdoor positions of the PACS teleport triggers (trigger id -> positions in m)
+	void loadTriggerPositions( std::map<uint32, std::vector<std::pair<float, float> > > & triggerPos );
+	/// Classic+: (physical building, room index) -> ids of the outdoor triggers whose destination is that room
+	std::map<std::pair<const IBuildingPhysical *, uint>, std::vector<uint32> > _RoomEntranceTriggers;
 };
 
 class CTriggerRequestTimoutEvent : public CTimerEvent
