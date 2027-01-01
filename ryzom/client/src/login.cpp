@@ -967,7 +967,8 @@ void initLoginScreen()
 
 // Login with LoginLogin / LoginPassword. On failure the error is shown and ev_bad_login is pushed; on success the
 // caller pushes ev_login_ok once it is ready to go on (auto login first selects the shard in legacy mode).
-static bool tryLogin(bool vanishScreen);
+// An automatic login (the restart after a patch) did not go through the login screen: it leaves the saved password as it is.
+static bool tryLogin(bool vanishScreen, bool autoLogin);
 
 void initAutoLogin()
 {
@@ -978,7 +979,7 @@ void initAutoLogin()
 	pGEBPwd->setInputString(LoginPassword);
 
 	// a failed login shows the error and pushes ev_bad_login, the state machine returns to the login screen
-	if (!tryLogin(true))
+	if (!tryLogin(true, true))
 		return;
 
 	if (ClientCfg.R2Mode)
@@ -1422,7 +1423,7 @@ void initShardDisplay()
 
 // ***************************************************************************
 
-static bool tryLogin(bool vanishScreen)
+static bool tryLogin(bool vanishScreen, bool autoLogin)
 {
 	CInterfaceManager *pIM = CInterfaceManager::getInstance();
 
@@ -1448,9 +1449,12 @@ static bool tryLogin(bool vanishScreen)
 
 #ifdef NL_OS_WINDOWS
 		// a failed login (e.g. bad password) forgets the saved password
-		eraseSavedPassword();
-		if (ClientCfg.SaveConfig)
-			ClientCfg.saveConfigFile();
+		if (!autoLogin)
+		{
+			eraseSavedPassword();
+			if (ClientCfg.SaveConfig)
+				ClientCfg.saveConfigFile();
+		}
 #endif
 
 		pIM->messageBoxWithHelp("Error : " + res, "ui:login");
@@ -1461,14 +1465,21 @@ static bool tryLogin(bool vanishScreen)
 
 #ifdef NL_OS_WINDOWS
 	// login accepted: remember the password if asked to, forget it otherwise
-	nlinfo("Remember password: %s", isRememberPasswordTicked() ? "ticked, saving" : "not ticked, forgetting");
-	if (isRememberPasswordTicked())
-		savePassword(LoginLogin, LoginPassword);
+	if (autoLogin)
+	{
+		nlinfo("Remember password: automatic login, the saved password is left as it is");
+	}
 	else
-		eraseSavedPassword();
-	// written now: the config file is otherwise only saved when a character is chosen
-	if (ClientCfg.SaveConfig)
-		ClientCfg.saveConfigFile();
+	{
+		nlinfo("Remember password: %s", isRememberPasswordTicked() ? "ticked, saving" : "not ticked, forgetting");
+		if (isRememberPasswordTicked())
+			savePassword(LoginLogin, LoginPassword);
+		else
+			eraseSavedPassword();
+		// written now: the config file is otherwise only saved when a character is chosen
+		if (ClientCfg.SaveConfig)
+			ClientCfg.saveConfigFile();
+	}
 #endif
 	return true;
 }
@@ -1477,7 +1488,7 @@ static bool tryLogin(bool vanishScreen)
 
 void onlogin(bool vanishScreen = true)
 {
-	if (tryLogin(vanishScreen))
+	if (tryLogin(vanishScreen, false))
 		LoginSM.pushEvent(CLoginStateMachine::ev_login_ok);
 }
 
