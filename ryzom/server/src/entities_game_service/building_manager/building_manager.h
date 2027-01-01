@@ -125,6 +125,12 @@ public:
 	{
 		return ( cellId <= -2 && ( cellId & 0x00000001) == 0 );
 	}
+	/// Classic+: if the bot stands in an indoor room of a unique common building (e.g. village task/rite rooms),
+	/// sets x and y to that room's outdoor exit door (mm) and returns true; otherwise returns false.
+	bool getBotOutdoorPos( TAIAlias botAlias, sint32 & x, sint32 & y ) const;
+	/// Classic+: returns the bot's outdoor door position (mm) when it stands in a unique common indoor room,
+	/// or its own world position otherwise (for mission compass, map pins, and giver region lookup).
+	static void getBotCompassPos( const CCreature & bot, sint32 & x, sint32 & y );
 	//@}
 
 
@@ -288,6 +294,16 @@ private:
 
 	/// copied bots in room instances, sorted by alias
 	std::multimap<TAIAlias,TDataSetRow> _CopiedBots;
+
+	/// Classic+: derive outdoor door positions for bots standing in single-instance common indoor rooms
+	void buildBotOutdoorPositions();
+	/// Classic+: indoor room bot alias -> outdoor exit door position (x, y in mm)
+	std::map<TAIAlias, std::pair<sint32, sint32> > _BotOutdoorPos;
+
+	/// Classic+: load the outdoor positions of the PACS teleport triggers (trigger id -> positions in m)
+	void loadTriggerPositions( std::map<uint32, std::vector<std::pair<float, float> > > & triggerPos );
+	/// Classic+: (physical building, room index) -> ids of the outdoor triggers whose destination is that room
+	std::map<std::pair<const IBuildingPhysical *, uint>, std::vector<uint32> > _RoomEntranceTriggers;
 };
 
 class CTriggerRequestTimoutEvent : public CTimerEvent

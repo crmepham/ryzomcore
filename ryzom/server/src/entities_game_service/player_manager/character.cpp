@@ -19085,8 +19085,7 @@ void CCharacter::updateSavedMissions()
 				CCreature * c = CreatureManager.getCreature( CAIAliasTranslator::getInstance()->getEntityId( (*itCompass).second.getBotId() ) );
 				if ( c )
 				{
-					x = c->getState().X();
-					y = c->getState().Y();
+					CBuildingManager::getBotCompassPos( *c, x, y );
 
 					// Send the bot name to the client if not already done (or if the name has changed)
 					//CMirrorPropValueRO<TYPE_NAME_STRING_ID> botNameId( TheDataset, c->getEntityRowId(), DSPropertyNAME_STRING_ID );

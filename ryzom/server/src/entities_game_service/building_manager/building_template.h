@@ -43,6 +43,8 @@ struct CBuildingParseData
 class CRoomTemplate
 {
 public:
+	CRoomTemplate() : Icon(LIFT_ICONS::Unknown), ExitIndex(0xFFFF) {}
+
 	/// build room fromm data
 	bool build ( const NLLIGO::IPrimitive* prim, CBuildingParseData & parseData );
 
@@ -56,6 +58,8 @@ public:
 	std::vector< TAIAlias >						Bots;
 	/// restriction to go to this destination
 	std::vector<ROOM_RESTRICTION::TRestriction> Restrictions;
+	/// Classic+: exit index in the physical building for this room (0xFFFF = none, 0xFFFE = multiple distinct exits)
+	uint16										ExitIndex;
 };
 
 /**

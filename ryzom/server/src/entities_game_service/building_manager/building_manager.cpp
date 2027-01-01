@@ -36,6 +36,13 @@
 #include "building_manager/building_physical.h"
 #include "destination.h"
 #include "building_manager/room_instance.h"
+#include "server_share/light_ig_loader.h"
+#include "nel/pacs/u_move_container.h"
+#include "nel/pacs/u_primitive_block.h"
+#include "nel/pacs/u_move_primitive.h"
+#include "nel/georges/u_form_loader.h"
+#include "nel/georges/u_form.h"
+#include "nel/georges/u_form_elm.h"
 #include "player_manager/player_room.h"
 #include "guild_manager/guild_manager.h"
 #include "guild_manager/guild.h"
@@ -148,6 +155,8 @@ void CBuildingManager::init()
 	}
 	nlinfo("FINISHED PARSING TELEPORT INFOS");
 
+	_Instance->buildBotOutdoorPositions();
+
 	// Classic+: the towns of the nations, one apartment sheet each. The first building of a town is its canonical one.
 	// A caretaker lists all the towns of its nation (same continent), the apartment of a nation is moved to the town bought.
 	{
@@ -204,6 +213,298 @@ void CBuildingManager::init()
 #endif
 	_Instance->reallocRooms();
 
+}
+
+//----------------------------------------------------------------------------
+// Classic+: the building trigger primitives carry no coordinates; the trigger positions are the
+// PACS trigger shapes placed in the continent instance groups (the same data GPMS uses).
+// Load them into a temporary move container, without the collision retrievers.
+void CBuildingManager::loadTriggerPositions( std::map<uint32, std::vector<std::pair<float, float> > > & triggerPos )
+{
+	triggerPos.clear();
+
+	std::map<std::string, NLPACS::UPrimitiveBlock *> prims;
+	std::string listName = CPath::lookup( "landscape_col_prim_pacs_list.txt", false, false );
+	if ( !listName.empty() )
+	{
+		CIFile f;
+		if ( f.open( listName ) )
+		{
+			char buf[1024];
+			while ( !f.eof() )
+			{
+				f.getline( buf, 1024 );
+				std::string line = CMissionParser::getNoBlankString( buf );
+				if ( line.empty() )
+					continue;
+				std::string file = CPath::lookup( line, false, false );
+				if ( file.empty() )
+					continue;
+				std::string name = NLMISC::toLowerAscii( CFile::getFilenameWithoutExtension( line ) );
+				if ( prims.find( name ) != prims.end() )
+					continue;
+				try
+				{
+					prims[name] = NLPACS::UPrimitiveBlock::createPrimitiveBlockFromFile( file );
+				}
+				catch ( const Exception & )
+				{
+				}
+			}
+		}
+	}
+	if ( prims.empty() )
+	{
+		nlwarning( "<BUILDING> No PACS primitives found, indoor room bots keep their exit spawn positions" );
+		return;
+	}
+
+	// instance groups of the outdoor continents: the village instance groups and the landscape list
+	std::vector<std::string> igs;
+	std::vector<std::string> continents;
+	CPath::getFileList( "continent", continents );
+	NLGEORGES::UFormLoader * formLoader = NLGEORGES::UFormLoader::createLoader();
+	for ( uint c = 0; c < continents.size(); ++c )
+	{
+		if ( NLMISC::toLowerAscii( CFile::getFilename( continents[c] ) ) == "indoors.continent" )
+			continue;
+		NLGEORGES::UForm * form = formLoader->loadForm( continents[c].c_str() );
+		if ( form == NULL )
+			continue;
+		const NLGEORGES::UFormElm & root = form->getRootNode();
+		std::string landscapeIG;
+		if ( root.getValueByName( landscapeIG, "LandscapeIG" ) && !landscapeIG.empty() )
+		{
+			std::string file = CPath::lookup( landscapeIG, false, false );
+			CIFile f;
+			if ( !file.empty() && f.open( file ) )
+			{
+				char buf[1024];
+				while ( !f.eof() )
+				{
+					f.getline( buf, 1024 );
+					std::string line = CMissionParser::getNoBlankString( buf );
+					if ( !line.empty() )
+						igs.push_back( line );
+				}
+			}
+		}
+		const NLGEORGES::UFormElm * villages = NULL;
+		uint numVillages = 0;
+		if ( root.getNodeByName( &villages, "Villages" ) && villages && villages->getArraySize( numVillages ) )
+		{
+			for ( uint v = 0; v < numVillages; ++v )
+			{
+				const NLGEORGES::UFormElm * village = NULL;
+				const NLGEORGES::UFormElm * igList = NULL;
+				uint numIgs = 0;
+				if ( !villages->getArrayNode( &village, v ) || village == NULL )
+					continue;
+				if ( !village->getNodeByName( &igList, "IgList" ) || igList == NULL || !igList->getArraySize( numIgs ) )
+					continue;
+				for ( uint i = 0; i < numIgs; ++i )
+				{
+					const NLGEORGES::UFormElm * ig = NULL;
+					std::string igName;
+					if ( igList->getArrayNode( &ig, i ) && ig && ig->getValueByName( igName, "IgName" ) && !igName.empty() )
+						igs.push_back( igName );
+				}
+			}
+		}
+	}
+	NLGEORGES::UFormLoader::releaseLoader( formLoader );
+
+	NLPACS::UMoveContainer * mc = NLPACS::UMoveContainer::createMoveContainer( -100000, -100000, 100000, 100000, 512, 512, 10.0, 1 );
+	std::set<std::string> done;
+	uint numTriggers = 0;
+	for ( uint i = 0; i < igs.size(); ++i )
+	{
+		std::string igName = CFile::getFilenameWithoutExtension( igs[i] ) + ".ig";
+		if ( !done.insert( NLMISC::toLowerAscii( igName ) ).second )
+			continue;
+		if ( CPath::lookup( igName, false, false ).empty() )
+			continue;
+		CLightIGLoader igLoader;
+		try
+		{
+			igLoader.loadIG( igName );
+		}
+		catch ( const Exception & )
+		{
+			continue;
+		}
+		for ( uint k = 0; k < igLoader.getNumInstance(); ++k )
+		{
+			// a trigger shape is referenced by the instance name
+			std::string inst = NLMISC::toLowerAscii( CFile::getFilenameWithoutExtension( igLoader.getInstanceName( k ) ) );
+			std::map<std::string, NLPACS::UPrimitiveBlock *>::iterator pbIt = prims.find( inst );
+			if ( pbIt == prims.end() )
+				continue;
+			CMatrix m;
+			igLoader.getInstanceMatrix( k, m );
+			CVector pos;
+			float angle;
+			NLPACS::UMoveContainer::getPACSCoordsFromMatrix( pos, angle, m );
+			std::vector<NLPACS::UMovePrimitive *> inserted;
+			mc->addCollisionnablePrimitiveBlock( pbIt->second, 0, 1, &inserted, angle, pos, true );
+			for ( uint p = 0; p < inserted.size(); ++p )
+			{
+				uint triggerId = (uint)( ( inserted[p]->UserData & 0xffff0000 ) >> 16 );
+				NLMISC::CVectorD fp = inserted[p]->getFinalPosition( 0 );
+				triggerPos[triggerId].push_back( std::make_pair( (float)fp.x, (float)fp.y ) );
+				++numTriggers;
+			}
+		}
+	}
+	NLPACS::UMoveContainer::deleteMoveContainer( mc );
+	for ( std::map<std::string, NLPACS::UPrimitiveBlock *>::iterator it = prims.begin(); it != prims.end(); ++it )
+		delete it->second;
+
+	nlinfo( "<BUILDING> Loaded %u PACS trigger positions (%u trigger ids)", numTriggers, (uint)triggerPos.size() );
+}
+
+void CBuildingManager::buildBotOutdoorPositions()
+{
+	_BotOutdoorPos.clear();
+
+	std::map<uint32, std::vector<std::pair<float, float> > > triggerPos;
+	if ( !_RoomEntranceTriggers.empty() )
+		loadTriggerPositions( triggerPos );
+	uint entranceBots = 0, fallbackBots = 0;
+
+	// Count how many physical buildings instantiate each template; only templates with a single
+	// Common physical building have a unique outdoor entrance (guild halls and apartments share templates).
+	std::map<const CBuildingTemplate *, std::pair<uint, const IBuildingPhysical *> > templateInstances;
+	for ( std::map<TAIAlias, IBuildingPhysical *>::const_iterator it = _BuildingPhysicals.begin();
+		it != _BuildingPhysicals.end(); ++it )
+	{
+		const IBuildingPhysical * building = it->second;
+		if ( building == NULL || building->getTemplate() == NULL )
+			continue;
+		const CBuildingTemplate * templ = building->getTemplate();
+		if ( templ->Type != BUILDING_TYPES::Common )
+			continue;
+		std::pair<uint, const IBuildingPhysical *> & entry = templateInstances[templ];
+		entry.first++;
+		entry.second = building;
+	}
+
+	std::set<TAIAlias> ambiguousBots;
+	for ( std::map<const CBuildingTemplate *, std::pair<uint, const IBuildingPhysical *> >::const_iterator it = templateInstances.begin();
+		it != templateInstances.end(); ++it )
+	{
+		if ( it->second.first != 1 )
+			continue;
+		const CBuildingTemplate * templ = it->first;
+		const IBuildingPhysical * building = it->second.second;
+
+		for ( uint r = 0; r < templ->Rooms.size(); ++r )
+		{
+			const CRoomTemplate & room = templ->Rooms[r];
+			if ( room.Bots.empty() )
+				continue;
+
+			uint16 spawnZoneId = InvalidSpawnZoneId;
+			if ( room.ExitIndex < 0xFF )
+			{
+				const IDestination * exit = building->getExit( (uint8)room.ExitIndex );
+				if ( exit != NULL )
+					spawnZoneId = exit->getSpawnZoneId( NULL );
+			}
+			if ( spawnZoneId == InvalidSpawnZoneId )
+				spawnZoneId = building->getDefaultExitSpawn();
+
+			const CTpSpawnZone * zone = CZoneManager::getInstance().getTpSpawnZone( spawnZoneId );
+			if ( zone == NULL )
+			{
+				nlwarning("<BUILDING> Room '%s' in '%s' has no valid outdoor exit spawn zone (%u)",
+					room.Name.c_str(), building->getName().c_str(), (uint)spawnZoneId );
+				continue;
+			}
+
+			sint32 x = 0, y = 0;
+			zone->getCenter( x, y );
+			std::pair<sint32, sint32> pos( x, y );
+
+			// Classic+: prefer the entrance trigger that leads into this room, nearest to the exit spawn
+			bool entrance = false;
+			std::map<std::pair<const IBuildingPhysical *, uint>, std::vector<uint32> >::const_iterator entIt =
+				_RoomEntranceTriggers.find( std::make_pair( building, r ) );
+			if ( entIt != _RoomEntranceTriggers.end() )
+			{
+				double best = 100.0 * 100.0; // an entrance farther than 100 m from the exit is not this building's
+				for ( uint t = 0; t < entIt->second.size(); ++t )
+				{
+					std::map<uint32, std::vector<std::pair<float, float> > >::const_iterator tpIt = triggerPos.find( entIt->second[t] );
+					if ( tpIt == triggerPos.end() )
+						continue;
+					for ( uint q = 0; q < tpIt->second.size(); ++q )
+					{
+						double dx = tpIt->second[q].first - x / 1000.0;
+						double dy = tpIt->second[q].second - y / 1000.0;
+						double d = dx * dx + dy * dy;
+						if ( d < best )
+						{
+							best = d;
+							pos = std::make_pair( (sint32)( tpIt->second[q].first * 1000.0f ), (sint32)( tpIt->second[q].second * 1000.0f ) );
+							entrance = true;
+						}
+					}
+				}
+			}
+
+			for ( uint b = 0; b < room.Bots.size(); ++b )
+			{
+				TAIAlias botAlias = room.Bots[b];
+				if ( ambiguousBots.find( botAlias ) != ambiguousBots.end() )
+					continue;
+				std::map<TAIAlias, std::pair<sint32, sint32> >::iterator prev = _BotOutdoorPos.find( botAlias );
+				if ( prev != _BotOutdoorPos.end() && prev->second != pos )
+				{
+					nlwarning("<BUILDING> Bot alias %u appears in multiple rooms with different exits; omitting outdoor override", (uint)botAlias );
+					_BotOutdoorPos.erase( prev );
+					ambiguousBots.insert( botAlias );
+				}
+				else
+				{
+					if ( prev == _BotOutdoorPos.end() )
+					{
+						if ( entrance )
+							++entranceBots;
+						else
+							++fallbackBots;
+					}
+					_BotOutdoorPos[botAlias] = pos;
+				}
+			}
+		}
+	}
+
+	nlinfo("<BUILDING> Mapped %u indoor room bots to outdoor positions: %u to their room entrance trigger, %u to their exit spawn zone",
+		(uint)_BotOutdoorPos.size(), entranceBots, fallbackBots);
+
+	// only needed while building the map above
+	_RoomEntranceTriggers.clear();
+}
+
+//----------------------------------------------------------------------------
+bool CBuildingManager::getBotOutdoorPos( TAIAlias botAlias, sint32 & x, sint32 & y ) const
+{
+	std::map<TAIAlias, std::pair<sint32, sint32> >::const_iterator it = _BotOutdoorPos.find( botAlias );
+	if ( it == _BotOutdoorPos.end() )
+		return false;
+	x = it->second.first;
+	y = it->second.second;
+	return true;
+}
+
+//----------------------------------------------------------------------------
+void CBuildingManager::getBotCompassPos( const CCreature & bot, sint32 & x, sint32 & y )
+{
+	if ( _Instance != NULL && _Instance->getBotOutdoorPos( bot.getAlias(), x, y ) )
+		return;
+	x = bot.getState().X();
+	y = bot.getState().Y();
 }
 
 //----------------------------------------------------------------------------
@@ -405,7 +706,29 @@ bool CBuildingManager::parseTriggers( const NLLIGO::IPrimitive* prim, CBuildingP
 					if ( dest )
 					{
 						if ( dest->build(child,roomPrim,parseData) )
+						{
 							trigger.Destinations.push_back( dest );
+							// Classic+: remember which outdoor trigger leads into which room
+							if ( value == "building_destination" )
+							{
+								string buildingName, roomName;
+								child->getPropertyByName( "building_instance", buildingName );
+								child->getPropertyByName( "arrival_room", roomName );
+								const IBuildingPhysical * building = getBuildingPhysicalsByName( buildingName );
+								if ( building != NULL && building->getTemplate() != NULL )
+								{
+									const std::vector<CRoomTemplate> & rooms = building->getTemplate()->Rooms;
+									for ( uint r = 0; r < rooms.size(); ++r )
+									{
+										if ( rooms[r].Name == roomName )
+										{
+											_RoomEntranceTriggers[std::make_pair( building, r )].push_back( triggerId );
+											break;
+										}
+									}
+								}
+							}
+						}
 						else
 							delete dest;
 					}

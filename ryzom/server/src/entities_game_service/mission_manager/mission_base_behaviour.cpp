@@ -25,6 +25,7 @@
 #include "egs_utils.h"
 #include "creature_manager/creature_manager.h"
 #include "zone_manager.h"
+#include "building_manager/building_manager.h"
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
 #include "mission_log.h"
@@ -321,8 +322,7 @@ void CMissionBaseBehaviour::addCompassTarget( uint32 targetId, bool isBot )
 
 		if ( c )
 		{
-			x = c->getState().X();
-			y = c->getState().Y();
+			CBuildingManager::getBotCompassPos( *c, x, y );
 
 			// Send the bot name to the client if not already done (or if the name has changed)
 			//CMirrorPropValueRO<TYPE_NAME_STRING_ID> botNameId( TheDataset, c->getEntityRowId(), DSPropertyNAME_STRING_ID );
@@ -1559,8 +1559,7 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 				CCreature * bot = ( botId == CEntityId::Unknown ) ? NULL : CreatureManager.getCreature( botId );
 				if ( bot )
 				{
-					nextX = bot->getState().X();
-					nextY = bot->getState().Y();
+					CBuildingManager::getBotCompassPos( *bot, nextX, nextY );
 					TVectorParamCheck params(1);
 					params[0].Type = STRING_MANAGER::bot;
 					params[0].setEIdAIAlias( botId, nextBotAlias );
@@ -1606,8 +1605,7 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 								CCreature * bot = ( botId == CEntityId::Unknown ) ? NULL : CreatureManager.getCreature( botId );
 								if ( bot )
 								{
-									nextX = bot->getState().X();
-									nextY = bot->getState().Y();
+									CBuildingManager::getBotCompassPos( *bot, nextX, nextY );
 									TVectorParamCheck params(1);
 									params[0].Type = STRING_MANAGER::bot;
 									params[0].setEIdAIAlias( botId, nextBot );
@@ -1632,8 +1630,7 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 				CCreature * bot = ( botId == CEntityId::Unknown ) ? NULL : CreatureManager.getCreature( botId );
 				if ( bot )
 				{
-					nextX = bot->getState().X();
-					nextY = bot->getState().Y();
+					CBuildingManager::getBotCompassPos( *bot, nextX, nextY );
 					TVectorParamCheck params(1);
 					params[0].Type = STRING_MANAGER::bot;
 					params[0].setEIdAIAlias( botId, activeBot );
@@ -1663,7 +1660,10 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 
 		CCreature * giverBot = CreatureManager.getCreature( giverId );
 		const CRegion * giverRegion = NULL;
-		if ( giverBot && CZoneManager::getInstance().getRegion( giverBot->getState().X(), giverBot->getState().Y(), &giverRegion ) && giverRegion )
+		sint32 giverX = 0, giverY = 0;
+		if ( giverBot )
+			CBuildingManager::getBotCompassPos( *giverBot, giverX, giverY );
+		if ( giverBot && CZoneManager::getInstance().getRegion( giverX, giverY, &giverRegion ) && giverRegion )
 		{
 			TVectorParamCheck placeParams(1);
 			placeParams[0].Type = STRING_MANAGER::place;
@@ -1793,6 +1793,14 @@ template <class DBType>
 uint CMissionBaseBehaviour::_updateCompass(CCharacter & user, DBType &missionDb)
 {
 	uint compassIdx = 0;
+	/// ANTIBUG TO AVOID FLOODS
+	uint maxClientIndex = 0;
+	if ( dynamic_cast<CMissionSolo*>( _Mission ) )
+		maxClientIndex = MaxSoloMissionCount;
+	else if ( dynamic_cast<CMissionTeam*>( _Mission ) )
+		maxClientIndex = MaxGroupMissionCount;
+	else if ( dynamic_cast<CMissionGuild*>( _Mission ) )
+		maxClientIndex = MaxGroupMissionCount + MaxGuildMissionCount; // the guild entries follow the team ones in GROUP:MISSIONS
 	for ( map<uint32,EGSPD::CMissionCompassPD>::iterator it = _Mission->getCompassBegin(); it != _Mission->getCompassEnd(); ++it )
 	{
 		TVectorParamCheck params(1);
@@ -1812,8 +1820,7 @@ uint CMissionBaseBehaviour::_updateCompass(CCharacter & user, DBType &missionDb)
 			CCreature * c = CreatureManager.getCreature( CAIAliasTranslator::getInstance()->getEntityId( (*it).second.getBotId() ) );
 			if ( c )
 			{
-				x = c->getState().X();
-				y = c->getState().Y();
+				CBuildingManager::getBotCompassPos( *c, x, y );
 
 				// Send the bot name to the client if not already done (or if the name has changed)
 				CMirrorPropValueRO<TYPE_NAME_STRING_ID> botNameId( TheDataset, c->getEntityRowId(), DSPropertyNAME_STRING_ID );
@@ -1848,14 +1855,6 @@ uint CMissionBaseBehaviour::_updateCompass(CCharacter & user, DBType &missionDb)
 				}
 			}
 		}
-		/// ANTIBUG TO AVOID FLOODS
-		uint maxClientIndex = 0;
-		if ( dynamic_cast<CMissionSolo*>( _Mission ) )
-			maxClientIndex = MaxSoloMissionCount;
-		else if ( dynamic_cast<CMissionTeam*>( _Mission ) )
-			maxClientIndex = MaxGroupMissionCount;
-		else if ( dynamic_cast<CMissionGuild*>( _Mission ) )
-			maxClientIndex = MaxGroupMissionCount + MaxGuildMissionCount; // the guild entries follow the team ones in GROUP:MISSIONS
 		if ( _ClientIndex < maxClientIndex )
 		{
 //			if ( node )
@@ -1883,6 +1882,103 @@ uint CMissionBaseBehaviour::_updateCompass(CCharacter & user, DBType &missionDb)
 		}
 	}
 
+	// Classic+: a mission whose script adds no compass target (add_compass_npc / add_compass_place) still lists the NPCs of
+	// its active steps (talk_to, give_item, give_money, buy, sell, target_npc, or the giver) in the compass, in the free
+	// TARGET slots. Nothing is saved: the list follows the active steps, and an entry goes when its step is done.
+	// The NPCs of the steps are listed again only when the active steps change.
+	std::map<NLMISC::CEntityId, CAutoCompassCache>::iterator autoIt = _AutoCompass.find( user.getId() );
+	if ( _ClientIndex < maxClientIndex )
+	{
+		if ( _Mission->getCompassBegin() == _Mission->getCompassEnd() && !_Mission->getFinished() )
+		{
+			if ( autoIt == _AutoCompass.end() )
+				autoIt = _AutoCompass.insert( std::make_pair( user.getId(), CAutoCompassCache() ) ).first;
+			CAutoCompassCache & cache = autoIt->second;
+			CMissionTemplate * templ = CMissionManager::getInstance()->getTemplate( _Mission->getTemplateId() );
+
+			bool sameSteps = cache.Valid && cache.Giver == _Mission->getGiver();
+			uint nbSteps = 0;
+			for ( map<uint32,EGSPD::CActiveStepPD>::iterator it = _Mission->getStepsBegin(); sameSteps && it != _Mission->getStepsEnd(); ++it, ++nbSteps )
+			{
+				if ( nbSteps >= cache.Steps.size() || cache.Steps[nbSteps] != (*it).second.getIndexInTemplate() )
+					sameSteps = false;
+			}
+			if ( sameSteps && nbSteps != cache.Steps.size() )
+				sameSteps = false;
+			if ( !sameSteps )
+			{
+				cache.Steps.clear();
+				for ( map<uint32,EGSPD::CActiveStepPD>::iterator it = _Mission->getStepsBegin(); it != _Mission->getStepsEnd(); ++it )
+					cache.Steps.push_back( (*it).second.getIndexInTemplate() );
+				cache.Giver = _Mission->getGiver();
+				cache.Bots.clear();
+				for ( map<uint32,EGSPD::CActiveStepPD>::iterator it = _Mission->getStepsBegin(); templ && it != _Mission->getStepsEnd(); ++it )
+				{
+					uint index = (*it).second.getIndexInTemplate();
+					if ( index == 0 || index > templ->Steps.size() || templ->Steps[index - 1] == NULL || !templ->Steps[index - 1]->isDisplayed() )
+						continue;
+					bool invalidIsGiver = false;
+					TAIAlias botAlias = templ->Steps[index - 1]->getInvolvedBot( invalidIsGiver );
+					if ( botAlias == CAIAliasTranslator::Invalid && invalidIsGiver )
+						botAlias = _Mission->getGiver();
+					if ( botAlias != CAIAliasTranslator::Invalid && std::find( cache.Bots.begin(), cache.Bots.end(), botAlias ) == cache.Bots.end() )
+						cache.Bots.push_back( botAlias );
+				}
+				cache.Valid = templ != NULL;
+			}
+
+			std::map<TAIAlias, uint32> keptNames;
+			for ( uint i = 0; i < cache.Bots.size() && compassIdx < NB_JOURNAL_COORDS; ++i )
+			{
+				const TAIAlias botAlias = cache.Bots[i];
+				CCreature * bot = CreatureManager.getCreature( CAIAliasTranslator::getInstance()->getEntityId( botAlias ) );
+				if ( bot == NULL )
+					continue;
+				typename DBType::TArray::TTARGET & target = missionDb.getArray(_ClientIndex).getTARGET(compassIdx);
+				sint32 x = 0, y = 0;
+				CBuildingManager::getBotCompassPos( *bot, x, y );
+				if ( target.getX(user._PropertyDatabase) != (uint32)x )
+					target.setX(user._PropertyDatabase, x);
+				if ( target.getY(user._PropertyDatabase) != (uint32)y )
+					target.setY(user._PropertyDatabase, y);
+
+				CMirrorPropValueRO<TYPE_NAME_STRING_ID> botNameId( TheDataset, bot->getEntityRowId(), DSPropertyNAME_STRING_ID );
+				std::map<TAIAlias, uint32>::const_iterator known = cache.Names.find( botAlias );
+				if ( known == cache.Names.end() || known->second != botNameId() || target.getTITLE(user._PropertyDatabase) == 0 )
+				{
+					TVectorParamCheck params(1);
+					params[0].Type = STRING_MANAGER::bot;
+					params[0].setEIdAIAlias( bot->getId(), botAlias );
+					uint32 title = STRING_MANAGER::sendStringToClient( user.getEntityRowId(), "COMPASS_BOT", params );
+					target.setTITLE(user._PropertyDatabase, title);
+					keptNames[botAlias] = botNameId();
+				}
+				else
+					keptNames[botAlias] = known->second;
+				compassIdx++;
+			}
+			cache.Names.swap( keptNames );
+		}
+		else if ( autoIt != _AutoCompass.end() )
+		{
+			_AutoCompass.erase( autoIt );
+			autoIt = _AutoCompass.end();
+		}
+
+		// the periodic compass update does not clear the unused slots (updateMissionDb does): clear them here, so that an
+		// automatic target goes as soon as its step is done
+		for ( uint i = compassIdx; i < NB_JOURNAL_COORDS; i++ )
+		{
+			typename DBType::TArray::TTARGET & target = missionDb.getArray(_ClientIndex).getTARGET(i);
+			if ( target.getX(user._PropertyDatabase) != 0 )
+				target.setX(user._PropertyDatabase, 0);
+			if ( target.getY(user._PropertyDatabase) != 0 )
+				target.setY(user._PropertyDatabase, 0);
+			if ( target.getTITLE(user._PropertyDatabase) != 0 )
+				target.setTITLE(user._PropertyDatabase, 0);
+		}
+	}
+
 	// Classic+: the pin of the next NPC (NEXT_TARGET) follows the NPC too, as the targets above: with a position sent only once, a walking
 	// NPC had one pin on the map for each mission. Only a pin that is shown (an entry that was cleared stays clear)
 	std::map<NLMISC::CEntityId, CNextStepCache>::const_iterator next = _NextStepCache.find( user.getId() );
@@ -1894,8 +1990,10 @@ uint CMissionBaseBehaviour::_updateCompass(CCharacter & user, DBType &missionDb)
 			CCreature * bot = CreatureManager.getCreature( CAIAliasTranslator::getInstance()->getEntityId( next->second.NextBot ) );
 			if ( bot )
 			{
-				target.setX(user._PropertyDatabase, bot->getState().X());
-				target.setY(user._PropertyDatabase, bot->getState().Y());
+				sint32 nextX = 0, nextY = 0;
+				CBuildingManager::getBotCompassPos( *bot, nextX, nextY );
+				target.setX(user._PropertyDatabase, nextX);
+				target.setY(user._PropertyDatabase, nextY);
 			}
 		}
 	}

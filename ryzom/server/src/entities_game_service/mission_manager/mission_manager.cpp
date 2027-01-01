@@ -490,11 +490,13 @@ void CMissionManager::sendItemUsedIn( CCharacter * user, const CSheetId & sheet 
 			const CCreature * giver = ( giverId == CEntityId::Unknown ) ? NULL : CreatureManager.getCreature( giverId );
 			if ( giver == NULL || std::find( giver->getMissionVector().begin(), giver->getMissionVector().end(), (uint32)templ->Alias ) == giver->getMissionVector().end() )
 				continue;
+			sint32 giverX = 0, giverY = 0;
+			CBuildingManager::getBotCompassPos( *giver, giverX, giverY );
 			CCandidate candidate;
 			candidate.Templ = templ;
 			candidate.Giver = giver;
-			const double dx = giver->getState().X() - userX;
-			const double dy = giver->getState().Y() - userY;
+			const double dx = giverX - userX;
+			const double dy = giverY - userY;
 			candidate.DistSqr = dx * dx + dy * dy;
 			candidates.push_back( candidate );
 		}
@@ -520,13 +522,15 @@ void CMissionManager::sendItemUsedIn( CCharacter * user, const CSheetId & sheet 
 		params[0].setEIdAIAlias( giver->getId(), giver->getAlias() );
 		giverNames.push_back( STRING_MANAGER::sendStringToClient( user->getEntityRowId(), "COMPASS_BOT", params ) );
 
+		sint32 giverX = 0, giverY = 0;
+		CBuildingManager::getBotCompassPos( *giver, giverX, giverY );
 		const CRegion * region = NULL;
 		std::string regionName;
-		if ( CZoneManager::getInstance().getRegion( giver->getState().X(), giver->getState().Y(), &region ) && region )
+		if ( CZoneManager::getInstance().getRegion( giverX, giverY, &region ) && region )
 			regionName = region->getName();
 		regions.push_back( regionName );
-		xs.push_back( giver->getState().X() );
-		ys.push_back( giver->getState().Y() );
+		xs.push_back( giverX );
+		ys.push_back( giverY );
 	}
 
 	CMessage msgout( "IMPULSION_ID" );
@@ -584,9 +588,14 @@ void CMissionManager::sendMissionGivers( CCharacter * user )
 			const CCreature * creature = (*it).second;
 			if ( creature == NULL || creature->getMissionVector().empty() )
 				continue;
+			CMirrorPropValueRO<TYPE_CELL> cell( TheDataset, creature->getEntityRowId(), DSPropertyCELL );
+			if ( CBuildingManager::getInstance()->isRoomCell( cell() ) )
+				continue;
+			sint32 gx = 0, gy = 0;
+			CBuildingManager::getBotCompassPos( *creature, gx, gy );
 			CGiverEntry entry;
 			entry.Id = creature->getId();
-			entry.Continent = CZoneManager::getInstance().getContinent( creature->getState().X(), creature->getState().Y() );
+			entry.Continent = CZoneManager::getInstance().getContinent( gx, gy );
 			if ( entry.Continent == NULL )
 				continue;
 			giverList.push_back( entry );
@@ -614,10 +623,12 @@ void CMissionManager::sendMissionGivers( CCharacter * user )
 			const CCreature * creature = CreatureManager.getCreature( giverList[i].Id );
 			if ( creature == NULL || creature->getMissionVector().empty() )
 				continue;
+			sint32 gx = 0, gy = 0;
+			CBuildingManager::getBotCompassPos( *creature, gx, gy );
 			CCandidate candidate;
 			candidate.Giver = creature;
-			const double dx = creature->getState().X() - userX;
-			const double dy = creature->getState().Y() - userY;
+			const double dx = gx - userX;
+			const double dy = gy - userY;
 			candidate.DistSqr = dx * dx + dy * dy;
 			candidates.push_back( candidate );
 		}
@@ -678,12 +689,14 @@ void CMissionManager::sendMissionGivers( CCharacter * user )
 		if ( count == 0 && riteCount == 0 && lockedRiteCount == 0 )
 			continue;
 
+		sint32 gx = 0, gy = 0;
+		CBuildingManager::getBotCompassPos( *giver, gx, gy );
 		if ( count > 0 )
 		{
 			names.push_back( (uint32)nameId );
 			counts.push_back( (uint16)std::min<uint>( count, 65535 ) );
-			xs.push_back( giver->getState().X() );
-			ys.push_back( giver->getState().Y() );
+			xs.push_back( gx );
+			ys.push_back( gy );
 			rites.push_back( 0 );
 			riteTitles.push_back( 0 );
 		}
@@ -691,8 +704,8 @@ void CMissionManager::sendMissionGivers( CCharacter * user )
 		{
 			names.push_back( (uint32)nameId );
 			counts.push_back( (uint16)std::min<uint>( riteCount, 65535 ) );
-			xs.push_back( giver->getState().X() );
-			ys.push_back( giver->getState().Y() );
+			xs.push_back( gx );
+			ys.push_back( gy );
 			rites.push_back( 1 );
 			// the name of the rite for the tooltip (a string sent to the client, like the title of a mission in the journal)
 			uint32 title = firstRite->sendTitleText( user->getEntityRowId(), giver->getEntityRowId() );
@@ -703,8 +716,8 @@ void CMissionManager::sendMissionGivers( CCharacter * user )
 			// rites the player cannot take yet: shown dimmed (2), so the player knows where they are
 			names.push_back( (uint32)nameId );
 			counts.push_back( (uint16)std::min<uint>( lockedRiteCount, 65535 ) );
-			xs.push_back( giver->getState().X() );
-			ys.push_back( giver->getState().Y() );
+			xs.push_back( gx );
+			ys.push_back( gy );
 			rites.push_back( 2 );
 			uint32 title = firstLockedRite->sendTitleText( user->getEntityRowId(), giver->getEntityRowId() );
 			riteTitles.push_back( title == 0xFFFFFFFF ? 0 : title );

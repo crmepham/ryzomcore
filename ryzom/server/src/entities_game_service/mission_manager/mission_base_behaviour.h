@@ -220,6 +220,19 @@ protected:
 		TAIAlias NextBot; // bot looked up again while Retry is set (the text is kept)
 	};
 	std::map<NLMISC::CEntityId, CNextStepCache> _NextStepCache;
+	/// Classic+: the compass targets added for the NPCs of the active steps (not saved). The NPCs of the active steps
+	/// are listed again only when the active steps change; the string ids of their names are sent again only when a
+	/// name changes. Key = user
+	struct CAutoCompassCache
+	{
+		CAutoCompassCache() : Valid( false ), Giver( CAIAliasTranslator::Invalid ) {}
+		bool					Valid;		// Steps, Giver and Bots are up to date
+		TAIAlias				Giver;		// giver of the mission (a step can name the giver)
+		std::vector<uint32>		Steps;		// indexes of the active steps
+		std::vector<TAIAlias>	Bots;		// NPCs of the active steps, in step order
+		std::map<TAIAlias, uint32> Names;	// bot alias -> name id known by the client
+	};
+	std::map<NLMISC::CEntityId, CAutoCompassCache> _AutoCompass;
 	/// Classic+: the kills counted by the steps of a generic task mission, and if its skill XP was given (not saved)
 	CMissionKillRecord	_KillRecord;
 	bool				_TaskXpGiven = false;
