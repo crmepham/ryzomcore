@@ -148,6 +148,8 @@ void CBuildingManager::init()
 	}
 	nlinfo("FINISHED PARSING TELEPORT INFOS");
 
+	_Instance->buildBotOutdoorPositions();
+
 	// Classic+: the towns of the nations, one apartment sheet each. The first building of a town is its canonical one.
 	// A caretaker lists all the towns of its nation (same continent), the apartment of a nation is moved to the town bought.
 	{
@@ -204,6 +206,108 @@ void CBuildingManager::init()
 #endif
 	_Instance->reallocRooms();
 
+}
+
+//----------------------------------------------------------------------------
+void CBuildingManager::buildBotOutdoorPositions()
+{
+	_BotOutdoorPos.clear();
+
+	// Count how many physical buildings instantiate each template; only templates with a single
+	// Common physical building have a unique outdoor entrance (guild halls and apartments share templates).
+	std::map<const CBuildingTemplate *, std::pair<uint, const IBuildingPhysical *> > templateInstances;
+	for ( std::map<TAIAlias, IBuildingPhysical *>::const_iterator it = _BuildingPhysicals.begin();
+		it != _BuildingPhysicals.end(); ++it )
+	{
+		const IBuildingPhysical * building = it->second;
+		if ( building == NULL || building->getTemplate() == NULL )
+			continue;
+		const CBuildingTemplate * templ = building->getTemplate();
+		if ( templ->Type != BUILDING_TYPES::Common )
+			continue;
+		std::pair<uint, const IBuildingPhysical *> & entry = templateInstances[templ];
+		entry.first++;
+		entry.second = building;
+	}
+
+	std::set<TAIAlias> ambiguousBots;
+	for ( std::map<const CBuildingTemplate *, std::pair<uint, const IBuildingPhysical *> >::const_iterator it = templateInstances.begin();
+		it != templateInstances.end(); ++it )
+	{
+		if ( it->second.first != 1 )
+			continue;
+		const CBuildingTemplate * templ = it->first;
+		const IBuildingPhysical * building = it->second.second;
+
+		for ( uint r = 0; r < templ->Rooms.size(); ++r )
+		{
+			const CRoomTemplate & room = templ->Rooms[r];
+			if ( room.Bots.empty() )
+				continue;
+
+			uint16 spawnZoneId = InvalidSpawnZoneId;
+			if ( room.ExitIndex < 0xFF )
+			{
+				const IDestination * exit = building->getExit( (uint8)room.ExitIndex );
+				if ( exit != NULL )
+					spawnZoneId = exit->getSpawnZoneId( NULL );
+			}
+			if ( spawnZoneId == InvalidSpawnZoneId )
+				spawnZoneId = building->getDefaultExitSpawn();
+
+			const CTpSpawnZone * zone = CZoneManager::getInstance().getTpSpawnZone( spawnZoneId );
+			if ( zone == NULL )
+			{
+				nlwarning("<BUILDING> Room '%s' in '%s' has no valid outdoor exit spawn zone (%u)",
+					room.Name.c_str(), building->getName().c_str(), (uint)spawnZoneId );
+				continue;
+			}
+
+			sint32 x = 0, y = 0;
+			zone->getCenter( x, y );
+			const std::pair<sint32, sint32> pos( x, y );
+
+			for ( uint b = 0; b < room.Bots.size(); ++b )
+			{
+				TAIAlias botAlias = room.Bots[b];
+				if ( ambiguousBots.find( botAlias ) != ambiguousBots.end() )
+					continue;
+				std::map<TAIAlias, std::pair<sint32, sint32> >::iterator prev = _BotOutdoorPos.find( botAlias );
+				if ( prev != _BotOutdoorPos.end() && prev->second != pos )
+				{
+					nlwarning("<BUILDING> Bot alias %u appears in multiple rooms with different exits; omitting outdoor override", (uint)botAlias );
+					_BotOutdoorPos.erase( prev );
+					ambiguousBots.insert( botAlias );
+				}
+				else
+				{
+					_BotOutdoorPos[botAlias] = pos;
+				}
+			}
+		}
+	}
+
+	nlinfo("<BUILDING> Mapped %u indoor room bots to outdoor exit positions", (uint)_BotOutdoorPos.size());
+}
+
+//----------------------------------------------------------------------------
+bool CBuildingManager::getBotOutdoorPos( TAIAlias botAlias, sint32 & x, sint32 & y ) const
+{
+	std::map<TAIAlias, std::pair<sint32, sint32> >::const_iterator it = _BotOutdoorPos.find( botAlias );
+	if ( it == _BotOutdoorPos.end() )
+		return false;
+	x = it->second.first;
+	y = it->second.second;
+	return true;
+}
+
+//----------------------------------------------------------------------------
+void CBuildingManager::getBotCompassPos( const CCreature & bot, sint32 & x, sint32 & y )
+{
+	if ( _Instance != NULL && _Instance->getBotOutdoorPos( bot.getAlias(), x, y ) )
+		return;
+	x = bot.getState().X();
+	y = bot.getState().Y();
 }
 
 //----------------------------------------------------------------------------

@@ -424,6 +424,11 @@ bool CExitDestination::build( const NLLIGO::IPrimitive* prim,const NLLIGO::IPrim
 		nlwarning("<BUILDING> in destination '%s' parent room %s' is invalid", _Name.c_str(), parentRoom.c_str() );
 		return false;
 	}
+	CRoomTemplate & room = _Template->Rooms[_StartRoomIndex];
+	if ( room.ExitIndex == 0xFFFF )
+		room.ExitIndex = _ExitIndex;
+	else if ( room.ExitIndex != _ExitIndex )
+		room.ExitIndex = 0xFFFE;
 	return true;
 }
 

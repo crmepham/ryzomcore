@@ -25,6 +25,7 @@
 #include "egs_utils.h"
 #include "creature_manager/creature_manager.h"
 #include "zone_manager.h"
+#include "building_manager/building_manager.h"
 #include "player_manager/player_manager.h"
 #include "player_manager/player.h"
 #include "mission_log.h"
@@ -321,8 +322,7 @@ void CMissionBaseBehaviour::addCompassTarget( uint32 targetId, bool isBot )
 
 		if ( c )
 		{
-			x = c->getState().X();
-			y = c->getState().Y();
+			CBuildingManager::getBotCompassPos( *c, x, y );
 
 			// Send the bot name to the client if not already done (or if the name has changed)
 			//CMirrorPropValueRO<TYPE_NAME_STRING_ID> botNameId( TheDataset, c->getEntityRowId(), DSPropertyNAME_STRING_ID );
@@ -1559,8 +1559,7 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 				CCreature * bot = ( botId == CEntityId::Unknown ) ? NULL : CreatureManager.getCreature( botId );
 				if ( bot )
 				{
-					nextX = bot->getState().X();
-					nextY = bot->getState().Y();
+					CBuildingManager::getBotCompassPos( *bot, nextX, nextY );
 					TVectorParamCheck params(1);
 					params[0].Type = STRING_MANAGER::bot;
 					params[0].setEIdAIAlias( botId, nextBotAlias );
@@ -1606,8 +1605,7 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 								CCreature * bot = ( botId == CEntityId::Unknown ) ? NULL : CreatureManager.getCreature( botId );
 								if ( bot )
 								{
-									nextX = bot->getState().X();
-									nextY = bot->getState().Y();
+									CBuildingManager::getBotCompassPos( *bot, nextX, nextY );
 									TVectorParamCheck params(1);
 									params[0].Type = STRING_MANAGER::bot;
 									params[0].setEIdAIAlias( botId, nextBot );
@@ -1632,8 +1630,7 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 				CCreature * bot = ( botId == CEntityId::Unknown ) ? NULL : CreatureManager.getCreature( botId );
 				if ( bot )
 				{
-					nextX = bot->getState().X();
-					nextY = bot->getState().Y();
+					CBuildingManager::getBotCompassPos( *bot, nextX, nextY );
 					TVectorParamCheck params(1);
 					params[0].Type = STRING_MANAGER::bot;
 					params[0].setEIdAIAlias( botId, activeBot );
@@ -1663,7 +1660,10 @@ void CMissionBaseBehaviour::_updateUserJournalEntry( CCharacter & user, DBType &
 
 		CCreature * giverBot = CreatureManager.getCreature( giverId );
 		const CRegion * giverRegion = NULL;
-		if ( giverBot && CZoneManager::getInstance().getRegion( giverBot->getState().X(), giverBot->getState().Y(), &giverRegion ) && giverRegion )
+		sint32 giverX = 0, giverY = 0;
+		if ( giverBot )
+			CBuildingManager::getBotCompassPos( *giverBot, giverX, giverY );
+		if ( giverBot && CZoneManager::getInstance().getRegion( giverX, giverY, &giverRegion ) && giverRegion )
 		{
 			TVectorParamCheck placeParams(1);
 			placeParams[0].Type = STRING_MANAGER::place;
@@ -1812,8 +1812,7 @@ uint CMissionBaseBehaviour::_updateCompass(CCharacter & user, DBType &missionDb)
 			CCreature * c = CreatureManager.getCreature( CAIAliasTranslator::getInstance()->getEntityId( (*it).second.getBotId() ) );
 			if ( c )
 			{
-				x = c->getState().X();
-				y = c->getState().Y();
+				CBuildingManager::getBotCompassPos( *c, x, y );
 
 				// Send the bot name to the client if not already done (or if the name has changed)
 				CMirrorPropValueRO<TYPE_NAME_STRING_ID> botNameId( TheDataset, c->getEntityRowId(), DSPropertyNAME_STRING_ID );
@@ -1894,8 +1893,10 @@ uint CMissionBaseBehaviour::_updateCompass(CCharacter & user, DBType &missionDb)
 			CCreature * bot = CreatureManager.getCreature( CAIAliasTranslator::getInstance()->getEntityId( next->second.NextBot ) );
 			if ( bot )
 			{
-				target.setX(user._PropertyDatabase, bot->getState().X());
-				target.setY(user._PropertyDatabase, bot->getState().Y());
+				sint32 nextX = 0, nextY = 0;
+				CBuildingManager::getBotCompassPos( *bot, nextX, nextY );
+				target.setX(user._PropertyDatabase, nextX);
+				target.setY(user._PropertyDatabase, nextY);
 			}
 		}
 	}
