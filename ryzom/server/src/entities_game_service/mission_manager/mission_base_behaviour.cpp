@@ -1882,6 +1882,81 @@ uint CMissionBaseBehaviour::_updateCompass(CCharacter & user, DBType &missionDb)
 		}
 	}
 
+	// Classic+: a mission whose script adds no compass target (add_compass_npc / add_compass_place) still lists the NPCs of
+	// its active steps (talk_to, give_item, give_money, buy, sell, target_npc, or the giver) in the compass, in the free
+	// TARGET slots. Nothing is saved: the list follows the active steps, and an entry goes when its step is done.
+	std::map<TAIAlias, uint32> & autoNames = _AutoCompassNames[user.getId()];
+	std::map<TAIAlias, uint32> keptNames;
+	if ( _Mission->getCompassBegin() == _Mission->getCompassEnd() && !_Mission->getFinished() )
+	{
+		CMissionTemplate * templ = CMissionManager::getInstance()->getTemplate( _Mission->getTemplateId() );
+		uint maxClientIndex = 0;
+		if ( dynamic_cast<CMissionSolo*>( _Mission ) )
+			maxClientIndex = MaxSoloMissionCount;
+		else if ( dynamic_cast<CMissionTeam*>( _Mission ) )
+			maxClientIndex = MaxGroupMissionCount;
+		else if ( dynamic_cast<CMissionGuild*>( _Mission ) )
+			maxClientIndex = MaxGroupMissionCount + MaxGuildMissionCount;
+		std::vector<TAIAlias> bots;
+		for ( map<uint32,EGSPD::CActiveStepPD>::iterator it = _Mission->getStepsBegin(); templ && it != _Mission->getStepsEnd(); ++it )
+		{
+			uint index = (*it).second.getIndexInTemplate();
+			if ( index == 0 || index > templ->Steps.size() || templ->Steps[index - 1] == NULL || !templ->Steps[index - 1]->isDisplayed() )
+				continue;
+			bool invalidIsGiver = false;
+			TAIAlias botAlias = templ->Steps[index - 1]->getInvolvedBot( invalidIsGiver );
+			if ( botAlias == CAIAliasTranslator::Invalid && invalidIsGiver )
+				botAlias = _Mission->getGiver();
+			if ( botAlias != CAIAliasTranslator::Invalid && std::find( bots.begin(), bots.end(), botAlias ) == bots.end() )
+				bots.push_back( botAlias );
+		}
+		for ( uint i = 0; i < bots.size() && compassIdx < NB_JOURNAL_COORDS && _ClientIndex < maxClientIndex; ++i )
+		{
+			CCreature * bot = CreatureManager.getCreature( CAIAliasTranslator::getInstance()->getEntityId( bots[i] ) );
+			if ( bot == NULL )
+				continue;
+			typename DBType::TArray::TTARGET & target = missionDb.getArray(_ClientIndex).getTARGET(compassIdx);
+			sint32 x = 0, y = 0;
+			CBuildingManager::getBotCompassPos( *bot, x, y );
+			target.setX(user._PropertyDatabase, x);
+			target.setY(user._PropertyDatabase, y);
+
+			CMirrorPropValueRO<TYPE_NAME_STRING_ID> botNameId( TheDataset, bot->getEntityRowId(), DSPropertyNAME_STRING_ID );
+			std::map<TAIAlias, uint32>::const_iterator known = autoNames.find( bots[i] );
+			if ( known == autoNames.end() || known->second != botNameId() || target.getTITLE(user._PropertyDatabase) == 0 )
+			{
+				TVectorParamCheck params(1);
+				params[0].Type = STRING_MANAGER::bot;
+				params[0].setEIdAIAlias( bot->getId(), bots[i] );
+				uint32 title = STRING_MANAGER::sendStringToClient( user.getEntityRowId(), "COMPASS_BOT", params );
+				target.setTITLE(user._PropertyDatabase, title);
+				keptNames[bots[i]] = botNameId();
+			}
+			else
+				keptNames[bots[i]] = known->second;
+			compassIdx++;
+		}
+	}
+	autoNames.swap( keptNames );
+	// the periodic compass update does not clear the unused slots (updateMissionDb does): clear them here, so that an
+	// automatic target goes as soon as its step is done
+	{
+		uint maxClientIndex = 0;
+		if ( dynamic_cast<CMissionSolo*>( _Mission ) )
+			maxClientIndex = MaxSoloMissionCount;
+		else if ( dynamic_cast<CMissionTeam*>( _Mission ) )
+			maxClientIndex = MaxGroupMissionCount;
+		else if ( dynamic_cast<CMissionGuild*>( _Mission ) )
+			maxClientIndex = MaxGroupMissionCount + MaxGuildMissionCount;
+		for ( uint i = compassIdx; i < NB_JOURNAL_COORDS && _ClientIndex < maxClientIndex; i++ )
+		{
+			typename DBType::TArray::TTARGET & target = missionDb.getArray(_ClientIndex).getTARGET(i);
+			target.setX(user._PropertyDatabase, 0);
+			target.setY(user._PropertyDatabase, 0);
+			target.setTITLE(user._PropertyDatabase, 0);
+		}
+	}
+
 	// Classic+: the pin of the next NPC (NEXT_TARGET) follows the NPC too, as the targets above: with a position sent only once, a walking
 	// NPC had one pin on the map for each mission. Only a pin that is shown (an entry that was cleared stays clear)
 	std::map<NLMISC::CEntityId, CNextStepCache>::const_iterator next = _NextStepCache.find( user.getId() );
