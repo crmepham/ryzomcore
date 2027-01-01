@@ -216,8 +216,6 @@ void CBuildingManager::init()
 }
 
 //----------------------------------------------------------------------------
-
-//----------------------------------------------------------------------------
 // Classic+: the building trigger primitives carry no coordinates; the trigger positions are the
 // PACS trigger shapes placed in the continent instance groups (the same data GPMS uses).
 // Load them into a temporary move container, without the collision retrievers.
@@ -484,6 +482,9 @@ void CBuildingManager::buildBotOutdoorPositions()
 
 	nlinfo("<BUILDING> Mapped %u indoor room bots to outdoor positions: %u to their room entrance trigger, %u to their exit spawn zone",
 		(uint)_BotOutdoorPos.size(), entranceBots, fallbackBots);
+
+	// only needed while building the map above
+	_RoomEntranceTriggers.clear();
 }
 
 //----------------------------------------------------------------------------
